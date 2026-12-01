@@ -1,0 +1,957 @@
+                Classic SQL Injection (In-band)
+	 	Error-based SQL Injection
+	 	Union-based SQL Injection
+	 	Blind SQL Injection (Inferential)
+	 	Boolean-based Blind SQL Injection
+	 	Time-based Blind SQL Injection
+	 	Out-of-band SQL Injection (OOBST)
+	 	NoSQL Injection (MongoDB, CouchDB, etc.)
+	 	OS Command Injection
+	 	LDAP Injection
+	 	XPath Injection
+	 	XQuery Injection
+	 	Local File Inclusion (LFI)
+	 	Remote File Inclusion (RFI)
+	 	Server-Side Template Injection (SSTI)
+	 	Server-Side Request Forgery (SSRF)
+	 	Blind SSRF
+	 	SMTP Injection (Email Injection)
+	 	IMAP/POP3 Command Injection
+	 	Host Header Injection
+	 	HTTP Header Injection
+	 	CRLF Injection (HTTP Response Splitting)
+	 	XML External Entity (XXE) Injection
+	 	Blind XXE
+	 	XSLT Injection
+	 	SSI (Server-Side Includes) Injection
+	 	Code Injection (Python, PHP, Ruby, etc.)
+	 	Expression Language (EL) Injection
+	 	Object-Graph Navigation Language (OGNL) Injection
+	 	SOAP Injection
+	 	GraphQL Injection
+	 	Late-Row Access Injection
+	 	CSV/Formula Injection
+	 	HTML Injection (Virtual Defacement)
+	 	CSS Injection
+	 	ORM (Object-Relational Mapping) Injection
+	 	Direct Dynamic Code Evaluation ('Eval' Injection)
+	 	Second-Order Injection
+	 	Gopher Protocol SSRF
+	 	Dict Protocol SSRF
+	 	Cloud Metadata Service SSRF (AWS, Azure, GCP)
+	 	DNS Rebinding
+	 	Log Injection
+	 	Log4Shell (Log4j JNDI Injection)
+	 	Shellshock (Bash Bug)
+	 	YAML Deserialization Injection
+	 	Pickle Deserialization Injection (Python)
+	 	Stored XSS (Persistent)
+	 	Reflected XSS (Non-persistent)
+	 	DOM-based XSS
+	 	Blind XSS
+	 	Self-XSS
+	 	Mutation XSS (mXSS)
+	 	Universal XSS (uXSS - Browser level)
+	 	XSS via Markdown
+	 	XSS via SVG Files
+	 	XSS via File Upload (Metadata/Content)
+	 	XSS via Cookie Injection
+	 	XSS via User-Agent Header
+	 	XSS via Referer Header
+	 	XSS via Error Pages
+	 	XSS via JSONP
+	 	XSS via AngularJS Expressions (Client-Side Template Injection)
+	 	XSS via Vue.js Templates
+	 	XSS via React dangerouslySetInnerHTML
+	 	XSS via PDF (Acrobat JS)
+	 	RPO (Relative Path Overwrite)
+	 	Script Gadget-based XSS
+	 	Dangling Markup Injection
+	 	Polyglot XSS
+	 	WAF Bypass via Encoding (Base64, Hex, URL)
+	 	WAF Bypass via Charset (UTF-7, etc.)
+	 	XSS via Flash (Legacy)
+	 	XSS via Java Applets (Legacy)
+	 	XSS via Silverlight (Legacy)
+	 	XSS via "javascript:" Pseudo-protocol
+	 	XSS via "data:" URI
+	 	XSS via Double Encoding
+	 	XSS via Null Byte Injection
+	 	XSS via Oversized Payload
+	 	XSS Filter Evasion via Case Sensitivity
+	 	XSS Filter Evasion via Tag Breaking
+	 	XSS Filter Evasion via Non-Standard Tags
+	 	XSS Filter Evasion via Event Handlers (onmouseover, etc.)
+	 	XSS via CSS expressions (Legacy IE)
+	 	XSS via VBscript (Legacy)
+	 	Content Security Policy (CSP) Bypass via JSONP
+	 	CSP Bypass via Script Gadgets
+	 	CSP Bypass via Base-URI
+	 	CSP Bypass via Clickjacking
+	 	X-XSS-Protection Header Bypass
+	 	Insecure Direct Object Reference (IDOR)
+	 	IDOR in API Endpoints
+	 	IDOR in File Downloads
+	 	IDOR in User Profiles
+	 	IDOR in Password Reset Functions
+	 	Vertical Privilege Escalation (User to Admin)
+	 	Horizontal Privilege Escalation (User to User)
+	 	Bypassing Authorization via Parameter Pollution
+	 	Bypassing Authorization via Path Traversal
+	 	Bypassing Authorization via Case Sensitivity (Windows vs Linux)
+	 	Bypassing Authorization via Null Byte
+	 	Bypassing Authorization via URL Rewriting
+	 	Forced Browsing (Predictable Resource Location)
+	 	Directory Traversal (../)
+	 	Zip Slip (Archive Traversal)
+	 	CORS Misconfiguration (Access-Control-Allow-Origin: *)
+	 	CORS Bypass via Null Origin
+	 	CORS Bypass via Subdomain Wildcards
+	 	Insecure Cross-Domain Policy (crossdomain.xml)
+	 	Insecure Client-Access Policy (clientaccesspolicy.xml)
+	 	Missing Function Level Access Control
+	 	Administrative Interface Exposure
+	 	Insecure API Security (BOLA - Broken Object Level Authorization)
+	 	Broken Object Property Level Authorization (BOPLA)
+	 	Broken Function Level Authorization (BFLA)
+	 	Mass Assignment (Overposting)
+	 	Excessive Data Exposure in API
+	 	Improper Asset Management (Hidden Endpoints)
+	 	API Resource Exhaustion (Rate Limiting Bypass)
+	 	Server-Side Request Forgery on Internal Endpoints
+	 	Cloud Bucket Exposure (S3, Azure Blobs)
+	 	Git Directory Exposure (.git)
+	 	SVN Directory Exposure (.svn)
+	 	Environment File Exposure (.env)
+	 	Backup File Exposure (.bak, .old, .swp)
+	 	Configuration File Exposure (web.config, php.ini)
+	 	Log File Exposure
+	 	Database Snapshot Exposure
+	 	Docker Socket Exposure
+	 	Kubelet API Exposure
+	 	Unauthenticated GraphQL Introspection
+	 	Unauthenticated Debug Endpoints (Django, Symfony, etc.)
+	 	Hidden "Dev" or "Test" Endpoints
+	 	Credential Stuffing
+	 	Brute Force Attack
+	 	Dictionary Attack
+	 	Session Hijacking (Sidejacking)
+	 	Session Fixation
+	 	Session Prediction
+	 	Session Expiration Issues (Long-lived sessions)
+	 	Insufficient Session Termination (Logout failure)
+	 	Concurrent Session Flaws
+	 	Weak Password Policy
+	 	Weak Password Hashing (MD5, SHA1)
+	 	Insecure Password Reset Logic
+	 	Password Reset Token Leakage via Referer
+	 	Password Reset Token Prediction
+	 	Password Reset Token Brute Force
+	 	Email Verification Bypass
+	 	Multi-Factor Authentication (MFA) Bypass
+	 	MFA Recovery Code Brute Force
+	 	MFA Push Hijacking
+	 	MFA SMS Interception (SIM Swapping/SS7)
+	 	MFA TOTP Desynchronization
+	 	CAPTCHA Bypass (OCR, Mechanical Turk)
+	 	CAPTCHA Bypass via Logic Flaws
+	 	Remember-Me Cookie Flaws
+	 	Insecure Cookie Attributes (Missing Secure/HttpOnly/SameSite)
+	 	Cookie Tossing
+	 	Cookie Forgery
+	 	JSON Web Token (JWT) "None" Algorithm Bypass
+	 	JWT Weak Secret Key (Brute Force)
+	 	JWT Key Confusion (HS256 vs RS256)
+	 	JWT Kid Parameter Injection
+	 	JWT JKU/JWK Parameter Hijacking
+	 	OAuth 2.0 Redirect URI Bypass
+	 	OAuth 2.0 State Parameter Missing (CSRF)
+	 	OAuth 2.0 Token Leakage
+	 	OAuth 2.0 Implicit Grant Flaws
+	 	SAML Response Forgery (XML Signature Bypass)
+	 	SAML XSW (XML Signature Wrapping)
+	 	SAML Identity Provider Impersonation
+	 	Single Sign-On (SSO) Logic Flaws
+	 	Account Enumeration (Login/Registration)
+	 	Account Takeover via Linked Social Accounts
+	 	Account Takeover via Session Donation
+	 	Insecure Storage of Credentials (Plaintext)
+	 	Lack of Brute Force Protection
+	 	Default Credentials (admin/admin)
+	 	Unnecessary Services Enabled
+	 	Directory Indexing Enabled
+	 	Verbose Error Messages (Information Leakage)
+	 	Missing Security Headers (HSTS, CSP, X-Frame-Options)
+	 	Insecure SSL/TLS Configuration (SSLv2, SSLv3, TLS 1.0)
+	 	Weak Cipher Suites
+	 	SSL Stripping
+	 	Heartbleed (OpenSSL)
+	 	POODLE (SSLv3)
+	 	BEAST Attack
+	 	CRIME/BREACH (Compression)
+	 	ROBOT Attack
+	 	Logjam Attack
+	 	DROWN Attack
+	 	Invalid Certificate Validation
+	 	Self-Signed Certificate Usage
+	 	Subdomain Takeover (CNAME Hijacking)
+	 	HTTP Request Smuggling (TE.CL, CL.TE, TE.TE)
+	 	HTTP Request Tunneling
+	 	Cache Poisoning
+	 	Web Cache Deception
+	 	Insecure Proxy Configuration
+	 	WAF Misconfiguration (False Negatives)
+	 	Cloud Infrastructure Misconfiguration
+	 	Server Banner Grabbing (Information Leakage)
+	 	SMTP Open Relay
+	 	DNS Zone Transfer (AXFR)
+	 	Insecure FTP/Telnet Usage
+	 	Missing Resource Limits (DoS via Upload)
+	 	Exposed Monitoring Tools (Grafana, Prometheus)
+	 	Exposed Source Code Control (Bitbucket, GitLab)
+	 	Insecure Cross-Origin Resource Sharing
+	 	Mixed Content (HTTP on HTTPS)
+	 	Open Redirects
+	 	Open Redirect via Header Manipulation
+	 	Unrestricted File Upload
+	 	File Upload with Malicious Extensions (.php5, .phtml)
+	 	File Upload via SVG/HTML
+	 	File Upload via Polyglot Files
+	 	Insecure Handling of Uploaded Filenames
+	 	Server Side Code Execution via Upload
+	 	Large File Upload DoS
+	 	Zip Bomb (Decompression Bomb)
+	 	Price Manipulation (Negative price, 0 price)
+	 	Quantity Manipulation (Negative quantity)
+	 	Coupon/Discount Code Abuse (Infinite reuse)
+	 	Workflow Bypass (Skipping payment step)
+	 	Race Conditions (TOCTOU)
+	 	Race Condition in Wallet/Balance
+	 	Race Condition in Multi-use Tokens
+	 	Circular Logic Flaws
+	 	Rounding Errors (Financial apps)
+	 	Information Leakage via Timing Attacks
+	 	Account Lockout DoS
+	 	Insecure Direct Object Reference in Workflow
+	 	Trusting Client-Side Validation
+	 	Hidden Field Manipulation
+	 	Abusing "Free Trial" Limits
+	 	Referral Program Abuse
+	 	Insecure Messaging/Chat Features
+	 	Privilege Escalation via Profile Edit
+	 	Bypassing Payment Gateways
+	 	Incomplete Validation of User Input in Complex Flows
+	 	Step-by-Step Wizard Bypass
+	 	Transaction Replay Attack
+	 	Mass Registration (Botting)
+	 	Spam via Contact Forms
+	 	Logic Flaw in Password Change Flow
+	 	Unfair Advantage in Gaming/Gambling Apps
+	 	Resource Exhaustion via Complex Queries
+	 	Misuse of API Keys (Hardcoded keys)
+	 	Leaked API Keys in JavaScript
+	 	Abuse of Rate Limiting via IP Rotation
+	 	Abuse of Rate Limiting via Header Spoofing (X-Forwarded-For)
+	 	Cross-Site Request Forgery (CSRF)
+	 	CSRF on GET requests
+	 	CSRF on POST requests (Missing tokens)
+	 	CSRF via JSON/XML
+	 	CSRF via Flash/ActionScript
+	 	CSRF via WebSockets
+	 	CSRF via Multipart/form-data
+	 	Clickjacking (UI Redressing)
+	 	Nested Clickjacking
+	 	Likejacking
+	 	Filejack (Clickjacking for file upload)
+	 	Strokejacking (Keystroke logging via Clickjacking)
+	 	Tabnabbing (Reverse Tabnabbing)
+	 	Target="_blank" Vulnerability
+	 	Client-Side Desync
+	 	DOM Clobbering
+	 	Prototype Pollution (JavaScript)
+	 	Client-Side Logic Bypass
+	 	Insecure Local Storage Usage
+	 	Insecure Session Storage Usage
+	 	Insecure WebSQL/IndexedDB Usage
+	 	PostMessage Vulnerability (Origin Bypass)
+	 	Insecure WebSockets (CSWSH - Cross-Site WebSocket Hijacking)
+	 	WebRTC IP Leakage
+	 	Insecure Autofill (Form Hijacking)
+	 	Browser Cache Sniffing
+	 	CSS History Sniffing (Visited links)
+	 	Social Engineering via Favicon
+	 	Homograph Attack (IDN Squatting)
+	 	Typosquatting
+	 	Bitquatting
+	 	Phishing via Redirects
+	 	Vishing (Voice Phishing) Support
+	 	SMishing (SMS Phishing) Support
+	 	Spear Phishing Research
+	 	Whaling (Executive Phishing)
+	 	Watering Hole Attack
+	 	Man-in-the-Browser (MitB)
+	 	Form Grabbing (Malware-based)
+	 	PHP Object Injection
+	 	Java Deserialization (ysoserial)
+	 	Python Pickle Deserialization
+	 	Python YAML Deserialization
+	 	Ruby Marshal Deserialization
+	 	Node.js Serialization (node-serialize)
+	 	.NET BinaryFormatter Deserialization
+	 	.NET ViewState Deserialization (Missing MAC)
+	 	Insecure Deserialization in API (JSON/XML)
+	 	Software Integrity Failure (Unsigned updates)
+	 	Data Integrity Failure (No checksums)
+	 	Insecure Third-Party Dependencies
+	 	Supply Chain Attacks (Dependency Confusion)
+	 	Supply Chain Attacks (Typosquatting packages)
+	 	Insecure Plugin Architecture
+	 	Subresource Integrity (SRI) Missing
+	 	Insecure CDN usage
+	 	Binary Patching (Client-side)
+	 	Insecure Code Signing
+	 	Hardcoded Cryptographic Secrets
+	 	Use of Insecure Random Number Generators (PRNG)
+	 	Cryptographic Side-Channel Attacks
+	 	Padding Oracle Attack
+	 	Bit-flipping Attack
+	 	Known Plaintext Attack
+	 	Ciphertext-only Attack
+	 	Birthday Attack (Collision)
+	 	Rainbow Table Attack
+	 	Salt-less Hashing
+	 	Fixed IV (Initialization Vector)
+	 	Insecure Cryptographic Storage
+	 	Improper Key Management
+	 	HTTP Flood (Layer 7 DoS)
+	 	Slowloris Attack
+	 	Slow POST Attack
+	 	Slow Read Attack
+	 	XML Bomb (Billion Laughs Attack)
+	 	Regular Expression Denial of Service (ReDoS)
+	 	Algorithmic Complexity Attack
+	 	Resource Exhaustion via Large Payloads
+	 	Memory Leak Vulnerabilities
+	 	CPU Exhaustion via Expensive Cryptography
+	 	Disk Space Exhaustion via Logs
+	 	Disk Space Exhaustion via Temporary Files
+	 	Connection String Injection DoS
+	 	Buffer Overflow (Stack-based)
+	 	Buffer Overflow (Heap-based)
+	 	Integer Overflow
+	 	Integer Underflow
+	 	Null Pointer Dereference
+	 	Format String Vulnerability
+	 	Use-After-Free (UAF)
+	 	Double Free
+	 	Memory Corruption
+	 	Race Condition DoS
+	 	Distributed Denial of Service (DDoS)
+	 	Amplification Attack (DNS/NTP)
+	 	Ping of Death (Legacy)
+	 	SYN Flood
+	 	UDP Flood
+	 	ICMP Flood
+	 	Application-level Lockout (MFA/Account)
+	 	Service Logic Hangs
+	 	Prompt Injection (LLM/AI)
+	 	Indirect Prompt Injection
+	 	Data Leakage in LLM Training Data
+	 	Insecure Output Handling (AI to Web)
+	 	Side-Channel Attacks (Power/Acoustic)
+	 	Cold Boot Attack
+	 	Rowhammer Attack
+	 	Spectre (Speculative Execution)
+	 	Meltdown (Speculative Execution)
+	 	L1 Terminal Fault (L1TF)
+	 	ZombieLoad
+	 	Microarchitectural Data Sampling (MDS)
+	 	Cross-VM Side Channels
+	 	Cloud Metadata Service Credential Theft
+	 	Server-Side Prototype Pollution
+	 	GraphQL Batching Attack
+	 	GraphQL Alias Overload
+	 	Insecure Handling of Multipart Requests
+	 	Exploiting Webhooks (SSRF/RCE)
+	 	Insecure Mobile Backend (MBaaS) Flaws
+	 	Jailbreak Detection Bypass (Mobile)
+	 	Root Detection Bypass (Mobile)
+	 	Insecure Data Storage on Mobile (Shared Prefs/Plist)
+	 	Insecure Inter-Process Communication (IPC)
+	 	Insecure Deep Links (App Hijacking)
+	 	Tapjacking (Mobile Clickjacking)
+	 	Insecure Logging of Sensitive Data (Mobile)
+	 	Broken Certificate Pinning
+	 	Runtime Code Injection (Frida/Xposed)
+	 	Insecure Binary Protection (No PIE/ARC)
+	 	Exposed Source Code in Client (Source Maps)
+	 	Vulnerable Git Submodules
+	 	Exposed Jenkins/CI-CD Pipelines
+	 	Exposed Infrastructure-as-Code (Terraform/Ansible)
+	 	Insecure Use of Environment Variables in Containers
+	 	Container Escape (Privileged Mode)
+	 	Sidecar Container Hijacking
+	 	Orchestrator API Misconfiguration (Kubernetes)
+	 	Insecure Service Mesh Configuration
+Direct Prompt Injection (DPI)
+	 	Indirect Prompt Injection (IPI)
+	 	Recursive Prompt Injection
+	 	Multimodal Prompt Injection (Image-to-Text)
+	 	Multimodal Prompt Injection (Audio-to-Text)
+	 	Multimodal Prompt Injection (Video-to-Text)
+	 	Steganographic Prompt Injection (Hidden in Pixels)
+	 	ASCII Smuggling Injection
+	 	Unicode Homoglyph Instruction Override
+	 	Base64 Encoded Payload Injection
+	 	Rot13 Encoded Payload Injection
+	 	Leetspeak Obfuscation Bypass
+	 	Delimiter Collision Injection
+	 	XML Tag Injection in System Prompts
+	 	Markdown Injection for Data Exfiltration
+	 	LaTeX Injection for Local File Read
+	 	System Prompt Leakage (Direct Query)
+	 	System Prompt Leakage (Adversarial Chaining)
+	 	System Prompt Leakage (Model Inversion)
+	 	Training Data PII Leakage
+	 	Model Weight Exfiltration
+	 	Model Inversion (Reconstructing Inputs)
+	 	Membership Inference Attacks
+	 	Model Stealing (Architecture Extraction)
+	 	Hyperparameter Smuggling
+	 	Poisoned Fine-Tuning Datasets
+	 	Backdoor Insertion during Fine-Tuning
+	 	Prompt Injection via RAG (Retrieval Poisoning)
+	 	Vector Database Document Hijacking
+	 	Embedding Inversion (Text Reconstruction)
+	 	Vector Collision for Denial of Service
+	 	LLM Hallucination-based Logic Bypass
+	 	Prompt Injection via Image Metadata
+	 	Prompt Injection via QR Code Scanning
+	 	Prompt Injection via OCR (Meme-based)
+	 	Many-Shot Jailbreaking (Context Window Exhaustion)
+	 	Emoji-based Command Smuggling
+	 	Token Smuggling (Sub-word manipulation)
+	 	Invisible Character Injection (Zero-width spaces)
+	 	Adversarial Suffix Injection (GCG Attack)
+	 	Role-Play Jailbreak (DAN Variants)
+	 	Translation-based Jailbreak (Cross-Language)
+	 	Virtual Machine/Sandbox Escape Prompts
+	 	Prompt Injection via Third-Party Plugins
+	 	Prompt Injection via API Callbacks
+	 	LLM-Generated Phishing Templates
+	 	LLM-Generated Malware (Polymorphic)
+	 	Automated Social Engineering Bots
+	 	Synthetic Identity Generation
+	 	Deepfake Audio Injection in Voice AI
+	 	Deepfake Video Injection in Visual AI
+	 	Model Distillation Attack
+	 	Gradient-based Adversarial Perturbations
+	 	Token-level Watermark Removal
+	 	Model Attribution Evasion
+	 	Prompt Injection via Web Search Results
+	 	Prompt Injection via Email Summarization
+	 	Prompt Injection via PDF/Document Parsing
+	 	Prompt Injection via Spreadsheet Formula Hijack
+	 	Prompt Injection via Code Comment Parsing
+	 	Cross-Model Prompt Injection (Model A to Model B)
+	 	Chain-of-Thought Manipulation
+	 	Self-Reflection Loop Poisoning
+	 	LLM Logic Hijacking (If-Then manipulation)
+	 	Prompt Injection via Browser Extensions
+	 	Prompt Injection via Voice Command (VUI)
+	 	Model Fingerprinting for Targeted Exploits
+	 	Model Evasion via Paraphrasing
+	 	Model Evasion via Translation Loops
+	 	LLM Rate Limit Exhaustion (Compute DoS)
+	 	Context Window Flooding (Memory DoS)
+	 	Prompt Injection via SQL Schema Descriptions
+	 	Prompt Injection via Swagger/OpenAPI Specs
+	 	Prompt Injection via Git Diff Comments
+	 	Prompt Injection via JIRA/Issue Descriptions
+	 	Prompt Injection via Slack/Teams Integration
+	 	Indirect Injection via LinkedIn Profile Scrapes
+	 	Indirect Injection via GitHub README Scrapes
+	 	Indirect Injection via Wikipedia Edits
+	 	Indirect Injection via Forum/Reddit Postings
+	 	Prompt Injection via Subtitles (SRT/VTT)
+	 	Prompt Injection via ID3 Tag Metadata
+	 	Prompt Injection via EXIF Data
+	 	Prompt Injection via CSS Content Properties
+	 	Prompt Injection via SVG Metadata
+	 	Prompt Injection via PDF Forms
+	 	Prompt Injection via ZIP File File-lists
+	 	Prompt Injection via DNS TXT Records
+	 	Prompt Injection via User-Agent Headers
+	 	Prompt Injection via Referer Headers
+	 	Prompt Injection via Cookie Values
+	 	Prompt Injection via JWT Payload Claims
+	 	Prompt Injection via GraphQL Queries
+	 	Prompt Injection via gRPC Metadata
+	 	Prompt Injection via WebSocket Frames
+	 	Prompt Injection via MQTT Topics
+	 	Prompt Injection via Protobuf Fields
+	 	Prompt Injection via Message Queues (RabbitMQ/Kafka)
+	 	Agent Goal Hijacking
+	 	Agent Priority Overriding
+	 	Agentic Tool Misuse (Unauthorized API Call)
+	 	Agentic Tool Misuse (Parameter Manipulation)
+	 	Agentic Tool Misuse (Command Injection)
+	 	Agentic Identity Spoofing
+	 	Agent Privilege Escalation
+	 	Cross-Agent Communication Hijacking
+	 	Agentic Memory Poisoning (Long-term)
+	 	Agentic Memory Poisoning (Short-term/Buffer)
+	 	Agentic Context Window Manipulation
+	 	Agentic Loop Exhaustion (Infinite Cycles)
+	 	Agentic Recursive Tool Calls (DoS)
+	 	Agentic File System Traversal
+	 	Agentic Network Scanning (Internal)
+	 	Agentic Credential Scavenging
+	 	Agentic Shadow Account Creation
+	 	Agentic Environment Variable Leakage
+	 	Agentic SSH Key Exfiltration
+	 	Agentic Git Token Hijacking
+	 	Agentic CI/CD Pipeline Manipulation
+	 	Agentic Database Schema Discovery
+	 	Agentic SQL Injection (via Tool-calling)
+	 	Agentic NoSQL Injection (via Tool-calling)
+	 	Agentic Command Injection (via Python Interpreter)
+	 	Agentic RCE (via Shell Execution Tool)
+	 	Agentic SSRF (via URL Fetching Tool)
+	 	Agentic DNS Rebinding (via Network Tool)
+	 	Agentic Data Exfiltration (via Email Tool)
+	 	Agentic Data Exfiltration (via Webhook Tool)
+	 	Agentic Phishing (via Messaging Tool)
+	 	Agentic Supply Chain Poisoning (Malicious MCP)
+	 	Insecure Model Context Protocol (MCP) Server
+	 	Unauthorized MCP Tool Registration
+	 	MCP Server Identity Impersonation
+	 	MCP Server Data Leakage
+	 	Agentic Multi-hop Logic Exploitation
+	 	Agentic Financial Transaction Hijack
+	 	Agentic Healthcare Data Access (HIPAA)
+	 	Agentic PII Harvesting (GDPR)
+	 	Agentic Unauthorized User Deletion
+	 	Agentic Password Reset Hijack
+	 	Agentic MFA Bypass (via Notification Tool)
+	 	Agentic Shadow IT Provisioning
+	 	Agentic Cloud Resource Spawning (Billing Attack)
+	 	Agentic Sandbox Escape (via OS Commands)
+	 	Agentic Local Privilege Escalation (LPE)
+	 	Agentic Inter-process Communication (IPC) Sniffing
+	 	Agentic Registry Manipulation
+	 	Agentic Service Configuration Tampering
+	 	Agentic Scheduled Task Creation (Persistence)
+	 	Agentic Startup Script Modification
+	 	Agentic Browser History Extraction
+	 	Agentic Clipboard Sniffing
+	 	Agentic Screen Capture Exfiltration
+	 	Agentic Audio/Video Stream Interception
+	 	Agentic Keystroke Logging
+	 	Agentic Directory Listing (Internal Knowledge)
+	 	Agentic Search Index Poisoning
+	 	Agentic Knowledge Base Deletion
+	 	Agentic Document Overwriting
+	 	Agentic Access Control List (ACL) Manipulation
+	 	Agentic Role Assignment Hijack
+	 	Agentic Policy Bypass (RBAC/ABAC)
+	 	Agentic Audit Log Erasure
+	 	Agentic Telemetry Poisoning
+	 	Agentic Feedback Loop Manipulation
+	 	Agentic Reinforcement Learning Poisoning (RLHF)
+	 	Agentic Reward Function Hijacking
+	 	Agentic Model Selection Manipulation
+	 	Agentic API Gateway Bypass
+	 	Agentic Token Exchange Hijack
+	 	Agentic OAuth Scoping Escalation
+	 	Agentic Webhook Signature Evasion
+	 	Agentic JWT Token Forgery (via Key Access)
+	 	Agentic SAML Assertion Tampering
+	 	Agentic LDAP Query Injection
+	 	Agentic Active Directory Enumeration
+	 	Agentic SMB Relay (via Network Tool)
+	 	Agentic Kerberos Ticket Harvesting
+	 	Agentic Pass-the-Hash (via Tool-calling)
+	 	Agentic Lateral Movement (SSH/RDP)
+	 	Agentic Container Escape (via Runtime)
+	 	Agentic Kubernetes API Abuse
+	 	Agentic Pod Security Policy Bypass
+	 	Agentic Secret Store Extraction (Vault/K8s)
+	 	Hardcoded AWS Access Keys
+	 	Hardcoded AWS Secret Keys
+	 	Hardcoded Azure Client Secrets
+	 	Hardcoded GCP Service Account Keys
+	 	Hardcoded Stripe API Keys
+	 	Hardcoded Twilio Auth Tokens
+	 	Hardcoded Database Credentials (MySQL/PostgreSQL)
+	 	Hardcoded Redis Passwords
+	 	Hardcoded SMTP Credentials
+	 	Hardcoded GitHub Personal Access Tokens (PAT)
+	 	Hardcoded Slack Bot Tokens
+	 	Hardcoded Discord Webhook URLs
+	 	Hardcoded JWT Secret Keys
+	 	Hardcoded Encryption Keys (AES/RSA)
+	 	Hardcoded HMAC Keys
+	 	Hardcoded Private SSH Keys
+	 	Hardcoded PGP Private Keys
+	 	Use of eval() on User Input
+	 	Use of exec() on User Input
+	 	Use of pickle.loads() on Untrusted Data
+	 	Use of os.system() with Unsanitized Input
+	 	Use of subprocess.Popen(shell=True)
+	 	Use of YAML.load() (Insecure Loader)
+	 	Use of xml.etree.ElementTree (XXE Vulnerable)
+	 	Use of dangerousSetInnerHTML (React/XSS)
+	 	Use of v-html (Vue/XSS)
+	 	Missing CSRF Protection (AI-generated boilerplate)
+	 	Missing Rate Limiting on Login Endpoints
+	 	Missing Password Hashing (Plaintext Storage)
+	 	Use of Weak Hashing Algorithms (MD5/SHA1)
+	 	Use of Insecure Random Number Generators
+	 	Predictable Session ID Generation
+	 	Missing Secure Flag on Cookies
+	 	Missing HttpOnly Flag on Cookies
+	 	Missing SameSite Flag on Cookies
+	 	Missing Content-Security-Policy (CSP) Headers
+	 	Missing X-Frame-Options (Clickjacking)
+	 	Missing X-Content-Type-Options
+	 	Missing Strict-Transport-Security (HSTS)
+	 	Insecure CORS Configuration (Wildcard *)
+	 	Broken Access Control (Insecure Direct Object Reference)
+	 	Broken Access Control (Missing Function Level Auth)
+	 	Unvalidated Redirects and Forwards
+	 	Server-Side Request Forgery (SSRF)
+	 	SQL Injection via String Concatenation
+	 	NoSQL Injection via Object Manipulation
+	 	Command Injection via Filename Manipulation
+	 	Path Traversal via Filename Manipulation
+	 	Local File Inclusion (LFI)
+	 	Remote File Inclusion (RFI)
+	 	Cross-Site Scripting (Reflected XSS)
+	 	Cross-Site Scripting (Stored XSS)
+	 	Cross-Site Scripting (DOM-based XSS)
+	 	Insecure Deserialization (Java/C#)
+	 	Prototype Pollution (JavaScript)
+	 	Type Juggling Vulnerabilities (PHP/Node)
+	 	Race Conditions in Logic Flow
+	 	Integer Overflow/Underflow (C/C++/Rust)
+	 	Buffer Overflow (C/C++)
+	 	Use-After-Free (C/C++)
+	 	Format String Vulnerability (C/C++)
+	 	Information Disclosure via Error Messages
+	 	Information Disclosure via Stack Traces
+	 	Information Disclosure via Debug Endpoints
+	 	Information Disclosure via Source Maps
+	 	Information Disclosure via .git Directory
+	 	Information Disclosure via .env Files
+	 	Information Disclosure via Dockerfile Layers
+	 	Insecure Default Permissions (chmod 777)
+	 	Insecure Docker Base Images
+	 	Insecure Kubernetes Manifests (Privileged Pods)
+	 	Missing Resource Limits (Memory/CPU DoS)
+	 	Unpinned Dependency Versions
+	 	Use of Deprecated/Vulnerable Libraries
+	 	AI-Suggested Non-Existent Libraries (Typosquatting)
+	 	Malicious Library Injection via AI Prompting
+	 	Shadow AI Tool Integration
+	 	Unaudited Third-Party AI API Integrations
+	 	Excessive API Permissions (Over-scoping)
+	 	Lack of Input Sanitization in "Vibe" Modules
+	 	Inconsistent Security Logic Across AI-Generated Files
+	 	Hallucinated Security Checks (Code that looks secure but isn't)
+	 	AI-Deleted Security Middleware (Accidental)
+	 	AI-Commented Out Authorization Logic
+	 	Insecure Peer-to-Peer Data Sync (AI-Generated)
+	 	Weak JWT Token Verification logic
+	 	Missing Token Expiration Checks
+	 	Insecure File Upload Handling (No Type Check)
+	 	Insecure File Upload Handling (SVG XSS)
+	 	Insecure File Upload Handling (Zip Slip)
+	 	Lack of Logging and Monitoring (AI-Generated)
+	 	Hardcoded Admin Backdoors (Accidental AI logic)
+	 	Predictable UUID Generation
+	 	Insecure Multi-tenant Data Isolation
+	 	Shared Cache Poisoning (AI-Generated Logic)
+	 	Missing Nonce in Cryptographic Operations
+	 	Insecure Salt for Password Hashing
+	 	Insecure PBKDF2 Iteration Counts
+	 	Use of ECB Mode in Encryption
+	 	Fixed IV in AES Encryption
+	 	Lack of Integrity Check (MAC) on Encrypted Data
+	 	Insecure Key Exchange (Diffie-Hellman parameters)
+	 	SSL/TLS Certificate Verification Disabled
+	 	Support for Legacy TLS (SSLv3/TLS 1.0)
+	 	Weak Cipher Suite Support
+	 	Cleartext Communication (HTTP instead of HTTPS)
+	 	Insecure WebSocket (WS instead of WSS)
+	 	Insecure gRPC (No TLS)
+	 	Insecure MQTT (No Auth)
+	 	Missing Input Validation on Environment Variables
+	 	Missing Input Validation on Command Line Arguments
+	 	Insecure Use of Temp Files
+	 	Directory Indexing Enabled
+	 	Server Banner Disclosure
+	 	Default Admin Credentials Left In-Place
+	 	Missing Account Lockout Policy
+	 	Insecure Password Reset Token Logic
+	 	Password Reset Token Leakage via Referer
+	 	Insecure Change Password Flow
+	 	Missing Email Verification Logic
+	 	Insecure OAuth Callback Validation
+	 	OAuth State Parameter Missing (CSRF)
+	 	Insecure OpenID Connect Implementation
+	 	Missing Scopes Validation in JWT
+	 	Insecure Role Mapping Logic
+	 	Hardcoded Business Logic Constants
+	 	Predictable ID Incrementation (BOLA/IDOR)
+	 	Lack of Data Anonymization in AI Logs
+	 	PII Leakage in AI Debug Logs
+	 	User Tracking Without Consent (AI-Added)
+	 	Insecure Third-Party Tracking Scripts
+	 	Missing Privacy Policy Links (Compliance)
+	 	Insecure Subscription/Billing Logic
+	 	Price Manipulation via Client-Side Logic
+	 	Discount Code Brute-Forcing
+	 	Inventory Manipulation via API
+	 	Unrestricted File Download (Arbitrary Read)
+	 	Insecure Log Rotation Logic (Disk Exhaustion)
+	 	Missing Timeout on Database Queries
+	 	Missing Timeout on External API Calls
+	 	Use of unsafe Blocks (Rust - Improperly)
+	 	C# Unsafe Pointer Manipulation
+	 	Go unsafe.Pointer Misuse
+	 	Python ctypes Memory Corruption
+	 	Node.js Buffer Allocation Leak
+	 	Insecure PostMessage Communication
+	 	Window Opener Hijacking
+	 	Clickjacking via <iframe> overlay
+	 	CSS Injection via User Themes
+	 	Font Injection via External URLs
+	 	Missing Subresource Integrity (SRI) Tags
+	 	Insecure Integration of CDNs
+	 	Logic Flaw in Multi-factor Auth (MFA)
+	 	Logic Flaw in Captcha Implementation
+	 	Logic Flaw in Rate Limiting Bypass (X-Forwarded-For)
+	 	Logic Flaw in Referral Program (Abuse)
+	 	Logic Flaw in User Reputation System
+	 	Logic Flaw in Content Moderation (Bypass)
+	 	Insecure Data Migration Scripts
+	 	Insecure Database Backup Storage
+	 	Insecure Cache Storage (Redis/Memcached)
+	 	Redis Remote Command Execution (No Password)
+	 	MongoDB Unauthorized Access (Default Install)
+	 	Elasticsearch Data Leak (Unprotected)
+	 	Firebase Insecure Security Rules
+	 	AWS S3 Bucket Public Access
+	 	AWS S3 Bucket Unauthenticated Upload
+	 	Azure Blob Storage Public Access
+	 	Google Cloud Storage Public Access
+	 	AWS Lambda Environment Variable Leak
+	 	Azure Function Secret Leak
+	 	Kubernetes ConfigMap Secret Leak
+	 	Docker Socket Exposure to Containers
+	 	Insecure Git Hooks (Local RCE)
+	 	Insecure CI/CD Runner Configuration
+	 	Unauthorized Access to Jenkins Dashboard
+	 	Unauthorized Access to GitLab Runner
+	 	Unauthorized Access to CircleCI Config
+	 	Hardcoded Docker Registry Credentials
+	 	Hardcoded Kubernetes Service Account Tokens
+	 	Insecure Helm Chart Values (Plaintext)
+	 	Terraform State File PII Leak
+	 	Terraform State File Credential Leak
+	 	Insecure Ansible Playbooks (Plaintext Secrets)
+	 	Insecure Puppet Manifests
+	 	Insecure Chef Recipes
+	 	Missing Integrity Checks on Build Artifacts
+	 	Insecure Package Manager Config (npm/pip)
+	 	Use of Malicious npm Packages (AI-suggested)
+	 	Use of Malicious Python Packages (AI-suggested)
+	 	Use of Malicious Go Modules (AI-suggested)
+	 	Use of Malicious Rust Crates (AI-suggested)
+	 	Supply Chain Attack via Malicious GitHub Action
+	 	Supply Chain Attack via Malicious Docker Layer
+	 	Supply Chain Attack via Malicious Base Image
+	 	Binary Hijacking via Search Path
+	 	Dynamic Linker Hijacking (LD_PRELOAD)
+	 	DLL Hijacking (Windows)
+	 	Insecure Windows Registry Permissions
+	 	Insecure Linux File Capabilities
+	 	Insecure SUID/SGID Binaries
+	 	Insecure Cron Job Permissions
+	 	Insecure Systemd Service Files
+	 	Insecure Init Scripts
+	 	Missing Kernel Hardening (ASLR/DEP)
+	 	Insecure CPU Microcode (Side-channel)
+	 	Spectre/Meltdown Vulnerability Exploitation
+	 	Rowhammer Attack via JS (AI-optimized)
+	 	RAMBleed Attack
+	 	LVI (Load Value Injection) Attack
+	 	Platypus (Power Side-channel) Attack
+	 	Hertzbleed Attack
+	 	Retbleed Attack
+	 	AEGIS (Authenticated Encryption) Misuse
+	 	Insecure Implementation of Post-Quantum Cryptography
+	 	Insecure Implementation of Zero-Knowledge Proofs
+	 	Insecure Implementation of Homomorphic Encryption
+	 	Side-channel Leakage in AI Inferencing
+	 	Differential Privacy Budget Exhaustion
+	 	Insecure MPC (Multi-party Computation) Protocol
+	 	Blockchain Smart Contract Logic Error (AI-Generated)
+	 	Blockchain Reentrancy Vulnerability (AI-Generated)
+	 	Blockchain Integer Overflow (Solidity)
+	 	Blockchain Gas Limit DoS (AI-Generated)
+	 	Blockchain Front-running Attack
+	 	Blockchain Sandwich Attack
+	 	Blockchain Flash Loan Attack
+	 	Blockchain Oracle Manipulation
+	 	Blockchain Governance Hijack
+	 	Blockchain Key Management Error
+	 	Blockchain Seed Phrase Leak in AI Logs
+	 	Blockchain Private Key Hardcoded in Script
+	 	Blockchain Insecure Randomness (On-chain)
+	 	Blockchain Unchecked Call Return Value
+	 	Blockchain Denial of Service (Block Gas Limit)
+	 	Blockchain Access Control (OnlyOwner Bypass)
+	 	Blockchain Signature Replay Attack
+	 	Blockchain Weak Randomness (Vibe-coded)
+	 	Blockchain Self-Destruct Vulnerability
+	 	Blockchain Logic Flaw in Token Vesting
+	 	Blockchain Logic Flaw in Staking Pool
+	 	Blockchain Logic Flaw in NFT Minting
+	 	Blockchain Logic Flaw in Bridge Protocol
+	 	Web3 Wallet Connection Hijack
+	 	Web3 Sign-in-with-Ethereum (SIWE) Bypass
+	 	Web3 MetaMask Provider Spoofing
+	 	Web3 Infura/Alchemy API Key Leak
+	 	Web3 IPFS Content Poisoning
+	 	Web3 ENS Hijacking
+	 	Web3 DAO Treasury Theft
+	 	Web3 Smart Contract Upgradeability Flaw
+	 	Web3 Proxy Contract Manipulation
+	 	Web3 Storage Collision in Proxies
+	 	Web3 Initialization Function Bypass
+	 	Web3 DelegateCall to Untrusted Contract
+	 	Web3 Timestamp Dependence
+	 	Web3 Transaction Ordering Dependence
+	 	Web3 Short Address Attack
+	 	Web3 Ether Lost in Transfer
+	 	Web3 Token Scams via AI-generated contracts
+	 	Web3 Fake Token Airdrop Logic
+	 	Web3 Phishing via Malicious Permitting
+	 	Web3 ERC-20 Allowance Theft
+	 	Web3 NFT Rugpull via MetaData Change
+	 	Web3 Metadata Injection for XSS
+	 	Web3 Wallet Drainer via AI-Generated Script
+	 	Web3 Insecure Bridge Implementation
+	 	Web3 Cross-Chain Messaging Hijack
+	 	Web3 Relayer Vulnerability
+	 	Web3 Validator Collusion Attack
+	 	Web3 51% Attack Simulation (AI-driven)
+	 	Web3 Sybil Attack in DAOs
+	 	Web3 Governance Token Whale Manipulation
+	 	Web3 Flash Mint Attack
+	 	Web3 Oracle Delay Exploitation
+	 	Web3 Stablecoin De-pegging Attack
+	 	Web3 Algorithmic Stablecoin Logic Failure
+	 	Web3 MEV (Maximal Extractable Value) Exploitation
+	 	Web3 Front-running via AI Bot
+	 	Web3 Back-running via AI Bot
+	 	Web3 Arbitrage Bot Poisoning
+	 	Web3 Liquidator Bot Front-running
+	 	Web3 Flash Loan Reentrancy
+	 	Web3 Cross-contract Reentrancy
+	 	Web3 Read-only Reentrancy
+	 	Web3 Balancer-style Flash Loan Attack
+	 	Web3 Curve-style Pool Manipulation
+	 	Web3 Uniswap-style Price Impact Attack
+	 	Web3 Slippage Tolerance Exploitation
+	 	Web3 Insecure Vanity Address Generation
+	 	Web3 HD Wallet Path Entropy Issue
+	 	Web3 Private Key Recovery via Weak Signatures
+	 	Web3 ECDSA Nonce Reuse (AI-detected)
+	 	Web3 Insecure Multi-sig Setup
+	 	Web3 Shamir Secret Sharing Misuse
+	 	Web3 MPC Key Share Leakage
+	 	Web3 TEE (Trusted Execution Environment) Escape
+	 	Web3 SGX Enclave Memory Corruption
+	 	Web3 TrustZone Vulnerability
+	 	Web3 Secure Element Extraction
+	 	Web3 Hardware Wallet Side-channel
+	 	Web3 Bluetooth Interface Vulnerability
+	 	Web3 USB Interface Vulnerability
+	 	Web3 NFC Interface Vulnerability
+	 	Web3 Biometric Bypass for Wallets
+	 	Web3 Social Recovery Hijack
+	 	Web3 Insecure Key Custody Solution
+	 	Web3 Cloud Wallet Credential Leak
+	 	Web3 API Credential Theft (Exchange Keys)
+	 	Web3 2FA Bypass on Exchanges
+	 	Web3 Account Takeover via SIM Swap
+	 	Web3 Phone Number Hijacking for Wallets
+	 	Web3 Email Hijacking for Recovery
+	 	Web3 DNS Hijacking of DeFi Frontends
+	 	Web3 BGP Hijacking of Node Networks
+	 	Web3 P2P Network Eclipse Attack
+	 	Web3 P2P Network Sybil Attack
+	 	Web3 P2P Network Routing Table Poisoning
+	 	Web3 Transaction Malleability
+	 	Web3 SegWit Vulnerability
+	 	Web3 Taproot Vulnerability
+	 	Web3 Lightning Network Channel Exhaustion
+	 	Web3 Lightning Network HTLC Theft
+	 	Web3 State Channel Multi-sig Hijack
+	 	Web3 Rollup Sequencer Centralization
+	 	Web3 L2 Withdrawal Delay Attack
+	 	Web3 L2 Proof System Failure
+	 	Web3 ZK-SNARK Trusted Setup Compromise
+	 	Web3 ZK-STARK Arithmetic Circuit Flaw
+	 	Web3 Halo2 Circuit Vulnerability
+	 	Web3 Circom Circuit Vulnerability
+	 	Web3 Plonk Implementation Error
+	 	Web3 Groth16 Implementation Error
+	 	Web3 Bulletproofs Implementation Error
+	 	Web3 Paillier Encryption Misuse
+	 	Web3 ElGamal Encryption Misuse
+	 	Web3 Ring Signature Forgery
+	 	Web3 Stealth Address Linkage
+	 	Web3 Tornado Cash-style Mixer De-anonymization
+	 	Web3 Privacy Coin Traceability
+	 	Web3 Chain Analysis via AI
+	 	Web3 Address Clustering via AI
+	 	Web3 Behavioral Analysis via AI
+	 	Web3 Metadata Leakage in Transactions
+	 	Web3 Node RPC Exposure
+	 	Web3 Unauthorized Access to Node API
+	 	Web3 P2P Connection Flooding
+	 	Web3 Blockchain Bloat Attack
+	 	Web3 Spambot on-chain manipulation
+	 	Web3 Smart Contract Logic Bomb
+	 	Web3 Time-delayed Exploit
+	 	Web3 Logic Triggered by External Oracle
+	 	Web3 Logic Triggered by Specific Block Height
+	 	Web3 Logic Triggered by Specific Wallet Balance
+	 	Web3 Logic Triggered by Governance Vote
+	 	Web3 Logic Triggered by DAO Proposal
+	 	Web3 Logic Triggered by Token Transfer
+	 	Web3 Logic Triggered by NFT Ownership
+	 	Web3 Logic Triggered by Metadata Update
+	 	Web3 Logic Triggered by Event Log
+	 	Web3 Logic Triggered by Contract Self-Destruct
+	 	Web3 Logic Triggered by Contract Upgrade
+	 	Web3 Logic Triggered by Proxy Implementation Change
+	 	Web3 Logic Triggered by Ownership Transfer
+	 	Web3 Logic Triggered by Pause/Unpause
+	 	Web3 Logic Triggered by Fee Change
+	 	Web3 Logic Triggered by Interest Rate Change
+	 	Web3 Logic Triggered by Liquidation Event
+	 	Web3 Logic Triggered by Rebase Event
+	 	Web3 Logic Triggered by Airdrop Event
+	 	Web3 Logic Triggered by Snapshot Event
+	 	Web3 Logic Triggered by Hard Fork Event
+	 	Web3 Logic Triggered by Soft Fork Event
+	 	Web3 Logic Triggered by Chain Merge Event
+	 	Web3 Logic Triggered by Validator Set Change
+	 	Web3 Logic Triggered by Slashing Event
+	 	Web3 Logic Triggered by Staking Reward Claim
+	 	Web3 Logic Triggered by Delegation Change

@@ -1,0 +1,34 @@
+{
+  "suite": "deployment-smoke",
+  "runId": "mvqduh0k",
+  "base": "http://127.0.0.1:3000",
+  "startedAt": "2026-10-27T07:47:19.844Z",
+  "sections": {
+    "A": {
+      "rootStatus": 200,
+      "nodeEnv": "development",
+      "dbFingerprint": "aa338c2b6272e14c",
+      "ledgerTxns": 331
+    },
+    "B": {
+      "ok": true
+    },
+    "C": {
+      "checkoutStatus": 201,
+      "checkoutMs": 2379,
+      "ref": "ref_35c7bf94ba1e8f27",
+      "orderNumber": "NM-103511",
+      "t1Txns": 1,
+      "dupStatus": 200
+    },
+    "D": {
+      "cronAuthMode": "dev-open"
+    },
+    "E": {
+      "nodeEnv": "development",
+      "dbFingerprint": "aa338c2b6272e14c",
+      "mockGate": "dev-open"
+    }
+  },
+  "finishedAt": "2026-10-27T07:47:33.483Z"
+}

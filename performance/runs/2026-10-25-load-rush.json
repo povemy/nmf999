@@ -1,0 +1,49 @@
+{
+  "scenario": "rush",
+  "runId": "mvnvnbfx",
+  "startedAt": "2026-10-25T13:42:20.589Z",
+  "env": {
+    "mode": "next-dev(turbopack)",
+    "generator": "same-box",
+    "db": "supabase-session-pooler"
+  },
+  "results": {
+    "latency": {
+      "n": 100,
+      "min": 1687,
+      "p50": 1922,
+      "p95": 7034,
+      "p99": 7698,
+      "max": 7840,
+      "mean": 3322
+    },
+    "statuses": {
+      "201": 32,
+      "503": 68
+    },
+    "errorCodes": {
+      "CHECKOUT_BUSY": 68
+    },
+    "wallMs": 7843,
+    "attemptsPerSec": 12.8,
+    "completedOrders": 32,
+    "ordersPerMin": 245,
+    "correctness": {
+      "stockBefore": 60,
+      "stockAfter": 28,
+      "stockNeverNegative": true,
+      "stockEqualsZeroAfterSellout": false,
+      "ordersCreated": 32,
+      "inventoryLogs": 32,
+      "orderItemQtySum": 32,
+      "oversell": false
+    },
+    "connections": {
+      "maxServerSessions": 21,
+      "maxActiveQueries": 7,
+      "maxIdleInTx": 6,
+      "samples": 27
+    }
+  },
+  "finishedAt": "2026-10-25T13:42:39.608Z"
+}

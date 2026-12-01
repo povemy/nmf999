@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NOMOFEE — offline</title>
+<!-- G1.4 (GROUNDWORK-ROADMAP.md "PWA baseline") — served by the service
+     worker (public/sw.js) when a navigation fails with no network. Fully
+     self-contained: inline styles only, ZERO external references, so it
+     renders from the precache exactly as written. The auto-reload loop makes
+     recovery hands-free the moment connectivity returns. -->
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    min-height: 100dvh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+    background: #fafeff;
+    color: #0b2229;
+  }
+  @media (prefers-color-scheme: dark) {
+    body { background: #0b2229; color: #eaf6fa; }
+    .card { background: #10303a !important; }
+    .muted { color: #9fb9c0 !important; }
+    .mark { background: #88d1ea !important; color: #001f28 !important; }
+    .retry { background: #88d1ea !important; color: #001f28 !important; }
+  }
+  .card {
+    background: #ffffff;
+    border-radius: 16px;
+    box-shadow: 0 12px 40px rgba(11, 34, 41, .08);
+    max-width: 420px;
+    width: 100%;
+    padding: 32px 28px;
+    text-align: center;
+  }
+  .mark {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 56px; height: 56px; border-radius: 14px;
+    background: #004b5c; color: #ffffff;
+    font-weight: 800; font-size: 22px; letter-spacing: .08em;
+    margin-bottom: 20px;
+  }
+  h1 { font-size: 20px; font-weight: 700; margin-bottom: 8px; }
+  .muted { color: #5c7a82; font-size: 14px; line-height: 1.55; margin-bottom: 24px; }
+  .retry {
+    display: inline-block; border: 0; border-radius: 10px; cursor: pointer;
+    background: #004b5c; color: #ffffff;
+    font-size: 14px; font-weight: 600;
+    padding: 12px 28px;
+  }
+  .retry:focus-visible { outline: 3px solid #88d1ea; outline-offset: 2px; }
+  .status { margin-top: 16px; font-size: 12px; color: #5c7a82; min-height: 16px; }
+</style>
+</head>
+<body>
+<main class="card" role="main">
+  <div class="mark" aria-hidden="true">N</div>
+  <h1>You&rsquo;re offline</h1>
+  <p class="muted">
+    NOMOFEE can&rsquo;t reach the network right now. Your cart, vouchers and
+    account are safe &mdash; this page will reload automatically the moment the
+    connection returns.
+  </p>
+  <button class="retry" type="button" onclick="retry()">Try again</button>
+  <p class="status" id="status" role="status" aria-live="polite"></p>
+</main>
+<script>
+  // Hands-free recovery: poll connectivity cheaply and reload the REAL app
+  // shell (not this fallback) as soon as any request succeeds.
+  var statusEl = document.getElementById("status");
+  function retry() {
+    statusEl.textContent = "Checking connection\u2026";
+    probe();
+  }
+  function probe() {
+    fetch("/", { method: "HEAD", cache: "no-store" })
+      .then(function () { window.location.replace("/"); })
+      .catch(function () {
+        statusEl.textContent = "Still offline \u2014 will keep trying.";
+        window.setTimeout(probe, 4000);
+      });
+  }
+  window.addEventListener("online", function () { window.location.replace("/"); });
+  // Start the quiet probe immediately (no message until the first failure).
+  fetch("/", { method: "HEAD", cache: "no-store" })
+    .then(function () { window.location.replace("/"); })
+    .catch(function () { window.setTimeout(probe, 4000); });
+</script>
+</body>
+</html>

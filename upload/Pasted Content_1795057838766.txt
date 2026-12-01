@@ -1,0 +1,1005 @@
+# MASTER ENGINEERING TASK — Resolve Intermittent IDE Preview Loading, JavaScript Chunk Delivery Stalls & Homepage Hydration Failures
+
+## 1. Mission and objective
+
+We are experiencing an intermittent problem when opening our Next.js web application through the IDE's hosted preview browser.
+
+Previously, the homepage loaded perfectly and consistently. The homepage, navigation, interactive controls, and marketplace content appeared immediately whenever the project was opened through the IDE browser.
+
+Recently, this behavior has deteriorated.
+
+The preview sometimes displays only the static site shell, including the basic header and footer, while interactive components and the main homepage content remain blank or stuck in loading states. The preview browser may then repeatedly refresh itself before eventually recovering.
+
+I have attached `Issue1.md`, which contains the original incident report, environment information, verified measurements, server logs, investigations, existing mitigations, and the current root-cause hypothesis.
+
+**Read the entire attached Issue1.md before making any changes. Treat its measurements and observations as the established investigation baseline. Do not repeat investigations unnecessarily or discard previously verified findings.**
+
+Your mission is to:
+
+1. Identify and validate the actual cause of the intermittent preview failures.
+2. Separate normal local development from the IDE preview runtime.
+3. Introduce an optimized production-mode preview environment.
+4. Preserve our existing direct development workflow and HMR functionality.
+5. Improve the preview's startup reliability and recovery behavior.
+6. Verify the entire application through the actual IDE preview browser.
+7. Document every change, test result, limitation, and remaining risk.
+
+This is an infrastructure and application delivery reliability task, NOT a homepage redesign.
+
+Do not redesign, rewrite, simplify, or remove existing homepage features to make the problem disappear.
+
+---
+
+# 2. Existing environment and confirmed findings
+
+The environment described in the incident report includes:
+
+- Next.js 16.4.6.
+- React 19.
+- App Router.
+- TypeScript.
+- Tailwind CSS 4.
+- Turbopack development mode.
+- Next.js development server currently running on port 3000.
+- Local Caddy reverse proxy on port 81.
+- Caddy forwarding traffic to the Next.js server.
+- An external platform proxy chain.
+- An opaque-origin sandboxed iframe used by the IDE preview browser.
+- Remote PostgreSQL database.
+- Application APIs served by the same application origin.
+
+The following findings have already been verified:
+
+1. The origin can return the complete homepage HTML in approximately 40–50 ms.
+2. Direct Chromium access to localhost successfully renders and hydrates the application.
+3. The same application intermittently fails through the IDE preview browser.
+4. Small requests and API requests generally work even during a failure episode.
+5. Large JavaScript resource transfers, including approximately 1 MB development chunks, are associated with the failures.
+6. Some failed preview sessions receive the HTML shell but make no subsequent normal application data requests.
+7. The application eventually recovers after a fresh navigation.
+8. Existing watchdogs, recovery mechanisms, Caddy adjustments, CSP changes, and development-mode compatibility patches have improved recovery but have not eliminated the underlying episodes.
+
+The current leading hypothesis is that the preview platform's intermediate proxy chain intermittently holds or slows large development-mode JavaScript responses.
+
+However, do not treat this hypothesis as conclusively established. Validate it against actual browser evidence.
+
+Do not waste time investigating PostgreSQL capacity, rewriting database access, or changing application business logic unless new evidence specifically connects those areas to the failure.
+
+---
+
+# 3. Mandatory operating principles
+
+These requirements are non-negotiable.
+
+### A. Preserve normal development
+
+Our existing development workflow must remain available.
+
+Normal development should continue to use:
+
+- `next dev`
+- Turbopack
+- HMR
+- Existing localhost development access
+- Existing development environment variables
+- Existing debugging capabilities
+
+Do not replace our entire development environment with production mode.
+
+### B. Introduce a separate IDE preview runtime
+
+The IDE preview should ideally use an optimized production build instead of serving development-mode JavaScript bundles.
+
+The desired architecture is:
+
+- Development server: port 3000.
+- Production preview server: port 3001.
+- Caddy: existing externally exposed port 81.
+- Caddy routes preview traffic to the production preview server on port 3001.
+- Both Next.js servers remain independently configured.
+- Only Caddy's existing external port is exposed to the platform.
+
+Port 3001 must remain internal/local and should not become another externally exposed port.
+
+Do not assume this architecture can be implemented without checking the existing Caddy and supervisor configurations.
+
+### C. Do not interfere with existing application features
+
+Preserve:
+
+- All homepage components.
+- All public routes.
+- Buyer functionality.
+- Seller functionality.
+- Admin functionality.
+- Authentication.
+- Session management.
+- Shopping cart.
+- Wishlist.
+- Search.
+- Product pages.
+- Checkout.
+- Payment integrations.
+- Existing API routes.
+- Supabase connections.
+- Existing real-time functionality and auxiliary services.
+- Existing image and asset delivery.
+- Existing Caddy routing and websocket forwarding.
+
+Do not remove features simply because they are inconvenient for production preview.
+
+### D. Evidence before assumptions
+
+Every important diagnosis must be supported by actual evidence.
+
+Distinguish between:
+
+- Confirmed findings.
+- Strongly supported hypotheses.
+- Unverified assumptions.
+- Issues that cannot be tested in the current environment.
+
+Never report that something works merely because a configuration file looks correct or a build succeeds.
+
+---
+
+# 4. Phase One — Full technical reconnaissance and baseline audit
+
+Before modifying anything, inspect the existing project.
+
+Inspect at least:
+
+1. `package.json` and lockfile.
+2. Current Next.js and React versions.
+3. `next.config.*`.
+4. Existing Caddy configuration.
+5. Existing development server startup scripts.
+6. Existing supervisor and watchdog scripts.
+7. `NODE_OPTIONS` configuration.
+8. The Next.js cross-site development compatibility patch.
+9. Existing CSP and security header implementation.
+10. Existing CORS and `Origin: null` handling.
+11. `src/proxy.ts`, middleware, or equivalent request-processing logic.
+12. Root application layout.
+13. Homepage loading and hydration architecture.
+14. Existing client-side startup instrumentation.
+15. Existing recovery watchdog.
+16. Existing chunk retry loader.
+17. Existing render-error recovery boundary.
+18. Existing iframe recovery mechanism.
+19. Environment variable loading and runtime configuration.
+20. Existing API endpoints used during homepage startup.
+21. Any auxiliary servers, real-time services, or websocket routes.
+
+Do not assume the project paths or implementation match the incident report exactly. Verify them.
+
+### Produce an architecture map
+
+Document the current request flow:
+
+`IDE Preview Browser → External Platform Proxy → Caddy → Next.js → Application APIs / Database`
+
+Identify which process handles each stage and which configuration controls it.
+
+Also identify any secondary request paths that could affect preview loading.
+
+### Establish a baseline
+
+Before modifications, record:
+
+- Homepage response time.
+- HTML transfer size.
+- Initial JavaScript resource sizes.
+- Resource request completion times.
+- JavaScript request failures.
+- Hydration completion time.
+- Homepage content-rendering time.
+- Browser console errors.
+- Browser page errors.
+- API response times.
+- Existing server memory and CPU consumption.
+- Existing process memory consumption.
+- Available disk space.
+
+Run separate tests through:
+
+A. Direct localhost development access.
+
+B. Actual IDE preview browser.
+
+Do not confuse these two environments.
+
+Save the results in:
+
+`PREVIEW_STABILITY_AUDIT.md`
+
+---
+
+# 5. Phase Two — Improve diagnostics and confirm the failure mechanism
+
+We need substantially better visibility into what happens when the preview gets stuck.
+
+Do not introduce another large monitoring framework.
+
+Use lightweight browser instrumentation and the existing application architecture.
+
+## 5.1 Introduce explicit application startup milestones
+
+Establish three distinct milestones:
+
+**Milestone 1 — HTML parsed**
+
+Capture `DOMContentLoaded` and record the timestamp.
+
+**Milestone 2 — Client instrumentation started**
+
+Use Next.js `instrumentation-client.ts` if supported by the installed version and existing project structure.
+
+The purpose is to determine whether client-side JavaScript has begun executing.
+
+**Milestone 3 — React hydration completed**
+
+Introduce or adapt a very small client-side startup component that records a hydration-complete marker after React has mounted and its effect has run.
+
+Use a clear diagnostic marker, for example:
+
+`window.__APP_HYDRATED__ = true`
+
+The marker must not be treated as evidence that every individual component or API request has successfully loaded. It only indicates that the designated application hydration milestone was reached.
+
+Record timestamps for all three milestones.
+
+## 5.2 Capture relevant browser failures
+
+Add lightweight development/preview diagnostic listeners for:
+
+- `window.error`
+- `unhandledrejection`
+- `securitypolicyviolation`
+- Script load/error events where observable.
+- Relevant navigation and resource timing events.
+
+Use `PerformanceObserver` to record completed network resources, particularly:
+
+- Initial JavaScript chunks.
+- React and React DOM chunks.
+- Next.js runtime resources.
+- Module preload resources.
+- RSC requests.
+- Homepage API requests.
+
+Record, where available:
+
+- Request URL.
+- Resource type.
+- Initiator.
+- Start time.
+- Duration.
+- Transfer size.
+- Encoded body size.
+- Decoded body size.
+- Response status, when available through an appropriate mechanism.
+- Completion or failure classification.
+
+Do not claim that Resource Timing can measure the live download progress of an unfinished JavaScript request. It cannot reliably provide that information.
+
+For pending requests, use browser network inspection or controlled fetch diagnostics when possible.
+
+## 5.3 Distinguish JavaScript delivery from application failures
+
+During a failed preview session, determine which of the following situations actually occurs:
+
+1. JavaScript requests remain pending.
+2. JavaScript requests fail.
+3. JavaScript requests return 200 but cannot execute.
+4. JavaScript requests complete, but React does not hydrate.
+5. Hydration completes, but homepage APIs fail.
+6. Hydration and API calls succeed, but individual components do not render.
+
+Also investigate RSC responses independently from JavaScript chunks.
+
+Do not assume that every blank page is caused by a stalled JavaScript chunk.
+
+## 5.4 Inspect the partially rendered header
+
+This is particularly important.
+
+The existing investigation reports that the basic navigation appears, while the account, cart, wishlist, and search components are missing.
+
+During a failed preview:
+
+- Inspect the actual DOM.
+- Determine whether those elements exist but are hidden.
+- Determine whether they are absent entirely.
+- Inspect their computed CSS.
+- Inspect conditional rendering.
+- Inspect dynamic imports.
+- Inspect hydration-dependent state.
+- Inspect their server-rendered HTML.
+
+Remember that Next.js Client Components can be prerendered into the initial HTML. The `"use client"` directive does not automatically mean that a component should be absent from the server-rendered document.
+
+Classify the actual issue before proposing changes.
+
+## 5.5 Verify the actual transfer-size hypothesis
+
+Use the previously established 3 KB versus 1.1 MB probe results as the baseline.
+
+Where necessary, perform a controlled size comparison using small, medium, and large responses, such as:
+
+- 4 KB.
+- 64 KB.
+- 256 KB.
+- 512 KB.
+- 1.1 MB.
+
+Run tests sequentially and avoid unnecessary repeated large transfers.
+
+Compare the synthetic probes with actual JavaScript chunks.
+
+Verify:
+
+- Response headers.
+- Compression behavior.
+- Content length.
+- Transfer completion.
+- Chunk URL and path.
+- Cache behavior.
+- Delivery through direct localhost versus the IDE preview.
+
+Any temporary test endpoint must be restricted to an appropriate development environment and removed or disabled after testing.
+
+---
+
+# 6. Phase Three — Introduce an independent production-mode preview
+
+This is the most important architectural improvement.
+
+We want to use optimized production output for the IDE preview while keeping our regular development server available.
+
+## 6.1 Target architecture
+
+Implement the following architecture, subject to reconnaissance and measured resource constraints.
+
+**Development environment**
+
+- Next.js development server.
+- Port 3000.
+- Turbopack.
+- HMR enabled.
+- Existing development-only compatibility patches.
+- Direct localhost development access.
+
+**Preview environment**
+
+- Next.js production build.
+- Port 3001.
+- Production-optimized JavaScript.
+- No HMR.
+- No development-mode cross-site chunk restrictions.
+- No unnecessary development-only runtime behavior.
+- Existing application backend and API functionality retained.
+
+**Proxy**
+
+- Existing Caddy port 81 remains the only externally exposed application entry point.
+- Route the preview traffic to the production preview process.
+- Preserve existing required routes, headers, authentication behavior, compression handling, and websocket routing.
+
+Do not expose port 3001 directly.
+
+## 6.2 Separate Next.js build directories
+
+Development and production preview must not write into the same Next.js build directory.
+
+Inspect the existing configuration and implement separate output directories.
+
+For example:
+
+- Development: `.next-dev`
+- Preview: `.next-preview`
+
+Use a runtime/build configuration variable, such as `APP_RUNTIME_MODE`, to select the correct directory through `next.config.*`.
+
+Illustrative configuration:
+
+```ts
+const isPreview = process.env.APP_RUNTIME_MODE === "preview";
+
+const nextConfig = {
+  distDir: isPreview ? ".next-preview" : ".next-dev",
+};
+
+export default nextConfig;
+```
+
+This is an example, not an instruction to replace the existing Next configuration wholesale.
+
+Preserve all existing Next.js settings and plugins.
+
+Verify that:
+
+- Development always uses its own build directory.
+- Production build always uses its own build directory.
+- Production startup selects exactly the directory used by its build.
+- The two processes never modify each other's build output.
+- Existing scripts and custom tooling do not rely on a hardcoded `.next` directory.
+
+Review the build output, deployment tracing, and other project tooling for compatibility with custom `distDir`.
+
+## 6.3 Create preview-specific scripts
+
+Introduce clear scripts for:
+
+- Building the preview.
+- Starting the preview.
+- Stopping/restarting the preview.
+- Checking preview health.
+
+The conceptual workflow is:
+
+```bash
+APP_RUNTIME_MODE=preview next build
+APP_RUNTIME_MODE=preview next start -H 127.0.0.1 -p 3001
+```
+
+Preserve our existing development scripts.
+
+Do not blindly replace the current `package.json` scripts.
+
+Ensure the build and startup processes use the same runtime-mode configuration.
+
+Use the project's existing package manager and lockfile. Do not change package managers.
+
+## 6.4 Process management
+
+Inspect the existing supervisor before modifying process management.
+
+The preview server should:
+
+- Start only after a successful production build.
+- Bind to localhost.
+- Restart cleanly if the process crashes.
+- Not create duplicate server processes.
+- Not repeatedly rebuild the application during normal restarts.
+- Report startup failures clearly.
+- Provide a health-check endpoint or use an existing reliable health endpoint.
+- Shut down gracefully.
+
+Do not let the supervisor restart a broken process indefinitely without reporting the failure.
+
+The production preview must not inherit development-only `NODE_OPTIONS --require` patches.
+
+Keep the existing development preload patch scoped to the development process only.
+
+## 6.5 Resource and capacity check
+
+Our environment is resource-constrained.
+
+Before implementing simultaneous development and preview processes, measure the actual available memory, CPU, file descriptors, and disk space.
+
+A production build can consume substantial temporary memory.
+
+Do not blindly run multiple Next.js builds or allow simultaneous rebuilds.
+
+Measure:
+
+- Memory consumed by `next dev`.
+- Memory consumed during `next build`.
+- Memory consumed by the production preview process.
+- Total memory when both servers are running.
+- CPU consumption during initial requests.
+- Build duration.
+- Disk consumption of both build directories.
+
+The ability to keep both servers operational must be established with evidence.
+
+If the environment cannot safely sustain both processes, do not introduce an unstable architecture merely to satisfy the proposed port arrangement. Document the constraint and implement the safest practical process strategy without silently sacrificing application stability.
+
+---
+
+# 7. Phase Four — Caddy integration
+
+Update the existing Caddy configuration only after understanding the current routing architecture.
+
+The intended result is:
+
+`IDE Preview → Caddy :81 → Next.js Production Preview :3001`
+
+Direct development access should remain available independently on port 3000.
+
+Requirements:
+
+1. Keep the existing external port.
+2. Do not expose 3001 externally.
+3. Preserve existing forwarded headers.
+4. Preserve the effective external protocol information as required by the application.
+5. Preserve existing compression behavior unless measurements justify changing it.
+6. Avoid unnecessary response buffering.
+7. Preserve request paths and query strings.
+8. Preserve existing websocket routes and auxiliary service routing.
+9. Verify authentication and session cookies.
+10. Verify API requests through the production preview.
+11. Verify redirects and callback URLs.
+12. Verify large static resource delivery.
+
+Do not blindly disable buffering or compression.
+
+Inspect whether compression is performed by Next.js, Caddy, or the external edge. Avoid accidental double compression.
+
+Do not replace the entire Caddy configuration if a minimal upstream adjustment is sufficient.
+
+---
+
+# 8. Phase Five — Security, CSP, CORS and opaque-origin compatibility
+
+This section must receive special attention.
+
+Our IDE preview runs inside a sandboxed iframe, and the browser can send:
+
+`Origin: null`
+
+The current development setup includes special handling for this behavior.
+
+Production-mode preview must be tested independently.
+
+Inspect:
+
+- Existing CSP.
+- External TLS termination.
+- `X-Forwarded-Proto`.
+- CORS handling.
+- Credentialed requests.
+- `Origin: null`.
+- Cookie `SameSite` attributes.
+- Secure cookie behavior.
+- Session authentication.
+- API route authorization.
+- Redirect behavior.
+
+The production preview should not automatically inherit development-only security workarounds.
+
+In particular:
+
+**Do not implement unrestricted reflection of `Origin: null` or broaden credentialed CORS access without a security review.**
+
+An opaque origin is not equivalent to a trusted application origin. If the production preview genuinely requires a narrowly scoped compatibility exception, document the exposure, identify its exact scope, and test that normal application origins cannot gain unintended access.
+
+Likewise, do not weaken CSP with broad wildcards just to make scripts load.
+
+Test the actual policies delivered through the IDE preview, not just the policies configured in the local application.
+
+Do not remove existing security protections without demonstrated technical necessity.
+
+---
+
+# 9. Phase Six — Optimize the initial homepage delivery without redesigning it
+
+The production preview should use optimized bundles, but we should also investigate whether the homepage currently loads unnecessary client-side code.
+
+Inspect:
+
+- Root layout client boundaries.
+- Shared header dependencies.
+- Shared footer dependencies.
+- Homepage client component dependencies.
+- Large third-party libraries.
+- Analytics loading.
+- Rich text or editor libraries.
+- Chart libraries.
+- Animation packages.
+- Unused imports.
+- Duplicate dependencies.
+- Unnecessarily large client-side providers.
+
+Identify components that can safely be loaded later without affecting the initial user experience.
+
+Possible candidates include nonessential dashboards, rich editors, heavy charts, and features outside the immediately visible homepage.
+
+Do not defer:
+
+- Essential navigation.
+- Essential authentication controls.
+- Cart and wishlist functionality.
+- Core search functionality.
+- Critical homepage content.
+- Anything required for the initial interaction experience.
+
+Do not arbitrarily split core React or Next.js runtime dependencies.
+
+Do not introduce experimental bundler configuration without a reproducible reason.
+
+If the installed Next.js version provides a compatible Turbopack bundle analysis tool, use it to identify the actual largest dependencies.
+
+Record before-and-after bundle measurements.
+
+The objective is not to chase the smallest theoretical bundle. It is to reduce unnecessary initial transfer and improve real-world preview startup.
+
+---
+
+# 10. Phase Seven — Replace aggressive recovery with controlled recovery
+
+Our existing watchdog has already been extensively developed.
+
+Do not create another watchdog alongside it.
+
+First understand the current implementation, then make targeted improvements.
+
+The current behavior includes repeated reloads roughly every 20 seconds. This can repeatedly initiate the same large resource downloads while the underlying proxy condition remains unresolved.
+
+We want a more controlled recovery experience.
+
+Implement a clear recovery state machine:
+
+1. Normal startup.
+2. Suspected resource delivery stall.
+3. Recovery monitoring.
+4. Recovery detected.
+5. Controlled fresh navigation.
+6. Successful startup.
+7. Retry budget exhausted.
+
+Requirements:
+
+- Preserve the existing pre-hydration detection capability.
+- Preserve the existing on-screen failure guidance.
+- Preserve the existing working fresh-document recovery mechanism as a fallback.
+- Avoid unlimited reload loops.
+- Avoid repeated full-document reloads at fixed short intervals.
+- Use bounded exponential backoff with jitter.
+- Avoid issuing several large probes simultaneously.
+- Distinguish a stalled JavaScript delivery episode from a slow API response.
+- Do not display misleading failure messages when hydration has actually succeeded.
+- Provide a clear manual retry option when automatic recovery is exhausted.
+
+A reasonable starting backoff schedule could be approximately 5, 10, 20, and 40 seconds, with jitter and a strict maximum retry budget. Adjust it to measured behavior.
+
+Do not immediately discard the current watchdog or iframe fallback simply because a different approach is theoretically preferable.
+
+Remove duplicated monitoring or redundant recovery mechanisms only after demonstrating that they are no longer needed.
+
+**The user experience should prioritize a stable page and honest recovery feedback, not visible refresh churn.**
+
+---
+
+# 11. Phase Eight — Production-preview functional compatibility
+
+A production-mode Next.js preview behaves differently from development.
+
+You must test the application, not just the homepage HTML.
+
+Pay particular attention to:
+
+- Dynamic rendering.
+- Server-side data fetching.
+- Client-side data fetching.
+- Authentication and session persistence.
+- API route behavior.
+- Cookies.
+- Redirects.
+- Error boundaries.
+- Cache-control behavior.
+- Environment variables.
+- Image optimization.
+- External assets.
+- Supabase requests.
+- Real-time connections.
+- Websockets.
+- Payment-related route rendering.
+
+Do not accidentally allow dynamic marketplace pages to become statically cached.
+
+Review existing `dynamic`, `revalidate`, caching, and fetch configuration.
+
+Preserve existing intended runtime behavior.
+
+Production mode must not accidentally connect the preview to unintended real-world payment or notification services, modify customer data, or trigger financial transactions during testing.
+
+Do not perform actual checkout or payment transactions to validate page rendering.
+
+---
+
+# 12. Phase Nine — Real browser testing
+
+This phase is mandatory.
+
+A successful build, successful `curl`, or successful server health check is NOT sufficient.
+
+Use the IDE's actual browser/preview interface to access the application through the same route an end user sees.
+
+The test must be performed through:
+
+`IDE Preview → External Proxy → Caddy → Production Preview`
+
+Do not substitute direct localhost browser testing for this requirement.
+
+## 12.1 Test A — Normal development
+
+Open the application directly through the existing localhost development server.
+
+Verify:
+
+- Homepage loads.
+- Header and footer load.
+- Sign-in control appears.
+- Search appears.
+- Cart appears.
+- Wishlist appears.
+- Main homepage content appears.
+- HMR still works after a small controlled code change.
+- Existing routes remain functional.
+
+## 12.2 Test B — Production preview
+
+Open the application through the actual IDE preview browser.
+
+Verify the same features.
+
+Check that:
+
+- There is no shell-only rendering.
+- There is no missing interactive navigation.
+- There is no indefinite homepage skeleton.
+- The homepage data loads.
+- The header behaves correctly.
+- The application hydrates.
+- The browser does not enter an automatic reload loop.
+
+## 12.3 Test C — Repeated startup reliability
+
+Perform multiple consecutive independent preview navigations.
+
+Use at least 20 launches/reloads when the environment permits.
+
+Record each result, including failures.
+
+A single successful navigation does not establish reliability.
+
+Compare the results against the previous development-preview behavior.
+
+## 12.4 Test D — Browser network diagnostics
+
+For every test, inspect:
+
+- Document response.
+- Initial JavaScript chunks.
+- React runtime chunks.
+- Module preloads.
+- RSC requests.
+- Homepage APIs.
+- Authentication APIs.
+- Resource completion times.
+- Pending requests.
+- Failed requests.
+- Console errors.
+- Unhandled promise rejections.
+- CSP violations.
+
+Where the browser exposes the relevant information, capture screenshots or network evidence of any failure.
+
+## 12.5 Test E — Functional application checks
+
+Test the following, subject to the available test account and non-destructive access:
+
+- Homepage.
+- Navigation.
+- Search.
+- Product listing.
+- Product detail.
+- Authentication state.
+- Cart rendering.
+- Wishlist rendering.
+- Buyer pages.
+- Seller pages.
+- Admin pages.
+- Existing real-time interfaces where safely testable.
+
+Do not make purchases, change production business data, or execute destructive admin actions.
+
+## 12.6 Test F — Recovery
+
+Simulate a temporary delivery failure only in a controlled test environment.
+
+Verify:
+
+- The watchdog detects the failure.
+- The user receives understandable feedback.
+- Reloads are bounded.
+- Recovery is detected correctly.
+- A new document can successfully restart hydration.
+- No duplicate application or nested recovery loop remains.
+
+Do not introduce artificial failures into an actual production service.
+
+---
+
+# 13. Phase Ten — Acceptance criteria
+
+The implementation is only considered complete when the following conditions have been verified.
+
+| Requirement | Acceptance criteria |
+|---|---|
+| Existing development server | Still works |
+| HMR | Still works |
+| Production preview | Starts successfully |
+| Separate build output | No development/preview collision |
+| Caddy | Only existing external port exposed |
+| Preview routing | Correctly reaches production server |
+| Homepage HTML | Arrives successfully |
+| React hydration | Startup milestone completes |
+| Header | All expected controls render |
+| Homepage | Main content renders |
+| API requests | Work through the actual preview |
+| Authentication | Existing expected behavior preserved |
+| CSP/CORS | No unintended security weakening |
+| Chunk delivery | No unexplained stalled requests in successful tests |
+| Browser console | No newly introduced errors |
+| Reload behavior | No repeated uncontrolled reload loop |
+| Recovery | Controlled and functional |
+| Functional routes | No regressions |
+| Resource consumption | Measured and within available capacity |
+
+Record actual measurements rather than inventing performance figures.
+
+Compare warm and cold startups separately.
+
+Do not claim that intermittent failures have been permanently eliminated based on one successful session or 20 consecutive launches. Report precisely what has been observed and the remaining confidence level.
+
+---
+
+# 14. Required deliverables
+
+Create the following Markdown reports in the project root.
+
+### A. `PREVIEW_STABILITY_AUDIT.md`
+
+Include:
+
+- Original symptoms.
+- Existing architecture.
+- Root-cause investigation.
+- Confirmed findings.
+- Remaining hypotheses.
+- Browser evidence.
+- Resource-transfer comparisons.
+- Identified application-side contributors.
+- Technical risks.
+
+### B. `PREVIEW_MODE_DOCUMENTATION.md`
+
+Include:
+
+- Development server architecture.
+- Production preview architecture.
+- Port assignments.
+- Caddy routing.
+- Build directory separation.
+- Required environment variables (names only; never reveal secret values).
+- How to build the preview.
+- How to start the preview.
+- How to restart it.
+- How to return to normal development.
+- Known limitations.
+
+### C. `PREVIEW_STABILITY_TEST_RESULTS.md`
+
+Include:
+
+- Test date and environment.
+- Direct development results.
+- IDE preview results.
+- Number of independent navigations.
+- Hydration timing.
+- Resource delivery measurements.
+- API response measurements.
+- Functional regression tests.
+- Errors encountered.
+- Before-and-after comparisons.
+- Final acceptance status.
+
+### D. `PREVIEW_STABILITY_ROLLBACK.md`
+
+Document:
+
+- Exact files changed.
+- Original configuration.
+- How to restore the previous Caddy route.
+- How to stop the new preview process.
+- How to restore the original startup scripts.
+- How to return to the previous working configuration.
+
+Keep all existing useful logs and diagnostic evidence.
+
+Do not commit generated build artifacts, temporary large probes, secrets, credentials, or unnecessary log dumps.
+
+---
+
+# 15. Implementation safety rules
+
+1. Inspect the existing code before modifying it.
+2. Preserve all existing working features.
+3. Make targeted changes instead of wholesale rewrites.
+4. Do not delete existing watchdog logic without evidence that it is obsolete.
+5. Do not change the database schema.
+6. Do not change payment functionality.
+7. Do not change application business logic.
+8. Do not disable security mechanisms merely to bypass preview errors.
+9. Do not introduce unnecessary dependencies.
+10. Do not switch package managers.
+11. Do not expose additional public ports.
+12. Do not run concurrent builds that overwrite one another.
+13. Do not print secrets or environment-variable values in reports.
+14. Do not mark an untested behavior as successful.
+15. Do not use a build-only result as a substitute for browser verification.
+16. Preserve existing user changes and inspect Git status before editing.
+17. Keep changes reversible.
+18. Do not perform destructive operations without establishing their impact.
+
+If a proposed change is not compatible with the actual repository, use the safest compatible implementation and explain the deviation.
+
+Do not stop after producing an audit report. Carry out the implementation and verification where the environment permits. If a platform limitation prevents a particular test, continue with the remaining work and clearly identify the unverified portion.
+
+---
+
+# 16. Final engineering report
+
+When implementation is complete, provide a final report containing:
+
+**1. Root cause**
+
+What actually caused the observed issue? Separate proven causes from probable causes.
+
+**2. Changes implemented**
+
+List every modified file and explain why it changed.
+
+**3. New architecture**
+
+Explain how development, production preview, and Caddy now operate.
+
+**4. Performance comparison**
+
+Show measured before-and-after results, including relevant JavaScript transfer sizes and hydration timings.
+
+**5. Browser verification**
+
+State exactly what was tested through the real IDE preview browser and what passed or failed.
+
+**6. Functional regression assessment**
+
+Confirm which homepage, buyer, seller, admin, API, authentication, and real-time features were tested.
+
+**7. Resource consumption**
+
+Show whether both servers can safely run within the available sandbox capacity.
+
+**8. Remaining problems**
+
+Identify anything still unresolved, intermittent, or unverified.
+
+**9. How to operate the system**
+
+Provide the exact commands required to run normal development and the IDE production preview.
+
+**10. Rollback instructions**
+
+Provide the exact recovery procedure should the new architecture introduce a regression.
+
+---
+
+# FINAL DIRECTIVE
+
+Our objective is to restore the previous experience where opening the project through the IDE browser immediately displays a fully functional homepage.
+
+We should not keep compensating for an unreliable development-mode preview with more and more client-side recovery mechanisms.
+
+We should establish a clean separation:
+
+- Development remains a proper development environment.
+- IDE preview becomes an optimized production-serving environment.
+- The existing application, backend, APIs, and business logic remain intact.
+- The preview must be tested through the real IDE browser.
+
+Investigate first, implement carefully, and validate everything with actual evidence.
+
+**Do not redesign the homepage. Do not rebuild the application from scratch. Do not compromise existing functionality. Solve the preview delivery and runtime reliability problem at its actual source.**

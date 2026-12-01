@@ -1,0 +1,131 @@
+# ============================================================================
+# CI — Phase 2.3 (P2.3-7), hardened in the Phase 2 final remediation (W-1/W-2):
+# the workflow referenced by docs/ops/ci-activation.md was MISSING from the
+# tree (Phase 2.3 audit: "referenced-but-missing CI workflow"). This file
+# restores a green-on-current-tree pipeline that still checks src/.
+# Activation steps (GitHub remote/runner) stay in that runbook.
+# ----------------------------------------------------------------------------
+# Gates (job: verify) — ALL HARD GATES (no continue-on-error anywhere):
+#   1. bun install --frozen-lockfile   — reproducible deps
+#   2. bunx prisma validate            — schema parses (no DB needed)
+#   3. bunx prisma generate            — client generates (no DB needed)
+#   4. bunx tsc --noEmit -p tsconfig.ci.json — TYPECHECK scoped to src/
+#      + next.config.ts + tailwind.config.ts (the root Tailwind config is
+#      IN the gate since the 2026-11-13 gate repair: a stale/broken
+#      tailwind.config.ts used to sit outside every gate while the dev
+#      server and production build compiled it — the "silently broken"
+#      production type gate hole)
+#   5. bunx eslint src --max-warnings 50     — LINT scoped to src/
+#   6. bun test src/lib/__tests__      — UNIT TESTS (180+ tests; W-2 fix —
+#      the suite was previously never run in CI)
+#   7. bun run build                   — production build (W-1 fix — the
+#      continue-on-error flag is REMOVED so a broken build fails CI; the
+#      build's type program is scoped via next.config.ts
+#      typescript.tsconfigPath = tsconfig.ci.json, matching gate 4)
+#
+# SCOPE LIMITATIONS on the current tree (see docs/phase23/ci.md):
+#   - Full-repo `bunx tsc --noEmit` has a PRE-EXISTING error baseline in
+#     tool-results/, scripts/ (incl. scripts/attic/), examples/ — all outside
+#     src/. src/ itself is clean. tsconfig.ci.json scopes typechecking to
+#     src/ AND the build type program is scoped to the same file so the two
+#     gates can never disagree. TODO: clean the stale scripts and widen the
+#     include back to the full repo.
+#   - Full-repo `bun run lint` previously failed on 44 errors of the single
+#     rule react-hooks/set-state-in-effect across ~23 legacy components
+#     (change-frozen); the rule is temporarily disabled in eslint.config.mjs
+#     and lint runs scoped to src/. TODO: migrate those components, remove
+#     the rule-off.
+#   - The financial gates from docs/ops/ci-activation.md (fin-tests.ts /
+#     fin-reconcile.ts) are NOT included: they need a seeded DB (staging).
+# ============================================================================
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Dummy values only — CI never talks to a real database and never holds
+      # real secrets. prisma validate/generate just need a syntactically valid
+      # URL; the boot-fatal secret set covers instrumentation IF the build
+      # evaluates it with NODE_ENV=production.
+      SUPABASE_DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ci
+      PSP_WEBHOOK_SECRET: ci-dummy-not-a-secret
+      CRON_SECRET: ci-dummy-not-a-secret
+      MFA_ENCRYPTION_KEY: ci-dummy-not-a-secret
+      IMPORT_TOKEN_ENC_KEY: ci-dummy-not-a-secret-16chars
+      ORDER_ACCESS_SECRET: ci-dummy-not-a-secret
+      EMAIL_OTP_SECRET: ci-dummy-not-a-secret
+      EMAIL_PROVIDER: resend
+      RESEND_API_KEY: ci-dummy-not-a-secret
+      EMAIL_FROM: CI <ci@example.invalid>
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies (frozen lockfile)
+        run: bun install --frozen-lockfile
+
+      - name: Prisma schema validate (no DB)
+        run: bunx prisma validate
+
+      - name: Prisma client generate (no DB)
+        run: bunx prisma generate
+
+      - name: Typecheck (src/ — full-repo tsc has a pre-existing 630-error baseline outside src/)
+        run: bunx tsc --noEmit -p tsconfig.ci.json
+
+      # 2026-11-13 gate repair: the production Node tier ships TWO TypeScript
+      # mini-services (chat hub :3003/:3103, expiry-scheduler :3005 — they run
+      # on the SAME webhost as the Next app under the decided single-host
+      # topology). They were previously OUTSIDE every gate: the chat hub's own
+      # strict tsconfig was never enforced anywhere and the scheduler had NO
+      # tsconfig at all — a type error in either would surface only as a
+      # runtime crash on the production host. Each service is an independent
+      # bun project (own package.json + bun.lock), so install its deps first.
+      - name: Typecheck (mini-services — production Node tier)
+        run: |
+          cd mini-services/chat-service && bun install --frozen-lockfile && bunx tsc --noEmit
+          cd ../expiry-scheduler && bun install --frozen-lockfile && bunx tsc --noEmit
+
+      - name: Lint (src/ — warnings bounded)
+        run: bunx eslint src --max-warnings 50
+
+      # W-2 fix (Phase 2 final remediation): the unit suite (OTP/HMAC/CAS/
+      # grant/proxy-CSRF/rate-limit bounds/search-normalize/url-guard/
+      # safe-fetch/MFA/password/payment-claim-states) was previously NEVER
+      # executed in CI — a regression in any of them kept CI green.
+      - name: Unit tests (src/lib/__tests__)
+        run: bun test src/lib/__tests__
+
+      # W-1 fix (Phase 2 final remediation): the continue-on-error flag is
+      # REMOVED — a failed production build now fails CI (per the phase-2
+      # remediation brief: "ensure failed tests or production builds cause CI
+      # to fail"). Known-risk mitigations in place on the current tree:
+      #   1. The build's type program is scoped to tsconfig.ci.json via
+      #      next.config.ts typescript.tsconfigPath — identical scope to the
+      #      typecheck gate above, so the pre-existing out-of-src tsc baseline
+      #      (tool-results/, scripts/, examples/) cannot fail the build.
+      #   2. If any route gets statically prerendered it may attempt DB access
+      #      at build time (dummy SUPABASE_DATABASE_URL points at 127.0.0.1:5432
+      #      — nothing listens, so it fails loudly: the honest outcome).
+      #   3. The production boot gate (instrumentation → enforceProductionSecrets)
+      #      is satisfied with the dummy secret env above IF register() runs
+      #      during build; if it does not run, the dummies are harmless.
+      # NOTE: this workflow has NOT been executed on a real runner from this
+      # sandbox (no GitHub runner access) — the first real run is the verdict.
+      - name: Build (standalone)
+        run: bun run build

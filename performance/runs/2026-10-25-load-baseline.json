@@ -1,0 +1,33 @@
+{
+  "scenario": "baseline",
+  "runId": "mvnvls42",
+  "startedAt": "2026-10-25T13:41:08.882Z",
+  "env": {
+    "mode": "next-dev(turbopack)",
+    "generator": "same-box",
+    "db": "supabase-session-pooler"
+  },
+  "results": {
+    "latency": {
+      "n": 20,
+      "min": 1269,
+      "p50": 1277,
+      "p95": 1326,
+      "p99": 1329,
+      "max": 1329,
+      "mean": 1284
+    },
+    "statuses": {
+      "201": 20
+    },
+    "wallMs": 25686,
+    "checkoutsPerMin": 47,
+    "connections": {
+      "maxServerSessions": 17,
+      "maxActiveQueries": 1,
+      "maxIdleInTx": 1,
+      "samples": 48
+    }
+  },
+  "finishedAt": "2026-10-25T13:41:41.674Z"
+}
