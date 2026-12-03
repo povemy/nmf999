@@ -6,7 +6,7 @@
 // Seller store settings work order — “Storefront” tab: card display,
 // homepage sections, categories + product organizer (storefront-settings.tsx).
 import { useEffect, useState } from "react";
-import { apiSend, CopyButton, fmtCommissionPercent, runMutation, StatusChip, useSellerTerms, type SellerNav, type SettingsTab, type StoreMe } from "./ui-bits";
+import { apiSend, CopyButton, platformFeePhrase, runMutation, StatusChip, useSellerTerms, type SellerNav, type SettingsTab, type StoreMe } from "./ui-bits";
 import SellerDomains from "./domains";
 import StorefrontSettings from "./storefront-settings";
 import { Button } from "@/components/ui/button";
@@ -287,7 +287,7 @@ function GeneralSettings({
               <p className="text-sm font-medium">List products on the NOMOFEE marketplace</p>
               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                 When on, your active products can appear in marketplace search and collections — free discovery,
-                same {terms ? fmtCommissionPercent(terms.commissionPercent) : "platform"} commission. Your storefront stays live either way. Approval of your store is still
+                same {terms ? platformFeePhrase(terms) : "platform"} commission. Your storefront stays live either way. Approval of your store is still
                 required before listings go out.
               </p>
             </div>

@@ -15,7 +15,7 @@ import {
   apiSend,
   ageOf,
   fetchStoreMe,
-  fmtCommissionPercent,
+  platformFeePhrase,
   runMutation,
   StatusChip,
   fmtDateTime,
@@ -783,7 +783,7 @@ function AuthScreen({ onAuthed }: { onAuthed: () => Promise<void> }) {
               "Drag-and-drop page builder with 15 section types",
               "Ledger-true wallet: pending → available → payouts",
               publicTerms
-                ? `Flat ${fmtCommissionPercent(publicTerms.commissionPercent)} platform commission, no hidden fees`
+                ? `Platform commission ${platformFeePhrase(publicTerms)} — no hidden fees`
                 : "Transparent platform commission, no hidden fees",
             ].map((t) => (
               <li key={t} className="flex items-center gap-2.5">
@@ -861,7 +861,7 @@ function AuthScreen({ onAuthed }: { onAuthed: () => Promise<void> }) {
           <Alert>
             <AlertDescription className="text-xs">
               By continuing you agree to the NOMOFEE seller terms:{" "}
-              {publicTerms ? `${fmtCommissionPercent(publicTerms.commissionPercent)} platform commission` : "platform commission"} on paid
+              {publicTerms ? `${platformFeePhrase(publicTerms)} platform commission` : "platform commission"} on paid
               orders, payouts to a Malaysian bank account after{" "}
               {publicTerms && publicTerms.holdDays > 0 ? `a ${publicTerms.holdDays}-day hold` : "the clearing hold"}.
             </AlertDescription>

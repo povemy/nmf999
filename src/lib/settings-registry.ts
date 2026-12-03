@@ -46,6 +46,14 @@ export type SettingMeta = {
   danger?: boolean;
   /** Internal/test keys never rendered in the friendly UI. */
   hidden?: boolean;
+  /**
+   * Plain-language long-form help shown as an info-icon tooltip in the admin
+   * settings UI. Unlike `description` (a short inline caption), this explains
+   * WHAT the setting is in everyday terms, WHERE to get the value, what format
+   * it expects, and what happens when it is left blank. Optional — settings
+   * without it render without the tooltip icon.
+   */
+  help?: string;
 };
 
 export const SETTING_GROUPS: SettingGroup[] = [
@@ -484,6 +492,7 @@ export const SETTINGS_REGISTRY: SettingMeta[] = [
     field: { kind: "boolean", default: true },
     wired: true,
     wiredNote: "Read by the ad-tier engine (lib/ad-events/config.ts loadAdsTierConfig) on every Growth & Ads load and catalog feed render.",
+    help: "Ad-Readiness tiers split the catalogue into two groups by price: Tier A (at or above the threshold below) is considered worth advertising with paid budget; Tier B (below it) is flagged for free channels only (email, push, in-site). This switch turns that classification on/off. OFF means every product counts as Tier A. Products are never hidden from catalog feeds either way — feeds stay complete and truthful, and the tier label (custom_label_0) is what ad platforms use to include/exclude products inside Ads Manager. If in doubt, leave ON — it powers the tier chips sellers see on their Growth & Ads page.",
   },
   {
     key: "ads.tier.defaultThresholdMajor",
@@ -494,6 +503,7 @@ export const SETTINGS_REGISTRY: SettingMeta[] = [
     field: { kind: "integer", default: 30, min: 1, max: 100000 },
     wired: true,
     wiredNote: "Read by loadAdsTierConfig; category overrides below take precedence per category.",
+    help: "The price line that separates Tier A from Tier B, in whole Ringgit. A product priced AT or ABOVE this amount (e.g. RM 30.00 when set to 30) is Tier A — eligible for paid retargeting; anything below is Tier B — free channels only. Example: with the default 30, a RM 29.90 product is Tier B and a RM 30.00 product is Tier A. This is deliberately price-only (no cost data is ever stored). Sellers can override nothing here — this is the platform-wide default; per-category exceptions go in the setting below. It takes effect immediately on sellers' Growth & Ads pages and in catalog feeds.",
   },
   {
     key: "ads.tier.categoryThresholdsMajor",
@@ -504,6 +514,7 @@ export const SETTINGS_REGISTRY: SettingMeta[] = [
     field: { kind: "json" },
     wired: true,
     wiredNote: "Read by loadAdsTierConfig; effective per-product threshold = category override ?? default.",
+    help: "Optional per-category exceptions to the default Tier A threshold above, as a JSON map of categoryId to Ringgit amount. Example: {\"clxyz123\": 50} means products in that category need RM 50+ to be Tier A, while every other category keeps the default. Use case: cheap-accessory categories with different ad economics. Find category IDs in Admin → Catalog → Categories. Leave empty ({}) to use one flat threshold everywhere. Invalid JSON or unknown category IDs are ignored safely — nothing breaks.",
   },
   {
     key: "ads.platform.metaPixelId",
@@ -514,6 +525,7 @@ export const SETTINGS_REGISTRY: SettingMeta[] = [
     field: { kind: "string", default: "" },
     wired: true,
     wiredNote: "Read by /api/sf/pixels (browser injection) and the outbound platform delivery (lib/ad-events/outbound.ts).",
+    help: "A Meta (Facebook/Instagram) Pixel that belongs to NOMOFEE itself — NOT a seller's pixel. It runs on every storefront and product page in parallel with each seller's own pixel (the dual-pixel architecture), so NOMOFEE can build its own audiences and run its own marketplace-wide ads without ever touching seller data. WHERE TO GET IT: create a Pixel in Meta Events Manager (business.facebook.com → Events Manager → Data Sources → Add → Pixel), then copy the 15-16 digit numeric ID. FORMAT: digits only, e.g. 123456789012345 — never paste an access token here. WHEN BLANK: no platform Meta pixel is injected and platform-scope events are skipped — the marketplace simply runs without Layer-2 Meta tracking.",
   },
   {
     key: "ads.platform.tiktokPixelId",
@@ -523,6 +535,7 @@ export const SETTINGS_REGISTRY: SettingMeta[] = [
     field: { kind: "string", default: "" },
     wired: true,
     wiredNote: "Read by /api/sf/pixels and lib/ad-events/outbound.ts.",
+    help: "The TikTok equivalent of the platform Meta Pixel: a TikTok Pixel owned by NOMOFEE, injected on every storefront/product page alongside seller pixels, powering NOMOFEE's own TikTok retargeting audiences. WHERE TO GET IT: TikTok Ads Manager (ads.tiktok.com → Assets → Events → Web Events → Manage → copy the Pixel ID, usually a 20-character string like CXXXXXXXXXXXXXXXXXXX). FORMAT: the Pixel Code/ID only. WHEN BLANK: no platform TikTok pixel loads and platform-scope TikTok events are skipped.",
   },
   {
     key: "ads.platform.ga4MeasurementId",
@@ -532,6 +545,7 @@ export const SETTINGS_REGISTRY: SettingMeta[] = [
     field: { kind: "string", default: "" },
     wired: true,
     wiredNote: "Read by /api/sf/pixels and lib/ad-events/outbound.ts.",
+    help: "Google Analytics 4 is Google's free analytics tool that tracks website traffic and user behaviour. A Measurement ID is simply the code that identifies WHICH GA4 property your data goes to — every GA4 property has one, formatted G- followed by letters/numbers (e.g. G-ABC123XYZ9). This one belongs to NOMOFEE itself: when set, the GA4 tag loads on every storefront/product page (alongside seller pixels) so the platform gets its own analytics and can export audiences to Google Ads for retargeting. WHERE TO GET IT: analytics.google.com → Admin (gear icon) → Data Streams → click your web stream → copy the Measurement ID. FORMAT: starts with G- . WHEN BLANK: no platform GA4 tag loads and platform-scope GA4 events are skipped.",
   },
   {
     key: "ads.platform.metaAccessToken",
@@ -542,6 +556,7 @@ export const SETTINGS_REGISTRY: SettingMeta[] = [
     field: { kind: "string", default: "" },
     wired: true,
     wiredNote: "Read by lib/ad-events/outbound.ts (platform-scope deliveries only).",
+    help: "Pixels alone only see what happens in the browser — ads blockers and iOS privacy cut off a large share of events. The Conversions API (CAPI) is Meta's server-to-server channel: NOMOFEE's server sends the SAME events directly to Meta, which both recovers blocked events and improves ad targeting accuracy. This token authorises those server-side sends for the PLATFORM pixel. WHERE TO GET IT: Meta Events Manager → your platform pixel → Settings → Conversions API → Generate Access Token. FORMAT: a long opaque string (EAAD...). Keep it secret — it can send events as you. WHEN BLANK: nothing is ever sent server-side; every platform-scope event is honestly logged as skipped_no_token instead of silently pretending. Browser PageView still works with just the Pixel ID above.",
   },
   {
     key: "ads.platform.tiktokAccessToken",
@@ -551,6 +566,7 @@ export const SETTINGS_REGISTRY: SettingMeta[] = [
     field: { kind: "string", default: "" },
     wired: true,
     wiredNote: "Read by lib/ad-events/outbound.ts (platform-scope deliveries only).",
+    help: "The TikTok equivalent of the Meta CAPI token: authorises NOMOFEE's server to send events directly to TikTok's Events API (server-to-server), recovering ad-blocked traffic and improving audience accuracy for the PLATFORM pixel. WHERE TO GET IT: TikTok Ads Manager → Assets → Events → Web Events → your pixel → Settings → Events API → generate a token. FORMAT: a long opaque string. Keep it secret. WHEN BLANK: no server-side sends to TikTok — platform-scope events are logged as skipped_no_token (honest contract); browser pixel still works with just the Pixel ID above.",
   },
   {
     key: "ads.platform.ga4ApiSecret",
@@ -560,6 +576,7 @@ export const SETTINGS_REGISTRY: SettingMeta[] = [
     field: { kind: "string", default: "" },
     wired: true,
     wiredNote: "Read by lib/ad-events/outbound.ts (platform-scope deliveries only).",
+    help: "The Measurement Protocol is Google's server-to-server channel — the GA4 equivalent of Meta's Conversions API. It lets NOMOFEE's server send events (purchases, add-to-carts) directly into Google Analytics even when the browser tag is blocked, keeping your GA4 reporting complete and your Google Ads audiences accurate. WHERE TO GET IT: analytics.google.com → Admin → Data Streams → your web stream → Measurement Protocol → create a new API secret. FORMAT: a short opaque alphanumeric string. Keep it secret. WHEN BLANK: no server-side sends to GA4 — platform-scope events are logged as skipped_no_token; the browser gtag still works with just the Measurement ID above.",
   },
 
   // ---------------------------------------------- hidden internal keys

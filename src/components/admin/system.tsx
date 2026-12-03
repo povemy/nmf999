@@ -15,6 +15,7 @@ import {
   CreditCard,
   EyeOff,
   HeartPulse,
+  Info,
   Loader2,
   Mail,
   MessageCircle,
@@ -45,6 +46,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
@@ -442,6 +444,22 @@ function SettingHead({ meta }: { meta: SettingMeta }) {
     <div className="min-w-0 flex-1">
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-sm font-medium leading-tight">{meta.label}</p>
+        {meta.help ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label={`What is ${meta.label}?`}
+                className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-muted-foreground/70 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Info className="h-3.5 w-3.5" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top" className="max-w-sm whitespace-normal text-pretty px-3 py-2.5 text-left text-xs leading-relaxed">
+              {meta.help}
+            </TooltipContent>
+          </Tooltip>
+        ) : null}
         <WiredBadge wired={meta.wired} />
         {meta.danger ? <DangerBadge /> : null}
       </div>

@@ -188,8 +188,12 @@ export const PSP_SPLIT_SETTING_KEYS = {
 /** Setting that gates the SANDBOX mock-PSP endpoints (payment simulate + payout
  *  simulate). FIN-2b contract: in production the simulate routes refuse (404)
  *  UNLESS an operator explicitly set Setting `psp.mock.enabled` = true — the
- *  default (absent setting) is TRUE so demo/preview deployments keep working,
- *  while real production deployments disable the mock rails with one setting.
+ *  default (absent setting) is FAIL CLOSED (F-13 remediation): a missing or
+ *  malformed Setting row DENIES the mock rails in production. A demo/preview
+ *  deployment that runs NODE_ENV=production (e.g. the sandbox IDE preview
+ *  server, scripts/start-preview.ts) must consciously opt back in by writing
+ *  this row, and the provider-sandbox gate in webhooks/payments/process.ts
+ *  honours the same setting so the opt-in actually restores the rails.
  *  In production the simulate endpoint must be replaced by the provider's
  *  hosted checkout redirect (see PRODUCTION PLUG-IN POINTS above). */
 export const PSP_MOCK_ENABLED_SETTING_KEY = "psp.mock.enabled";

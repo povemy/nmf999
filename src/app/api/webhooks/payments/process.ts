@@ -39,7 +39,7 @@ import { postOrderPaid, postGatewaySettlement, postPayoutConfirmed, postPayoutFa
 import { postAffiliateCommissionsForOrder } from "@/lib/affiliate";
 import { assertTransition } from "@/lib/payout-state";
 import { withSerializableTxRetry } from "@/lib/tx-retry";
-import { resolvePspProvider } from "@/lib/psp";
+import { resolvePspProvider, mockPspAllowed } from "@/lib/psp";
 import { recordLatePaymentObligation } from "@/lib/psp-refund";
 import { INTENT_SUCCESS_CLAIMABLE_STATUSES } from "@/lib/payment-claim-states";
 import { parseMaybeJson } from "@/app/api/admin/_helpers";
@@ -152,8 +152,16 @@ export async function processPaymentWebhook(input: {
   // (2b.2) Provider sandbox enforcement FIRST — fail closed. resolvePspProvider
   // falls back to the mock provider for unknown ids, so in production an
   // unregistered provider id can never sneak through: mock is sandboxOnly → 403.
+  // AUDIT-2026-12-04 (mock-payment "Not found" fix): the gate now honours the
+  // operator opt-in Setting psp.mock.enabled (mockPspAllowed) — the SAME
+  // pattern the refund-reconcile cron already uses. Fail-closed default is
+  // unchanged (missing/malformed row → deny), but a demo/preview deployment
+  // running NODE_ENV=production that explicitly writes the row gets working
+  // mock rails end-to-end. Previously the simulate routes' own 404 gate
+  // honoured the setting while THIS gate did not — the opt-in row alone
+  // turned 404 into 403 PROVIDER_SANDBOX_ONLY and the demo could still not pay.
   const psp = resolvePspProvider(input.provider);
-  if (psp.sandboxOnly && process.env.NODE_ENV === "production") {
+  if (psp.sandboxOnly && process.env.NODE_ENV === "production" && !(await mockPspAllowed())) {
     throw new ApiError(403, "PROVIDER_SANDBOX_ONLY", `Provider "${input.provider}" is sandbox-only and cannot process webhooks in production`);
   }
 

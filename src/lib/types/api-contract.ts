@@ -8237,6 +8237,8 @@ export interface AdminSettingsRow {
     wiredNote?: string;
     danger?: boolean;
     hidden?: boolean;
+    /** Optional plain-language long-form help (info-icon tooltip in the admin UI). */
+    help?: string;
   };
 }
 

@@ -13,7 +13,7 @@ import {
   RowsSkeleton,
   StatCard,
   StatusChip,
-  fmtCommissionPercent,
+  platformFeePhrase,
   fmtDate,
   fmtDateTime,
   formatMinor,
@@ -254,7 +254,7 @@ function WalletOverview({ onNavigate }: { onNavigate?: (n: SellerNav) => void })
         <StatCard
           label="Commission paid"
           value={formatMinor(w.lifetimeCommissionMinor)}
-          sub={terms ? `${fmtCommissionPercent(terms.commissionPercent)} platform fee, all time` : "Platform fee, all time"}
+          sub={terms ? `${platformFeePhrase(terms)} platform fee, all time` : "Platform fee, all time"}
           icon={<Coins className="h-4 w-4" />}
         />
       </section>
@@ -745,7 +745,7 @@ function LedgerActivityDetail({
               {txn.txnType === "refund"
                 ? "This debit reduced your balance because the order was refunded to the shopper."
                 : txn.txnType === "order_paid"
-                  ? `This credit is the seller net from the order after the ${terms ? fmtCommissionPercent(terms.commissionPercent) : ""} platform commission and any clearing hold.`
+                  ? `This credit is the seller net from the order after the ${terms ? platformFeePhrase(terms) : ""} platform commission and any clearing hold.`
                   : "Follow the journal entries below for the full money movement."}
             </p>
           </CardContent>

@@ -3,7 +3,7 @@
 // latest orders, pending actions with jump links.
 import { useState } from "react";
 import { toast } from "sonner";
-import { apiGet, apiSend, CardsSkeleton, RowsSkeleton, StatCard, StatusChip, ageOf, formatMinor, runMutation, useApi, useSellerTerms, fmtCommissionPercent, holdAfterPayment, type SellerNav } from "./ui-bits";
+import { apiGet, apiSend, CardsSkeleton, RowsSkeleton, StatCard, StatusChip, ageOf, formatMinor, runMutation, useApi, useSellerTerms, platformFeePhrase, holdAfterPayment, type SellerNav } from "./ui-bits";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -420,7 +420,7 @@ export default function SellerDashboard({ onNavigate }: { onNavigate: (n: Seller
         />
         <StatCard
           label="Platform commission"
-          value={terms ? fmtCommissionPercent(terms.commissionPercent) : "—"}
+          value={terms ? platformFeePhrase(terms) : "—"}
           sub={commissionSub}
           icon={<BadgeDollarSign className="h-4 w-4" />}
         />

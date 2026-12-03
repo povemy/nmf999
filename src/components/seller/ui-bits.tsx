@@ -157,6 +157,23 @@ export function fmtCommissionPercent(p: number): string {
   return `${rounded}%`;
 }
 
+/** AUDIT-2026-12-04 (flat-fee honesty): full effective platform fee phrase —
+ * percent + fixed fee per order + minimum floor, only naming the parts that
+ * are actually configured. Previously every surface printed ONLY the percent
+ * ("Flat 8% platform commission"), which silently hid a configured fixed
+ * fee / minimum (e.g. a "RM 1 flat" configuration would have read as
+ * "Flat 0% platform commission, no hidden fees"). */
+export function platformFeePhrase(t: PlatformTerms | null): string {
+  if (!t) return "transparent platform commission";
+  const parts: string[] = [];
+  if (t.commissionPercent > 0 || (!t.hasFixedFee && !t.hasMinCommission)) {
+    parts.push(fmtCommissionPercent(t.commissionPercent));
+  }
+  if (t.hasFixedFee) parts.push(`+ ${formatMinor(t.fixedFeeMinor)} fixed fee per order`);
+  if (t.hasMinCommission) parts.push(`(min ${formatMinor(t.minCommissionMinor)} per order)`);
+  return parts.join(" ");
+}
+
 /** 7 → "7 days", 1 → "1 day", 0 → "0 days". */
 export function fmtHoldDays(days: number): string {
   return `${days} day${days === 1 ? "" : "s"}`;
