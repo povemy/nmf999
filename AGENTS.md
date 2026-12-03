@@ -1,0 +1,35 @@
+# AGENTS.md — Standing Rules for AI Agents Working in This Repo
+
+> Persistent policy layer for any AI agent (Z.ai, Claude Code, etc.) operating
+> in this repository. Read this BEFORE touching git. Mandated by the user.
+
+## Rule 1 — GIT PUSH POLICY (HARD RULE, user-mandated 2026-12-03)
+
+**NEVER run `git push` (to any remote, any branch, at any time) unless the
+user has EXPLICITLY requested a push in the current conversation.**
+
+- "Push it", "push to git", "sync to GitHub" = explicit request → allowed, once, for that request.
+- Assumed/implied intent ("keep the repo updated", "when done, push") = NOT a request.
+- Local commits are fine — the prohibition applies to PUSH only.
+- Technical enforcement: `.git/hooks/pre-push` blocks every push unless the
+  single command is run as `NMF_ALLOW_PUSH=1 git push ...`. If that hook is
+  ever missing, treat this rule as if the hook were still in place.
+- When the user explicitly requests a push, run:
+  `NMF_ALLOW_PUSH=1 git push origin main`
+
+## Rule 2 — SECRETS (NEVER COMMIT / NEVER PUSH)
+
+- Never commit or push: `.env*`, `credentials.md`, `upload/.env.vault`,
+  `ENV-CREDENTIALS.md`, `.staging-mfa-key`, agent transcripts/screenshots.
+- All are gitignored — keep them that way.
+- `credentials.md` (gitignored) holds the GitHub PAT record — see §6 there.
+
+## Rule 3 — Repo context
+
+- Live repo: https://github.com/povemy/nmf999 (private, branch `main`).
+- `legacy` remote (nomofeev22, public) and `legacy-main` branch hold OLD
+  history that contains previously leaked secrets — never push there, and
+  never resurrect files from that history without a secrets review.
+- Feature specs & session journals: `docs/<feature>/`. Workplan rule 5
+  applies repo-wide: any done-marked task in a doc must cite its pushed
+  commit SHA.
