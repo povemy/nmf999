@@ -41,6 +41,7 @@ import PageBuilder from "./builder";
 import SellerCoupons from "./marketing";
 import SellerVouchers from "./vouchers";
 import SellerAffiliate from "./affiliate";
+import SellerGrowth from "./growth";
 import SellerIntegrations from "./integrations";
 import SellerSettings from "./settings";
 import SellerImports from "./imports";
@@ -70,6 +71,7 @@ import {
   Menu,
   MessagesSquare,
   Package,
+  Rocket,
   Search,
   Settings,
   Share2,
@@ -96,6 +98,7 @@ const NAV: { key: SellerNav["view"]; label: string; icon: typeof LayoutDashboard
   { key: "coupons", label: "Coupons", icon: TicketPercent },
   { key: "vouchers", label: "Vouchers", icon: BadgePercent },
   { key: "affiliate", label: "Affiliate", icon: Share2 },
+  { key: "growth", label: "Growth & Ads", icon: Rocket },
   { key: "integrations", label: "Integrations", icon: Blocks },
   { key: "settings", label: "Store Settings", icon: Settings },
 ];
@@ -337,6 +340,7 @@ export default function SellerShell() {
             {nav.view === "coupons" && <SellerCoupons />}
             {nav.view === "vouchers" && <SellerVouchers />}
             {nav.view === "affiliate" && <SellerAffiliate affiliateTab={nav.affiliateTab} onNavigate={navigate} />}
+            {nav.view === "growth" && <SellerGrowth />}
             {nav.view === "seo" && <SellerSeo onNavigate={navigate} />}
             {nav.view === "integrations" && <SellerIntegrations />}
             {nav.view === "settings" && (

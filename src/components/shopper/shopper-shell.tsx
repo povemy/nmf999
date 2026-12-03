@@ -91,6 +91,7 @@ import { UtilityBar, DesktopNavBar } from "./desktop-chrome";
 import { fetchMarketHome } from "./market-home-client";
 import PdpView from "./pdp";
 import StorefrontView, { StorePageView } from "./storefront";
+import PixelInjector from "./pixel-injector";
 import { CheckoutView, PayView, OrderStatusView, LookupView, OrdersView } from "./checkout";
 import GenerateStoreView, { ClaimView } from "./generate";
 import MeHubView from "./me-hub";
@@ -659,6 +660,12 @@ export default function ShopperShell() {
               {view.name === "storefront" ? <StorefrontView ctx={ctx} slug={view.slug} /> : null}
               {view.name === "store-page" ? <StorePageView ctx={ctx} slug={view.slug} pageSlug={view.pageSlug} /> : null}
               {view.name === "pdp" ? <PdpView ctx={ctx} slug={view.slug} pSlug={view.pSlug} /> : null}
+              {/* AD-RETARGETING dual-pixel injection (doc 02): vendor + NOMOFEE
+                  platform pixels on every storefront/PDP surface. Renders
+                  nothing; consent-gated on the nf_ad_consent cookie (O7). */}
+              {view.name === "storefront" || view.name === "store-page" || view.name === "pdp" ? (
+                <PixelInjector storeSlug={view.slug} />
+              ) : null}
               {view.name === "checkout" ? <CheckoutView ctx={ctx} /> : null}
               {view.name === "pay" ? <PayView ctx={ctx} paymentRef={view.ref} /> : null}
               {view.name === "order-status" ? <OrderStatusView ctx={ctx} orderNumber={view.orderNumber} /> : null}

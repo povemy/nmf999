@@ -4,6 +4,7 @@ import { productCardInclude, toProductCard, type ProductWithRelations } from "..
 import { publicCache, PUBLIC_CACHE_TAGS } from "@/lib/public-cache";
 import { normalizeSearchQuery } from "@/lib/search-normalize";
 import { tokenize, buildTokenWhere, scoreProduct } from "../_shared/search";
+import { dispatchCanonicalEvent } from "@/lib/ad-events/outbound";
 import type { Prisma } from "@prisma/client";
 import type { SfProductCard } from "@/lib/types/api-contract";
 
@@ -170,6 +171,23 @@ export const GET = handle(async (req: Request) => {
   const onSale = ["1", "true"].includes((url.searchParams.get("onSale") ?? "").toLowerCase());
 
   const { rows, total } = await loadProducts(search, categorySlug, sort, page, size, onSale);
+
+  // AD-RETARGETING — canonical `search` event (D2 six-event contract).
+  // PLATFORM scope: marketplace search is not store-scoped, so this feeds the
+  // NOMOFEE platform pixel (vendor storefront events feed vendor pixels).
+  // Fire-and-forget; never throws; deduped per term per minute.
+  if (search) {
+    void dispatchCanonicalEvent({
+      eventId: `srch:${Math.floor(Date.now() / 60_000)}:${search.slice(0, 60)}`,
+      name: "search",
+      occurredAt: new Date().toISOString(),
+      storeId: "platform",
+      searchTerm: search,
+      currency: "MYR",
+      source: "server",
+      scope: "platform",
+    });
+  }
 
   const products: SfProductCard[] = rows.map((p) => toProductCard(p as ProductWithRelations));
   return okPaged(products, { page, size, total });

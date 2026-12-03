@@ -106,6 +106,13 @@ export const SETTING_GROUPS: SettingGroup[] = [
     order: 8,
   },
   {
+    id: "ads",
+    label: "Ads & Retargeting",
+    description: "Ad-Readiness price tiers and the NOMOFEE platform pixel (dual-pixel architecture).",
+    icon: "sliders",
+    order: 9,
+  },
+  {
     id: "advanced",
     label: "Advanced",
     description: "Unrecognised keys — edit as raw JSON. Shown for forward compatibility.",
@@ -465,6 +472,94 @@ export const SETTINGS_REGISTRY: SettingMeta[] = [
     field: { kind: "integer", default: 1000, min: 0, max: 10000000, major: { label: "RM", factor: 100, decimals: 2 } },
     wired: true,
     wiredNote: "Enforced at payout request (lib/affiliate.ts requestAffiliatePayout).",
+  },
+
+  // ---------------------------------------------------------------- Ads
+  {
+    key: "ads.tier.enabled",
+    group: "ads",
+    label: "Ad-Readiness tiers enabled",
+    description:
+      "Master switch for price-based Ad-Readiness classification (Tier A = at/above threshold, eligible for paid campaigns; Tier B = below, free channels only). When off, every product is classified Tier A and feed custom_label_0 says tier-a. Products are NEVER hidden from feeds — exclusion happens in Ads-Manager product sets, never here.",
+    field: { kind: "boolean", default: true },
+    wired: true,
+    wiredNote: "Read by the ad-tier engine (lib/ad-events/config.ts loadAdsTierConfig) on every Growth & Ads load and catalog feed render.",
+  },
+  {
+    key: "ads.tier.defaultThresholdMajor",
+    group: "ads",
+    label: "Tier A price threshold (RM)",
+    description:
+      "Products priced at or above this amount (RM, major units) are Tier A (ad-ready for paid campaigns); below is Tier B (free channels: email, push, in-site). Price-only by decision D14 — COGS is never stored, it is only an optional input in each seller's break-even calculator.",
+    field: { kind: "integer", default: 30, min: 1, max: 100000 },
+    wired: true,
+    wiredNote: "Read by loadAdsTierConfig; category overrides below take precedence per category.",
+  },
+  {
+    key: "ads.tier.categoryThresholdsMajor",
+    group: "ads",
+    label: "Per-category threshold overrides (RM)",
+    description:
+      'JSON map of categoryId → threshold in RM (major units). Example: {"clxxxxxxxx": 50} raises the Tier A bar to RM 50 for that category only. Categories without an entry use the default threshold above.',
+    field: { kind: "json" },
+    wired: true,
+    wiredNote: "Read by loadAdsTierConfig; effective per-product threshold = category override ?? default.",
+  },
+  {
+    key: "ads.platform.metaPixelId",
+    group: "ads",
+    label: "NOMOFEE platform Meta Pixel ID",
+    description:
+      "The platform-owned Meta Pixel, injected on ALL storefront/PDP surfaces alongside vendor pixels (dual-pixel architecture — NOMOFEE never uses vendor pixels for its own ads). Numeric Pixel ID only; never a token.",
+    field: { kind: "string", default: "" },
+    wired: true,
+    wiredNote: "Read by /api/sf/pixels (browser injection) and the outbound platform delivery (lib/ad-events/outbound.ts).",
+  },
+  {
+    key: "ads.platform.tiktokPixelId",
+    group: "ads",
+    label: "NOMOFEE platform TikTok Pixel ID",
+    description: "Platform-owned TikTok Pixel ID — same dual-pixel contract as the Meta pixel above.",
+    field: { kind: "string", default: "" },
+    wired: true,
+    wiredNote: "Read by /api/sf/pixels and lib/ad-events/outbound.ts.",
+  },
+  {
+    key: "ads.platform.ga4MeasurementId",
+    group: "ads",
+    label: "NOMOFEE platform GA4 Measurement ID",
+    description: "Platform-owned GA4 measurement ID (G-XXXXXXX) — same dual-pixel contract as the Meta pixel above.",
+    field: { kind: "string", default: "" },
+    wired: true,
+    wiredNote: "Read by /api/sf/pixels and lib/ad-events/outbound.ts.",
+  },
+  {
+    key: "ads.platform.metaAccessToken",
+    group: "ads",
+    label: "Platform Meta Conversions API token",
+    description:
+      "Server-only access token for the PLATFORM Meta pixel's Conversions API sends. When blank, platform deliveries are logged as skipped_no_token (nothing is sent) — the honest contract.",
+    field: { kind: "string", default: "" },
+    wired: true,
+    wiredNote: "Read by lib/ad-events/outbound.ts (platform-scope deliveries only).",
+  },
+  {
+    key: "ads.platform.tiktokAccessToken",
+    group: "ads",
+    label: "Platform TikTok Events API token",
+    description: "Server-only access token for the PLATFORM TikTok pixel's Events API sends. Blank = skipped_no_token.",
+    field: { kind: "string", default: "" },
+    wired: true,
+    wiredNote: "Read by lib/ad-events/outbound.ts (platform-scope deliveries only).",
+  },
+  {
+    key: "ads.platform.ga4ApiSecret",
+    group: "ads",
+    label: "Platform GA4 Measurement Protocol secret",
+    description: "Server-only API secret for the PLATFORM GA4 property's Measurement Protocol sends. Blank = skipped_no_token.",
+    field: { kind: "string", default: "" },
+    wired: true,
+    wiredNote: "Read by lib/ad-events/outbound.ts (platform-scope deliveries only).",
   },
 
   // ---------------------------------------------- hidden internal keys

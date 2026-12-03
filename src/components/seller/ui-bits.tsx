@@ -100,6 +100,7 @@ export type SellerViewName =
   | "coupons"
   | "vouchers"
   | "affiliate"
+  | "growth" // Ad-retargeting — Growth & Ads (tiers, calculator, feeds, test event)
   | "integrations"
   | "messages"
   | "settings";

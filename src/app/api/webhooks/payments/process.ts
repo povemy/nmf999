@@ -45,6 +45,7 @@ import { INTENT_SUCCESS_CLAIMABLE_STATUSES } from "@/lib/payment-claim-states";
 import { parseMaybeJson } from "@/app/api/admin/_helpers";
 import { toJson } from "@/lib/json";
 import { notifyShopperOrderConfirmed } from "@/lib/notify-shopper";
+import { dispatchCanonicalEvent } from "@/lib/ad-events/outbound";
 
 // F-04 remediation (2026-10-30): the signing secret resolves at CALL time, not
 // module-load time, and FAILS CLOSED in production:
@@ -532,6 +533,26 @@ export async function processPaymentWebhook(input: {
         await notify({ event: "order.receipt", channel: "email", recipient: order.customerEmail, subject: `Your order ${order.orderNumber} is confirmed`, dedupKey: `order.receipt.email:${order.id}` });
         await notifyShopperOrderConfirmed({ orderNumber: order.orderNumber, shopperId: order.shopperId, storeId: order.storeId, store: order.store });
         await logActivity({ actorType: "system", action: "payment.succeeded", entityType: "order", entityId: order.id, meta: { providerRef, provider: group.provider, totalMinor: order.totalMinor, paymentGroup: true } });
+        // AD-RETARGETING — canonical order_completed (workplan D2 six-event
+        // contract). Fire-and-forget; dispatch never throws. Stable event_id
+        // (`oc:<orderId>`) makes webhook redeliveries converge platform-side.
+        void dispatchCanonicalEvent({
+          eventId: `oc:${order.id}`,
+          name: "order_completed",
+          occurredAt: new Date().toISOString(),
+          storeId: order.storeId,
+          storeSlug: order.store?.slug,
+          productId: order.items[0]?.productId ?? undefined,
+          productName: order.items[0]?.title,
+          variantId: order.items[0]?.variantId ?? undefined,
+          valueMinor: order.totalMinor,
+          qty: order.items.reduce((sum, it) => sum + it.qty, 0),
+          currency: "MYR",
+          email: order.customerEmail,
+          orderNumber: order.orderNumber,
+          source: "server",
+          scope: "vendor",
+        });
       } catch (e) {
         // Observability/notification loss never fails the money path.
         console.error(`[post-commit] fan-out failed for order ${order.orderNumber} (non-financial, dedupKey-guarded):`, e instanceof Error ? e.message : e);
@@ -835,6 +856,25 @@ export async function processPaymentWebhook(input: {
       await notify({ event: "order.receipt", channel: "email", recipient: order.customerEmail, subject: `Your order ${order.orderNumber} is confirmed`, dedupKey: `order.receipt.email:${order.id}` });
       await notifyShopperOrderConfirmed({ orderNumber: order.orderNumber, shopperId: order.shopperId, storeId: order.storeId, store: order.store });
       await logActivity({ actorType: "system", action: "payment.succeeded", entityType: "order", entityId: order.id, meta: { providerRef, provider: intent.provider, totalMinor: intent.amountMinor } });
+      // AD-RETARGETING — canonical order_completed (legacy single-order path;
+      // same contract as the group path above).
+      void dispatchCanonicalEvent({
+        eventId: `oc:${order.id}`,
+        name: "order_completed",
+        occurredAt: new Date().toISOString(),
+        storeId: order.storeId,
+        storeSlug: order.store?.slug,
+        productId: order.items[0]?.productId ?? undefined,
+        productName: order.items[0]?.title,
+        variantId: order.items[0]?.variantId ?? undefined,
+        valueMinor: order.totalMinor,
+        qty: order.items.reduce((sum, it) => sum + it.qty, 0),
+        currency: "MYR",
+        email: order.customerEmail,
+        orderNumber: order.orderNumber,
+        source: "server",
+        scope: "vendor",
+      });
     } catch (e) {
       console.error(`[post-commit] fan-out failed for order ${order.orderNumber} (non-financial, dedupKey-guarded):`, e instanceof Error ? e.message : e);
     }

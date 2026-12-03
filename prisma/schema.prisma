@@ -1795,6 +1795,34 @@ model AnalyticsEvent {
   @@index([affiliateId, eventType, createdAt])
 }
 
+// AD-RETARGETING — delivery log (workplan T-P2-OUT-2): one row per outbound
+// delivery ATTEMPT of a canonical event to an ad platform. Powers the Growth
+// & Ads connection-health display (originally doc 02 §5.3). Statuses:
+//   sent              — platform answered 2xx
+//   failed            — network error or non-2xx (responseSummary carries why)
+//   skipped_no_token  — integration has a pixel id but no access token
+//                       (honest contract: nothing was sent; workplan §9)
+//   preview           — test-event rendered the payload without sending
+// `scope` distinguishes the vendor's own pixel deliveries from the NOMOFEE
+// platform-pixel deliveries (doc 02 dual-pixel) so health views stay honest.
+// Plain storeId (no FK) matches the AnalyticsEvent style — the store's
+// lifetime may exceed the log retention; ownership enforced at query level.
+model AdDeliveryLog {
+  id               String   @id @default(cuid())
+  storeId          String
+  provider         String // meta | tiktok | google
+  scope            String   @default("vendor") // vendor | platform
+  canonicalEventId String
+  eventName        String // canonical name (product_viewed, …) — debuggability
+  status           String
+  responseSummary  String?
+  createdAt        DateTime @default(now())
+
+  @@index([storeId, createdAt])
+  @@index([canonicalEventId])
+  @@index([status, createdAt])
+}
+
 // Seller-generated campaign tracking links (Marketing Intelligence).
 // A seller names a campaign → gets a shareable storefront URL carrying the
 // campaign token (`nmcl`) + validated UTM parameters. `code` is globally

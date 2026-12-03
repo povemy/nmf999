@@ -13,6 +13,7 @@
 //    advisory, never authoritative (money comes from Order/Refund records).
 import { db } from "@/lib/db";
 import type { Prisma } from "@prisma/client";
+import { dispatchCanonicalFromRows } from "@/lib/ad-events/outbound";
 
 export type AnalyticsEventInput = {
   dedupKey: string;
@@ -121,6 +122,13 @@ async function flush(): Promise<void> {
     s.flushed += res.count;
     s.lastFlushAt = Date.now();
     s.lastError = null;
+    // AD-RETARGETING live-wire (workplan T-P2-OUT-1): the rows just persisted
+    // to the storehouse fan out to ad platforms (product_viewed /
+    // added_to_cart / checkout_started). Fire-and-forget — ad delivery must
+    // never block or break the analytics flush. Duplicate flushes are
+    // harmless: canonical event_id = row dedupKey and Meta/TikTok dedup on
+    // (pixel, event_id), so re-sends converge platform-side.
+    void dispatchCanonicalFromRows(batch);
   } catch (e) {
     // Advisory data only: log once per flush, keep the events LOST (not re-queued)
     // — re-queueing risks unbounded growth under DB pressure. Counted honestly.
