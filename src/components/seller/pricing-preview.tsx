@@ -19,11 +19,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Calculator, Info, Sparkles } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 import { formatMinor, formatBps, formatPermille } from "@/lib/money";
 import { apiSend } from "./ui-bits";
 
@@ -48,11 +48,28 @@ type PricingPreviewData = {
   bundlingHint: string | null;
 };
 
-function Row({ label, value, strong, hint }: { label: string; value: string; strong?: boolean; hint?: string }) {
+/** Semantic value colors (2026-12-05): ONE standardized palette —
+ *  • fee   → amber  (everything the platform deducts: stage fees, minimum
+ *                     adjustment, total platform fee, effective rate)
+ *  • earn  → emerald (what the seller keeps: estimated earnings)
+ *  • muted → slate   (third-party payment-processing costs, distinct from
+ *                     the NOMOFEE fee so the two are never conflated)
+ *  • default → neutral foreground (the seller's own price / subtotal).
+ *  Matches the seller dashboard convention (amber = commission, emerald = net). */
+type RowTone = "default" | "fee" | "earn" | "muted";
+
+const TONE_VALUE: Record<RowTone, string> = {
+  default: "",
+  fee: "text-amber-700 dark:text-amber-400",
+  earn: "text-emerald-700 dark:text-emerald-400",
+  muted: "text-slate-500 dark:text-slate-400",
+};
+
+function Row({ label, value, strong, hint, tone = "default" }: { label: string; value: string; strong?: boolean; hint?: string; tone?: RowTone }) {
   return (
     <div className="flex items-baseline justify-between gap-2 py-1">
       <span className="text-xs text-muted-foreground" title={hint}>{label}</span>
-      <span className={strong ? "text-sm font-bold" : "text-sm font-medium"}>{value}</span>
+      <span className={cn("text-sm font-medium tabular-nums", strong && "font-bold", TONE_VALUE[tone])}>{value}</span>
     </div>
   );
 }
@@ -166,7 +183,7 @@ export function PricingPreviewPanel({ priceMinor, compact }: { priceMinor: numbe
             <Row label="Your product price" value={`${formatMinor(effectivePrice)}${qty > 1 ? ` × ${qty}` : ""}`} />
             <Row label="Seller-order subtotal (estimate)" value={formatMinor(data.orderSubtotalMinor)} strong />
 
-            {/* Progressive stage breakdown */}
+            {/* Progressive stage breakdown — fee tone (amber) */}
             {stageLines && stageLines.length > 0 ? (
               <div className="py-1.5">
                 {stageLines.map((s, i) => (
@@ -176,13 +193,13 @@ export function PricingPreviewPanel({ priceMinor, compact }: { priceMinor: numbe
                         ? `${formatBps(s.bps)} on ${formatMinor(s.portionMinor)} (above threshold)`
                         : `${formatBps(s.bps)} on ${formatMinor(s.portionMinor)}`}
                     </span>
-                    <span className="text-[11px] font-medium">{formatMinor(s.feeMinor)}</span>
+                    <span className="text-[11px] font-medium tabular-nums text-amber-700 dark:text-amber-400">{formatMinor(s.feeMinor)}</span>
                   </div>
                 ))}
                 {data.minApplied ? (
                   <div className="mt-1 flex items-baseline justify-between gap-2">
                     <span className="text-[11px] font-medium text-amber-700 dark:text-amber-500">Minimum fee adjustment (min {formatMinor(data.minFeeMinor)} per order)</span>
-                    <span className="text-[11px] font-medium text-amber-700 dark:text-amber-500">+{formatMinor(Math.max(0, data.platformFeeMinor - data.rawFeeMinor))}</span>
+                    <span className="text-[11px] font-medium tabular-nums text-amber-700 dark:text-amber-500">+{formatMinor(Math.max(0, data.platformFeeMinor - data.rawFeeMinor))}</span>
                   </div>
                 ) : null}
               </div>
@@ -192,21 +209,23 @@ export function PricingPreviewPanel({ priceMinor, compact }: { priceMinor: numbe
               label="NOMOFEE platform fee (estimate)"
               value={formatMinor(data.platformFeeMinor)}
               strong
+              tone="fee"
               hint="Actual fee is calculated from your final seller-order subtotal at checkout"
             />
             <Row
               label="Effective platform rate"
               value={formatPermille(data.effectivePermille)}
+              tone="fee"
               hint="NOMOFEE gross platform fee rate on the seller-order subtotal — before payment processing costs and other operating expenses"
             />
           </div>
 
           <div className="rounded-lg border bg-background p-2.5">
-            <Row label="Your estimated earnings (before payment processing)" value={formatMinor(data.sellerProceedsBeforePspMinor)} strong />
+            <Row label="Your estimated earnings (before payment processing)" value={formatMinor(data.sellerProceedsBeforePspMinor)} strong tone="earn" />
             {data.pspEstimateAvailable && data.pspEstimateMinor != null ? (
               <>
-                <Row label="Estimated payment processing (charged by provider)" value={`− ${formatMinor(data.pspEstimateMinor)}`} hint={data.pspNote} />
-                <Row label="Your estimated earnings (after processing)" value={formatMinor(data.sellerProceedsAfterPspMinor ?? 0)} strong />
+                <Row label="Estimated payment processing (charged by provider)" value={`− ${formatMinor(data.pspEstimateMinor)}`} tone="muted" hint={data.pspNote} />
+                <Row label="Your estimated earnings (after processing)" value={formatMinor(data.sellerProceedsAfterPspMinor ?? 0)} strong tone="earn" />
               </>
             ) : null}
             <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">{data.pspNote}</p>
@@ -221,11 +240,6 @@ export function PricingPreviewPanel({ priceMinor, compact }: { priceMinor: numbe
           {data.bundlingHint ? (
             <p className="text-[11px] leading-relaxed text-muted-foreground">{data.bundlingHint}</p>
           ) : null}
-          <div className="flex flex-wrap gap-1.5">
-            <Badge variant="outline" className="text-[10px]">estimate only</Badge>
-            <Badge variant="outline" className="text-[10px]">fee applies once per seller order</Badge>
-            {data.feeConfigVersion != null ? <Badge variant="outline" className="text-[10px]">pricing v{data.feeConfigVersion}</Badge> : null}
-          </div>
         </div>
       )}
     </div>

@@ -156,6 +156,11 @@ export type PlatformTerms = {
   /** INTEGER basis-point stages (1% = 100 bps) — never float percents. */
   progressiveStages?: { uptoMinor: number | null; bps: number }[] | null;
   progressiveMinFeeMinor?: number | null;
+  /** Server-computed worked examples (RM20/200/350/600 → standard fee +
+   *  effective permille rate) from the SHARED backend engine — the client
+   *  never re-implements fee math. Optional for cached pre-refactor
+   *  responses. */
+  progressiveExamples?: { subtotalMinor: number; feeMinor: number; effectivePermille: number }[] | null;
 };
 
 /** "8" → "8%", "8.5" → "8.5%", "12.25" → "12.25%" (max 2 decimals, no trailing zeros). */
@@ -602,7 +607,13 @@ export function CardsSkeleton({ count = 3 }: { count?: number }) {
   );
 }
 
-/** RM input: displays a decimal string, reports minor units. */
+/** RM input: displays a decimal string, reports minor units.
+ *  CURSOR FIX (2026-12-05): while the user types, the canonical "1.00"
+ *  formatting must NOT replace the in-progress text ("1", "12.", "12.5") —
+ *  that reformat moved the caret to the end after every keystroke. The
+ *  lastReportedRef echo-guard skips the sync effect for values that
+ *  originated from THIS input; genuine external updates (form reset,
+ *  programmatic change) still sync through. */
 export function MoneyInput({
   valueMinor,
   onChangeMinor,
@@ -617,8 +628,12 @@ export function MoneyInput({
   id?: string;
 }) {
   const [text, setText] = useState<string>(valueMinor == null ? "" : (valueMinor / 100).toFixed(2));
+  const lastReportedRef = useRef<number>(valueMinor ?? 0);
   useEffect(() => {
-     
+    // Echo of our own report (parent round-trips m → "m.00" → m) — keep the
+    // user's in-progress text and caret position untouched.
+    if ((valueMinor ?? 0) === lastReportedRef.current) return;
+    lastReportedRef.current = valueMinor ?? 0;
     setText(valueMinor == null ? "" : (valueMinor / 100).toFixed(2));
   }, [valueMinor]);
   return (
@@ -633,7 +648,9 @@ export function MoneyInput({
         onChange={(e) => {
           const v = e.target.value.replace(/[^0-9.]/g, "");
           setText(v);
-          onChangeMinor(toMinor(v));
+          const minor = toMinor(v);
+          lastReportedRef.current = minor;
+          onChangeMinor(minor);
         }}
       />
     </div>

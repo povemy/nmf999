@@ -14,6 +14,7 @@ import {
   StatusChip,
   formatMinor,
   toMinor,
+  useSellerTerms,
   type SellerNav,
 } from "./ui-bits";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -28,6 +29,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { MarketHomeData, SellerProductCreateBody, SellerProductDeleteData, SellerProductFull, SellerProductPatchBody, SellerVariantInput } from "@/lib/types/api-contract";
 import { Archive, ImageIcon, Loader2, Package, Plus, Search, Sparkles, Trash2 } from "lucide-react";
 import { PricingPreviewPanel } from "./pricing-preview";
+import { FeeStagesStrip } from "./fee-stages";
 
 // ---------------------------------------------------------------- types
 
@@ -68,6 +70,9 @@ export default function SellerProducts({
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [tick, setTick] = useState(0);
+  // Shared module cache (60 s) — no extra request when the dashboard already
+  // fetched terms. Powers the compact fee-stages strip at the top of the list.
+  const { terms } = useSellerTerms();
 
   const refetch = () => setTick((t) => t + 1);
 
@@ -100,6 +105,8 @@ export default function SellerProducts({
 
   return (
     <div className="space-y-4">
+      {/* fee structure at a glance — same server data as the dashboard card */}
+      <FeeStagesStrip terms={terms} />
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-52 flex-1">
           <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -360,7 +367,14 @@ function ProductEditor({
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-h-[92vh] w-[min(880px,94vw)] max-w-none overflow-y-auto">
+        {/* DESKTOP WIDENING (2026-12-05): 880px → 1200px on large screens so
+            variant-row fields (price / stock / MOQ / SKU) stop collapsing into
+            unreadable slivers. sm:max-w-none is REQUIRED — the shadcn
+            DialogContent base carries sm:max-w-lg (512px), which silently
+            capped every previous width class (the actual "tiny modal" bug).
+            min(1200px, 94vw) keeps the mobile behaviour byte-identical
+            (94vw cap below 1200px viewports). */}
+        <DialogContent className="max-h-[92vh] w-[min(1200px,94vw)] max-w-none overflow-y-auto sm:max-w-none">
           <DialogHeader>
             <DialogTitle className="flex flex-wrap items-center gap-2">
               {isNew ? "New product" : `Edit — ${product?.title}`}

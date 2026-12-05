@@ -3,7 +3,8 @@
 // latest orders, pending actions with jump links.
 import { useState } from "react";
 import { toast } from "sonner";
-import { apiGet, apiSend, CardsSkeleton, RowsSkeleton, StatCard, StatusChip, ageOf, formatMinor, runMutation, useApi, useSellerTerms, platformFeePhrase, holdAfterPayment, type SellerNav } from "./ui-bits";
+import { apiGet, apiSend, CardsSkeleton, RowsSkeleton, StatCard, StatusChip, ageOf, formatMinor, runMutation, useApi, useSellerTerms, holdAfterPayment, type SellerNav } from "./ui-bits";
+import { PlatformFeeStagesCard } from "./fee-stages";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,7 +22,6 @@ import {
   ArrowRight,
   ArrowUpRight,
   BadgeCheck,
-  BadgeDollarSign,
   Boxes,
   ClipboardCheck,
   ClipboardList,
@@ -155,16 +155,6 @@ export default function SellerDashboard({ onNavigate }: { onNavigate: (n: Seller
     : actionCards.some((a) => a.urgency === "warn")
       ? "warn"
       : "ok";
-
-  // Live commission copy — effective default rate for THIS seller (seller
-  // override ?? admin global), with fixed-fee / minimum noted when configured.
-  const commissionSub = (() => {
-    if (!terms) return "Syncing with platform settings…";
-    const bits: string[] = [terms.commissionSource === "seller_override" ? "Your negotiated rate" : "Default rate"];
-    if (terms.hasFixedFee) bits.push(`+ ${formatMinor(terms.fixedFeeMinor)} fixed fee/order`);
-    if (terms.hasMinCommission) bits.push(`min ${formatMinor(terms.minCommissionMinor)}/order`);
-    return `${bits.join(" · ")} — deducted at payment`;
-  })();
 
   return (
     <div className="space-y-6">
@@ -404,8 +394,11 @@ export default function SellerDashboard({ onNavigate }: { onNavigate: (n: Seller
         </section>
       </div>
 
-      {/* quick stats strip */}
-      <section aria-label="Quick summary" className="grid gap-4 sm:grid-cols-3">
+      {/* quick stats strip + platform fee visual (2026-12-05): the former
+          “Platform commission” text StatCard is now the infographic-style
+          progressive-fee card below — stage bars, minimum-fee banner and
+          server-computed worked examples replace the hard-to-parse phrase. */}
+      <section aria-label="Quick summary" className="grid gap-4 sm:grid-cols-2">
         <StatCard
           label="All-time orders"
           value={String(me?.stats.ordersCount ?? "—")}
@@ -418,13 +411,8 @@ export default function SellerDashboard({ onNavigate }: { onNavigate: (n: Seller
           sub="Paid orders in the last 30 days"
           icon={<TrendingUp className="h-4 w-4" />}
         />
-        <StatCard
-          label="Platform commission"
-          value={terms ? platformFeePhrase(terms) : "—"}
-          sub={commissionSub}
-          icon={<BadgeDollarSign className="h-4 w-4" />}
-        />
       </section>
+      <PlatformFeeStagesCard terms={terms} />
     </div>
   );
 }

@@ -21,7 +21,7 @@
 // ============================================================================
 import { db } from "./db";
 import { getCommissionSettings } from "./commission";
-import { getActivePlatformFeeConfig, platformFeePhrase, type FeeStage } from "./platform-fee";
+import { computePlatformFee, getActivePlatformFeeConfig, platformFeePhrase, type FeeStage, type PlatformFeeConfigDTO } from "./platform-fee";
 
 export type PlatformTerms = {
   /** Effective default commission % for the viewer (seller override or global). */
@@ -53,6 +53,13 @@ export type PlatformTerms = {
   progressiveStages: FeeStage[] | null;
   /** Progressive minimum fee per seller order (minor units). */
   progressiveMinFeeMinor: number | null;
+  /** Server-computed worked examples for the seller fee-structure visual
+   *  (RM20 / RM200 / RM350 / RM600 seller-order subtotals → STANDARD fee +
+   *  effective rate). Always produced by the SAME shared engine as checkout
+   *  (computePlatformFee, campaign deliberately null so the visual explains
+   *  the standard model) — the client never re-implements fee math.
+   *  Null in legacy mode. */
+  progressiveExamples: { subtotalMinor: number; feeMinor: number; effectivePermille: number }[] | null;
 };
 
 function readSettingNumber(raw: string | null | undefined, fallback: number, min: number, max: number): number {
@@ -86,6 +93,21 @@ function clampPercent(p: number): number {
   return Math.min(100, Math.max(0, p));
 }
 
+/** Worked-example subtotals (minor units): RM20 (minimum-fee case), RM200
+ *  (stage 1+2), RM350, RM600 (all three stages). Pure integer inputs. */
+const EXAMPLE_SUBTOTALS_MINOR = [2_000, 20_000, 35_000, 60_000];
+
+/** Standard (non-campaign) fee examples via the shared engine — one call per
+ *  amount, integer math only, exactly the checkout code path. */
+function buildProgressiveExamples(config: PlatformFeeConfigDTO | null):
+  { subtotalMinor: number; feeMinor: number; effectivePermille: number }[] | null {
+  if (!config) return null;
+  return EXAMPLE_SUBTOTALS_MINOR.map((subtotalMinor) => {
+    const fee = computePlatformFee({ subtotalMinor, config, campaign: null });
+    return { subtotalMinor, feeMinor: fee.standardFeeMinor, effectivePermille: fee.effectivePermille };
+  });
+}
+
 /** Seller-scoped effective terms (seller override ?? global default). */
 export async function getSellerTerms(sellerId: string): Promise<PlatformTerms> {
   const [{ commission, payoutMinMinor, moderationFirstN, feeConfig }, seller] = await Promise.all([
@@ -116,6 +138,7 @@ export async function getSellerTerms(sellerId: string): Promise<PlatformTerms> {
     progressivePhrase: feeConfig ? platformFeePhrase(feeConfig) : null,
     progressiveStages: feeConfig ? feeConfig.stages : null,
     progressiveMinFeeMinor: feeConfig ? feeConfig.minFeeMinor : null,
+    progressiveExamples: buildProgressiveExamples(feeConfig),
   };
 }
 
@@ -151,6 +174,7 @@ export async function getPlatformTermsPublic(): Promise<PlatformTerms> {
     progressivePhrase: feeConfig ? platformFeePhrase(feeConfig) : null,
     progressiveStages: feeConfig ? feeConfig.stages : null,
     progressiveMinFeeMinor: feeConfig ? feeConfig.minFeeMinor : null,
+    progressiveExamples: buildProgressiveExamples(feeConfig),
   };
   g.__nomofeePublicTermsCache = { at: Date.now(), data };
   return data;
