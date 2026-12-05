@@ -149,6 +149,12 @@ export type PlatformTerms = {
   holdSource: "seller_override" | "global_default";
   payoutMinMinor: number;
   moderationFirstN: number;
+  // PROGRESSIVE PLATFORM PRICING (2026-12-05): optional for backward
+  // compatibility with cached responses predating the refactor.
+  pricingMode?: "legacy" | "progressive";
+  progressivePhrase?: string | null;
+  progressiveStages?: { uptoMinor: number | null; percent: number }[] | null;
+  progressiveMinFeeMinor?: number | null;
 };
 
 /** "8" → "8%", "8.5" → "8.5%", "12.25" → "12.25%" (max 2 decimals, no trailing zeros). */
@@ -165,6 +171,10 @@ export function fmtCommissionPercent(p: number): string {
  * "Flat 0% platform commission, no hidden fees"). */
 export function platformFeePhrase(t: PlatformTerms | null): string {
   if (!t) return "transparent platform commission";
+  // Progressive launch model (2026-12-05): the server phrase is authoritative.
+  if (t.pricingMode === "progressive" && t.progressivePhrase) {
+    return t.progressivePhrase;
+  }
   const parts: string[] = [];
   if (t.commissionPercent > 0 || (!t.hasFixedFee && !t.hasMinCommission)) {
     parts.push(fmtCommissionPercent(t.commissionPercent));

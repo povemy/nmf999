@@ -37,6 +37,19 @@ import type {
   SimulateData,
 } from "@/lib/types/api-contract";
 
+/** Flexible view over the simulator trace — shape depends on pricing mode
+ *  (legacy rule chain vs progressive engine, 2026-12-05 refactor). */
+type SimTrace = Partial<{
+  rule_source: string; source_id: string; holiday_id: string;
+  percent: number; base: number; percent_part: number; fixed_fee_allocated: number;
+  discount_allocated: number; shipping_allocated: number;
+  affiliate_rate_bps: number; affiliate_base: number; affiliate_pool: number; flags: string[];
+  pricing_mode: string; fee_config_version: number; order_eligible_base: number;
+  order_fee_minor: number; standard_fee_minor: number; min_fee_minor: number; min_fee_applied: boolean;
+  effective_percent: number; campaign_name: string | null; campaign_savings_minor: number;
+}>;
+const asTrace = (t: SimulateData["trace"] | undefined): SimTrace => (t ?? {}) as SimTrace;
+
 /* ---------------------------------------------------------------- FIN-01 */
 
 const emptyForm = {
@@ -300,10 +313,14 @@ export function CommissionSettingsView() {
                 {simError}
               </div>
             ) : simResult ? (
+              (() => {
+                const trace = asTrace(simResult.trace);
+                const progressive = trace.pricing_mode === "progressive";
+                return (
               <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Server trace (saved settings)</p>
                 <div className="flex items-center justify-between text-sm">
-                  <span className="text-muted-foreground">Commission</span>
+                  <span className="text-muted-foreground">{progressive ? "Platform fee" : "Commission"}</span>
                   <Money minor={simResult.commissionMinor} bold />
                 </div>
                 <div className="flex items-center justify-between text-sm">
@@ -311,15 +328,28 @@ export function CommissionSettingsView() {
                   <Money minor={simResult.sellerNetMinor} bold />
                 </div>
                 <div className="flex flex-wrap gap-1.5 pt-1">
-                  <Badge variant="outline" className={cn(TONE_CLASS.teal, "capitalize")}>{(simResult.trace?.rule_source ?? "global").replace(/_/g, " ")}</Badge>
-                  <Badge variant="outline">{simResult.trace?.percent ?? 0}%</Badge>
-                  <Badge variant="outline">base {formatMinor(simResult.trace?.base ?? 0)}</Badge>
+                  {progressive ? (
+                    <>
+                      <Badge variant="outline" className={cn(TONE_CLASS.teal)}>progressive v{trace.fee_config_version ?? "?"}</Badge>
+                      <Badge variant="outline">base {formatMinor(trace.order_eligible_base ?? 0)}</Badge>
+                      {trace.effective_percent != null ? <Badge variant="outline">effective {trace.effective_percent.toFixed(3)}%</Badge> : null}
+                      {trace.campaign_name ? <Badge variant="outline" className={cn(TONE_CLASS.amber)}>{trace.campaign_name} − {formatMinor(trace.campaign_savings_minor ?? 0)}</Badge> : null}
+                    </>
+                  ) : (
+                    <>
+                      <Badge variant="outline" className={cn(TONE_CLASS.teal, "capitalize")}>{(trace.rule_source ?? "global").replace(/_/g, " ")}</Badge>
+                      <Badge variant="outline">{trace.percent ?? 0}%</Badge>
+                      <Badge variant="outline">base {formatMinor(trace.base ?? 0)}</Badge>
+                    </>
+                  )}
                   <Badge variant="outline">hold {simResult.holdDays}d</Badge>
-                  {(simResult.trace?.flags ?? []).map((f) => (
+                  {(trace.flags ?? []).map((f) => (
                     <Badge key={f} variant="outline" className={cn(TONE_CLASS.amber)}>{f.replace(/_/g, " ")}</Badge>
                   ))}
                 </div>
               </div>
+                );
+              })()
             ) : null}
 
             {dirty ? (
@@ -511,20 +541,41 @@ export function SimulatorView() {
 
                 <div>
                   <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Rule trace</p>
+                  {(() => {
+                    const trace = asTrace(result.trace);
+                    const progressive = trace.pricing_mode === "progressive";
+                    return (
                   <div className="overflow-hidden rounded-lg border">
                     <Table>
                       <TableBody>
-                        <SimRow k="rule_source" v={result.trace?.rule_source} chip />
-                        <SimRow k="percent" v={result.trace ? `${result.trace.percent}%` : undefined} />
-                        <SimRow k="base" v={result.trace ? formatMinor(result.trace.base) : undefined} />
-                        <SimRow k="percent_part" v={result.trace ? formatMinor(result.trace.percent_part) : undefined} />
-                        <SimRow k="fixed_fee_allocated" v={result.trace ? formatMinor(result.trace.fixed_fee_allocated) : undefined} />
-                        <SimRow k="discount_allocated" v={result.trace ? formatMinor(result.trace.discount_allocated) : undefined} />
-                        <SimRow k="shipping_allocated" v={result.trace ? formatMinor(result.trace.shipping_allocated) : undefined} />
-                        <SimRow k="flags" v={result.trace?.flags?.length ? result.trace.flags.join(", ") : undefined} />
+                        {progressive ? (
+                          <>
+                            <SimRow k="pricing_mode" v="progressive" chip />
+                            <SimRow k="fee_config_version" v={trace.fee_config_version != null ? `v${trace.fee_config_version}` : undefined} />
+                            <SimRow k="order_eligible_base" v={trace.order_eligible_base != null ? formatMinor(trace.order_eligible_base) : undefined} />
+                            <SimRow k="order_fee_minor" v={trace.order_fee_minor != null ? formatMinor(trace.order_fee_minor) : undefined} />
+                            <SimRow k="standard_fee_minor (before campaign)" v={trace.standard_fee_minor != null ? formatMinor(trace.standard_fee_minor) : undefined} />
+                            <SimRow k="min_fee_minor" v={trace.min_fee_minor != null ? formatMinor(trace.min_fee_minor) : undefined} />
+                            <SimRow k="effective_percent" v={trace.effective_percent != null ? `${trace.effective_percent.toFixed(3)}%` : undefined} />
+                            {trace.campaign_name ? <SimRow k="campaign" v={`${trace.campaign_name} (save ${formatMinor(trace.campaign_savings_minor ?? 0)})`} /> : null}
+                          </>
+                        ) : (
+                          <>
+                            <SimRow k="rule_source" v={trace.rule_source} chip />
+                            <SimRow k="percent" v={trace.percent != null ? `${trace.percent}%` : undefined} />
+                            <SimRow k="base" v={trace.base != null ? formatMinor(trace.base) : undefined} />
+                            <SimRow k="percent_part" v={trace.percent_part != null ? formatMinor(trace.percent_part) : undefined} />
+                            <SimRow k="fixed_fee_allocated" v={trace.fixed_fee_allocated != null ? formatMinor(trace.fixed_fee_allocated) : undefined} />
+                            <SimRow k="discount_allocated" v={trace.discount_allocated != null ? formatMinor(trace.discount_allocated) : undefined} />
+                            <SimRow k="shipping_allocated" v={trace.shipping_allocated != null ? formatMinor(trace.shipping_allocated) : undefined} />
+                          </>
+                        )}
+                        <SimRow k="flags" v={trace.flags?.length ? trace.flags.join(", ") : undefined} />
                       </TableBody>
                     </Table>
                   </div>
+                    );
+                  })()}
                 </div>
               </div>
             ) : (

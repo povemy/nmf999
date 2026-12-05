@@ -24,6 +24,12 @@ export const ACCOUNTS = {
   // affiliates. Credited by the T1 4th line (pool per paid order); debited by
   // T5 affiliate reversals (refunds) and the affiliate payout recipes.
   affiliateLiability: () => "PLATFORM:AFFILIATE_LIABILITY",
+  // PSP COST PASS-THROUGH (2026-12-05 refactor): actual payment-provider
+  // processing charges borne by SELLERS. Completely separate from platform
+  // fee revenue (REVENUE_COMMISSION) — never merged in reporting. Credited at
+  // T1 when the provider reports the charge with the payment event; otherwise
+  // posted by the T8 true-up when the actual charge is confirmed.
+  pspPassThrough: () => "PLATFORM:PSP_PASS_THROUGH",
   gateway: (provider: string) => `GATEWAY:${provider.toUpperCase()}`,
   sellerPayable: (walletId: string) => `SELLER:${walletId}:PAYABLE`,
 };
@@ -34,6 +40,7 @@ export const ACCOUNT_META: Record<string, { name: string; type: "asset" | "liabi
   "PLATFORM:REVENUE_COMMISSION": { name: "Commission Revenue", type: "revenue" },
   "PLATFORM:REVENUE_ADJUST": { name: "Manual Adjustments Revenue", type: "revenue" },
   "PLATFORM:AFFILIATE_LIABILITY": { name: "Affiliate Commission Liability", type: "liability" },
+  "PLATFORM:PSP_PASS_THROUGH": { name: "PSP Processing Charges (seller-borne)", type: "liability" },
 };
 
 export async function ensureAccount(code: string, walletId?: string | null) {
@@ -376,6 +383,12 @@ export async function postOrderPaid(input: {
   commissionMinor: number;
   /** Seller-funded affiliate pool for this order (0 ⇒ no affiliate line). */
   affiliateMinor?: number;
+  /** ACTUAL PSP processing charge for this order when the provider reports it
+   *  WITH the payment event (0/undefined ⇒ no PSP line; the T8 true-up posts
+   *  later when the actual charge is confirmed). Seller-borne: the seller
+   *  payable credit is reduced by exactly this amount and booked to
+   *  PLATFORM:PSP_PASS_THROUGH — NEVER to platform revenue. */
+  pspFeeMinor?: number;
   holdUntil: Date;
   currency?: string;
   occurredAt?: Date;
@@ -385,13 +398,18 @@ export async function postOrderPaid(input: {
    *  contention note). Default true preserves every other caller. */
   refreshCache?: boolean;
 }) {
+  const pspFeeMinor = Math.max(0, input.pspFeeMinor ?? 0);
+  const sellerPayableMinor = input.sellerNetMinor - pspFeeMinor;
   const lines: LedgerLineInput[] = [
     { accountCode: ACCOUNTS.gateway(input.provider), direction: "debit", amountMinor: input.totalMinor, memo: `Order ${input.orderNumber}` },
-    { accountCode: ACCOUNTS.sellerPayable(input.walletId), direction: "credit", amountMinor: input.sellerNetMinor, walletId: input.walletId, availableAt: input.holdUntil, memo: `Seller net for ${input.orderNumber}` },
+    { accountCode: ACCOUNTS.sellerPayable(input.walletId), direction: "credit", amountMinor: sellerPayableMinor, walletId: input.walletId, availableAt: input.holdUntil, memo: `Seller net for ${input.orderNumber}` },
     { accountCode: ACCOUNTS.revenueCommission(), direction: "credit", amountMinor: input.commissionMinor, walletId: input.walletId, memo: `Commission for ${input.orderNumber}` },
   ];
   if (input.affiliateMinor && input.affiliateMinor > 0) {
     lines.push({ accountCode: ACCOUNTS.affiliateLiability(), direction: "credit", amountMinor: input.affiliateMinor, memo: `Affiliate pool for ${input.orderNumber}` });
+  }
+  if (pspFeeMinor > 0) {
+    lines.push({ accountCode: ACCOUNTS.pspPassThrough(), direction: "credit", amountMinor: pspFeeMinor, memo: `PSP processing charge for ${input.orderNumber}` });
   }
   const t = await postTransaction({
     txnType: "order_paid",
@@ -647,6 +665,53 @@ export async function postAdminAdjustment(input: {
     refId: input.walletId,
     description: `Manual adjustment by ${input.adminEmail}: ${input.reason}`,
     lines,
+    tx: input.tx,
+  });
+  await refreshWalletCache(input.walletId, input.tx);
+  return t;
+}
+
+/**
+ * T8 — PSP processing-charge true-up (2026-12-05 refactor).
+ *
+ * Posts the ACTUAL payment-provider processing charge for an order whose fee
+ * was NOT known at payment time (provider reports fees at settlement, or the
+ * finance team reconciles them from PSP statements):
+ *
+ *   DR SELLER:{walletId}:PAYABLE  pspFee   (seller-borne — reduces balance)
+ *   CR PLATFORM:PSP_PASS_THROUGH  pspFee   (separate from platform revenue)
+ *
+ * Exactly-once per order via dedupKey `psp_fee:order:{orderId}` — recording a
+ * second (corrected) charge uses a sequence suffix and is expected to be rare,
+ * audited admin action. A debit may take availableMinor negative when the
+ * seller has already been paid out (mirrors how a real PSP recovers charges
+ * from the next settlement — never a silent clawback of disbursed funds; the
+ * negative balance simply offsets future earnings). Refunds do NOT reverse
+ * PSP charges (providers do not return processing fees) — documented policy:
+ * docs/finance/psp-and-fee-refund-policy.md.
+ */
+export async function postPspCharge(input: {
+  orderId: string;
+  orderNumber: string;
+  walletId: string;
+  pspFeeMinor: number;
+  sequence?: number; // 1 = first true-up (default), 2+ = corrections
+  note?: string;
+  tx?: Prisma.TransactionClient;
+}) {
+  if (input.pspFeeMinor <= 0) throw new Error("pspFeeMinor must be positive");
+  const seq = Math.max(1, Math.floor(input.sequence ?? 1));
+  const memo = `PSP processing charge${input.note ? ` — ${input.note}` : ""} for ${input.orderNumber}`;
+  const t = await postTransaction({
+    txnType: "psp_charge",
+    refType: "order",
+    refId: input.orderId,
+    description: `PSP charge true-up for order ${input.orderNumber}`,
+    dedupKey: `psp_fee:order:${input.orderId}:${seq}`,
+    lines: [
+      { accountCode: ACCOUNTS.sellerPayable(input.walletId), direction: "debit", amountMinor: input.pspFeeMinor, walletId: input.walletId, memo },
+      { accountCode: ACCOUNTS.pspPassThrough(), direction: "credit", amountMinor: input.pspFeeMinor, memo },
+    ],
     tx: input.tx,
   });
   await refreshWalletCache(input.walletId, input.tx);

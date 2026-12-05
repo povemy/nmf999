@@ -32,6 +32,14 @@ import { db } from "./db";
 import { commissionOf, allocateProportionally } from "./money";
 import { affiliatePoolMinor } from "./affiliate";
 import { toJson } from "./json";
+import {
+  getActivePlatformFeeConfig,
+  getActiveFeeCampaign,
+  computePlatformFee,
+  type PlatformFeeConfigDTO,
+  type FeeCampaignDTO,
+  type PlatformFeeResult,
+} from "./platform-fee";
 
 export type CommissionSettingsDTO = {
   defaultPercent: number;
@@ -98,6 +106,11 @@ export type RateContext = {
   /** categoryId → {parentId, commissionPercent} — the FULL ancestor closure. */
   categories: Map<string, RateContextCategory | undefined>;
   overrides: RateContextOverride[];
+  // ---- PROGRESSIVE PLATFORM PRICING (2026-12-05 refactor) -----------------
+  /** Active versioned progressive config; null ⇒ legacy percent/fixed mode. */
+  platformFeeConfig: PlatformFeeConfigDTO | null;
+  /** sellerId → active eligible fee campaign (RM1 DAYS) at `now`. */
+  feeCampaigns: Map<string, FeeCampaignDTO | null>;
 };
 
 const NONE = "__no_target__"; // sentinel that can never match a real cuid — see scopedOverrideRows note
@@ -129,7 +142,13 @@ export async function loadRateContext(input: {
   // read also returns `categoryId`, which is merged into the category seeds
   // below — a caller that passes productIds but forgets categoryIds still gets
   // a correct closure (defense against the silent-wrong-results footgun).
-  const [settings, sellerRows, productRows, holidays, seedCategories] = await Promise.all([
+  // PROGRESSIVE PRICING (parallel with Round 1's independent reads): the
+  // active versioned config (60 s cached — cheap) + per-seller campaign
+  // eligibility. Campaign category matching uses the seed category ids plus
+  // the products' derived categories (closure not required — campaigns match
+  // on the ORDER's item categories, which are the direct product categories).
+  const [platformFeeConfig, ...round1] = await Promise.all([
+    getActivePlatformFeeConfig(),
     getCommissionSettings(),
     sellerIds.length
       ? db.seller.findMany({
@@ -155,6 +174,20 @@ export async function loadRateContext(input: {
         })
       : [],
   ]);
+  const [settings, sellerRows, productRows, holidays, seedCategories] = round1;
+
+  // Per-seller campaign resolution (only when a progressive config is active —
+  // campaigns cap the progressive fee; in legacy mode they are inert).
+  const feeCampaigns = new Map<string, FeeCampaignDTO | null>();
+  if (platformFeeConfig) {
+    const productCategoryIds = productRows.map((p) => p.categoryId).filter((c): c is string => typeof c === "string" && c.length > 0);
+    const allCategoryIds = [...new Set([...seedCategoryIds, ...productCategoryIds])];
+    await Promise.all(
+      sellerIds.map(async (sid) => {
+        feeCampaigns.set(sid, await getActiveFeeCampaign({ sellerId: sid, categoryIds: allCategoryIds, now }));
+      })
+    );
+  }
 
   const categories = new Map<string, RateContextCategory | undefined>();
   for (const c of seedCategories) categories.set(c.id, { parentId: c.parentId, commissionPercent: c.commissionPercent });
@@ -232,6 +265,8 @@ export async function loadRateContext(input: {
     products,
     categories,
     overrides,
+    platformFeeConfig,
+    feeCampaigns,
   };
 }
 
@@ -391,19 +426,14 @@ export type CommissionItemResult = {
   //  checkout; posted to PLATFORM:AFFILIATE_LIABILITY at payment (T1 4th line). */
   affiliatePoolMinor: number;
   breakdown: {
-    rule_source: string;
-    source_id?: string;
-    holiday_id?: string;
-    percent: number;
-    base: number;
-    percent_part: number;
-    fixed_fee_allocated: number;
-    discount_allocated: number;
-    shipping_allocated: number;
-    affiliate_rate_bps?: number;
-    affiliate_base?: number;
-    affiliate_pool?: number;
     flags: string[];
+    // JSON snapshot payload — shape depends on pricing mode:
+    //  legacy ⇒ { rule_source, percent, base, percent_part, fixed_fee_allocated, … }
+    //  progressive ⇒ { pricing_mode: "progressive", fee_config_version, order_eligible_base,
+    //                   order_fee_minor, stage_parts, campaign_*, … }
+    // Consumers discriminate on breakdown.pricing_mode. Serialized verbatim to
+    // OrderItem.breakdownJson (never recomputed).
+    [key: string]: unknown;
   };
 };
 
@@ -415,6 +445,16 @@ export type CommissionOrderResult = {
   orderAffiliatePoolMinor: number;
   holdDays: number;
   holdReleaseRule: string;
+  // ---- PROGRESSIVE PLATFORM PRICING trace (2026-12-05 refactor) -----------
+  /** "legacy" = percent/fixed CommissionSetting chain; "progressive" = the
+   *  versioned PlatformFeeConfig engine (launch model). */
+  pricingMode: "legacy" | "progressive";
+  /** Active PlatformFeeConfig.version at calculation (null in legacy mode). */
+  feeConfigVersion: number | null;
+  /** FeeCampaign id when a promotional cap applied (null otherwise). */
+  feeCampaignId: string | null;
+  /** Promotional discount granted by the campaign (standard fee − final fee). */
+  campaignSavingsMinor: number;
 };
 
 /**
@@ -506,6 +546,40 @@ export async function computeOrderCommissions(
     })
   );
 
+  // ---------------------------------------------------------------------
+  // PROGRESSIVE PLATFORM PRICING (2026-12-05 launch model). When an active
+  // PlatformFeeConfig exists, the platform fee for this SELLER ORDER is the
+  // progressive calculation on the order-level eligible merchandise base —
+  // NOT the legacy per-item percent/fixed chain. The single RM1 minimum is
+  // applied ONCE per order here, then the order fee is allocated across items
+  // (proportional to eligible base; remainder to the largest line). Fee
+  // holidays still force a full 0% waiver (min skipped) — the resolver above
+  // keeps running for holiday detection + holdDays resolution.
+  // ---------------------------------------------------------------------
+  const progressiveConfig = ctx.platformFeeConfig;
+  const campaign = progressiveConfig ? (ctx.feeCampaigns.get(input.sellerId) ?? null) : null;
+  const holidayActive = rates.some((r) => r.source === "fee_holiday");
+  let progressiveFee: PlatformFeeResult | null = null;
+  let progressiveAlloc: number[] | null = null;
+  let orderEligibleBase = 0;
+  if (progressiveConfig) {
+    const eligibleBases = input.items.map((_, i) => Math.max(0, subtotals[i] - discounts[i]));
+    orderEligibleBase = eligibleBases.reduce((s, v) => s + v, 0);
+    progressiveFee = holidayActive
+      ? {
+          // holiday ⇒ 0% waiver: zero fee, min skipped (mirrors legacy holiday semantics)
+          feeMinor: 0, standardFeeMinor: 0, minApplied: false, campaignApplied: false,
+          campaignSavingsMinor: 0, campaignId: null, campaignName: null, stageParts: [], effectivePercent: 0,
+        }
+      : computePlatformFee({ subtotalMinor: orderEligibleBase, config: progressiveConfig, campaign, now });
+    // Allocation weights: eligible base; fall back to raw subtotals when the
+    // whole order is discounted to zero (fee floor still applies per policy).
+    const weights = eligibleBases.some((w) => w > 0) ? eligibleBases : subtotals;
+    progressiveAlloc = weights.some((w) => w > 0)
+      ? allocateProportionally(progressiveFee.feeMinor, weights)
+      : input.items.map(() => 0);
+  }
+
   const perOrderFixed = settings.fixedFeeMinor;
   const fixedAlloc = allocateProportionally(perOrderFixed, subtotals);
 
@@ -515,8 +589,14 @@ export async function computeOrderCommissions(
     const baseRuleList = settings.basePriceRule === "list_price";
     let base = baseRuleList ? lineSubtotal : lineSubtotal - discounts[i];
     if (settings.appliesToShipping) base += shippingAlloc[i];
-    const percentPart = commissionOf(base, rate.percent);
-    const commission = percentPart + fixedAlloc[i];
+
+    // PROGRESSIVE MODE: commission for this line is its allocated share of
+    // the ORDER-LEVEL progressive fee (min applied once per order upstream).
+    // The effective order rate is snapshotted in commissionPercent for
+    // transparency; fixedFeeMinor stays 0 (no per-order fixed fee in this mode).
+    const progressiveCommission = progressiveAlloc ? progressiveAlloc[i] : null;
+    const percentPart = progressiveAlloc != null ? progressiveCommission! : commissionOf(base, rate.percent);
+    const commission = progressiveAlloc != null ? progressiveCommission! : percentPart + fixedAlloc[i];
     // AFFILIATE (Hub): seller-funded pool on the COMMISSIONABLE BASE — eligible
     // merchandise value after seller-funded discounts, EXCLUDING shipping and
     // tax (spec §8). Only lines with resolved server-side attribution and a
@@ -540,34 +620,68 @@ export async function computeOrderCommissions(
       discountMinor: discounts[i],
       shippingMinor: shippingAlloc[i],
       baseMinor: base,
-      percent: rate.percent,
+      percent: progressiveFee ? Number(progressiveFee.effectivePercent.toFixed(4)) : rate.percent,
       percentPartMinor: percentPart,
-      fixedFeeMinor: fixedAlloc[i],
+      fixedFeeMinor: progressiveAlloc != null ? 0 : fixedAlloc[i],
       commissionMinor: commission,
       sellerNetMinor: sellerNet,
       affiliatePoolMinor: affiliatePool,
-      breakdown: {
-        rule_source: rate.source,
-        source_id: rate.sourceId,
-        holiday_id: rate.holidayId,
-        percent: rate.percent,
-        base,
-        percent_part: percentPart,
-        fixed_fee_allocated: fixedAlloc[i],
-        discount_allocated: discounts[i],
-        shipping_allocated: shippingAlloc[i],
-        ...(aff
-          ? { affiliate_rate_bps: aff.rateBps, affiliate_base: affBase, affiliate_pool: affiliatePool }
-          : {}),
-        flags: [] as string[],
-      },
+      breakdown: progressiveFee
+        ? {
+            pricing_mode: "progressive" as const,
+            fee_config_version: progressiveConfig!.version,
+            fee_config_id: progressiveConfig!.id,
+            order_eligible_base: orderEligibleBase,
+            order_fee_minor: progressiveFee.feeMinor,
+            standard_fee_minor: progressiveFee.standardFeeMinor,
+            min_fee_minor: progressiveConfig!.minFeeMinor,
+            min_fee_applied: progressiveFee.minApplied,
+            effective_percent: progressiveFee.effectivePercent,
+            stage_parts: progressiveFee.stageParts,
+            ...(progressiveFee.campaignApplied
+              ? {
+                  campaign_id: progressiveFee.campaignId,
+                  campaign_name: progressiveFee.campaignName,
+                  campaign_cap_minor: campaign?.feeCapMinor,
+                  campaign_savings_minor: progressiveFee.campaignSavingsMinor,
+                }
+              : {}),
+            ...(holidayActive ? { fee_holiday: true } : {}),
+            line_fee_allocated: commission,
+            discount_allocated: discounts[i],
+            shipping_allocated: shippingAlloc[i],
+            ...(aff
+              ? { affiliate_rate_bps: aff.rateBps, affiliate_base: affBase, affiliate_pool: affiliatePool }
+              : {}),
+            flags: [
+              ...(progressiveFee.minApplied ? ["min_fee_applied"] : []),
+              ...(progressiveFee.campaignApplied ? ["campaign_cap_applied"] : []),
+              ...(holidayActive ? ["fee_holiday"] : []),
+            ] as string[],
+          }
+        : {
+            rule_source: rate.source,
+            source_id: rate.sourceId,
+            holiday_id: rate.holidayId,
+            percent: rate.percent,
+            base,
+            percent_part: percentPart,
+            fixed_fee_allocated: fixedAlloc[i],
+            discount_allocated: discounts[i],
+            shipping_allocated: shippingAlloc[i],
+            ...(aff
+              ? { affiliate_rate_bps: aff.rateBps, affiliate_base: affBase, affiliate_pool: affiliatePool }
+              : {}),
+            flags: [] as string[],
+          },
     };
   });
 
-  // min commission floor — per ORDER, skipped when any item ran on a fee holiday
+  // min commission floor — per ORDER, LEGACY MODE ONLY (the progressive
+  // engine applies its own minimum once per order). Skipped on fee holidays.
   const onHoliday = rates.some((r) => r.source === "fee_holiday");
   const totalPercentPart = results.reduce((s, r) => s + r.percentPartMinor, 0);
-  if (!onHoliday && settings.minCommissionMinor > 0 && totalPercentPart < settings.minCommissionMinor && input.items.length > 0) {
+  if (!progressiveFee && !onHoliday && settings.minCommissionMinor > 0 && totalPercentPart < settings.minCommissionMinor && input.items.length > 0) {
     const bump = settings.minCommissionMinor - totalPercentPart;
     // remainder to highest-value line
     let maxIdx = 0;
@@ -601,7 +715,18 @@ export async function computeOrderCommissions(
   const orderSellerNet = results.reduce((s, r) => s + r.sellerNetMinor, 0);
   const orderAffiliatePool = results.reduce((s, r) => s + r.affiliatePoolMinor, 0);
 
-  return { items: results, orderCommissionMinor: orderCommission, orderSellerNetMinor: orderSellerNet, orderAffiliatePoolMinor: orderAffiliatePool, holdDays, holdReleaseRule: settings.holdReleaseRule };
+  return {
+    items: results,
+    orderCommissionMinor: orderCommission,
+    orderSellerNetMinor: orderSellerNet,
+    orderAffiliatePoolMinor: orderAffiliatePool,
+    holdDays,
+    holdReleaseRule: settings.holdReleaseRule,
+    pricingMode: progressiveFee ? "progressive" : "legacy",
+    feeConfigVersion: progressiveConfig?.version ?? null,
+    feeCampaignId: progressiveFee?.campaignId ?? null,
+    campaignSavingsMinor: progressiveFee?.campaignSavingsMinor ?? 0,
+  };
 }
 
 /** Admin simulator (FIN-04): pure computation, no persistence. */

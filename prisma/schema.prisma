@@ -25,6 +25,68 @@ model Plan {
   updatedAt         DateTime @updatedAt
 }
 
+// ============================================================================
+// PROGRESSIVE PLATFORM PRICING (2026-12-05 business-model refactor)
+// ----------------------------------------------------------------------------
+// NOMOFEE's launch pricing is a PROGRESSIVE per-seller-order fee:
+//   first RM100 @ 2% · next RM400 @ 1% · above RM500 @ 0.75% · min RM1/order.
+// Config lives in PlatformFeeConfig (VERSIONED, immutable history) — when an
+// active row exists the progressive engine REPLACES the legacy percent/fixed
+// CommissionSetting chain for NEW orders (fee holidays still force 0%).
+// OrderItem snapshots remain frozen at checkout; Order carries the config
+// version + campaign trace for reporting. Legacy orders keep their frozen
+// legacy snapshots untouched (never recomputed — project-wide invariant).
+// ============================================================================
+model PlatformFeeConfig {
+  id            String    @id @default(cuid())
+  version       Int       @unique
+  name          String
+  /// Progressive stages as JSON: [{"uptoMinor":10000,"percent":2},{"uptoMinor":50000,"percent":1},{"uptoMinor":null,"percent":0.75}]
+  /// uptoMinor is the CUMULATIVE upper bound of the stage; null = infinity.
+  stagesJson    String
+  /// Minimum platform fee per successful seller order (minor units). Launch: 100 (RM1).
+  minFeeMinor   Int       @default(100)
+  /// Exactly one row may be active — activation is exclusive (previous rows
+  /// are deactivated and kept as immutable history for audit/reporting).
+  isActive      Boolean   @default(false)
+  effectiveFrom DateTime  @default(now())
+  effectiveTo   DateTime?
+  createdByEmail String?
+  note          String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+/// Promotional fee-cap campaigns ("NOMOFEE RM1 DAYS" — Black Friday, 11.11,
+/// 12.12, Ramadan, seller-appreciation…). During an active eligible campaign
+/// the platform fee for a qualifying seller order is capped at `feeCapMinor`.
+/// PSP processing charges are NEVER discounted by a campaign. Standard
+/// progressive config is untouched — the cap is applied at calculation time.
+model FeeCampaign {
+  id              String   @id @default(cuid())
+  name            String
+  description     String?
+  /// UTC instants; admin UI interprets/inputs in the campaign timezone.
+  startsAt        DateTime
+  endsAt          DateTime
+  timezone        String   @default("Asia/Kuala_Lumpur")
+  /// Promotional platform-fee cap per qualifying seller order (minor units).
+  feeCapMinor     Int      @default(100)
+  /// "all" | "sellers" — seller eligibility; sellerIdsJson lists seller ids for "sellers".
+  sellerGroup     String   @default("all")
+  sellerIdsJson   String   @default("[]")
+  /// Optional category eligibility (category ids). Empty = all categories.
+  categoryIdsJson String   @default("[]")
+  /// scheduled | active | expired | disabled — engine matches on isActive + time window.
+  status          String   @default("scheduled")
+  isActive        Boolean  @default(true)
+  createdByEmail  String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([isActive, startsAt, endsAt])
+}
+
 model CommissionSetting {
   id                      Int     @id @default(autoincrement())
   defaultPercent          Float   @default(8.0)
@@ -322,6 +384,7 @@ model Store {
   connections      MarketplaceConnection[]
   orders           Order[]
   products         Product[]
+  returnRequests   ReturnRequest[]
   followers        StoreFollow[]
   vouchers         Voucher[]
   fsPriceAdjustMinor Int                    @default(0) // seller-funded free-shipping cost recovery (v1)
@@ -460,6 +523,7 @@ model Product {
   storeCategory             StoreCategory?      @relation(fields: [storeCategoryId], references: [id], onDelete: SetNull)
   store                     Store               @relation(fields: [storeId], references: [id])
   images                    ProductImage[]
+  reports                   ProductReport[]
   variants                  ProductVariant[]
   reviews                   Review[]
   userActivities            UserActivity[]
@@ -695,6 +759,25 @@ model Order {
   attrCampaign          String?
   attrTerm              String?
   attrContent           String?
+  // ---- PROGRESSIVE PRICING TRACE (2026-12-05 refactor) --------------------
+  // PlatformFeeConfig.version active at checkout creation (null = legacy
+  // percent/fixed pricing — pre-refactor orders). Frozen, never recomputed;
+  // used by fee-revenue reporting to attribute orders to pricing versions.
+  feeConfigVersion      Int?
+  // FeeCampaign trace when a promotional fee cap applied to this order.
+  feeCampaignId         String?
+  // standard fee − capped fee (promotional discount granted by the campaign).
+  campaignSavingsMinor  Int     @default(0)
+  // ---- PSP COST PASS-THROUGH (seller-borne, separated from platform fee) ---
+  // ACTUAL PSP processing charge allocated to this seller order (minor
+  // units). 0 until the provider confirms (webhook fee field or admin
+  // reconciliation). Estimated charges are NEVER booked — estimates are
+  // display-only in the seller pricing preview. Platform fee revenue and
+  // PSP charges live in SEPARATE ledger accounts (PLATFORM:REVENUE_COMMISSION
+  // vs PLATFORM:PSP_PASS_THROUGH) and are never merged in reporting.
+  pspFeeMinor           Int     @default(0)
+  pspFeeNote            String?
+  pspFeeRecordedAt      DateTime?
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
   paymentGroupId      String?
@@ -709,6 +792,7 @@ model Order {
   paymentIntents      PaymentIntent[]
   refunds             Refund[]
   affiliateCommissions AffiliateCommission[]
+  returnRequests      ReturnRequest[]
 
   @@index([shopperId])
   @@index([paymentGroupId])
@@ -879,6 +963,10 @@ model OrderItem {
   // this column existed (posting then falls back to the then-current setting,
   // preserving the historical behaviour those orders were created under).
   affiliateSponsorEnabled Boolean?
+  // PSP charge allocation (actual, confirmed post-payment). Frozen once
+  // recorded; proportional to lineSubtotal with remainder to the largest
+  // line. Display/reporting only — the LEDGER is the financial truth.
+  pspFeeMinor            Int     @default(0)
   variant           ProductVariant? @relation(fields: [variantId], references: [id])
   product           Product?        @relation(fields: [productId], references: [id])
   order             Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
@@ -932,6 +1020,11 @@ model PaymentGroup {
   redirectUrl   String?
   expiresAt     DateTime
   paidAt        DateTime?
+  // Actual PSP processing charge for the WHOLE payment group (all seller
+  // orders), confirmed by the provider webhook or admin reconciliation.
+  // Allocated down to Orders/OrderItems proportionally by order total.
+  pspFeeMinor   Int?
+  pspFeeSource  String? // "webhook" | "admin_reconciliation"
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
   orders        Order[]
@@ -1054,13 +1147,123 @@ model Dispute {
   id         String    @id @default(cuid())
   orderId    String
   reason     String
+  // open | seller_review | under_review | escalated | resolved | rejected
+  // (seller_review/escalated added by the 2026-12-05 seller-first after-sales
+  // refactor: buyer and seller attempt direct resolution first; NOMOFEE
+  // mediates only after escalation — optional intervention model.)
   status     String    @default("open")
   openedBy   String    @default("shopper")
   resolution String?
   resolvedAt DateTime?
+  // Link to the ReturnRequest that escalated into this dispute (nullable —
+  // disputes can also be opened directly for non-return issues).
+  returnRequestId String?
+  escalatedAt DateTime?
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
   order      Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+}
+
+// SELLER-MANAGED RETURNS & EXCHANGES (2026-12-05 refactor, Phase 4).
+// Buyers submit; requests are ROUTED TO THE SELLER who approves/rejects/
+// requests-info; NOMOFEE intervenes only on escalation (linked Dispute).
+// Money NEVER moves here — refunds stay in the seller-requested Refund flow.
+model ReturnRequest {
+  id              String   @id @default(cuid())
+  orderId         String
+  orderNumber     String
+  storeId         String
+  shopperId       String
+  /// return | exchange
+  type            String   @default("return")
+  reason          String
+  /// requested | info_requested | approved | rejected | cancelled | escalated | resolved
+  status          String   @default("requested")
+  resolutionNote  String?
+  /// JSON array of evidence descriptors (text notes; file ingestion out of scope)
+  evidenceJson    String   @default("[]")
+  /// Configurable first-response SLA deadline for the seller.
+  responseDueAt   DateTime?
+  respondedAt     DateTime?
+  resolvedAt      DateTime?
+  escalatedAt     DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  messages        ReturnMessage[]
+  order           Order    @relation(fields: [orderId], references: [id])
+  store           Store    @relation(fields: [storeId], references: [id])
+
+  @@index([storeId, status])
+  @@index([shopperId])
+  @@index([orderId])
+}
+
+model ReturnMessage {
+  id               String        @id @default(cuid())
+  returnRequestId  String
+  /// shopper | seller | admin
+  senderType       String
+  senderName       String
+  body             String
+  createdAt        DateTime      @default(now())
+  returnRequest    ReturnRequest @relation(fields: [returnRequestId], references: [id], onDelete: Cascade)
+
+  @@index([returnRequestId])
+}
+
+/// Seller-requested / admin-initiated fraud investigations (Phase 4-D).
+/// Platform-wide baseline fraud monitoring continues (payment security,
+/// suspicious-transaction monitoring); this table records INVESTIGATION CASES.
+model FraudReport {
+  id            String   @id @default(cuid())
+  /// seller | admin (system-detected cases are logged via riskFlagsJson)
+  reporterType  String
+  reporterId    String?
+  /// seller whose store/order is affected (subject of the suspicious activity)
+  sellerId      String
+  orderId       String?
+  orderNumber   String?
+  buyerEmail    String?
+  /// suspicious_order | payment_fraud | platform_abuse | buyer_behaviour | other
+  category      String   @default("suspicious_order")
+  description   String
+  evidenceJson  String   @default("[]")
+  /// submitted | investigating | resolved | dismissed
+  status        String   @default("submitted")
+  findings      String?
+  assignedEmail String?
+  resolvedAt    DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([status])
+  @@index([sellerId])
+}
+
+/// Counterfeit / prohibited-product reports (Phase 4-E — MANDATORY platform
+/// enforcement). Buyers/sellers report; admin investigates and can remove
+/// listings or suspend accounts via the existing moderation/ban flows.
+/// Product.reportsCount is incremented on submission (finally wiring the
+/// previously dead column).
+model ProductReport {
+  id               String   @id @default(cuid())
+  productId        String
+  /// shopper | seller | admin | public
+  reporterType     String
+  reporterShopperId String?
+  /// counterfeit | prohibited | misleading_listing | scam | other
+  reasonType       String
+  details          String?
+  /// submitted | reviewing | actioned | dismissed
+  status           String   @default("submitted")
+  actionTaken      String?
+  reviewedAt       DateTime?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  product          Product  @relation(fields: [productId], references: [id])
+
+  @@index([status])
+  @@index([productId])
 }
 
 model Wallet {
@@ -1520,6 +1723,13 @@ model SupportTicket {
   priority    String           @default("normal")
   contextType String?
   contextId   String?
+  // ---- BUYER COMPLAINT CHANNEL (routed to seller first) ----
+  // "buyer" tickets are created by shoppers against a store/order; the SELLER
+  // responds first. Unresolved complaints escalate to admin. Legacy rows default "seller".
+  openedByType String           @default("seller") // buyer | seller | admin
+  shopperId    String?
+  buyerEmail   String?
+  escalatedAt  DateTime?
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
   messages    SupportMessage[]

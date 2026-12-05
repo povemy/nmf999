@@ -35,6 +35,7 @@ import { safeEqual } from "@/lib/secretbox";
 import { hmacSha256Hex } from "@/lib/password";
 import { transitionOrder, dispatchStoreWebhooks, notify, logActivity } from "@/lib/api";
 import { getCommissionSettings } from "@/lib/commission";
+import { divHalfUp } from "@/lib/money";
 import { postOrderPaid, postGatewaySettlement, postPayoutConfirmed, postPayoutFailed, refreshWalletCache, AUTO_SETTLE_SETTING_KEY } from "@/lib/ledger";
 import { postAffiliateCommissionsForOrder } from "@/lib/affiliate";
 import { assertTransition } from "@/lib/payout-state";
@@ -136,7 +137,11 @@ async function autoSettleEnabled(): Promise<boolean> {
  */
 export async function processPaymentWebhook(input: {
   provider: string;
-  body: { providerRef?: string; eventType?: string; amountMinor?: number; ts?: number; sig?: string; reason?: string; paymentId?: string };
+  body: { providerRef?: string; eventType?: string; amountMinor?: number; ts?: number; sig?: string; reason?: string; paymentId?: string;
+          /** PSP processing charge reported by the provider with the payment
+           *  event (optional — most providers report fees at settlement; the
+           *  T8 true-up records them then). Integer minor units, group-level. */
+          pspFeeMinor?: number };
   rawBody: string;
   headerSignature?: string | null;
   /** Phase 1 (E3): INTERNAL-ONLY recovery mode. Set exclusively by the
@@ -397,6 +402,16 @@ export async function processPaymentWebhook(input: {
             // posting stays byte-compatible) + the commission rows themselves
             // (exactly once per order item: unique orderItemId idempotency).
             const affiliateMinor = order.items.reduce((s, i) => s + i.affiliatePoolMinor, 0);
+            // PSP COST PASS-THROUGH (2026-12-05): when the provider reports the
+            // actual processing charge WITH the payment event, allocate the
+            // group-level fee across orders by order total and book it at T1
+            // (seller-borne, PLATFORM:PSP_PASS_THROUGH — never platform revenue).
+            const pspFeeReported = Math.max(0, Math.round(Number(input.body.pspFeeMinor ?? 0))) || 0;
+            const groupTotalAll = group.orders.reduce((s, o) => s + o.totalMinor, 0);
+            const orderPspFee =
+              pspFeeReported > 0 && groupTotalAll > 0
+                ? divHalfUp(pspFeeReported * order.totalMinor, groupTotalAll)
+                : 0;
             if (wallet) walletIdsTouched.add(wallet.id);
             await postOrderPaid({
               orderId: order.id,
@@ -407,6 +422,7 @@ export async function processPaymentWebhook(input: {
               sellerNetMinor,
               commissionMinor,
               affiliateMinor,
+              pspFeeMinor: orderPspFee,
               holdUntil,
               currency: order.currency,
               occurredAt: paidAt,

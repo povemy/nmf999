@@ -5,14 +5,21 @@ import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { AdminTicketsQuery, AdminTicketRow } from "@/lib/types/api-contract";
 
-// GET /api/admin/tickets?status=&page=&size=
+// GET /api/admin/tickets?status=&source=&page=&size=
+// source filter (2026-12-05 refactor): "buyer" = buyer complaints routed to
+// sellers (escalation visibility for platform mediation), "seller" = legacy
+// seller-filed tickets, omitted = all.
 export const GET = handle(async (req: NextRequest) => {
   await requireAdmin();
   const url = new URL(req.url);
   const { page, size, skip, take } = getPagination(url);
   const status: AdminTicketsQuery["status"] = url.searchParams.get("status") ?? undefined;
+  const source = url.searchParams.get("source");
 
-  const where: Prisma.SupportTicketWhereInput = status && status !== "all" ? { status } : {};
+  const where: Prisma.SupportTicketWhereInput = {
+    ...(status && status !== "all" ? { status } : {}),
+    ...(source === "buyer" || source === "seller" ? { openedByType: source } : {}),
+  };
 
   const [rows, total] = await Promise.all([
     db.supportTicket.findMany({
@@ -45,6 +52,9 @@ export const GET = handle(async (req: NextRequest) => {
     createdAt: t.createdAt.toISOString(),
     updatedAt: t.updatedAt.toISOString(),
     store: t.storeId ? (stMap.get(t.storeId) ?? null) : null,
+    openedByType: t.openedByType,
+    buyerEmail: t.buyerEmail,
+    escalatedAt: t.escalatedAt ? t.escalatedAt.toISOString() : null,
     lastMessage: t.messages[0]
       ? {
           id: t.messages[0].id,

@@ -133,6 +133,7 @@ import {
   type ProductCardT,
   type ShopperCtx,
 } from "./ui-bits";
+import { BuyerReturnsPanel, BuyerComplaintsPanel } from "./after-sales";
 
 // ---------------------------------------------------------------------------
 // DORMANT SCAFFOLD — NOMO FINANCE (finance-scaffold rebrand, Task 12/14-d).
@@ -210,7 +211,7 @@ type CenterVoucherT = VoucherCoreT & {
 
 type AddressT = CheckoutAddress;
 
-type MeSub = "purchases" | "wallet" | "vouchers" | "likes" | "viewed" | "addresses" | "affiliate" | "reviews" | "settings";
+type MeSub = "purchases" | "returns" | "complaints" | "wallet" | "vouchers" | "likes" | "viewed" | "addresses" | "affiliate" | "reviews" | "settings";
 
 const PURCHASE_BUCKETS: { key: string; label: string; icon: typeof Package }[] = [
   { key: "to_pay", label: "To Pay", icon: Wallet },
@@ -374,6 +375,15 @@ export default function MeHubView({ ctx, initialTab }: { ctx: ShopperCtx; initia
       case "purchases":
         content = <PurchasesView ctx={ctx} onBack={back} initialTab={purchaseTab} onGoReviews={() => setSub("reviews")} />;
         break;
+      case "returns":
+        // 2026-12-05 refactor — buyer after-sales: return/exchange requests
+        // routed to sellers, with platform mediation on escalation.
+        content = <BuyerReturnsPanel onBack={back} />;
+        break;
+      case "complaints":
+        // 2026-12-05 refactor — buyer complaint channel (routed to seller first).
+        content = <BuyerComplaintsPanel onBack={back} />;
+        break;
       case "wallet":
         // DORMANT SCAFFOLD — NOMO FINANCE: WalletView is kept intact for the
         // roadmap; until NOMO_FINANCE_ENABLED flips, this entry renders a
@@ -504,6 +514,8 @@ function DashboardSidebar({
           onClick={() => (activeSub === null ? window.scrollTo({ top: 0, behavior: "smooth" }) : onNav(null))}
         />
         <SideItem icon={Package} label="My Purchases" active={activeSub === "purchases"} onClick={() => onNav("purchases")} />
+        <SideItem icon={RotateCcw} label="My Returns" active={activeSub === "returns"} onClick={() => onNav("returns")} />
+        <SideItem icon={LifeBuoy} label="My Complaints" active={activeSub === "complaints"} onClick={() => onNav("complaints")} />
         <SideItem icon={Star} label="My Reviews" active={activeSub === "reviews"} onClick={() => onNav("reviews")} />
         {NOMO_FINANCE_ENABLED ? <SideItem icon={Wallet} label="My Wallet" active={activeSub === "wallet"} onClick={() => onNav("wallet")} /> : null}
         <SideItem icon={Ticket} label="My Vouchers" active={activeSub === "vouchers"} onClick={() => onNav("vouchers")} />

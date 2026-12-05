@@ -27,6 +27,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea";
 import type { MarketHomeData, SellerProductCreateBody, SellerProductDeleteData, SellerProductFull, SellerProductPatchBody, SellerVariantInput } from "@/lib/types/api-contract";
 import { Archive, ImageIcon, Loader2, Package, Plus, Search, Sparkles, Trash2 } from "lucide-react";
+import { PricingPreviewPanel } from "./pricing-preview";
 
 // ---------------------------------------------------------------- types
 
@@ -544,6 +545,23 @@ function ProductEditor({
                 Existing variants are updated in place; newly added rows are created on save. Total stock: {variants.reduce((s, v) => s + (Number(v.stock) || 0), 0)}.
               </p>
             ) : null}
+          </div>
+
+          {/* PRICING PREVIEW (2026-12-05 refactor, Phase 3) — live fee calculator.
+              Previews the FIRST variant's price (the panel re-queries the backend
+              on every change; multi-variant sellers see per-price estimates for the
+              variant they are editing — keyed on the first non-empty price). */}
+          <div className="space-y-1.5">
+            <Label>Pricing preview</Label>
+            <PricingPreviewPanel
+              priceMinor={(() => {
+                const first = variants.find((v) => Number(v.price) > 0);
+                return first ? toMinor(first.price) : null;
+              })()}
+            />
+            <p className="text-[11px] text-muted-foreground">
+              Estimates use the first variant price. At checkout the platform fee is calculated once on your final seller-order subtotal — never per product line.
+            </p>
           </div>
 
           {/* footer */}

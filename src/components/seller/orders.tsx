@@ -35,6 +35,7 @@ import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { SellerReturnsPanel } from "./after-sales";
 import { Textarea } from "@/components/ui/textarea";
 import type { FulfillData, RefundRequestData, SellerOrderDetailData, SellerOrderRow, SellerShippingQuoteData } from "@/lib/types/api-contract";
 import {
@@ -65,6 +66,7 @@ const TABS = [
   { key: "to_fulfill", label: "To fulfill" },
   { key: "shipped", label: "Shipped" },
   { key: "done", label: "Completed" },
+  { key: "returns", label: "Returns" },
   { key: "refunds", label: "Refunds" },
   { key: "all", label: "All" },
 ];
@@ -87,6 +89,7 @@ export default function SellerOrders({ focusOrderId, onNavigate }: { focusOrderI
   }, [focusOrderId]);
 
   useEffect(() => {
+    if (tab === "returns") return; // returns tab renders its own panel (no order fetch)
     let alive = true;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional data-fetch reset
     setLoading(true);
@@ -130,6 +133,12 @@ export default function SellerOrders({ focusOrderId, onNavigate }: { focusOrderI
   }
 
   const totalPages = Math.max(1, Math.ceil(total / 12));
+
+  // RETURNS TAB (2026-12-05 refactor) — seller-managed returns & exchanges
+  // panel replaces the order list on this tab.
+  if (tab === "returns") {
+    return <SellerReturnsPanel />;
+  }
 
   return (
     <div className="space-y-4">

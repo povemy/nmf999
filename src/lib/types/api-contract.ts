@@ -6548,20 +6548,13 @@ export interface SimulateData {
   commissionMinor: number;
   sellerNetMinor: number;
   holdDays: number;
+  /** Trace shape depends on pricing mode (2026-12-05 refactor):
+   *  legacy ⇒ rule_source/percent/base/percent_part/…; progressive ⇒
+   *  pricing_mode:"progressive", fee_config_version, order_eligible_base,
+   *  order_fee_minor, stage_parts, campaign_*, effective_percent. */
   trace: {
-    rule_source: string;
-    source_id?: string;
-    holiday_id?: string;
-    percent: number;
-    base: number;
-    percent_part: number;
-    fixed_fee_allocated: number;
-    discount_allocated: number;
-    shipping_allocated: number;
-    affiliate_rate_bps?: number;
-    affiliate_base?: number;
-    affiliate_pool?: number;
     flags: string[];
+    [key: string]: unknown;
   };
 }
 
@@ -7404,6 +7397,10 @@ export interface AdminTicketRow {
   createdAt: string;
   updatedAt: string;
   store: AdminTicketStoreRef | null;
+  /** "buyer" = buyer complaint routed to seller (2026-12-05 channel); "seller" = legacy. */
+  openedByType?: string;
+  buyerEmail?: string | null;
+  escalatedAt?: string | null;
   lastMessage: AdminTicketMessage | null;
   messageCount: number;
 }

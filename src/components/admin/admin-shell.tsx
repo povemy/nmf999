@@ -27,6 +27,7 @@ import {
   Percent,
   RefreshCw,
   RotateCcw,
+  ShieldAlert,
   Scale,
   ScrollText,
   Settings,
@@ -71,6 +72,8 @@ import { ModerationView } from "./moderation";
 import { ReviewsModerationView } from "./reviews";
 import { CategoriesView } from "./categories";
 import { OrdersView, RefundsView, DisputesView } from "./orders";
+import { ReturnsView, FraudReportsView, ProductReportsView } from "./after-sales";
+import { PricingView } from "./pricing";
 import { OrderDetailView } from "./order-detail";
 import { CommissionView, SimulatorView } from "./commission";
 import { OverridesView, FeeHolidaysView } from "./finance";
@@ -116,6 +119,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: "Catalog",
     items: [
       { view: "moderation", label: "Product Moderation", icon: PackageSearch, caps: ["products.moderate"] },
+      { view: "product-reports", label: "Product Reports", icon: PackageSearch, caps: ["products.moderate"] },
       { view: "reviews", label: "Review Moderation", icon: MessageSquareQuote, caps: ["reviews.moderate"] },
       { view: "categories", label: "Categories", icon: Tags },
     ],
@@ -124,14 +128,17 @@ const NAV_GROUPS: NavGroup[] = [
     label: "Orders",
     items: [
       { view: "orders", label: "All Orders", icon: ShoppingCart },
+      { view: "returns", label: "Returns & Exchanges", icon: RotateCcw },
       { view: "refunds", label: "Refunds", icon: RotateCcw },
       { view: "disputes", label: "Disputes", icon: Scale },
+      { view: "fraud-reports", label: "Fraud Reports", icon: ShieldAlert },
     ],
   },
   {
     label: "Finance",
     items: [
-      { view: "commission", label: "Commission", icon: Percent, caps: ["commission.manage"] },
+      { view: "pricing", label: "Platform Pricing", icon: Percent, caps: ["commission.manage"] },
+      { view: "commission", label: "Commission (Legacy)", icon: Percent, caps: ["commission.manage"] },
       { view: "overrides", label: "Overrides", icon: SlidersHorizontal, caps: ["commission.manage"] },
       { view: "holidays", label: "Fee Holidays", icon: CalendarClock, caps: ["commission.manage"] },
       { view: "simulator", label: "Simulator", icon: FlaskConical },
@@ -199,8 +206,12 @@ const VIEW_MAP: Record<string, ComponentType<{ nav: AdminNav }>> = {
   reviews: ReviewsModerationView,
   categories: CategoriesView,
   orders: OrdersView,
+  returns: ReturnsView,
   refunds: RefundsView,
   disputes: DisputesView,
+  "fraud-reports": FraudReportsView,
+  "product-reports": ProductReportsView,
+  pricing: PricingView,
   commission: CommissionView,
   overrides: OverridesView,
   holidays: FeeHolidaysView,

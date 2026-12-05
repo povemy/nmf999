@@ -536,6 +536,14 @@ export const POST = handle(async (req: Request) => {
               cartToken,
               idemKey: `${idemKey}:${g.storeId}`,
               paymentGroupId: paymentGroup.id,
+              // PROGRESSIVE PLATFORM PRICING trace (2026-12-05 refactor) — the
+              // fee configuration/campaign that produced this order's frozen
+              // commission snapshots. Never recomputed; reporting attributes
+              // fee revenue to pricing versions and campaign discounts. Null
+              // version = legacy percent/fixed pricing (pre-refactor).
+              feeConfigVersion: comm.feeConfigVersion,
+              feeCampaignId: comm.feeCampaignId,
+              campaignSavingsMinor: comm.campaignSavingsMinor,
             },
           });
           txStatements++;

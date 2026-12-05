@@ -21,6 +21,7 @@
 // ============================================================================
 import { db } from "./db";
 import { getCommissionSettings } from "./commission";
+import { getActivePlatformFeeConfig, platformFeePhrase, type FeeStage } from "./platform-fee";
 
 export type PlatformTerms = {
   /** Effective default commission % for the viewer (seller override or global). */
@@ -39,6 +40,19 @@ export type PlatformTerms = {
   payoutMinMinor: number;
   /** A new seller's first N products go through review ( Setting moderation.first_n ). */
   moderationFirstN: number;
+  // ---- PROGRESSIVE PLATFORM PRICING (2026-12-05 refactor) -----------------
+  /** "progressive" when a versioned PlatformFeeConfig is active (launch
+  //  model: tiered per-order fee, min RM1); "legacy" = percent/fixed chain.
+  //  When progressive, commissionPercent/fixedFee/minCommission above are
+  //  inert for NEW orders — render `progressivePhrase` instead. */
+  pricingMode: "legacy" | "progressive";
+  /** Human-readable progressive pricing phrase ("2% on the first RM100, …
+  //  minimum RM1.00 per order") — null in legacy mode. */
+  progressivePhrase: string | null;
+  /** Active progressive stages (null in legacy mode). */
+  progressiveStages: FeeStage[] | null;
+  /** Progressive minimum fee per seller order (minor units). */
+  progressiveMinFeeMinor: number | null;
 };
 
 function readSettingNumber(raw: string | null | undefined, fallback: number, min: number, max: number): number {
@@ -53,15 +67,17 @@ function readSettingNumber(raw: string | null | undefined, fallback: number, min
 }
 
 async function readPlatformSettings() {
-  const [commission, payoutMinRow, moderationRow] = await Promise.all([
+  const [commission, payoutMinRow, moderationRow, feeConfig] = await Promise.all([
     getCommissionSettings(),
     db.setting.findUnique({ where: { key: "payout.min_minor" } }),
     db.setting.findUnique({ where: { key: "moderation.first_n" } }),
+    getActivePlatformFeeConfig(),
   ]);
   return {
     commission,
     payoutMinMinor: readSettingNumber(payoutMinRow?.valueJson, 1000, 0, 10_000_000),
     moderationFirstN: readSettingNumber(moderationRow?.valueJson, 5, 0, 100),
+    feeConfig,
   };
 }
 
@@ -72,7 +88,7 @@ function clampPercent(p: number): number {
 
 /** Seller-scoped effective terms (seller override ?? global default). */
 export async function getSellerTerms(sellerId: string): Promise<PlatformTerms> {
-  const [{ commission, payoutMinMinor, moderationFirstN }, seller] = await Promise.all([
+  const [{ commission, payoutMinMinor, moderationFirstN, feeConfig }, seller] = await Promise.all([
     readPlatformSettings(),
     db.seller.findUnique({
       where: { id: sellerId },
@@ -96,6 +112,10 @@ export async function getSellerTerms(sellerId: string): Promise<PlatformTerms> {
     holdSource: sellerHold != null ? "seller_override" : "global_default",
     payoutMinMinor,
     moderationFirstN,
+    pricingMode: feeConfig ? "progressive" : "legacy",
+    progressivePhrase: feeConfig ? platformFeePhrase(feeConfig) : null,
+    progressiveStages: feeConfig ? feeConfig.stages : null,
+    progressiveMinFeeMinor: feeConfig ? feeConfig.minFeeMinor : null,
   };
 }
 
@@ -115,7 +135,7 @@ export async function getPlatformTermsPublic(): Promise<PlatformTerms> {
   const cached = g.__nomofeePublicTermsCache;
   if (cached && Date.now() - cached.at < PUBLIC_TTL_MS) return cached.data;
 
-  const { commission, payoutMinMinor, moderationFirstN } = await readPlatformSettings();
+  const { commission, payoutMinMinor, moderationFirstN, feeConfig } = await readPlatformSettings();
   const data: PlatformTerms = {
     commissionPercent: clampPercent(commission.defaultPercent),
     commissionSource: "global_default",
@@ -127,6 +147,10 @@ export async function getPlatformTermsPublic(): Promise<PlatformTerms> {
     holdSource: "global_default",
     payoutMinMinor,
     moderationFirstN,
+    pricingMode: feeConfig ? "progressive" : "legacy",
+    progressivePhrase: feeConfig ? platformFeePhrase(feeConfig) : null,
+    progressiveStages: feeConfig ? feeConfig.stages : null,
+    progressiveMinFeeMinor: feeConfig ? feeConfig.minFeeMinor : null,
   };
   g.__nomofeePublicTermsCache = { at: Date.now(), data };
   return data;

@@ -17,6 +17,26 @@
 > report, the full audit cross-check, and the exact before/after values.
 > Seed/schema defaults below are unchanged unless flagged **[LIVE]**.
 >
+> **UPDATE 2026-12-05 (BUSINESS-MODEL REFACTOR — SUPERSEDES THE FLAT-RM1
+> CONFIG ABOVE):** the platform now prices NEW orders with the **PROGRESSIVE
+> PLATFORM FEE ENGINE** (`src/lib/platform-fee.ts`, versioned
+> `PlatformFeeConfig` v1 active): **2% on the first RM100 of the eligible
+> seller-order merchandise subtotal, 1% on the next RM400, 0.75% above RM500,
+> minimum RM1.00 per successful seller order** (applied once per seller
+> order, never per line; shipping/tax never commissioned). Optional
+> **FeeCampaign** windows ("RM1 DAYS" — Black Friday/11.11/12.12) cap the fee
+> at RM1 per qualifying order without touching the standard config. **PSP
+> processing charges are now a separate seller-borne cost** booked to the new
+> `PLATFORM:PSP_PASS_THROUGH` ledger account (T1 with-payment-event fees, T8
+> settlement true-ups via `POST /api/admin/orders/[id]/psp-charge`), never
+> merged with platform fee revenue; admin-configurable *estimates* (Setting
+> `psp.fee_estimates`) power seller previews only. Orders freeze their
+> `feeConfigVersion` + full progressive breakdown at checkout (legacy orders
+> untouched). Refund/fee-reversal accounting policy:
+> `docs/finance/psp-and-fee-refund-policy.md`. Verification:
+> `bun scripts/verify-progressive-pricing.ts` (57 checks). The legacy
+> percent/fixed chain (§3) remains as rollback + historical-order semantics.
+>
 > **Reading guide:** §1–2 are the mental model. §3 is the fee schedule. §4–6
 > follow money inbound. §7–9 follow money outbound. §10–15 are the adjacent
 > money systems. §16 is the consolidated grace-period table. §17 is the
