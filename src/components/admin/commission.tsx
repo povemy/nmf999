@@ -15,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { toMinor, formatMinor } from "@/lib/money";
+import { toMinor, formatMinor, formatPermille } from "@/lib/money";
 import { authHeaders } from "@/lib/session-client";
 import { apiUrl } from "@/lib/config/runtime-config";
 import { cn } from "@/lib/utils";
@@ -46,7 +46,10 @@ type SimTrace = Partial<{
   affiliate_rate_bps: number; affiliate_base: number; affiliate_pool: number; flags: string[];
   pricing_mode: string; fee_config_version: number; order_eligible_base: number;
   order_fee_minor: number; standard_fee_minor: number; min_fee_minor: number; min_fee_applied: boolean;
-  effective_percent: number; campaign_name: string | null; campaign_savings_minor: number;
+  effective_bps: number; effective_permille: number;
+  /** legacy pre-integer-audit snapshots only (float — display fallback) */
+  effective_percent: number;
+  campaign_name: string | null; campaign_savings_minor: number;
 }>;
 const asTrace = (t: SimulateData["trace"] | undefined): SimTrace => (t ?? {}) as SimTrace;
 
@@ -332,7 +335,11 @@ export function CommissionSettingsView() {
                     <>
                       <Badge variant="outline" className={cn(TONE_CLASS.teal)}>progressive v{trace.fee_config_version ?? "?"}</Badge>
                       <Badge variant="outline">base {formatMinor(trace.order_eligible_base ?? 0)}</Badge>
-                      {trace.effective_percent != null ? <Badge variant="outline">effective {trace.effective_percent.toFixed(3)}%</Badge> : null}
+                      {trace.effective_permille != null ? (
+                        <Badge variant="outline">effective {formatPermille(trace.effective_permille)}</Badge>
+                      ) : trace.effective_percent != null ? (
+                        <Badge variant="outline">effective {trace.effective_percent.toFixed(3)}%</Badge>
+                      ) : null}
                       {trace.campaign_name ? <Badge variant="outline" className={cn(TONE_CLASS.amber)}>{trace.campaign_name} − {formatMinor(trace.campaign_savings_minor ?? 0)}</Badge> : null}
                     </>
                   ) : (
@@ -556,7 +563,17 @@ export function SimulatorView() {
                             <SimRow k="order_fee_minor" v={trace.order_fee_minor != null ? formatMinor(trace.order_fee_minor) : undefined} />
                             <SimRow k="standard_fee_minor (before campaign)" v={trace.standard_fee_minor != null ? formatMinor(trace.standard_fee_minor) : undefined} />
                             <SimRow k="min_fee_minor" v={trace.min_fee_minor != null ? formatMinor(trace.min_fee_minor) : undefined} />
-                            <SimRow k="effective_percent" v={trace.effective_percent != null ? `${trace.effective_percent.toFixed(3)}%` : undefined} />
+                            <SimRow k="effective_bps" v={trace.effective_bps != null ? `${trace.effective_bps} bps` : undefined} />
+                            <SimRow
+                              k="effective_permille"
+                              v={
+                                trace.effective_permille != null
+                                  ? formatPermille(trace.effective_permille)
+                                  : trace.effective_percent != null
+                                    ? `${trace.effective_percent.toFixed(3)}% (legacy snapshot)`
+                                    : undefined
+                              }
+                            />
                             {trace.campaign_name ? <SimRow k="campaign" v={`${trace.campaign_name} (save ${formatMinor(trace.campaign_savings_minor ?? 0)})`} /> : null}
                           </>
                         ) : (

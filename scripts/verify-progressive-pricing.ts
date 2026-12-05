@@ -23,13 +23,17 @@ import { db } from "../src/lib/db";
 import {
   computePlatformFee,
   rawProgressiveFeeMinor,
-  effectiveFeePercent,
+  effectiveFeeBps,
+  effectiveFeePermille,
   estimatePspFeeMinor,
+  parseStages,
+  validateStages,
   type FeeStage,
   type PlatformFeeConfigDTO,
   type FeeCampaignDTO,
   type PspFeeEstimates,
 } from "../src/lib/platform-fee";
+import { percentToBps, percentStrToBps, formatBps, formatPermille, divHalfUp } from "../src/lib/money";
 import { computeOrderCommissions } from "../src/lib/commission";
 import { postOrderPaid, postPspCharge, ACCOUNTS } from "../src/lib/ledger";
 
@@ -49,9 +53,9 @@ function check(name: string, ok: boolean, detail?: string) {
 }
 
 const LAUNCH_STAGES: FeeStage[] = [
-  { uptoMinor: 10_000, percent: 2 },
-  { uptoMinor: 50_000, percent: 1 },
-  { uptoMinor: null, percent: 0.75 },
+  { uptoMinor: 10_000, bps: 200 }, // 2.00%
+  { uptoMinor: 50_000, bps: 100 }, // 1.00%
+  { uptoMinor: null, bps: 75 }, //  0.75%
 ];
 const CONFIG: PlatformFeeConfigDTO = {
   id: "verify-config",
@@ -100,14 +104,16 @@ for (const [label, subtotal, expected] of CASES_A) {
 // Prompt example A specifics: RM20 → effective 5.00%, proceeds RM19
 {
   const r = feeFor(2_000);
-  check("RM20 effective rate = 5.00%", Math.abs(r.effectivePercent - 5) < 1e-9, `${r.effectivePercent.toFixed(4)}%`);
-  check("RM20 min-fee adjustment = +RM0.60", r.minApplied && r.feeMinor - 2_000 * 0.02 === 60, `fee RM1.00 vs raw RM0.40`);
+  check("RM20 effective rate = 5.00% (integer permille 5000)", r.effectivePermille === 5000, `${r.effectivePermille}`);
+  check("RM20 effective rate bps = 500 (integer)", r.effectiveBps === 500, `${r.effectiveBps} bps`);
+  check("RM20 min-fee adjustment = +RM0.60", r.minApplied && r.feeMinor - rawProgressiveFeeMinor(2_000, LAUNCH_STAGES) === 60, `fee RM1.00 vs raw RM0.40`);
   check("RM20 seller proceeds before PSP = RM19.00", 2_000 - r.feeMinor === 1_900);
 }
 // Prompt example B specifics: RM600 → effective 1.125%, proceeds RM593.25
 {
   const r = feeFor(60_000);
-  check("RM600 effective rate = 1.125%", Math.abs(r.effectivePercent - 1.125) < 1e-9, `${r.effectivePercent.toFixed(4)}%`);
+  check("RM600 effective rate = 1.125% (integer permille 1125)", r.effectivePermille === 1125, `${r.effectivePermille}`);
+  check("RM600 effective rate bps = 113 (half-up of 112.5)", r.effectiveBps === 113, `${r.effectiveBps} bps`);
   check("RM600 seller proceeds before PSP = RM593.25", 60_000 - r.feeMinor === 59_325);
   check("RM600 stage parts sum to raw fee", r.stageParts.reduce((s, p) => s + p.feeMinor, 0) === rawProgressiveFeeMinor(60_000, LAUNCH_STAGES));
 }
@@ -161,16 +167,19 @@ console.log("\nC. Threshold continuity + currency precision");
 console.log("\nD. Seller pricing preview (server API surface — backend truth)");
 // ---------------------------------------------------------------------------
 {
-  // Effective-percent helper used by the preview API (UI calls the API).
-  check("effective percent RM20/RM1 = 5.00%", Math.abs(effectiveFeePercent(100, 2_000) - 5) < 1e-9);
-  check("effective percent RM600/RM6.75 = 1.125%", Math.abs(effectiveFeePercent(675, 60_000) - 1.125) < 1e-9);
+  // Effective-rate helpers used by the preview API (UI calls the API) —
+  // pure INTEGER math (permille / bps), no float division anywhere.
+  check("effective permille RM20/RM1 = 5000 (\"5.000%\")", effectiveFeePermille(100, 2_000) === 5000);
+  check("effective permille RM600/RM6.75 = 1125 (\"1.125%\")", effectiveFeePermille(675, 60_000) === 1125);
+  check("effective bps RM20/RM1 = 500", effectiveFeeBps(100, 2_000) === 500);
+  check("effective helpers return integers", Number.isInteger(effectiveFeePermille(333, 9_999)) && Number.isInteger(effectiveFeeBps(333, 9_999)));
   // PSP separation: no schedule → no estimate (never invented).
   const empty: PspFeeEstimates = { methods: {}, default: null };
   check("PSP estimate absent without a configured schedule", estimatePspFeeMinor(60_000, empty, "fpx_toyyibpay") === null);
-  const sched: PspFeeEstimates = { methods: { fpx_toyyibpay: { percent: 0.5, fixedMinor: 100 } }, default: null };
+  const sched: PspFeeEstimates = { methods: { fpx_toyyibpay: { bps: 50, fixedMinor: 100 } }, default: null };
   const est = estimatePspFeeMinor(60_000, sched, "fpx_toyyibpay");
   check("PSP estimate with schedule = 0.5% + RM1 fixed = RM4", est === 400, `got ${est}`);
-  check("PSP estimate falls back to default when method unknown", estimatePspFeeMinor(10_000, { methods: {}, default: { percent: 2, fixedMinor: 0 } }, "tng") === 200);
+  check("PSP estimate falls back to default when method unknown", estimatePspFeeMinor(10_000, { methods: {}, default: { bps: 200, fixedMinor: 0 } }, "tng") === 200);
 }
 
 // ---------------------------------------------------------------------------
@@ -217,8 +226,85 @@ console.log("\nE. Campaign engine (RM1 Days)");
 
   // PSP charges are NEVER discounted by a campaign — the cap only touches the
   // platform fee; estimate math is independent of campaign state.
-  const pspDuring = estimatePspFeeMinor(60_000, { methods: {}, default: { percent: 2, fixedMinor: 0 } }, null);
+  const pspDuring = estimatePspFeeMinor(60_000, { methods: {}, default: { bps: 200, fixedMinor: 0 } }, null);
   check("campaign does not discount PSP charges (estimate unchanged)", pspDuring === 1_200);
+}
+
+// ---------------------------------------------------------------------------
+console.log("\nH. INTEGER ARITHMETIC GUARANTEES (2026-12-05 integer audit)");
+// ---------------------------------------------------------------------------
+{
+  // H1. percentToBps: exact conversion only — never silent rounding.
+  check("percentToBps(2) = 200", percentToBps(2) === 200);
+  check("percentToBps(0.75) = 75", percentToBps(0.75) === 75);
+  check("percentToBps(1.5) = 150", percentToBps(1.5) === 150);
+  check("percentToBps(0.125) REJECTED (3 decimals ≠ integer bps)", percentToBps(0.125) === null);
+  check("percentToBps(1.005) REJECTED", percentToBps(1.005) === null);
+  check("percentToBps(-1) REJECTED", percentToBps(-1) === null);
+  check('percentStrToBps("0.75") = 75', percentStrToBps("0.75") === 75);
+  check('percentStrToBps("2") = 200', percentStrToBps("2") === 200);
+  check('percentStrToBps("0.125") REJECTED', percentStrToBps("0.125") === null);
+  check('percentStrToBps("abc") REJECTED', percentStrToBps("abc") === null);
+
+  // H2. validateStages: integer bps only.
+  check("validateStages accepts launch stages (integer bps)", validateStages(LAUNCH_STAGES).ok === true);
+  check(
+    "validateStages REJECTS non-integer bps (112.5)",
+    validateStages([{ uptoMinor: 10_000, bps: 112.5 }, { uptoMinor: null, bps: 75 }]).ok === false
+  );
+  check("validateStages REJECTS bps > 10,000", validateStages([{ uptoMinor: 10_000, bps: 10_001 }, { uptoMinor: null, bps: 75 }]).ok === false);
+  check("validateStages REJECTS negative bps", validateStages([{ uptoMinor: 10_000, bps: -1 }, { uptoMinor: null, bps: 75 }]).ok === false);
+
+  // H3. parseStages: legacy float-percent rows convert EXACTLY once at the
+  // read boundary; non-integer bps rows never leak through.
+  const legacy = parseStages('[{"uptoMinor":10000,"percent":2},{"uptoMinor":50000,"percent":1},{"uptoMinor":null,"percent":0.75}]');
+  check(
+    "parseStages converts legacy float percents to integer bps",
+    legacy.length === 3 && legacy[0].bps === 200 && legacy[1].bps === 100 && legacy[2].bps === 75,
+    JSON.stringify(legacy)
+  );
+  const nonInteger = parseStages('[{"uptoMinor":10000,"bps":112.5},{"uptoMinor":null,"bps":75}]');
+  check(
+    "parseStages drops non-integer bps stage (valid stages kept, never rounded)",
+    nonInteger.length === 1 && nonInteger[0].uptoMinor === null && nonInteger[0].bps === 75,
+    JSON.stringify(nonInteger)
+  );
+
+  // H4. Display formatters: integer math + string ops only.
+  check('formatBps(200) = "2%"', formatBps(200) === "2%");
+  check('formatBps(75) = "0.75%"', formatBps(75) === "0.75%");
+  check('formatBps(150) = "1.5%"', formatBps(150) === "1.5%");
+  check('formatBps(5) = "0.05%"', formatBps(5) === "0.05%");
+  check('formatPermille(5000) = "5.000%"', formatPermille(5000) === "5.000%");
+  check('formatPermille(1125) = "1.125%"', formatPermille(1125) === "1.125%");
+  check('formatPermille(1126) = "1.126%"', formatPermille(1126) === "1.126%");
+
+  // H5. The engine fee is EXACT integer math: recomputed independently here
+  // with explicit integer arithmetic (NOT by calling the engine).
+  const independent = (subtotal: number): number => {
+    let acc = 0;
+    const tiers: [number, number][] = [[10_000, 200], [50_000, 100], [Number.MAX_SAFE_INTEGER, 75]];
+    let prev = 0;
+    for (const [cap, bps] of tiers) {
+      const portion = Math.max(0, Math.min(subtotal, cap) - prev);
+      acc += portion * bps;
+      if (subtotal <= cap) break;
+      prev = cap;
+    }
+    return divHalfUp(acc, 10_000);
+  };
+  for (const s of [1, 99, 2_000, 9_999, 10_001, 33_333, 49_999, 50_001, 99_999, 123_457, 1_000_000]) {
+    check(`engine === independent integer math @${s} sen`, rawProgressiveFeeMinor(s, LAUNCH_STAGES) === independent(s));
+    check(`fee is an integer @${s} sen`, Number.isInteger(rawProgressiveFeeMinor(s, LAUNCH_STAGES)));
+  }
+
+  // H6. Every stage part carries an INTEGER bps rate and integer amounts.
+  const r600 = feeFor(60_000);
+  check(
+    "stage_parts carry integer bps + integer amounts",
+    r600.stageParts.every((p) => Number.isInteger(p.bps) && Number.isInteger(p.portionMinor) && Number.isInteger(p.feeMinor))
+  );
+  check("result effectiveBps/effectivePermille are integers", Number.isInteger(r600.effectiveBps) && Number.isInteger(r600.effectivePermille));
 }
 
 // ---------------------------------------------------------------------------

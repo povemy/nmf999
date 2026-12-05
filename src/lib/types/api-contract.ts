@@ -6551,7 +6551,8 @@ export interface SimulateData {
   /** Trace shape depends on pricing mode (2026-12-05 refactor):
    *  legacy ⇒ rule_source/percent/base/percent_part/…; progressive ⇒
    *  pricing_mode:"progressive", fee_config_version, order_eligible_base,
-   *  order_fee_minor, stage_parts, campaign_*, effective_percent. */
+   *  order_fee_minor, stage_parts[], campaign_*, effective_bps,
+   *  effective_permille (ALL rates integer basis points — no floats). */
   trace: {
     flags: string[];
     [key: string]: unknown;

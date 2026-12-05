@@ -153,7 +153,8 @@ export type PlatformTerms = {
   // compatibility with cached responses predating the refactor.
   pricingMode?: "legacy" | "progressive";
   progressivePhrase?: string | null;
-  progressiveStages?: { uptoMinor: number | null; percent: number }[] | null;
+  /** INTEGER basis-point stages (1% = 100 bps) — never float percents. */
+  progressiveStages?: { uptoMinor: number | null; bps: number }[] | null;
   progressiveMinFeeMinor?: number | null;
 };
 

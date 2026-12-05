@@ -24,17 +24,17 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatMinor } from "@/lib/money";
+import { formatMinor, formatBps, formatPermille } from "@/lib/money";
 import { apiSend } from "./ui-bits";
 
 type PricingPreviewData = {
   orderSubtotalMinor: number;
-  stages: { uptoMinor: number | null; percent: number; portionMinor: number; feeMinor: number }[];
+  stages: { uptoMinor: number | null; bps: number; portionMinor: number; feeMinor: number }[];
   rawFeeMinor: number;
   minFeeMinor: number;
   minApplied: boolean;
   platformFeeMinor: number;
-  effectivePercent: number;
+  effectivePermille: number;
   campaign: { id: string; name: string; description: string | null; feeCapMinor: number; savingsMinor: number; endsAt: string } | null;
   standardFeeMinor: number;
   pspEstimateMinor: number | null;
@@ -173,8 +173,8 @@ export function PricingPreviewPanel({ priceMinor, compact }: { priceMinor: numbe
                   <div key={i} className="flex items-baseline justify-between gap-2 py-0.5">
                     <span className="text-[11px] text-muted-foreground">
                       {s.uptoMinor == null
-                        ? `${s.percent}% on ${formatMinor(s.portionMinor)} (above threshold)`
-                        : `${s.percent}% on ${formatMinor(s.portionMinor)}`}
+                        ? `${formatBps(s.bps)} on ${formatMinor(s.portionMinor)} (above threshold)`
+                        : `${formatBps(s.bps)} on ${formatMinor(s.portionMinor)}`}
                     </span>
                     <span className="text-[11px] font-medium">{formatMinor(s.feeMinor)}</span>
                   </div>
@@ -196,7 +196,7 @@ export function PricingPreviewPanel({ priceMinor, compact }: { priceMinor: numbe
             />
             <Row
               label="Effective platform rate"
-              value={`${data.effectivePercent.toFixed(3)}%`}
+              value={formatPermille(data.effectivePermille)}
               hint="NOMOFEE gross platform fee rate on the seller-order subtotal — before payment processing costs and other operating expenses"
             />
           </div>

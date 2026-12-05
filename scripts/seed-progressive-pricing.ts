@@ -1,11 +1,12 @@
 // Seed the launch progressive pricing config + a scheduled 12.12 RM1 Days
 // campaign (idempotent — safe to re-run).
+// INTEGER CONTRACT: stage rates are INTEGER basis points (1% = 100 bps).
 import { db } from "../src/lib/db";
 
 const LAUNCH_STAGES = JSON.stringify([
-  { uptoMinor: 10000, percent: 2 },
-  { uptoMinor: 50000, percent: 1 },
-  { uptoMinor: null, percent: 0.75 },
+  { uptoMinor: 10000, bps: 200 }, // first RM100 @ 2.00%
+  { uptoMinor: 50000, bps: 100 }, // next RM400  @ 1.00%
+  { uptoMinor: null, bps: 75 }, //   above RM500 @ 0.75%
 ]);
 
 async function main() {

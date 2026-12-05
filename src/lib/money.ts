@@ -31,9 +31,59 @@ export function divHalfUp(a: number, b: number): number {
   return -Math.floor((-a * 2 + b) / (b * 2));
 }
 
-/** commission = round_half_up(base * percent / 100) — M09 math. */
+/** commission = round_half_up(base * percent / 100) — M09 math.
+ *  LEGACY percent-based chain only (CommissionSetting/Override/Holiday floats).
+ *  The progressive platform-fee engine NEVER uses this — it works in integer
+ *  basis points via rawProgressiveFeeMinor (lib/platform-fee.ts). */
 export function commissionOf(base: number, percent: number): number {
   return divHalfUp(Math.round(base * percent * 100), 10000);
+}
+
+// ----------------------------------------------------------------------------
+// RATE HELPERS — integer basis points (bps). 1% = 100 bps, 0.75% = 75 bps.
+// ALL platform-fee rates (progressive stages, PSP estimates) are stored,
+// transported and computed as INTEGER bps. Float percents exist ONLY as
+// user-facing display strings produced by formatBps/formatPermille below —
+// they never feed back into money math.
+// ----------------------------------------------------------------------------
+
+/** Strict percent → integer basis points for INPUT boundaries (APIs, forms).
+ *  Returns null when the value cannot be represented EXACTLY as integer bps
+ *  (more than 2 decimal places, negative, non-finite) — callers must reject
+ *  the input rather than silently round the rate (e.g. 0.125% ≄ 13 bps). */
+export function percentToBps(percent: number): number | null {
+  if (!Number.isFinite(percent) || percent < 0) return null;
+  const bps = Math.round(percent * 100);
+  // exactness guard: Math.round must not have shifted the intended rate
+  return Math.abs(bps / 100 - percent) <= 1e-9 ? bps : null;
+}
+
+/** Parse a user-typed percent STRING into integer bps ("0.75" → 75).
+ *  Accepts at most 2 decimal places; returns null otherwise. */
+export function percentStrToBps(input: string): number | null {
+  const t = input.trim();
+  if (!/^\d{1,3}(\.\d{1,2})?$/.test(t)) return null;
+  return percentToBps(Number(t));
+}
+
+/** Integer-bps → human percent label using integer math + string ops only.
+ *  200 → "2%", 75 → "0.75%", 150 → "1.5%", 5 → "0.05%". */
+export function formatBps(bps: number): string {
+  const b = Math.max(0, Math.round(bps));
+  const whole = (b - (b % 100)) / 100; // exact integer division
+  const frac = b % 100;
+  if (frac === 0) return `${whole}%`;
+  const fracStr = frac % 10 === 0 ? `${frac / 10}` : `${frac}`.padStart(2, "0");
+  return `${whole}.${fracStr}%`;
+}
+
+/** Per-mille-of-percent integer → label with exactly 3 decimals.
+ *  5000 → "5.000%", 1125 → "1.125%" (RM600 order / RM6.75 fee effective rate). */
+export function formatPermille(permille: number): string {
+  const p = Math.max(0, Math.round(permille));
+  const whole = (p - (p % 1000)) / 1000;
+  const frac = p % 1000;
+  return `${whole}.${String(frac).padStart(3, "0")}%`;
 }
 
 /** Allocate `amount` across `weights` proportionally, remainder cents to largest weights. */

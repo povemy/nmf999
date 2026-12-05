@@ -41,8 +41,10 @@ model PlatformFeeConfig {
   id            String    @id @default(cuid())
   version       Int       @unique
   name          String
-  /// Progressive stages as JSON: [{"uptoMinor":10000,"percent":2},{"uptoMinor":50000,"percent":1},{"uptoMinor":null,"percent":0.75}]
-  /// uptoMinor is the CUMULATIVE upper bound of the stage; null = infinity.
+  /// Progressive stages as JSON with INTEGER basis-point rates (never floats):
+  /// [{"uptoMinor":10000,"bps":200},{"uptoMinor":50000,"bps":100},{"uptoMinor":null,"bps":75}]
+  /// uptoMinor is the CUMULATIVE upper bound of the stage (minor units); null = infinity.
+  /// bps: 1% = 100, 0.75% = 75 (matches the affiliateRateBps convention).
   stagesJson    String
   /// Minimum platform fee per successful seller order (minor units). Launch: 100 (RM1).
   minFeeMinor   Int       @default(100)
@@ -938,6 +940,10 @@ model OrderItem {
   lineSubtotalMinor Int
   discountMinor     Int             @default(0)
   shippingMinor     Int             @default(0)
+  /// DISPLAY-ONLY informational rate (legacy Float column). Legacy orders: the
+  /// resolved percent. Progressive orders: effectivePermille/1000 derived from
+  /// the INTEGER snapshot in breakdownJson (effective_bps / stage_parts[].bps)
+  /// — the authoritative rate snapshot; never used in money math.
   commissionPercent Float           @default(0)
   commissionMinor   Int             @default(0)
   fixedFeeMinor     Int             @default(0)

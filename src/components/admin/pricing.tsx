@@ -23,11 +23,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { formatMinor, toMinor } from "@/lib/money";
+import { formatMinor, toMinor, formatBps, percentStrToBps } from "@/lib/money";
 import { apiSend, useApi } from "./use-api";
 import { EmptyState, ErrorState, Money, PageHeader, TONE_CLASS, fmtDT } from "./ui-bits";
 
-type FeeStage = { uptoMinor: number | null; percent: number };
+type FeeStage = { uptoMinor: number | null; bps: number };
 type FeeConfigRow = {
   id: string; version: number; name: string; stages: FeeStage[]; minFeeMinor: number;
   isActive: boolean; effectiveFrom: string; effectiveTo: string | null; createdByEmail: string | null; note: string | null; createdAt: string;
@@ -41,7 +41,7 @@ type CampaignRow = {
 };
 type CampaignsData = { campaigns: CampaignRow[]; now: string };
 type PspScheduleData = {
-  schedule: { methods: Record<string, { percent: number; fixedMinor: number }>; default: { percent: number; fixedMinor: number } | null; note?: string };
+  schedule: { methods: Record<string, { bps: number; fixedMinor: number }>; default: { bps: number; fixedMinor: number } | null; note?: string };
   methodOptions: { key: string; label: string }[];
 };
 type RevenueSummaryData = {
@@ -58,11 +58,18 @@ type RevenueSummaryData = {
 function stagePhrase(stages: FeeStage[]): string {
   return stages
     .map((s, i) => {
-      if (i === 0) return `${s.percent}% ≤ RM${((s.uptoMinor ?? 0) / 100).toFixed(0)}`;
-      if (s.uptoMinor == null) return `${s.percent}% above`;
-      return `${s.percent}% ≤ RM${((s.uptoMinor ?? 0) / 100).toFixed(0)}`;
+      if (i === 0) return `${formatBps(s.bps)} ≤ RM${((s.uptoMinor ?? 0) / 100).toFixed(0)}`;
+      if (s.uptoMinor == null) return `${formatBps(s.bps)} above`;
+      return `${formatBps(s.bps)} ≤ RM${((s.uptoMinor ?? 0) / 100).toFixed(0)}`;
     })
     .join(" · ");
+}
+
+/** User-typed percent string → integer bps with a friendly error (never silent rounding). */
+function requireBps(label: string, input: string): number {
+  const bps = percentStrToBps(input);
+  if (bps == null) throw new Error(`${label}: "${input}" is not a valid percent with at most 2 decimals (e.g. 2 or 0.75)`);
+  return bps;
 }
 
 /* ------------------------------------------------------------ configs tab */
@@ -83,10 +90,12 @@ function ConfigsTab() {
   const create = async () => {
     setBusy(true);
     try {
+      // Percent inputs are parsed to INTEGER basis points client-side and
+      // sent as integers — the API stores and computes bps only (no floats).
       const stages: FeeStage[] = [
-        { uptoMinor: toMinor(form.s1Upto), percent: Number(form.s1Percent) },
-        { uptoMinor: toMinor(form.s2Upto), percent: Number(form.s2Percent) },
-        { uptoMinor: null, percent: Number(form.s3Percent) },
+        { uptoMinor: toMinor(form.s1Upto), bps: requireBps("Stage 1 rate", form.s1Percent) },
+        { uptoMinor: toMinor(form.s2Upto), bps: requireBps("Stage 2 rate", form.s2Percent) },
+        { uptoMinor: null, bps: requireBps("Stage 3 rate", form.s3Percent) },
       ];
       await apiSend("/api/admin/fee-configs", "POST", {
         name: form.name.trim() || "Progressive pricing",
@@ -223,7 +232,7 @@ function ConfigsTab() {
               </div>
             </div>
             <p className="text-[11px] text-muted-foreground">
-              Stages are cumulative upper bounds: stage 1 covers RM0 → its bound, stage 2 up to the next, the final stage is open-ended.
+              Stages are cumulative upper bounds: stage 1 covers RM0 → its bound, stage 2 up to the next, the final stage is open-ended. Rates accept up to 2 decimals (e.g. 2 or 0.75) and are stored as integer basis points.
             </p>
             <div className="space-y-1">
               <Label>Note (optional)</Label>
@@ -413,24 +422,26 @@ function PspTab() {
     const next: Record<string, { percent: string; fixedMinor: string }> = {};
     for (const m of api.data.methodOptions) {
       const r = api.data.schedule.methods[m.key];
-      next[m.key] = { percent: r ? String(r.percent) : "", fixedMinor: r ? (r.fixedMinor / 100).toFixed(2) : "0.00" };
+      // display the INTEGER bps rate as a percent string (75 → "0.75")
+      next[m.key] = { percent: r ? formatBps(r.bps).replace("%", "") : "", fixedMinor: r ? (r.fixedMinor / 100).toFixed(2) : "0.00" };
     }
     setRows(next);
-    setDefPercent(api.data.schedule.default ? String(api.data.schedule.default.percent) : "");
+    setDefPercent(api.data.schedule.default ? formatBps(api.data.schedule.default.bps).replace("%", "") : "");
     setDefFixed(api.data.schedule.default ? (api.data.schedule.default.fixedMinor / 100).toFixed(2) : "0.00");
   }, [api.data]);
 
   const save = async () => {
     setBusy(true);
     try {
-      const methods: Record<string, { percent: number; fixedMinor: number }> = {};
+      // Percent inputs are parsed to INTEGER basis points — stored as bps only.
+      const methods: Record<string, { bps: number; fixedMinor: number }> = {};
       for (const [key, r] of Object.entries(rows)) {
         if (r.percent === "") continue;
-        methods[key] = { percent: Number(r.percent) || 0, fixedMinor: toMinor(r.fixedMinor) };
+        methods[key] = { bps: requireBps(`${key} rate`, r.percent), fixedMinor: toMinor(r.fixedMinor) };
       }
       await apiSend("/api/admin/psp-fee-schedule", "PUT", {
         methods,
-        default: defPercent !== "" ? { percent: Number(defPercent) || 0, fixedMinor: toMinor(defFixed) } : null,
+        default: defPercent !== "" ? { bps: requireBps("Default rate", defPercent), fixedMinor: toMinor(defFixed) } : null,
       });
       toast.success("PSP estimate schedule saved — seller previews now show estimated processing charges");
       void api.refetch();

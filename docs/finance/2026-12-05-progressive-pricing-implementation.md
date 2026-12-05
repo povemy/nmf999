@@ -102,3 +102,35 @@ Seller: pricing preview panel (products), Returns tab (orders), complaints panel
 6. The old buyer return-request GET keeps returning legacy disputes alongside new returns — remove after a transition period.
 
 **Non-negotiables honoured:** no rebuild; no broken stores; no weakened financial safeguards (invariants/dedup/idempotency all re-verified); no invented PSP rates; no per-line minimums; no accumulated-sales pricing; no historical modifications; no silent payment-workflow changes; legally gated finance services remain dormant.
+
+---
+
+# Amendment — Integer Arithmetic Audit (2026-12-05, post-implementation)
+
+**Trigger:** owner question — *"Have you ensured the implementation is using 100% integers and NOT floating-point decimals, especially for the %?"*
+
+**Honest pre-audit answer:** amounts were 100% integer minor units (sen), but **percentage rates were stored, transported and snapshotted as floats** (`percent: 0.75`), converted to integer basis points only inside the calculation via `Math.round(percent × 100)`. While mathematically safe for ≤2-decimal rates, that design (a) was not "100% integers" as required, and (b) had a real gap: `validateStages` accepted ANY float, so an admin entering `0.125%` would silently be priced at `0.13%`.
+
+**Remediation — integer basis points (bps) end-to-end** (1% = 100 bps, 0.75% = 75 bps — same convention as the existing `affiliateRateBps`):
+
+| Layer | Before | After |
+|---|---|---|
+| `FeeStage` type | `percent: number` (float) | `bps: number` (integer) |
+| `PlatformFeeConfig.stagesJson` storage | `[{"uptoMinor":10000,"percent":2},…]` | `[{"uptoMinor":10000,"bps":200},…]` (single config row migrated, lossless, asserted) |
+| Fee computation | `portion × Math.round(percent×100)` | `portion × bps` — pure integer accumulation, ONE final half-up division by 10⁴ |
+| Effective rate | `effectivePercent` float division | `effectiveBps` = ⌈fee×10⁴/subtotal⌉½ and `effectivePermille` = ⌈fee×10⁵/subtotal⌉½ — both integers (1125 → "1.125%") |
+| PSP estimate schedule | `{percent: 0.5}` floats | `{bps: 50}` integers (read boundary converts legacy rows) |
+| Admin API input | float percent accepted | integer bps required; legacy percent accepted ONLY when exactly convertible (≤2 dp) — `0.125` is REJECTED, never rounded |
+| Order item snapshot (`breakdownJson`) | `effective_percent` float, float stage rates | `effective_bps` / `effective_permille` / `stage_parts[].bps` — all integers |
+| `OrderItem.commissionPercent` (Float column) | effective float percent | unchanged semantics, now derived from integer permille (÷1000); documented **display-only** — the authoritative snapshot is the integer breakdown |
+| UI forms (admin pricing, PSP schedule) | `Number(form.percent)` floats | strict `percentStrToBps` parser (regex ≤2 dp) → integer bps payload |
+| UI display | `percent.toFixed(3)` | `formatBps`/`formatPermille` — integer math + string ops, no float division |
+| Display fallback | — | admin simulator trace shows legacy `effective_percent` as "(legacy snapshot)" for pre-audit records |
+
+**Backward compatibility:** `parseStages`/`parsePspRate` convert pre-audit float rows exactly once at the read boundary (non-convertible values are dropped, never rounded); historical order snapshots are never recomputed (none existed in progressive mode at audit time — all 34 paid orders were legacy mode, untouched).
+
+**Where floats legitimately remain:** (1) the DORMANT legacy `CommissionSetting`/`CommissionOverride`/`FeeHoliday` Float columns and `commissionOf()` — rollback path only, inactive while a PlatformFeeConfig is active; (2) display strings produced FROM integers; (3) the informational `OrderItem.commissionPercent` Float column (display-only, documented in schema).
+
+**Verification — `bun scripts/verify-progressive-pricing.ts`: 108 passed / 0 failed** (was 57). New section H asserts: `percentToBps` exact-conversion/rejection cases; `validateStages` integer-bps enforcement (112.5 bps rejected); legacy-shape parse conversion; formatter outputs; the engine equals an INDEPENDENTLY recomputed integer implementation across 11 subtotals (1…1,000,000 sen); all stage parts/effective rates are integers.
+
+**Live e2e re-verification after the refactor:** browser checkout (RM199 Pulse ANC Earbuds, mock PSP) → order `NM-103703` frozen with `stage_parts: [{bps:200, fee:200},{bps:100, fee:99}]`, `effective_bps: 150`, `effective_permille: 1503`, fee RM2.99 exact, `sellerNet 19601 + commission 299 === subtotal 19900`; seller pricing preview renders `2%`/`0.75%` stage labels, effective `5.000%` (RM20) and `1.125%` (RM600) from integer permille; ledger T1/T8 rollback-safe postings re-verified. **Lint 0 errors; `tsc --noEmit` 0 errors in src/.**

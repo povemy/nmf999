@@ -416,6 +416,12 @@ export type CommissionItemResult = {
   discountMinor: number;
   shippingMinor: number;
   baseMinor: number;
+  /** DISPLAY-ONLY informational rate (never used in money math):
+   *  legacy mode ⇒ the resolved float percent (legacy DB columns);
+   *  progressive mode ⇒ effectivePermille / 1000, derived from the INTEGER
+   *  per-mille snapshot so the value is exact to 3 decimals (e.g. 1125 → 1.125).
+   *  The authoritative progressive rate snapshot is breakdown.effective_bps /
+   *  effective_permille / stage_parts[].bps — all integers. */
   percent: number;
   percentPartMinor: number;
   fixedFeeMinor: number;
@@ -430,7 +436,9 @@ export type CommissionItemResult = {
     // JSON snapshot payload — shape depends on pricing mode:
     //  legacy ⇒ { rule_source, percent, base, percent_part, fixed_fee_allocated, … }
     //  progressive ⇒ { pricing_mode: "progressive", fee_config_version, order_eligible_base,
-    //                   order_fee_minor, stage_parts, campaign_*, … }
+    //                   order_fee_minor, stage_parts[], effective_bps, effective_permille, … }
+    // ALL progressive money amounts are integer minor units and ALL rates are
+    // integer basis points (stage_parts[].bps, effective_bps) — no floats.
     // Consumers discriminate on breakdown.pricing_mode. Serialized verbatim to
     // OrderItem.breakdownJson (never recomputed).
     [key: string]: unknown;
@@ -569,7 +577,8 @@ export async function computeOrderCommissions(
       ? {
           // holiday ⇒ 0% waiver: zero fee, min skipped (mirrors legacy holiday semantics)
           feeMinor: 0, standardFeeMinor: 0, minApplied: false, campaignApplied: false,
-          campaignSavingsMinor: 0, campaignId: null, campaignName: null, stageParts: [], effectivePercent: 0,
+          campaignSavingsMinor: 0, campaignId: null, campaignName: null, stageParts: [],
+          effectiveBps: 0, effectivePermille: 0,
         }
       : computePlatformFee({ subtotalMinor: orderEligibleBase, config: progressiveConfig, campaign, now });
     // Allocation weights: eligible base; fall back to raw subtotals when the
@@ -620,7 +629,7 @@ export async function computeOrderCommissions(
       discountMinor: discounts[i],
       shippingMinor: shippingAlloc[i],
       baseMinor: base,
-      percent: progressiveFee ? Number(progressiveFee.effectivePercent.toFixed(4)) : rate.percent,
+      percent: progressiveFee ? progressiveFee.effectivePermille / 1000 : rate.percent,
       percentPartMinor: percentPart,
       fixedFeeMinor: progressiveAlloc != null ? 0 : fixedAlloc[i],
       commissionMinor: commission,
@@ -636,7 +645,8 @@ export async function computeOrderCommissions(
             standard_fee_minor: progressiveFee.standardFeeMinor,
             min_fee_minor: progressiveConfig!.minFeeMinor,
             min_fee_applied: progressiveFee.minApplied,
-            effective_percent: progressiveFee.effectivePercent,
+            effective_bps: progressiveFee.effectiveBps,
+            effective_permille: progressiveFee.effectivePermille,
             stage_parts: progressiveFee.stageParts,
             ...(progressiveFee.campaignApplied
               ? {

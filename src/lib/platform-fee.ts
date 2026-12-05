@@ -3,9 +3,9 @@
 // ----------------------------------------------------------------------------
 // THE single authoritative pricing engine for NOMOFEE's launch model:
 //
-//   Stage 1: first RM100 of the eligible seller-order subtotal @ 2.00%
-//   Stage 2: next RM400 (RM100.01–RM500)               @ 1.00%
-//   Stage 3: everything above RM500                    @ 0.75%
+//   Stage 1: first RM100 of the eligible seller-order subtotal @ 2.00% (200 bps)
+//   Stage 2: next RM400 (RM100.01–RM500)               @ 1.00% (100 bps)
+//   Stage 3: everything above RM500                    @ 0.75%  (75 bps)
 //   Minimum: RM1.00 per successful SELLER ORDER (once, never per line)
 //   Campaign: an active eligible FeeCampaign may CAP the fee (RM1 Days).
 //
@@ -24,6 +24,20 @@
 //     version + full calculation in their snapshots; historical records are
 //     never recomputed.
 //
+// INTEGER ARITHMETIC CONTRACT (audited 2026-12-05):
+//   • ALL amounts are INTEGER minor units (sen) — never floats.
+//   • ALL rates are INTEGER basis points (1% = 100 bps, 0.75% = 75 bps) —
+//     stored in stagesJson, transported over APIs, validated and computed as
+//     integers. This matches the platform's existing affiliateRateBps
+//     convention. The fee computation is PURE integer math:
+//         fee = round_half_up( Σ (portion_minor × bps) / 10_000 )
+//     with exactly ONE final half-up division — no intermediate rounding,
+//     no float anywhere in the money path.
+//   • Float percents appear ONLY as display strings derived from integers
+//     (formatBps/formatPermille in lib/money.ts) and in the LEGACY
+//     CommissionSetting/Override/Holiday rollback chain, which is dormant
+//     while a PlatformFeeConfig is active.
+//
 // Integration contract with lib/commission.ts: when an active PlatformFeeConfig
 // exists, `computeOrderCommissions` computes the order-level progressive fee
 // via this module and allocates it across items (proportional to eligible
@@ -34,7 +48,7 @@
 // ============================================================================
 
 import { db } from "./db";
-import { divHalfUp } from "./money";
+import { divHalfUp, percentToBps, formatBps } from "./money";
 import { toJson } from "./json";
 
 // ----------------------------------------------------------------------------
@@ -42,11 +56,12 @@ import { toJson } from "./json";
 // ----------------------------------------------------------------------------
 
 /** One progressive tier. `uptoMinor` is the CUMULATIVE upper bound of the
- *  stage in minor units (e.g. 10000 = RM100). `null` = final open-ended tier. */
+ *  stage in minor units (e.g. 10000 = RM100). `null` = final open-ended tier.
+ *  `bps` is the INTEGER basis-point rate for the portion inside this tier
+ *  (1% = 100 bps, 0.75% = 75 bps) — never a float percent. */
 export type FeeStage = {
   uptoMinor: number | null;
-  /** Percentage for the portion inside this tier, e.g. 2, 1, 0.75. */
-  percent: number;
+  bps: number;
 };
 
 export type PlatformFeeConfigDTO = {
@@ -72,6 +87,8 @@ export type FeeCampaignDTO = {
   categoryIds: string[];
 };
 
+export type StagePart = { uptoMinor: number | null; bps: number; portionMinor: number; feeMinor: number };
+
 export type PlatformFeeResult = {
   /** Final platform fee for the seller order (minor units). */
   feeMinor: number;
@@ -86,18 +103,25 @@ export type PlatformFeeResult = {
   campaignId: string | null;
   campaignName: string | null;
   /** Per-tier contribution breakdown (minor units, parts sum EXACTLY to raw). */
-  stageParts: { uptoMinor: number | null; percent: number; portionMinor: number; feeMinor: number }[];
-  /** Effective fee rate on the eligible subtotal (percent, e.g. 5 → 5.00%). */
-  effectivePercent: number;
+  stageParts: StagePart[];
+  /** Effective fee rate on the eligible subtotal, INTEGER basis points
+   *  (round_half_up(fee × 10⁴ / subtotal)). 500 = 5.00%. */
+  effectiveBps: number;
+  /** Effective fee rate in per-mille-of-percent INTEGER units for 3-decimal
+   *  display (round_half_up(fee × 10⁵ / subtotal)). 1125 → "1.125%". */
+  effectivePermille: number;
 };
 
 export const DEFAULT_LAUNCH_STAGES: FeeStage[] = [
-  { uptoMinor: 10_000, percent: 2 },
-  { uptoMinor: 50_000, percent: 1 },
-  { uptoMinor: null, percent: 0.75 },
+  { uptoMinor: 10_000, bps: 200 }, // first RM100      @ 2.00%
+  { uptoMinor: 50_000, bps: 100 }, // next  RM400      @ 1.00%
+  { uptoMinor: null, bps: 75 }, //    above RM500     @ 0.75%
 ];
 
 export const DEFAULT_MIN_FEE_MINOR = 100; // RM 1.00
+
+export const MAX_STAGE_BPS = 10_000; // 100%
+export const MAX_PSP_BPS = 2_000; // 20% (provider rates never exceed this)
 
 // ----------------------------------------------------------------------------
 // Config loading (60 s cache — same TTL family as seller-terms / settings)
@@ -106,18 +130,36 @@ export const DEFAULT_MIN_FEE_MINOR = 100; // RM 1.00
 let configCache: { at: number; value: PlatformFeeConfigDTO | null } | null = null;
 const CONFIG_CACHE_TTL_MS = 60_000;
 
-function parseStages(stagesJson: string): FeeStage[] {
+/** Parse a stored stagesJson string into normalized integer-bps stages.
+ *  Accepts the canonical bps shape [{"uptoMinor":10000,"bps":200},…] and the
+ *  pre-audit float shape [{"uptoMinor":10000,"percent":2},…] (converted ONCE
+ *  here at the read boundary via the exact percentToBps guard — a percent
+ *  that is not exactly representable as integer bps is rejected for that
+ *  stage). Falls back to the launch defaults on unparseable/empty input. */
+export function parseStages(stagesJson: string): FeeStage[] {
   try {
-    const raw = JSON.parse(stagesJson) as FeeStage[];
+    const raw = JSON.parse(stagesJson) as Array<{ uptoMinor?: number | null; bps?: number; percent?: number }>;
     if (!Array.isArray(raw) || raw.length === 0) return DEFAULT_LAUNCH_STAGES;
-    return raw
-      .map((s) => ({ uptoMinor: s.uptoMinor == null ? null : Math.max(0, Math.floor(s.uptoMinor)), percent: Number(s.percent) }))
-      .filter((s) => Number.isFinite(s.percent) && s.percent >= 0 && s.percent <= 100)
-      .sort((a, b) => {
-        if (a.uptoMinor == null) return 1;
-        if (b.uptoMinor == null) return -1;
-        return a.uptoMinor - b.uptoMinor;
-      });
+    const out: FeeStage[] = [];
+    for (const s of raw) {
+      const uptoMinor = s.uptoMinor == null ? null : Math.max(0, Math.floor(s.uptoMinor));
+      let bps: number | null = null;
+      if (typeof s.bps === "number") {
+        // canonical integer shape — non-integers are rejected (never rounded)
+        bps = Number.isInteger(s.bps) ? s.bps : null;
+      } else if (s.bps == null && typeof s.percent === "number") {
+        // legacy float shape (pre-integer-audit rows) — exact conversion only
+        bps = percentToBps(s.percent);
+      }
+      if (bps == null || bps < 0 || bps > MAX_STAGE_BPS) continue;
+      out.push({ uptoMinor, bps });
+    }
+    if (out.length === 0) return DEFAULT_LAUNCH_STAGES;
+    return out.sort((a, b) => {
+      if (a.uptoMinor == null) return 1;
+      if (b.uptoMinor == null) return -1;
+      return a.uptoMinor - b.uptoMinor;
+    });
   } catch {
     return DEFAULT_LAUNCH_STAGES;
   }
@@ -155,32 +197,41 @@ export function invalidatePlatformFeeConfigCache(): void {
 }
 
 // ----------------------------------------------------------------------------
-// Pure progressive calculation
+// Pure progressive calculation — 100% integer arithmetic
 // ----------------------------------------------------------------------------
 
 /** Raw progressive fee (BEFORE minimum and campaign) for an eligible subtotal.
- *  Marginal-tier math in integer minor units: each tier's portion × rate is
- *  accumulated in "minor × basis-points" then divided once by 10⁴ with
- *  half-up rounding — the final fee is rounded exactly once, consistently. */
+ *  Marginal-tier math in integer minor units: each tier's integer portion is
+ *  multiplied by its INTEGER bps rate and accumulated exactly (minor × bps),
+ *  then divided ONCE by 10⁴ with half-up rounding — the final fee is rounded
+ *  exactly once, consistently. No float participates anywhere. */
 export function rawProgressiveFeeMinor(subtotalMinor: number, stages: FeeStage[]): number {
   if (subtotalMinor <= 0 || stages.length === 0) return 0;
   let prev = 0;
-  let accBps = 0; // Σ portion × bps  (minor-units × basis-points)
+  let accBps = 0; // Σ portion × bps  (minor-units × basis-points, exact integer)
   for (const s of stages) {
     const cap = s.uptoMinor == null ? Number.POSITIVE_INFINITY : s.uptoMinor;
     const portion = Math.max(0, Math.min(subtotalMinor, cap) - prev);
-    if (portion > 0) accBps += portion * Math.round(s.percent * 100);
+    if (portion > 0) accBps += portion * s.bps;
     if (subtotalMinor <= cap) break;
     prev = cap;
   }
   return divHalfUp(accBps, 10_000);
 }
 
-/** Effective platform-fee percentage on the eligible subtotal (1 d.p. is
- *  caller's choice; we return full precision — display formats it). */
-export function effectiveFeePercent(feeMinor: number, subtotalMinor: number): number {
+/** Effective platform-fee rate on the eligible subtotal as INTEGER basis
+ *  points: round_half_up(fee × 10⁴ / subtotal). RM20/RM1 → 500 (5.00%). */
+export function effectiveFeeBps(feeMinor: number, subtotalMinor: number): number {
   if (subtotalMinor <= 0) return 0;
-  return (feeMinor / subtotalMinor) * 100;
+  return divHalfUp(feeMinor * 10_000, subtotalMinor);
+}
+
+/** Effective platform-fee rate in per-mille-of-percent INTEGER units for
+ *  3-decimal display: round_half_up(fee × 10⁵ / subtotal).
+ *  RM600/RM6.75 → 1125 → "1.125%" (formatPermille). Pure integer math. */
+export function effectiveFeePermille(feeMinor: number, subtotalMinor: number): number {
+  if (subtotalMinor <= 0) return 0;
+  return divHalfUp(feeMinor * 100_000, subtotalMinor);
 }
 
 /** Full platform-fee computation for one seller order.
@@ -202,24 +253,21 @@ export function computePlatformFee(input: {
   const raw = rawProgressiveFeeMinor(input.subtotalMinor, stages);
 
   // stage parts (for breakdown display — sum EXACTLY to raw)
-  const stageParts: PlatformFeeResult["stageParts"] = [];
+  const stageParts: StagePart[] = [];
   let prev = 0;
-  let accBps = 0;
-  const parts: { portion: number; bps: number; upto: number | null; percent: number }[] = [];
+  const parts: { portion: number; bps: number; upto: number | null }[] = [];
   for (const s of stages) {
     const cap = s.uptoMinor == null ? Number.POSITIVE_INFINITY : s.uptoMinor;
     const portion = Math.max(0, Math.min(input.subtotalMinor, cap) - prev);
-    const bps = Math.round(s.percent * 100);
-    parts.push({ portion, bps, upto: s.uptoMinor, percent: s.percent });
-    accBps += portion * bps;
+    parts.push({ portion, bps: s.bps, upto: s.uptoMinor });
     if (input.subtotalMinor <= cap) break;
     prev = cap;
   }
   // exact parts: allocate the rounded raw fee across tiers proportionally,
-  // remainder to the first non-zero tier (keeps Σ parts === raw exactly).
+  // remainder to the last non-zero tier (keeps Σ parts === raw exactly).
   {
     const nonzero = parts.filter((p) => p.portion > 0);
-    const weights = nonzero.map((p) => p.portion * p.bps);
+    const weights = nonzero.map((p) => p.portion * p.bps); // integer weights
     const totalW = weights.reduce((s, v) => s + v, 0);
     if (totalW > 0) {
       let allocated = 0;
@@ -227,7 +275,7 @@ export function computePlatformFee(input: {
         const isLast = i === nonzero.length - 1;
         const part = isLast ? raw - allocated : divHalfUp(raw * weights[i], totalW);
         allocated += part;
-        stageParts.push({ uptoMinor: p.upto, percent: p.percent, portionMinor: p.portion, feeMinor: part });
+        stageParts.push({ uptoMinor: p.upto, bps: p.bps, portionMinor: p.portion, feeMinor: part });
       });
     }
   }
@@ -250,7 +298,8 @@ export function computePlatformFee(input: {
     campaignId: campaignApplied ? campaignActive!.id : null,
     campaignName: campaignApplied ? campaignActive!.name : null,
     stageParts,
-    effectivePercent: effectiveFeePercent(feeMinor, input.subtotalMinor),
+    effectiveBps: effectiveFeeBps(feeMinor, input.subtotalMinor),
+    effectivePermille: effectiveFeePermille(feeMinor, input.subtotalMinor),
   };
 }
 
@@ -319,23 +368,47 @@ export async function getActiveFeeCampaignForSeller(sellerId: string, now?: Date
 
 /** Admin-configured estimated PSP rates per payment method. NEVER invented by
  *  the platform: an empty schedule means "no reliable provider pricing data"
- *  and every estimate display must degrade to an explanatory note. */
+ *  and every estimate display must degrade to an explanatory note.
+ *  Rates are INTEGER basis points (1% = 100 bps) — never float percents. */
+export type PspFeeRate = { bps: number; fixedMinor: number };
+
 export type PspFeeEstimates = {
-  /** method key (from lib/payment-methods.ts) → { percent, fixedMinor } */
-  methods: Record<string, { percent: number; fixedMinor: number }>;
+  /** method key (from lib/payment-methods.ts) → { bps, fixedMinor } */
+  methods: Record<string, PspFeeRate>;
   /** Optional default estimate when method unknown/not selected. */
-  default?: { percent: number; fixedMinor: number } | null;
+  default?: PspFeeRate | null;
   note?: string;
 };
 
 export const PSP_FEE_ESTIMATES_SETTING_KEY = "psp.fee_estimates";
 
+/** Parse one stored rate row — canonical {bps} shape, or legacy {percent}
+ *  float shape converted once at the read boundary (exact conversion only). */
+function parsePspRate(o: unknown): PspFeeRate | null {
+  if (o == null || typeof o !== "object") return null;
+  const r = o as { bps?: number; percent?: number; fixedMinor?: number };
+  const fixedMinor = Math.max(0, Math.round(Number(r.fixedMinor ?? 0)));
+  if (typeof r.bps === "number") {
+    return Number.isInteger(r.bps) && r.bps >= 0 && r.bps <= MAX_PSP_BPS ? { bps: r.bps, fixedMinor } : null;
+  }
+  if (typeof r.percent === "number") {
+    const bps = percentToBps(r.percent);
+    return bps != null && bps <= MAX_PSP_BPS ? { bps, fixedMinor } : null;
+  }
+  return null;
+}
+
 export async function getPspFeeEstimates(): Promise<PspFeeEstimates> {
   const row = await db.setting.findUnique({ where: { key: PSP_FEE_ESTIMATES_SETTING_KEY } });
   if (!row) return { methods: {}, default: null };
   try {
-    const parsed = JSON.parse(row.valueJson) as PspFeeEstimates;
-    return { methods: parsed.methods ?? {}, default: parsed.default ?? null, note: parsed.note };
+    const parsed = JSON.parse(row.valueJson) as { methods?: Record<string, unknown>; default?: unknown; note?: string };
+    const methods: Record<string, PspFeeRate> = {};
+    for (const [key, value] of Object.entries(parsed.methods ?? {})) {
+      const rate = parsePspRate(value);
+      if (rate) methods[key] = rate;
+    }
+    return { methods, default: parsePspRate(parsed.default), note: parsed.note };
   } catch {
     return { methods: {}, default: null };
   }
@@ -351,7 +424,8 @@ export async function savePspFeeEstimates(estimates: PspFeeEstimates): Promise<v
 
 /** Estimated PSP charge for a given amount. Returns null when no reliable
  *  estimate exists (no schedule configured) — callers MUST then show the
- *  "separately calculated" note instead of any number. */
+ *  "separately calculated" note instead of any number.
+ *  Pure integer math: round_half_up(amount × bps / 10⁴) + fixedMinor. */
 export function estimatePspFeeMinor(
   amountMinor: number,
   schedule: PspFeeEstimates,
@@ -359,8 +433,7 @@ export function estimatePspFeeMinor(
 ): number | null {
   const rule = (methodKey && schedule.methods[methodKey]) || schedule.default || null;
   if (!rule) return null;
-  const percentPart = divHalfUp(amountMinor * Math.round(rule.percent * 100), 10_000);
-  return percentPart + rule.fixedMinor;
+  return divHalfUp(amountMinor * rule.bps, 10_000) + rule.fixedMinor;
 }
 
 // ----------------------------------------------------------------------------
@@ -370,16 +443,17 @@ export function estimatePspFeeMinor(
 export type PricingPreview = {
   /** Seller-order subtotal used for the estimate (price × qty). */
   orderSubtotalMinor: number;
-  /** Progressive stage breakdown of the STANDARD fee. */
-  stages: PlatformFeeResult["stageParts"];
+  /** Progressive stage breakdown of the STANDARD fee (integer bps rates). */
+  stages: StagePart[];
   /** Raw progressive fee before minimum (RM amount for transparency). */
   rawFeeMinor: number;
   minFeeMinor: number;
   minApplied: boolean;
   /** Final NOMOFEE platform fee for this order estimate. */
   platformFeeMinor: number;
-  /** Effective NOMOFEE platform rate on the subtotal (percent). */
-  effectivePercent: number;
+  /** Effective NOMOFEE platform rate on the subtotal — INTEGER per-mille-of-
+   *  percent units (formatPermille → "1.125%"). */
+  effectivePermille: number;
   /** Active campaign info (null when none). */
   campaign: { id: string; name: string; description: string | null; feeCapMinor: number; savingsMinor: number; endsAt: string } | null;
   /** Standard fee that would apply without the campaign (for "you save" copy). */
@@ -421,7 +495,7 @@ export async function buildPricingPreview(input: {
       minFeeMinor: 0,
       minApplied: false,
       platformFeeMinor: 0,
-      effectivePercent: 0,
+      effectivePermille: 0,
       campaign: null,
       standardFeeMinor: 0,
       pspEstimateMinor,
@@ -446,7 +520,7 @@ export async function buildPricingPreview(input: {
     minFeeMinor: config.minFeeMinor,
     minApplied: fee.minApplied,
     platformFeeMinor: fee.feeMinor,
-    effectivePercent: fee.effectivePercent,
+    effectivePermille: fee.effectivePermille,
     campaign:
       fee.campaignApplied && campaign
         ? {
@@ -474,11 +548,12 @@ export const PSP_NOTE_NO_SCHEDULE =
 export const PSP_NOTE_ESTIMATE =
   "Estimated processing charge only — your ACTUAL processing cost is confirmed by the payment provider and may differ. Processing charges are separate from the NOMOFEE platform fee.";
 
-/** Human phrase for terms display ("2% on first RM100, 1% next RM400, 0.75% above — min RM1 per order"). */
+/** Human phrase for terms display ("2% on first RM100, 1% next RM400, 0.75% above — min RM1 per order").
+ *  Percent labels are derived from INTEGER bps via formatBps — no float math. */
 export function platformFeePhrase(config: PlatformFeeConfigDTO | null): string {
   if (!config) return "";
   const parts = config.stages.map((s, i) => {
-    const rate = `${s.percent}%`;
+    const rate = formatBps(s.bps);
     if (i === 0) return `${rate} on the first RM${(s.uptoMinor! / 100).toFixed(0)}`;
     if (s.uptoMinor == null) return `${rate} above RM${(config.stages[i - 1].uptoMinor! / 100).toFixed(0)}`;
     return `${rate} on the next RM${((s.uptoMinor - (config.stages[i - 1].uptoMinor ?? 0)) / 100).toFixed(0)}`;
@@ -487,7 +562,7 @@ export function platformFeePhrase(config: PlatformFeeConfigDTO | null): string {
 }
 
 // ----------------------------------------------------------------------------
-// Validation (admin API)
+// Validation (admin API) — integer bps only
 // ----------------------------------------------------------------------------
 
 export function validateStages(stages: FeeStage[]): { ok: boolean; error?: string } {
@@ -495,7 +570,9 @@ export function validateStages(stages: FeeStage[]): { ok: boolean; error?: strin
   let prev = 0;
   for (let i = 0; i < stages.length; i++) {
     const s = stages[i];
-    if (!Number.isFinite(s.percent) || s.percent < 0 || s.percent > 100) return { ok: false, error: `Stage ${i + 1}: percent must be 0–100` };
+    if (!Number.isInteger(s.bps) || s.bps < 0 || s.bps > MAX_STAGE_BPS) {
+      return { ok: false, error: `Stage ${i + 1}: bps must be an INTEGER 0–${MAX_STAGE_BPS} (1% = 100 bps, 0.75% = 75 bps)` };
+    }
     const isLast = i === stages.length - 1;
     if (isLast) {
       if (s.uptoMinor != null) return { ok: false, error: "The final stage must be open-ended (no upper bound)" };
