@@ -42,7 +42,7 @@ export default function SellerSeo({ onNavigate }: { onNavigate: (nav: SellerNav)
   }, []);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional initial data fetch
+     
     refresh();
   }, [refresh]);
 

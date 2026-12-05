@@ -165,12 +165,12 @@ function ProgrammeTab() {
   // the refetch writes back the persisted opt-in + default rate)
   useEffect(() => {
     if (!data) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional data-fetch reset
+     
     setOptIn(data.optIn);
   }, [data?.optIn]);
   useEffect(() => {
     if (!data) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional data-fetch reset
+     
     setRateText(bpsToPercentInput(data.defaultRateBps));
   }, [data?.defaultRateBps]);
 
@@ -451,11 +451,11 @@ function AffiliateProductRow({
   // re-seed the inline controls whenever the server row changes (post-save
   // refetch writes new affiliateEnabled / rateSource / effectiveRateBps)
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional data-fetch reset
+     
     setEnabled(product.affiliateEnabled);
   }, [product.affiliateEnabled]);
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional data-fetch reset
+     
     setRateText(product.rateSource === "product" ? bpsToPercentInput(product.effectiveRateBps) : "");
   }, [product.rateSource, product.effectiveRateBps]);
 

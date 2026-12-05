@@ -33,7 +33,7 @@ export function setup() {
   return { guard, fx: loadFixtures() };
 }
 
-export default function (data) {
+export default function baseline(data) {
   const vu = __VU;
   const cache = globalThis.__shoppers ?? (globalThis.__shoppers = {});
   const key = `vu${vu}`;

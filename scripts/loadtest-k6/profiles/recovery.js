@@ -45,7 +45,7 @@ export function setup() {
 
 const state = globalThis.__rec ?? (globalThis.__rec = { unpaid: [], iter: 0 });
 
-export default function (data) {
+export default function recovery(data) {
   const iter = state.iter++;
   if (iter % 2 === 0) {
     // abandoned checkout → will expire → sweep releases stock

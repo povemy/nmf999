@@ -692,7 +692,7 @@ function Dashboard({
 
   useEffect(() => {
     try {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate the dismiss flag from storage after mount
+       
       if (window.localStorage.getItem(NOTIF_DISMISS_KEY) === "1") setNotifOpen(false);
     } catch {
       /* storage blocked — banner stays */

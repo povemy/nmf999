@@ -84,7 +84,7 @@ export default function OnboardingWizard({ onStatusChanged }: { onStatusChanged:
   }, []);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional data-fetch reset
+     
     refresh().then((d) => {
       if (!d) return;
       setIdentity({

@@ -84,14 +84,14 @@ export default function SellerOrders({ focusOrderId, onNavigate }: { focusOrderI
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional data-fetch reset
+     
     if (focusOrderId) setSelectedId(focusOrderId);
   }, [focusOrderId]);
 
   useEffect(() => {
     if (tab === "returns") return; // returns tab renders its own panel (no order fetch)
     let alive = true;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional data-fetch reset
+     
     setLoading(true);
     apiGetPaged<SellerOrderRow[]>(`/api/store/orders?status=${tab}&search=${encodeURIComponent(search)}&page=${page}&size=12`)
       .then(({ rows: r, meta }) => {
@@ -486,7 +486,7 @@ function RefundDialog({ open, onOpenChange, order, onDone }: { open: boolean; on
 
   useEffect(() => {
     if (open) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional data-fetch reset
+       
       setAmount(Math.max(0, order.totalMinor - order.refunds.filter((r) => r.status !== "rejected").reduce((s, r) => s + r.amountMinor, 0)));
       setReason("");
       setRestock(true);

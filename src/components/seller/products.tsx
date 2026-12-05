@@ -73,7 +73,7 @@ export default function SellerProducts({
 
   useEffect(() => {
     let alive = true;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional data-fetch reset
+     
     setLoading(true);
     apiGetPaged<SellerProductFull[]>(`/api/store/products?search=${encodeURIComponent(search)}&status=${statusFilter}&page=${page}&size=10`)
       .then(({ rows: r, meta }) => {
@@ -91,7 +91,7 @@ export default function SellerProducts({
   useEffect(() => {
     if (focusProductId && rows.length > 0) {
       const found = rows.find((r) => r.id === focusProductId);
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional data-fetch reset
+       
       if (found) setEditing({ product: found, open: true });
     }
   }, [focusProductId, rows]);
@@ -248,7 +248,7 @@ function ProductEditor({
 
   useEffect(() => {
     if (!open) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional data-fetch reset
+     
     setTitle(product?.title ?? "");
     setDescription(product?.description ?? "");
     setCategoryId(product?.category?.id ?? "");

@@ -203,7 +203,7 @@ function useChatUnread(shopperSignedIn: boolean, viewName: ShopperView["name"]) 
   const [unread, setUnread] = useState(0);
   useEffect(() => {
     if (!shopperSignedIn) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- reset the badge on sign-out (no fetch involved)
+       
       setUnread(0);
       return;
     }
@@ -255,7 +255,7 @@ function useFooterVisible() {
   const [visible, setVisible] = useState(true);
   useEffect(() => {
     if (appConfigCache && Date.now() - appConfigCache.at < 60_000) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- cache hit syncs an external module cache; the fresh-fetch path below sets state in a callback
+       
       setVisible(appConfigCache.footerVisible);
       return;
     }
@@ -507,7 +507,7 @@ export default function ShopperShell() {
   useEffect(() => {
     if (!ready) return;
     if (activeStoreSlug) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional data-fetch reset
+       
       setView({ name: "storefront", slug: activeStoreSlug });
       setActiveStoreSlug(null);
     }

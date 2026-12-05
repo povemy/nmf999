@@ -184,7 +184,7 @@ function NumberInput({
 }) {
   const fmt = (n: number) => n.toFixed(decimals);
   const [text, setText] = useState(fmt(value));
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- resync when the stored value changes externally (save/refetch)
+   
   useEffect(() => setText(fmt(value)), [value]);
   const commit = (t: string) => {
     const n = parseFloat(t);

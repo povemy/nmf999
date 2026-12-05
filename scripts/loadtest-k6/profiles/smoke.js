@@ -26,7 +26,7 @@ export function setup() {
 
 const shopper = { email: null, cookie: null };
 
-export default function (data) {
+export default function smoke(data) {
   const iter = __ITER;
   const r = journeyOnce(data.fx, shopper, "vu0", `smoke-${iter}`, { pay: "webhook", duplicate: iter === 0 });
   if (r.outcome !== "completed") console.log(`smoke journey iter=${iter} → ${r.outcome}`);

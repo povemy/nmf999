@@ -45,7 +45,7 @@ export function isPurchaser(vu) {
   return ((vu - 1) % 100) < sharePct;
 }
 
-export default function (data) {
+export default function purchase(data) {
   const vu = __VU;
   const iter = (vuIter[vu] = (vuIter[vu] || 0) + 1);
   const sess = loginShopper(vu, iter);

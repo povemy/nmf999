@@ -686,7 +686,7 @@ export function CollectionsTab({ ctx }: { ctx: ShopperCtx }) {
   }, []);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch-on-mount: every setState runs after the awaited fetch, never synchronously
+     
     void load();
   }, [load]);
 
@@ -1084,7 +1084,7 @@ export function ShowcaseTab({ ctx, profile }: { ctx: ShopperCtx; profile: Affili
   }, []);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch-on-mount: every setState runs after the awaited fetch, never synchronously
+     
     void load();
   }, [load]);
 

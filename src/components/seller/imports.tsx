@@ -78,7 +78,7 @@ export default function SellerImports({ onNavigate }: { onNavigate: (nav: Seller
   }, []);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional initial data fetch
+     
     refresh();
     const t = setInterval(refresh, 8000); // live progress for running jobs
     return () => clearInterval(t);

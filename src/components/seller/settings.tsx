@@ -118,7 +118,7 @@ function GeneralSettings({
   // hydrate once store data arrives (social links are not exposed by /api/store/me,
   // so those three inputs start empty and are only sent when non-blank)
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional data-fetch reset
+     
     setForm({
       name: storeMe.store.name ?? "",
       tagline: storeMe.store.tagline ?? "",

@@ -67,7 +67,7 @@ export function TourGuide({
 
   // Reset to the first step whenever the tour is (re)opened.
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time reset when the tour opens
+     
     if (open) setIndex(0);
   }, [open]);
 

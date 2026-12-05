@@ -48,7 +48,7 @@ export function setup() {
   return { guard, fx: loadFixtures() };
 }
 
-export default function (data) {
+export default function burst(data) {
   const cache = globalThis.__shoppers ?? (globalThis.__shoppers = {});
   const key = `vu${__VU}`;
   cache[key] ??= { email: null, cookie: null };

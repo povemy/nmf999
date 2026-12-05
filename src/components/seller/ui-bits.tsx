@@ -380,7 +380,7 @@ export function useApi<T>(url: string | null, deps: unknown[] = []) {
     const firstRun = prevRunKey.current === null;
     const rerun = !firstRun && prevRunKey.current !== runKey;
     prevRunKey.current = runKey;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- data-fetch reset
+     
     setLoading(true);
     sharedApiGet<T>(url, { signal: ac.signal, force: rerun })
       .then((d) => {
@@ -418,7 +418,7 @@ export function useSellerTerms(): { terms: PlatformTerms | null; loading: boolea
   useEffect(() => {
     const cached = termsCache;
     if (cached && Date.now() - cached.at < TERMS_TTL_MS) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- cache-hit sync reset
+       
       setTerms(cached.data);
       return;
     }
@@ -618,7 +618,7 @@ export function MoneyInput({
 }) {
   const [text, setText] = useState<string>(valueMinor == null ? "" : (valueMinor / 100).toFixed(2));
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional data-fetch reset
+     
     setText(valueMinor == null ? "" : (valueMinor / 100).toFixed(2));
   }, [valueMinor]);
   return (

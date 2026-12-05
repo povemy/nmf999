@@ -14,7 +14,7 @@ runbook. This file documents the workflow's **current scope decisions**.
 | Prisma schema | `bunx prisma validate` | green (no DB needed) |
 | Prisma client | `bunx prisma generate` | green (no DB needed) |
 | Typecheck | `bunx tsc --noEmit -p tsconfig.ci.json` | green — **scoped to `src/`** |
-| Lint | `bunx eslint src --max-warnings 50` | green (0 errors / 39 warnings baseline) |
+| Lint | `bunx eslint src --max-warnings 50` | green (0 errors / 0 warnings — the former 39-warning stale-directive baseline was cleaned 2026-12-05; full-repo `bun run lint` is also 0/0) |
 | Build | `bun run build` | **needs-verification**, `continue-on-error` (see below) |
 
 ## Scope limitations (deliberate, all temporary)
@@ -30,7 +30,11 @@ runbook. This file documents the workflow's **current scope decisions**.
   (44 pre-existing errors across ~23 legacy admin/seller/shopper components —
   all the setState-in-effect data-fetch pattern; components are change-frozen
   this phase). TODO: migrate those components, remove the rule-off, then run
-  `bun run lint` (whole repo) in CI instead.
+  `bun run lint` (whole repo) in CI instead. Note (2026-12-05): the 39 stale
+  per-site `eslint-disable …set-state-in-effect` (and 2 `no-control-regex`,
+  1 `no-img-element`) directives — dead comments while the rules are globally
+  off — were removed via `eslint --fix`; if the rule is re-enabled after the
+  migration, any un-migrated site will surface as a fresh warning, as intended.
 - **Build step is `continue-on-error`** — `next build` could not be executed in
   the sandbox (it would interfere with the running dev server). Known risk:
   `next.config.ts` sets `typescript.ignoreBuildErrors: false` while the

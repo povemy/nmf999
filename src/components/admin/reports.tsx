@@ -49,6 +49,10 @@ export function ReportsView() {
   const { can } = useAdminCaps();
 
   const exportCsv = (entity: "orders" | "sellers" | "ledger") => {
+    // Deliberate file-download trigger, NOT SPA page navigation: the route
+    // replies with `Content-Disposition: attachment`, so the browser stays on
+    // this page while the CSV downloads. `router.push()` would be wrong here.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- CSV download endpoint, not a page
     window.location.href = `/api/admin/export?entity=${entity}`;
   };
 

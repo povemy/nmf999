@@ -31,7 +31,7 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: st
   const updates: { name?: string; status?: string; defaultSource?: string | null; defaultMedium?: string | null } = {};
   if (body.name != null) {
     const name = typeof body.name === "string"
-      // eslint-disable-next-line no-control-regex
+       
       ? body.name.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80).trim()
       : "";
     if (name === "") throw new ApiError(400, "VALIDATION", "name cannot be empty");

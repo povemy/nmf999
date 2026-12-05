@@ -335,7 +335,7 @@ function usePagedApi<T>(url: string | null) {
   useEffect(() => {
     if (!url) return;
     let alive = true;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- data-fetch reset
+     
     setLoading(true);
     apiGetPaged<T>(url)
       .then((r) => {
@@ -415,7 +415,7 @@ export default function SellerInsights({ onNavigate }: { onNavigate: (n: SellerN
     // Derived state: the funnel card follows the page window when a matching
     // preset is chosen (custom has no funnel equivalent — the diagram keeps
     // its own last-selected view).
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- derived preset sync, one setState max per window change
+     
     if (winKey === "today") setFunnelView("daily");
     else if (winKey === "7d") setFunnelView("weekly");
     else if (winKey === "30d") setFunnelView("monthly");
@@ -467,7 +467,7 @@ export default function SellerInsights({ onNavigate }: { onNavigate: (n: SellerN
   // fall back to the store-wide funnel instead of a dead error panel.
   // Transient network/server errors keep the panel + Retry.
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- self-heal product scope, one setState max
+     
     if (funnelProduct && funnel.error?.includes("Unknown product")) setFunnelProduct(null);
   }, [funnelProduct, funnel.error]);
 
@@ -2212,7 +2212,7 @@ function CampaignsSection({
   const [notesOpen, setNotesOpen] = useState(false); // remounts the methodology collapsible open (tour step)
   useEffect(() => {
     try {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time localStorage probe on mount
+       
       setTourSeen(window.localStorage.getItem(CAMPAIGNS_TOUR_SEEN_KEY) === "1");
     } catch {
       /* private mode — keep the default */

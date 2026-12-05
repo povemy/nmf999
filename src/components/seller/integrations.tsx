@@ -55,7 +55,7 @@ function PixelCards() {
       const def = PIXELS.find((p) => p.provider === i.provider);
       if (def) d[i.provider] = typeof i.config[def.field] === "string" ? String(i.config[def.field]) : "";
     }
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional data-fetch reset
+     
     setDrafts(d);
   }, [data]);
 
@@ -436,7 +436,7 @@ function ApiKeysSection() {
   const [scope, setScope] = useState<"read" | "read-write">("read");
   const [showOnce, setShowOnce] = useState<ApiKeyLite | null>(null);
 
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional data-fetch reset
+   
   useEffect(() => setKeys(loadKeys()), []);
 
   const persist = (next: ApiKeyLite[]) => {

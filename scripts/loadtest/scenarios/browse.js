@@ -42,7 +42,7 @@ export function setup() {
 
 const vuIter = {}; // module state is per-VU in k6 → a private counter per VU
 
-export default function (data) {
+export default function browse(data) {
   const vu = __VU;
   const iter = (vuIter[vu] = (vuIter[vu] || 0) + 1);
   const sess = loginShopper(vu, iter); // cached per VU; null token → cart leg degrades

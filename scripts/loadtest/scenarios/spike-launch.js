@@ -46,7 +46,7 @@ export function setup() {
 
 const vuIter = {};
 
-export default function (data) {
+export default function spikeLaunch(data) {
   const vu = __VU;
   const iter = (vuIter[vu] = (vuIter[vu] || 0) + 1);
   const xff = xffFor(vu, iter);

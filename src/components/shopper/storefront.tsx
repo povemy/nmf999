@@ -423,7 +423,7 @@ function SfHeader({ props, rctx }: { props: Record<string, unknown>; rctx: SfRen
   const showSearch = bool(props, "showSearch", true);
   const [local, setLocal] = useState(sfSearch);
 
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional data-fetch reset
+   
   useEffect(() => setLocal(sfSearch), [sfSearch]);
 
   // PHASE 2.1 (§9-C) — SUBMIT-ONLY search. Typing updates the LOCAL input
@@ -669,7 +669,7 @@ function ProductGridSection({ props, rctx }: { props: Record<string, unknown>; r
 
   useEffect(() => {
     let alive = true;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional data-fetch reset
+     
     setProducts(null);
     const params = new URLSearchParams({ source, limit: String(expanded ? 50 : limit) });
     if (collectionSlug) params.set("collection", collectionSlug);
@@ -1278,7 +1278,7 @@ export default function StorefrontView({ ctx, slug }: { ctx: ShopperCtx; slug: s
 
   useEffect(() => {
     let alive = true;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional data-fetch reset
+     
     setData(null);
     setNotFound(false);
     setSfSearch("");
@@ -1332,7 +1332,7 @@ export function StorePageView({ ctx, slug, pageSlug }: { ctx: ShopperCtx; slug: 
 
   useEffect(() => {
     let alive = true;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional data-fetch reset
+     
     setData(null);
     setNotFound(false);
     fetchJson<SfPagePayload>(`/api/sf/${encodeURIComponent(slug)}/pages/${encodeURIComponent(pageSlug)}`)

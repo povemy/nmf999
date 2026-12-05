@@ -442,7 +442,7 @@ function PlacementPreview({ f }: { f: CampaignForm }) {
     <div className="relative w-full max-w-md overflow-hidden rounded-xl border text-left">
       <div className="relative h-28">
         {f.bannerDesktopUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
+           
           <img src={f.bannerDesktopUrl} alt="" className="h-full w-full object-cover" />
         ) : (
           <span className="absolute inset-0" style={{ background: gradient }} />

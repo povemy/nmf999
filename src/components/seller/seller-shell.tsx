@@ -156,7 +156,7 @@ export default function SellerShell() {
 
   useEffect(() => {
     if (sellerId) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional data-fetch reset
+       
       setNav({ view: "dashboard" });
       // Entry fetch: NOT forced — the dashboard mounts the same moment and its
       // useApi call shares this request (in-flight dedupe).
