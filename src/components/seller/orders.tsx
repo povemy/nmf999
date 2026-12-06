@@ -37,6 +37,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SellerReturnsPanel } from "./after-sales";
 import { Textarea } from "@/components/ui/textarea";
+import OrderStatusTracker from "@/components/order-status-tracker";
 import type { FulfillData, RefundRequestData, SellerOrderDetailData, SellerOrderRow, SellerShippingQuoteData } from "@/lib/types/api-contract";
 import {
   Activity,
@@ -521,6 +522,10 @@ function OrderDetailView({ orderId, onBack, onMutated }: { orderId: string; onBa
             <CardTitle className="flex items-center gap-2 text-sm"><Activity className="h-4 w-4 text-primary" /> Order status</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
+            {/* animated 5-stage progress (seller feedback 2026-12-06) — hero
+                illustration + rail keyed to the current status, stocked with a
+                mapping for every platform status */}
+            <OrderStatusTracker status={order.status} />
             <div className="space-y-1.5">
               <StatusChip status={order.status} className="px-4 py-2 text-base" />
               <p className="text-xs leading-relaxed text-muted-foreground">
