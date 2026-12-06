@@ -39,6 +39,7 @@ import { SellerReturnsPanel } from "./after-sales";
 import { Textarea } from "@/components/ui/textarea";
 import type { FulfillData, RefundRequestData, SellerOrderDetailData, SellerOrderRow, SellerShippingQuoteData } from "@/lib/types/api-contract";
 import {
+  Activity,
   ArrowLeft,
   CircleDollarSign,
   ClipboardList,
@@ -227,6 +228,25 @@ export default function SellerOrders({ focusOrderId, onNavigate }: { focusOrderI
 
 // ---------------------------------------------------------------- detail
 
+/** Seller-facing "what happens next" line under the big status chip in the
+ * Order status card — one sentence per order status so the card answers
+ * "what do I do now" without the seller hunting for the action buttons. */
+const STATUS_HINTS: Record<string, string> = {
+  payment_pending: "Waiting for the buyer's payment — nothing to do yet.",
+  payment_expired: "The payment window expired — this order will not proceed.",
+  paid: "Payment received — pack the items, then mark the order fulfilled.",
+  processing: "Fulfilled — book a courier or add tracking to ship it.",
+  shipped: "With the courier — mark delivered once it arrives.",
+  delivered: "Delivered — waiting for the buyer to confirm receipt.",
+  received: "The buyer confirmed receipt.",
+  completed: "Completed — nothing left to do on this order.",
+  refunding: "A refund is in progress.",
+  partially_refunded: "Partly refunded — the remainder follows the normal flow.",
+  refunded: "Refunded — this order is closed.",
+  cancelled: "Cancelled — no further action needed.",
+  closed: "Closed — no further action needed.",
+};
+
 function OrderDetailView({ orderId, onBack, onMutated }: { orderId: string; onBack: () => void; onMutated: () => void }) {
   const { data: order, loading, error, refetch } = useApi<OrderDetail>(`/api/store/orders/${orderId}`);
   // ADDENDUM #8 — live hold window for the money-panel note (was "7 days").
@@ -234,6 +254,9 @@ function OrderDetailView({ orderId, onBack, onMutated }: { orderId: string; onBa
   const [shipOpen, setShipOpen] = useState(false);
   const [deliverOpen, setDeliverOpen] = useState(false);
   const [refundOpen, setRefundOpen] = useState(false);
+  // Seller feedback 2026-12-06 — "Mark fulfilled" stayed clickable while the
+  // POST was in flight (double-click = duplicate status history rows).
+  const [fulfilling, setFulfilling] = useState(false);
   const [shipmentTick, setShipmentTick] = useState(0);
 
   // SLOW-009 (browser-audit Task 2-c) — kill the detail-view waterfall: the
@@ -272,7 +295,10 @@ function OrderDetailView({ orderId, onBack, onMutated }: { orderId: string; onBa
   const canRefund = ["paid", "processing", "shipped", "delivered", "received", "completed"].includes(order.status);
 
   const fulfill = async () => {
+    if (fulfilling) return; // in-flight guard — no duplicate POSTs
+    setFulfilling(true);
     const ok = await runMutation(() => apiSend<FulfillData>("POST", `/api/store/orders/${order.id}/fulfill`), `Order ${order.orderNumber} marked fulfilled`);
+    setFulfilling(false);
     if (ok) refreshAll();
   };
 
@@ -286,45 +312,14 @@ function OrderDetailView({ orderId, onBack, onMutated }: { orderId: string; onBa
           <ArrowLeft className="h-4 w-4" /> Orders
         </Button>
         <h2 className="text-lg font-semibold">{order.orderNumber}</h2>
-        <StatusChip status={order.status} />
+        {/* Status now lives in its own dedicated card next to the timeline
+            (seller feedback 2026-12-06) — the tiny header chip is gone. */}
         <span className="text-xs text-muted-foreground">
           {order.channel} · created {fmtDateTime(order.createdAt)}
         </span>
         <Button variant="outline" size="sm" className="ml-auto gap-1.5" onClick={() => window.print()}>
           <Printer className="h-3.5 w-3.5" /> Print packing slip
         </Button>
-      </div>
-
-      {/* actions */}
-      <div className="flex flex-wrap gap-2 print:hidden">
-        {canFulfill ? (
-          <Button onClick={fulfill} className="gap-2 min-h-[44px]">
-            <PackageCheck className="h-4 w-4" /> Mark fulfilled
-          </Button>
-        ) : null}
-        {canShip ? (
-          <Button variant="outline" onClick={() => setShipOpen(true)} className="gap-2 min-h-[44px]">
-            <Truck className="h-4 w-4" /> Ship order…
-          </Button>
-        ) : null}
-        {canDeliver ? (
-          <Button
-            onClick={() => setDeliverOpen(true)}
-            className="gap-2 min-h-[44px] bg-brand-gradient-deep text-white hover:opacity-90"
-          >
-            <PackageCheck className="h-4 w-4" /> Mark delivered
-          </Button>
-        ) : null}
-        {canRefund ? (
-          <Button variant="outline" onClick={() => setRefundOpen(true)} className="gap-2 min-h-[44px] text-rose-600">
-            <Undo2 className="h-4 w-4" /> Request refund
-          </Button>
-        ) : null}
-        {order.trackingNumber ? (
-          <span className="flex items-center gap-1.5 rounded-lg border bg-muted/40 px-3 text-xs text-muted-foreground">
-            <Truck className="h-3.5 w-3.5" /> {order.trackingProvider}: {order.trackingNumber}
-          </span>
-        ) : null}
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
@@ -386,38 +381,63 @@ function OrderDetailView({ orderId, onBack, onMutated }: { orderId: string; onBa
           </CardContent>
         </Card>
 
-        {/* customer + address */}
+        {/* status & actions — seller feedback 2026-12-06: status used to be a
+            tiny chip lost in the header and the action buttons floated in an
+            unanchored row above the cards; both now live together in this
+            dedicated card, placed beside the status timeline. */}
         <Card className="print:hidden">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-sm"><MapPin className="h-4 w-4 text-primary" /> Customer & shipping</CardTitle>
+            <CardTitle className="flex items-center gap-2 text-sm"><Activity className="h-4 w-4 text-primary" /> Order status</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-1 text-sm">
-            <p className="font-medium">{order.customerName}</p>
-            <p className="text-muted-foreground">{order.customerEmail}</p>
-            {order.customerPhone ? <p className="text-muted-foreground">{order.customerPhone}</p> : null}
-            <Separator className="my-2" />
-            <address className="not-italic leading-relaxed text-muted-foreground">
-              {order.shippingAddress.line1 ? <span className="block">{order.shippingAddress.line1}</span> : null}
-              {order.shippingAddress.line2 ? <span className="block">{order.shippingAddress.line2}</span> : null}
-              <span className="block">
-                {[order.shippingAddress.postcode, order.shippingAddress.city].filter(Boolean).join(" ")}
-              </span>
-              <span className="block">{[order.shippingAddress.state, order.shippingAddress.country || "Malaysia"].filter(Boolean).join(", ")}</span>
-            </address>
+          <CardContent className="space-y-4">
+            <div className="space-y-1.5">
+              <StatusChip status={order.status} className="px-3.5 py-1.5 text-sm" />
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                {STATUS_HINTS[order.status] ?? "Current order state."}
+              </p>
+            </div>
+            <div className="flex flex-col gap-2">
+              {canFulfill ? (
+                <Button onClick={fulfill} disabled={fulfilling} className="w-full gap-2 min-h-[44px]">
+                  {fulfilling ? <Loader2 className="h-4 w-4 animate-spin" /> : <PackageCheck className="h-4 w-4" />}
+                  {fulfilling ? "Marking fulfilled…" : "Mark fulfilled"}
+                </Button>
+              ) : null}
+              {canShip ? (
+                <Button variant="outline" onClick={() => setShipOpen(true)} className="w-full gap-2 min-h-[44px]">
+                  <Truck className="h-4 w-4" /> Ship order…
+                </Button>
+              ) : null}
+              {canDeliver ? (
+                <Button
+                  onClick={() => setDeliverOpen(true)}
+                  className="w-full gap-2 min-h-[44px] bg-brand-gradient-deep text-white hover:opacity-90"
+                >
+                  <PackageCheck className="h-4 w-4" /> Mark delivered
+                </Button>
+              ) : null}
+              {canRefund ? (
+                <Button variant="outline" onClick={() => setRefundOpen(true)} className="w-full gap-2 min-h-[44px] text-rose-600">
+                  <Undo2 className="h-4 w-4" /> Request refund
+                </Button>
+              ) : null}
+              {!canFulfill && !canShip && !canDeliver && !canRefund ? (
+                <p className="rounded-lg border border-dashed px-3 py-2.5 text-center text-xs text-muted-foreground">
+                  No actions for this status.
+                </p>
+              ) : null}
+            </div>
+            {order.trackingNumber ? (
+              <p className="flex items-center gap-1.5 rounded-lg bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground">
+                <Truck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">{order.trackingProvider}: {order.trackingNumber}</span>
+              </p>
+            ) : null}
           </CardContent>
         </Card>
 
-        {/* shipment (platform booking brief or manual tracking) */}
-        <ShipmentPanel
-          orderId={order.id}
-          quote={quoteApi}
-          trackingNumber={order.trackingNumber}
-          trackingProvider={order.trackingProvider}
-          deliveredAt={order.deliveredAt}
-        />
-
-        {/* timeline */}
-        <Card className="print:hidden">
+        {/* timeline — spans the two remaining columns beside the status card */}
+        <Card className="print:hidden lg:col-span-2">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-sm"><RotateCcw className="h-4 w-4 text-primary" /> Status timeline</CardTitle>
           </CardHeader>
@@ -448,6 +468,36 @@ function OrderDetailView({ orderId, onBack, onMutated }: { orderId: string; onBa
             ) : null}
           </CardContent>
         </Card>
+
+        {/* customer + address */}
+        <Card className="print:hidden">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-sm"><MapPin className="h-4 w-4 text-primary" /> Customer & shipping</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-1.5 text-sm">
+            <p className="font-medium">{order.customerName}</p>
+            <p className="text-muted-foreground">{order.customerEmail}</p>
+            {order.customerPhone ? <p className="text-muted-foreground">{order.customerPhone}</p> : null}
+            <Separator className="my-2" />
+            <address className="not-italic leading-relaxed text-muted-foreground">
+              {order.shippingAddress.line1 ? <span className="block">{order.shippingAddress.line1}</span> : null}
+              {order.shippingAddress.line2 ? <span className="block">{order.shippingAddress.line2}</span> : null}
+              <span className="block">
+                {[order.shippingAddress.postcode, order.shippingAddress.city].filter(Boolean).join(" ")}
+              </span>
+              <span className="block">{[order.shippingAddress.state, order.shippingAddress.country || "Malaysia"].filter(Boolean).join(", ")}</span>
+            </address>
+          </CardContent>
+        </Card>
+
+        {/* shipment (platform booking brief or manual tracking) */}
+        <ShipmentPanel
+          orderId={order.id}
+          quote={quoteApi}
+          trackingNumber={order.trackingNumber}
+          trackingProvider={order.trackingProvider}
+          deliveredAt={order.deliveredAt}
+        />
       </div>
 
       <ShipOrderDialog open={shipOpen} onOpenChange={setShipOpen} order={order} onDone={refreshAll} />

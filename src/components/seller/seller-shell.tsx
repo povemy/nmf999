@@ -79,6 +79,7 @@ import {
   ShoppingBag,
   ShoppingCart,
   TicketPercent,
+  Trash2,
   Wallet,
 } from "lucide-react";
 
@@ -371,23 +372,30 @@ export default function SellerShell() {
 const SELLER_BELL_SCROLL =
   "max-h-96 overflow-y-auto [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border [&::-webkit-scrollbar-track]:bg-transparent";
 
-/** 24h recency = client-side "new" heuristic: NotificationLog has no read /
- *  seen column (adding fake read-tracking was out of scope), so "within the
- *  last 24h" is the honest approximation of "unread". */
-const RECENT_WINDOW_MS = 24 * 60 * 60 * 1000;
-
+// Read state (seller feedback 2026-12-06): the badge used to be a 24h-recency
+// heuristic that stayed lit even after the seller read the panel. The server
+// now tracks seen/clear markers on the Seller row (POST /api/store/
+// notifications {action:"seen"|"clear"}): opening the panel marks seen (badge
+// drops immediately; the fetched pre-seen snapshot keeps the per-row "new"
+// dots for the session), and "Clear all" empties the feed.
 function SellerNotificationBell() {
   const [open, setOpen] = useState(false);
   const [data, setData] = useState<SellerNotificationsData | null>(null);
+  const [badge, setBadge] = useState(0);
   const [loading, setLoading] = useState(false);
   const [errored, setErrored] = useState(false);
+  const [clearing, setClearing] = useState(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (forOpen: boolean) => {
     setLoading(true);
     try {
       const d = await apiGet<SellerNotificationsData>("/api/store/notifications");
       setData(d);
       setErrored(false);
+      // A fetch triggered by OPENING the panel is immediately followed by a
+      // mark-seen — don't light the badge from the pre-seen snapshot it is
+      // about to consume (it would flash and only clear on next close).
+      if (!forOpen) setBadge(d.recentCount);
     } catch (e) {
       // Silent by design — a failed bell must never break the seller shell:
       // keep the last data (no badge flicker), warn for debugging only.
@@ -401,16 +409,37 @@ function SellerNotificationBell() {
   // Badge freshness without aggressive polling: fetch once on mount (dot only
   // needs recentCount) and refetch whenever the popover opens.
   useEffect(() => {
-    void load();
+    void load(false);
   }, [load]);
 
   const onOpenChange = (v: boolean) => {
     setOpen(v);
-    if (v) void load();
+    if (!v) return;
+    void load(true);
+    // Mark-seen: badge clears the moment the panel is opened. Best-effort —
+    // on failure the badge simply survives until the next open.
+    apiSend("POST", "/api/store/notifications", { action: "seen" })
+      .then(() => setBadge(0))
+      .catch(() => {/* silent */});
   };
 
-  const recent = data?.recentCount ?? 0;
+  const clearAll = async () => {
+    if (clearing) return;
+    setClearing(true);
+    try {
+      await apiSend("POST", "/api/store/notifications", { action: "clear" });
+      setBadge(0);
+      toast.success("Notifications cleared");
+      await load(false);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not clear notifications");
+    } finally {
+      setClearing(false);
+    }
+  };
+
   const rows = data?.notifications ?? null;
+  const seenIso = data?.seenAt ?? null;
 
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
@@ -419,12 +448,12 @@ function SellerNotificationBell() {
           variant="ghost"
           size="icon"
           className="relative rounded-full border border-slate-200 bg-white text-slate-500 shadow-sm hover:border-teal-400 hover:bg-white hover:text-teal-700"
-          aria-label="Seller notifications"
+          aria-label={badge > 0 ? `Seller notifications, ${badge} new` : "Seller notifications"}
           aria-haspopup="dialog"
           aria-expanded={open}
         >
           <Bell className="h-4 w-4" aria-hidden="true" />
-          {recent > 0 ? (
+          {badge > 0 ? (
             <span
               className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-white"
               aria-hidden="true"
@@ -435,10 +464,23 @@ function SellerNotificationBell() {
       <PopoverContent align="end" className="w-80 rounded-2xl p-0 sm:w-96" role="dialog" aria-label="Seller notifications panel">
         <div className="flex items-center gap-2 border-b border-slate-200/80 px-4 py-3">
           <h2 className="text-sm font-bold text-slate-900">Notifications</h2>
-          {recent > 0 ? (
+          {(data?.recentCount ?? 0) > 0 ? (
             <span className="rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 tabular-nums">
-              {recent} new
+              {data?.recentCount} new
             </span>
+          ) : null}
+          {rows && rows.length > 0 ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="ml-auto h-8 min-h-[32px] gap-1 px-2 text-[11px] font-bold text-teal-700 hover:bg-teal-50 hover:text-teal-800"
+              onClick={() => void clearAll()}
+              disabled={clearing}
+              aria-label="Clear all notifications"
+            >
+              {clearing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
+              Clear all
+            </Button>
           ) : null}
         </div>
 
@@ -459,7 +501,7 @@ function SellerNotificationBell() {
             <span className="rounded-full bg-muted p-4">
               <Bell className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
             </span>
-            <p className="text-sm font-semibold">{errored && !data ? "Notifications unavailable" : "No notifications yet"}</p>
+            <p className="text-sm font-semibold">{errored && !data ? "Notifications unavailable" : "All caught up"}</p>
             <p className="max-w-[16rem] text-xs text-muted-foreground">
               {errored && !data
                 ? "Couldn't load right now — it will retry next time you open the bell."
@@ -469,7 +511,10 @@ function SellerNotificationBell() {
         ) : (
           <ul className={cn("divide-y divide-slate-100", SELLER_BELL_SCROLL)} aria-label="Notification list">
             {rows.map((n) => {
-              const isNew = Date.now() - new Date(n.createdAt).getTime() < RECENT_WINDOW_MS;
+              // "New" = newer than the seller's seen marker (pre-seen snapshot
+              // from the fetch — stays stable for this panel session). Sellers
+              // who never opened the bell have seenAt null → everything is new.
+              const isNew = seenIso ? n.createdAt > seenIso : true;
               return (
                 <li key={n.id} className="flex items-start gap-3 px-4 py-3">
                   <div className="min-w-0 flex-1">
@@ -483,7 +528,7 @@ function SellerNotificationBell() {
                     </p>
                   </div>
                   {isNew ? (
-                    <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-amber-500" role="img" aria-label="Recent" />
+                    <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-amber-500" role="img" aria-label="New" />
                   ) : null}
                 </li>
               );

@@ -4830,13 +4830,32 @@ export interface SellerDashboardData {
 /** GET /api/store/dashboard — seller dashboard response */
 export type SellerDashboardResponse = ApiOk<SellerDashboardData>;
 
-/** GET /api/store/notifications — latest 30 in-app notifications plus 24h recent count */
+/** GET /api/store/notifications — latest 30 in-app notifications plus unread state */
 export interface SellerNotificationsData {
   notifications: { id: string; subject: string; createdAt: string; event: string }[];
+  /** Count of inapp rows newer than the seller's seen marker — drives the
+   * bell badge. Null-seen sellers (never opened the bell) see every row. */
   recentCount: number;
+  /** Server-side seen marker (ISO) captured BEFORE this fetch's own mark —
+   * rows newer than this are rendered "new" (dot) in the panel. */
+  seenAt: string | null;
 }
 /** GET /api/store/notifications — seller bell feed response */
 export type SellerNotificationsResponse = ApiOk<SellerNotificationsData>;
+
+/** POST /api/store/notifications — bell read-state actions (seller feedback
+ * 2026-12-06: the badge must clear when the panel is opened and "Clear all"
+ * must empty the feed). */
+export interface SellerNotificationsMarkBody {
+  /** "seen" = panel opened (badge clears); "clear" = Clear all pressed (feed
+   * trims to rows newer than the clear time; badge clears too). */
+  action: "seen" | "clear";
+}
+/** POST /api/store/notifications — returns the fresh seen marker. */
+export interface SellerNotificationsMarkData {
+  seenAt: string;
+}
+export type SellerNotificationsMarkResponse = ApiOk<SellerNotificationsMarkData>;
 
 /** GET /api/store/shipping/quote — query params (orderId required: order id or orderNumber) */
 export interface SellerShippingQuoteQuery {

@@ -206,6 +206,15 @@ model Seller {
   rejectReason              String?
   submittedAt               DateTime?
   approvedAt                DateTime?
+  /// Seller-bell read state (seller feedback 2026-12-06): the in-app
+  /// notifications feed had no seen/clear tracking, so the badge dot stayed lit
+  /// for 24h no matter how often the seller read the panel. inappSeenAt = last
+  /// time the bell was OPENED (badge = inapp NotificationLog rows newer than
+  /// this); inappClearedAt = last "Clear all" (feed trims to rows newer than
+  /// this; clear also refreshes seenAt). Both null = never seen/cleared →
+  /// every inapp row counts as new.
+  inappSeenAt               DateTime?
+  inappClearedAt            DateTime?
   createdAt                 DateTime      @default(now())
   updatedAt                 DateTime      @updatedAt
   bankAccounts              BankAccount[]
