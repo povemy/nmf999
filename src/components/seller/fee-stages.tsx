@@ -6,19 +6,16 @@
 // with the infographic-style progressive-fee explainer: ascending tier bars
 // with % badges, minimum-fee banner and worked examples.
 //
-// 2026-12-06 — A/B VIEW TOGGLE (seller request): the card now carries TWO
-// complete infographic designs, switchable in-card so the seller can assess
-// side-by-side and keep the winner:
-//   • "Current"  — the original ascending tier bars + min-fee banner +
-//                  worked examples grid (unchanged design).
-//   • "New"      — "Fee Journey" (Z's take): an animated inline-SVG scene
-//                  (tier staircase descending while value bars climb — the
-//                  more you sell, the lower the rate) plus a LIVE fee
-//                  explorer: drag the order value, watch the per-tier
-//                  breakdown fill. Uses the platform theme palette
-//                  (Bubbly Cyan teal ramp + coin amber), self-contained
-//                  CSS @keyframes, prefers-reduced-motion respected.
-// The chosen view persists in localStorage ("nmf-fee-view").
+// 2026-12-06 — A/B VIEW TOGGLE (seller request): the card briefly carried
+// two switchable designs ("Current" tier bars vs Z's animated "Fee
+// Journey"). The seller assessed both and kept the NEW one — Fee Journey is
+// now the sole view; the original tier-bars design is retired from render.
+//   • Same-day refinements (seller request): the explorer retitled "Try the
+//     fee checker"; the preset price chips ("Preset Product Price",
+//     RM20/RM200/RM350/RM600) moved ABOVE the slider and shrunk; and a live
+//     NETT takeaway line at the bottom ("If the buyer's checkout order price
+//     is RM…, the platform fee is just RM… only. Your NETT is RM…") — every
+//     number recomputed live by the same shared fee engine the slider uses.
 //
 // DATA CONTRACT: every number rendered here comes from the server terms
 // payload (GET /api/store/terms → progressiveStages / progressiveMinFeeMinor /
@@ -28,8 +25,8 @@
 // Prisma); this component still NEVER re-implements fee math.
 // ============================================================================
 
-import { useEffect, useState } from "react";
-import { BadgePercent, BarChart3, Sparkles } from "lucide-react";
+import { useState } from "react";
+import { BadgePercent } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatBps, formatMinor, formatPermille } from "@/lib/money";
@@ -76,45 +73,11 @@ function stageViews(stages: { uptoMinor: number | null; bps: number }[]): StageV
   });
 }
 
-/** Bar fill gradient per tier index — blues deepening left→right, orange for
- *  the open-ended top tier (matches the NOMOFEE fee infographic). */
-const BLUE_FILLS = [
-  "from-blue-200 to-blue-300 dark:from-blue-400/50 dark:to-blue-500/50",
-  "from-blue-300 to-blue-400 dark:from-blue-500/60 dark:to-blue-600/60",
-  "from-blue-400 to-blue-500 dark:from-blue-600/70 dark:to-blue-700/70",
-];
-const ORANGE_FILL = "from-orange-300 to-orange-400 dark:from-orange-400/70 dark:to-orange-500/70";
-
 // ----------------------------------------------------------------------------
 // Full infographic card — Seller Dashboard "Platform commission" replacement.
 // ----------------------------------------------------------------------------
 
-type FeeView = "current" | "new";
-const FEE_VIEW_KEY = "nmf-fee-view";
-
 export function PlatformFeeStagesCard({ terms }: { terms: PlatformTerms | null }) {
-  const [view, setView] = useState<FeeView>("current");
-
-  // Restore the seller's last choice after mount (never during SSR render —
-  // hydration must match the server's "current" default).
-  useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(FEE_VIEW_KEY);
-      if (saved === "new" || saved === "current") setView(saved);
-    } catch {
-      /* private mode etc. — keep default */
-    }
-  }, []);
-
-  const switchView = (v: FeeView) => {
-    setView(v);
-    try {
-      window.localStorage.setItem(FEE_VIEW_KEY, v);
-    } catch {
-      /* non-fatal */
-    }
-  };
-
   // Loading — keep the dashboard layout stable with a skeleton of the card.
   if (!terms) {
     return (
@@ -151,54 +114,20 @@ export function PlatformFeeStagesCard({ terms }: { terms: PlatformTerms | null }
 
   return (
     <Card className="gap-4 py-5" aria-label="NOMOFEE progressive platform fee structure">
-      {/* header — title + the A/B view toggle (seller assessment) */}
-      <div className="flex flex-wrap items-start justify-between gap-3 px-5 sm:px-6">
-        <div className="min-w-0">
-          <p className="flex flex-wrap items-center gap-2 text-balance text-base font-bold text-slate-900 dark:text-slate-100">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-orange-50 text-orange-600 dark:bg-orange-950/40 dark:text-orange-400">
-              <BadgePercent className="h-4 w-4" />
-            </span>
-            NOMOFEE Progressive Platform Fee
-          </p>
-          <p className="mt-1 text-xs leading-relaxed text-muted-foreground sm:text-sm">
-            Lower rates as your order value grows — the fee is charged <span className="font-semibold text-slate-700 dark:text-slate-300">once per seller order</span>, never per product.
-          </p>
-        </div>
-        <div
-          role="group"
-          aria-label="Infographic view"
-          className="flex shrink-0 items-center gap-0.5 rounded-full border border-slate-200/80 bg-slate-100/80 p-0.5 dark:border-slate-700/60 dark:bg-slate-800/60"
-        >
-          {(
-            [
-              { id: "current", label: "Current", Icon: BarChart3 },
-              { id: "new", label: "New", Icon: Sparkles },
-            ] as const
-          ).map(({ id, label, Icon }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => switchView(id)}
-              aria-pressed={view === id}
-              className={cn(
-                "flex min-h-[32px] items-center gap-1.5 rounded-full px-3 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500",
-                view === id
-                  ? "bg-white text-teal-700 shadow-sm dark:bg-slate-900 dark:text-teal-300"
-                  : "text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200",
-              )}
-            >
-              <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-              {label}
-            </button>
-          ))}
-        </div>
+      {/* header */}
+      <div className="px-5 sm:px-6">
+        <p className="flex flex-wrap items-center gap-2 text-balance text-base font-bold text-slate-900 dark:text-slate-100">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-orange-50 text-orange-600 dark:bg-orange-950/40 dark:text-orange-400">
+            <BadgePercent className="h-4 w-4" />
+          </span>
+          NOMOFEE Progressive Platform Fee
+        </p>
+        <p className="mt-1 text-xs leading-relaxed text-muted-foreground sm:text-sm">
+          Lower rates as your order value grows — the fee is charged <span className="font-semibold text-slate-700 dark:text-slate-300">once per seller order</span>, never per product.
+        </p>
       </div>
 
-      {view === "current" ? (
-        <CurrentStagesBody terms={terms} />
-      ) : (
-        <FeeJourneyBody terms={terms} />
-      )}
+      <FeeJourneyBody terms={terms} />
 
       <p className="px-5 text-[11px] leading-relaxed text-muted-foreground sm:px-6">
         The platform fee is deducted once per seller order at payment. Payment processing is charged separately by your payment provider — never blended into this fee.
@@ -208,90 +137,8 @@ export function PlatformFeeStagesCard({ terms }: { terms: PlatformTerms | null }
 }
 
 // ----------------------------------------------------------------------------
-// CURRENT VIEW — ascending tier bars, min-fee banner, worked examples
-// (the original 2026-12-05 infographic, unchanged — kept verbatim for the
-// side-by-side assessment).
-// ----------------------------------------------------------------------------
-
-function CurrentStagesBody({ terms }: { terms: PlatformTerms }) {
-  const stages = stageViews(terms.progressiveStages!);
-  const minFeeMinor = terms.progressiveMinFeeMinor ?? 0;
-  const examples = terms.progressiveExamples ?? null;
-
-  return (
-    <>
-      {/* ascending tier bars (with decorative rising arrow on desktop) */}
-      <CardContent className="px-5 pb-0 sm:px-6">
-        <div className="relative pt-5">
-          {/* decorative swoosh — above the bars, hidden on small screens */}
-          <svg
-            className="pointer-events-none absolute inset-0 hidden h-full w-full text-orange-500/70 sm:block"
-            viewBox="0 0 400 120"
-            preserveAspectRatio="none"
-            aria-hidden="true"
-          >
-            <path d="M14 108 C 130 100, 250 70, 358 26" fill="none" stroke="currentColor" strokeWidth="7" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-            <path d="M334 40 L 360 24 L 356 54" fill="none" stroke="currentColor" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-          </svg>
-
-          <div className="relative flex h-40 items-end gap-2 sm:h-52 sm:gap-4">
-            {stages.map((s, i) => {
-              const pct = stages.length === 1 ? 100 : 38 + (i * 62) / (stages.length - 1);
-              const fill = s.isLast ? ORANGE_FILL : BLUE_FILLS[Math.min(i, BLUE_FILLS.length - 1)];
-              return (
-                <div key={i} className="relative flex-1" style={{ height: `${pct}%` }}>
-                  {/* % badge pill overlapping the bar top */}
-                  <span
-                    className={`absolute -top-4 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white shadow-sm sm:px-3.5 sm:py-1 sm:text-sm ${
-                      s.isLast ? "bg-orange-500" : "bg-blue-600"
-                    }`}
-                  >
-                    {s.rate}
-                  </span>
-                  <div
-                    className={`flex h-full flex-col items-center justify-center gap-0.5 rounded-2xl bg-gradient-to-b px-1 ring-1 ring-inset ring-black/5 dark:ring-white/10 ${fill}`}
-                  >
-                    <p className="text-[11px] font-semibold text-slate-900/80 dark:text-slate-900 sm:text-sm">{s.title}</p>
-                    <p className="text-xs font-extrabold text-slate-900 dark:text-slate-900 sm:text-lg">{s.amount}</p>
-                    {s.sub ? <p className="hidden text-[10px] text-slate-700/80 dark:text-slate-900/70 sm:block sm:text-[11px]">{s.sub}</p> : null}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* minimum fee banner */}
-        <div className="mt-5 flex items-center gap-3">
-          <span className="h-0.5 flex-1 rounded-full bg-orange-300/70 dark:bg-orange-500/30" aria-hidden="true" />
-          <span className="rounded-full bg-orange-500 px-3.5 py-1.5 text-[11px] font-bold text-white shadow-sm sm:px-4 sm:text-sm">
-            Minimum Fee: {formatMinor(minFeeMinor)} per Order
-          </span>
-          <span className="h-0.5 flex-1 rounded-full bg-orange-300/70 dark:bg-orange-500/30" aria-hidden="true" />
-        </div>
-      </CardContent>
-
-      {/* worked examples — server-computed by the shared fee engine */}
-      {examples && examples.length > 0 ? (
-        <div className="px-5 sm:px-6">
-          <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl bg-slate-200/80 dark:bg-slate-700/50 sm:grid-cols-4">
-            {examples.map((e) => (
-              <div key={e.subtotalMinor} className="bg-slate-100 px-2 py-3 text-center dark:bg-slate-800/80">
-                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">{rm(e.subtotalMinor)} order</p>
-                <p className="mt-0.5 text-lg font-extrabold tabular-nums text-slate-900 dark:text-slate-50 sm:text-2xl">{formatMinor(e.feeMinor)}</p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">({formatPermille(e.effectivePermille)})</p>
-              </div>
-            ))}
-          </div>
-          <p className="mt-2 text-[11px] text-muted-foreground">Platform fee on the seller-order subtotal — effective rate drops as the order grows.</p>
-        </div>
-      ) : null}
-    </>
-  );
-}
-
-// ----------------------------------------------------------------------------
-// NEW VIEW — "Fee Journey" (Z's design, 2026-12-06)
+// FEE JOURNEY — the sole infographic view (Z's design, 2026-12-06; won the
+// same-day A/B assessment, original tier-bars view retired)
 // ----------------------------------------------------------------------------
 // Animated inline-SVG scene: the tier staircase DESCENDS left→right (rate
 // drops) while the order-value bars CLIMB — the two counter-movements are
@@ -480,8 +327,8 @@ function FeeJourneyBody({ terms }: { terms: PlatformTerms }) {
         <div className="rounded-2xl border border-teal-100/80 bg-brand-gradient-soft p-4 sm:p-5 dark:border-teal-800/40">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <p className="text-xs font-extrabold uppercase tracking-wide text-teal-800 dark:text-teal-300">Fee explorer</p>
-              <p className="mt-0.5 text-[11px] text-muted-foreground">Drag to your typical order value — the fee is computed live by the same engine checkout uses.</p>
+              <p className="text-xs font-extrabold tracking-wide text-teal-800 dark:text-teal-300">Try the fee checker</p>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">Drag the slider to adjust the product price and see the fee change (reduce) as the price grows.</p>
             </div>
             <div className="text-right">
               <p className="text-[11px] font-semibold text-muted-foreground">
@@ -501,8 +348,38 @@ function FeeJourneyBody({ terms }: { terms: PlatformTerms }) {
             </div>
           </div>
 
+          {/* preset product prices — one tap sets the slider (server-computed
+              worked examples); label above, chips below, above the slider */}
+          {examples.length > 0 ? (
+            <div className="mt-4">
+              <p className="text-[10.5px] font-bold tracking-wide text-muted-foreground">Preset Product Price</p>
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                {examples.map((e) => {
+                  const v = e.subtotalMinor / 100;
+                  const active = Math.round(v * 100) === subtotalMinor;
+                  return (
+                    <button
+                      key={e.subtotalMinor}
+                      type="button"
+                      onClick={() => setSliderRm(Math.min(SLIDER_MAX_RM, Math.round(v)))}
+                      aria-pressed={active}
+                      className={cn(
+                        "min-h-[26px] rounded-full border px-2 text-[10.5px] font-bold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500",
+                        active
+                          ? "border-teal-600 bg-teal-600 text-white shadow-sm"
+                          : "border-slate-200 bg-white/80 text-slate-600 hover:border-teal-300 hover:text-teal-800 dark:border-slate-600/60 dark:bg-slate-800/60 dark:text-slate-300 dark:hover:border-teal-500",
+                      )}
+                    >
+                      {rm(e.subtotalMinor)}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
           {/* slider with tier-boundary ticks */}
-          <div className="relative mt-5">
+          <div className="relative mt-3">
             <label htmlFor="nmf-fee-slider" className="sr-only">
               Order value in ringgit — live platform fee explorer
             </label>
@@ -573,31 +450,14 @@ function FeeJourneyBody({ terms }: { terms: PlatformTerms }) {
             </div>
           ) : null}
 
-          {/* quick picks from the server-computed worked examples */}
-          {examples.length > 0 ? (
-            <div className="mt-4 flex flex-wrap items-center gap-1.5">
-              <span className="text-[10.5px] font-bold uppercase tracking-wide text-muted-foreground">Try</span>
-              {examples.map((e) => {
-                const v = e.subtotalMinor / 100;
-                const active = Math.round(v * 100) === subtotalMinor;
-                return (
-                  <button
-                    key={e.subtotalMinor}
-                    type="button"
-                    onClick={() => setSliderRm(Math.min(SLIDER_MAX_RM, Math.round(v)))}
-                    aria-pressed={active}
-                    className={cn(
-                      "min-h-[30px] rounded-full border px-2.5 text-[11px] font-bold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500",
-                      active
-                        ? "border-teal-600 bg-teal-600 text-white shadow-sm"
-                        : "border-slate-200 bg-white/80 text-slate-600 hover:border-teal-300 hover:text-teal-800 dark:border-slate-600/60 dark:bg-slate-800/60 dark:text-slate-300 dark:hover:border-teal-500",
-                    )}
-                  >
-                    {rm(e.subtotalMinor)}
-                  </button>
-                );
-              })}
-            </div>
+          {/* live NETT takeaway — order minus platform fee, recomputed by the
+              same shared fee engine as the slider; NETT phrase bolded */}
+          {subtotalMinor > 0 ? (
+            <p className="mt-3 rounded-xl bg-white/70 px-3 py-2.5 text-center text-xs leading-relaxed text-slate-600 dark:bg-slate-900/40 dark:text-slate-300">
+              If the buyer's checkout order price is <span className="font-bold text-slate-800 dark:text-slate-100">{rm(subtotalMinor)}</span>, the platform fee is just{" "}
+              <span className="font-bold text-slate-800 dark:text-slate-100">{formatMinor(feeMinor)}</span> only.{" "}
+              <span className="font-extrabold text-teal-800 dark:text-teal-200">Your NETT is {rm(subtotalMinor - feeMinor)}</span>.
+            </p>
           ) : null}
         </div>
       </CardContent>
