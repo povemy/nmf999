@@ -4723,10 +4723,15 @@ export interface ThemeBody {
   theme: Record<string, unknown>;
 }
 
-/** GET /api/store/seo — store-level SEO defaults plus up to 100 products with effective SEO fields */
+/** GET /api/store/seo — store-level SEO defaults plus a window of products
+ *  with effective SEO fields. Without `?q=`: the 100 most recently updated
+ *  products. With `?q=<term>`: server-side title/slug search, top 30 matches
+ *  (scalable for catalogs with tens of thousands of listings).
+ *  `productsTotal` is ALWAYS the full catalog count. */
 export interface SeoData {
   store: { seoTitle: string; seoDescription: string; ogImage: string | null; canonicalUrl: string | null; noindex: boolean; lockedFields: string[]; warnings: string[] };
   products: { id: string; title: string; slug: string; status: string; image: string | null; seoTitle: string; seoDescription: string; ogImage: string | null; noindex: boolean; lockedFields: string[]; warnings: string[] }[];
+  productsTotal: number;
 }
 /** GET /api/store/seo — store and product SEO */
 export type SeoResponse = ApiOk<SeoData>;

@@ -22,16 +22,26 @@ async function sellerStore() {
   });
 }
 
-export const GET = handle(async function (_req: NextRequest) {
+export const GET = handle(async function (req: NextRequest) {
     const seller = await sellerStore();
     if (!seller?.store) return fail(401, "UNAUTHENTICATED", "Seller session required.");
-    const storeSeo = await db.seoMeta.findUnique({ where: { entityType_entityId: { entityType: "store", entityId: seller.store.id } } });
-    const products = await db.product.findMany({
-      where: { storeId: seller.store.id },
-      select: { id: true, title: true, slug: true, status: true, seoTitle: true, seoDescription: true, images: { orderBy: { sortOrder: "asc" }, take: 1 } },
-      orderBy: { updatedAt: "desc" },
-      take: 100,
-    });
+    // Product search (2026-12-06 metadata-picker redesign): `?q=` filters by
+    // title/slug SERVER-SIDE so a catalog with tens of thousands of listings
+    // never has to ship to the browser. No q → the 100 most recently updated.
+    const q = (req.nextUrl.searchParams.get("q") ?? "").trim();
+    const productWhere = q
+      ? { storeId: seller.store.id, OR: [{ title: { contains: q } }, { slug: { contains: q } }] }
+      : { storeId: seller.store.id };
+    const [storeSeo, products, productsTotal] = await Promise.all([
+      db.seoMeta.findUnique({ where: { entityType_entityId: { entityType: "store", entityId: seller.store.id } } }),
+      db.product.findMany({
+        where: productWhere,
+        select: { id: true, title: true, slug: true, status: true, seoTitle: true, seoDescription: true, images: { orderBy: { sortOrder: "asc" }, take: 1 } },
+        orderBy: { updatedAt: "desc" },
+        take: q ? 30 : 100,
+      }),
+      db.product.count({ where: { storeId: seller.store.id } }),
+    ]);
     const productSeo = await db.seoMeta.findMany({ where: { entityType: "product", entityId: { in: products.map((p) => p.id) } } });
     const seoByProduct = new Map(productSeo.map((s) => [s.entityId, s]));
     const payload: SeoData = {
@@ -44,6 +54,7 @@ export const GET = handle(async function (_req: NextRequest) {
         lockedFields: parseJson<string[]>(storeSeo?.lockedFieldsJson, []),
         warnings: parseJson<string[]>(storeSeo?.warningsJson, []),
       },
+      productsTotal,
       products: products.map((p) => {
         const s = seoByProduct.get(p.id);
         return {

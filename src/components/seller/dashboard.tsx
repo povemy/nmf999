@@ -190,7 +190,7 @@ export default function SellerDashboard({ onNavigate }: { onNavigate: (n: Seller
                     <p className="text-lg font-bold tabular-nums text-slate-900">{formatMinor(c.revenueMinor)}</p>
                   </div>
                   <div className="rounded-lg bg-amber-50/70 px-2.5 py-2">
-                    <p className="text-[11px] text-slate-400">Commission</p>
+                    <p className="text-[11px] text-slate-400">Commission paid</p>
                     <p className="text-sm font-bold tabular-nums text-amber-600">−{formatMinor(c.commissionMinor)}</p>
                   </div>
                   <div className="rounded-lg bg-emerald-50/70 px-2.5 py-2">
