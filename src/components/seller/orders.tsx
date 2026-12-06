@@ -40,17 +40,30 @@ import { Textarea } from "@/components/ui/textarea";
 import type { FulfillData, RefundRequestData, SellerOrderDetailData, SellerOrderRow, SellerShippingQuoteData } from "@/lib/types/api-contract";
 import {
   Activity,
+  Archive,
   ArrowLeft,
+  BadgeCheck,
+  Banknote,
+  CalendarX,
+  ChevronDown,
+  Circle,
   CircleDollarSign,
+  ClipboardCheck,
   ClipboardList,
+  Clock,
+  Coins,
   Loader2,
   MapPin,
+  Package,
   PackageCheck,
   Printer,
   RotateCcw,
   Search,
   Truck,
   Undo2,
+  UserCheck,
+  XCircle,
+  type LucideIcon,
 } from "lucide-react";
 
 // ---------------------------------------------------------------- types
@@ -247,6 +260,114 @@ const STATUS_HINTS: Record<string, string> = {
   closed: "Closed — no further action needed.",
 };
 
+// ---------------------------------------------------------------- timeline
+
+/** Pictogram per history step (seller feedback 2026-12-06, shopper-tracking
+ * reference): confirmed=clipboard, packed=box, shipped=truck, delivered=
+ * parcel-check, received=buyer-check, plus refund / cancel glyphs. */
+const TIMELINE_ICONS: Record<string, LucideIcon> = {
+  payment_pending: Clock,
+  payment_expired: CalendarX,
+  paid: ClipboardCheck,
+  processing: Package,
+  shipped: Truck,
+  delivered: PackageCheck,
+  received: UserCheck,
+  completed: BadgeCheck,
+  refunding: Banknote,
+  partially_refunded: Coins,
+  refunded: Undo2,
+  cancelled: XCircle,
+  closed: Archive,
+};
+
+type TimelineTone = "good" | "warn" | "bad" | "neutral";
+const TIMELINE_TONES: Record<string, TimelineTone> = {
+  paid: "good",
+  processing: "good",
+  shipped: "good",
+  delivered: "good",
+  received: "good",
+  completed: "good",
+  refunding: "warn",
+  partially_refunded: "warn",
+  refunded: "warn",
+  cancelled: "bad",
+  payment_expired: "bad",
+  payment_pending: "neutral",
+  closed: "neutral",
+};
+
+/** Soft tint for past steps, solid fill for the current one (matches the
+ * emerald/amber/rose language of StatusChip elsewhere in the app). */
+const TONE_CIRCLES: Record<TimelineTone, { soft: string; filled: string }> = {
+  good: {
+    soft: "border-emerald-200 bg-emerald-50 text-emerald-600",
+    filled: "border-emerald-600 bg-emerald-600 text-white ring-4 ring-emerald-600/10",
+  },
+  warn: {
+    soft: "border-amber-200 bg-amber-50 text-amber-600",
+    filled: "border-amber-600 bg-amber-600 text-white ring-4 ring-amber-600/10",
+  },
+  bad: {
+    soft: "border-rose-200 bg-rose-50 text-rose-600",
+    filled: "border-rose-600 bg-rose-600 text-white ring-4 ring-rose-600/10",
+  },
+  neutral: {
+    soft: "border-slate-200 bg-slate-100 text-slate-500",
+    filled: "border-slate-500 bg-slate-500 text-white ring-4 ring-slate-500/10",
+  },
+};
+
+/** Chronological (oldest → newest, top → bottom) step list. Downward
+ * chevrons between steps make the read direction explicit; each step carries
+ * its own pictogram; the newest row is the filled "Current" one. */
+function StatusTimeline({ history }: { history: OrderDetail["history"] }) {
+  const last = history.length - 1;
+  return (
+    <ol className="space-y-0" aria-label="Order status history, oldest first">
+      {history.map((h, i) => {
+        const Icon = TIMELINE_ICONS[h.toStatus] ?? Circle;
+        const tone = TONE_CIRCLES[TIMELINE_TONES[h.toStatus] ?? "neutral"];
+        const isCurrent = i === last;
+        return (
+          <li key={h.id} className="flex gap-3" aria-current={isCurrent ? "step" : undefined}>
+            {/* left rail: step icon circle + downward chevron connector */}
+            <div className="flex flex-col items-center">
+              <span
+                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border ${isCurrent ? tone.filled : tone.soft}`}
+                aria-hidden="true"
+              >
+                <Icon className="h-4 w-4" />
+              </span>
+              {!isCurrent ? (
+                <span className="flex w-4 flex-1 flex-col items-center" aria-hidden="true">
+                  <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />
+                  <span className="w-px flex-1 border-l border-dashed border-muted-foreground/30" />
+                </span>
+              ) : null}
+            </div>
+            <div className={`min-w-0 flex-1 pt-1.5 ${isCurrent ? "" : "pb-6"}`}>
+              <p className="flex flex-wrap items-center gap-2">
+                <span className={`capitalize ${isCurrent ? "text-sm font-semibold" : "text-sm font-medium text-foreground/80"}`}>
+                  {h.toStatus.replace(/_/g, " ")}
+                </span>
+                {isCurrent ? (
+                  <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary">
+                    Current
+                  </span>
+                ) : null}
+              </p>
+              <p className="mt-0.5 text-xs text-muted-foreground">{fmtDateTime(h.createdAt)} · by {h.actor}</p>
+              {h.note ? <p className="mt-0.5 text-xs text-muted-foreground">{h.note}</p> : null}
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 function OrderDetailView({ orderId, onBack, onMutated }: { orderId: string; onBack: () => void; onMutated: () => void }) {
   const { data: order, loading, error, refetch } = useApi<OrderDetail>(`/api/store/orders/${orderId}`);
   // ADDENDUM #8 — live hold window for the money-panel note (was "7 days").
@@ -289,7 +410,12 @@ function OrderDetailView({ orderId, onBack, onMutated }: { orderId: string; onBa
 
   const commission = order.items.reduce((s, i) => s + i.commissionMinor, 0);
   const net = order.totalMinor - commission;
+  // "Mark fulfilled" renders while paid OR processing, but is only ENABLED
+  // while paid — once the order sits in Processing the button greys out
+  // (seller feedback 2026-12-06: it used to stay clickable and every extra
+  // click appended another duplicate Processing row to the timeline).
   const canFulfill = order.status === "paid" || order.status === "processing";
+  const fulfillLocked = order.status !== "paid";
   const canShip = order.status === "paid" || order.status === "processing";
   const canDeliver = order.status === "shipped";
   const canRefund = ["paid", "processing", "shipped", "delivered", "received", "completed"].includes(order.status);
@@ -322,7 +448,12 @@ function OrderDetailView({ orderId, onBack, onMutated }: { orderId: string; onBa
         </Button>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      {/* [&>*]:min-w-0 — grid items default to min-width:auto, so the Items
+          table's intrinsic width used to blow the track out to ~540px on
+          phones (whole page swiped sideways). min-w-0 lets every card shrink
+          to the viewport; the table then scrolls inside its overflow-x-auto
+          card content as intended. */}
+      <div className="grid gap-4 lg:grid-cols-3 [&>*]:min-w-0">
         {/* items */}
         <Card className="lg:col-span-2">
           <CardHeader><CardTitle className="text-sm">Items</CardTitle></CardHeader>
@@ -391,33 +522,38 @@ function OrderDetailView({ orderId, onBack, onMutated }: { orderId: string; onBa
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-1.5">
-              <StatusChip status={order.status} className="px-3.5 py-1.5 text-sm" />
+              <StatusChip status={order.status} className="px-4 py-2 text-base" />
               <p className="text-xs leading-relaxed text-muted-foreground">
                 {STATUS_HINTS[order.status] ?? "Current order state."}
               </p>
             </div>
             <div className="flex flex-col gap-2">
               {canFulfill ? (
-                <Button onClick={fulfill} disabled={fulfilling} className="w-full gap-2 min-h-[44px]">
+                <Button
+                  onClick={fulfill}
+                  disabled={fulfilling || fulfillLocked}
+                  title={fulfillLocked ? "This order is already fulfilled" : undefined}
+                  className="w-full gap-2 min-h-[44px] rounded-none"
+                >
                   {fulfilling ? <Loader2 className="h-4 w-4 animate-spin" /> : <PackageCheck className="h-4 w-4" />}
                   {fulfilling ? "Marking fulfilled…" : "Mark fulfilled"}
                 </Button>
               ) : null}
               {canShip ? (
-                <Button variant="outline" onClick={() => setShipOpen(true)} className="w-full gap-2 min-h-[44px]">
-                  <Truck className="h-4 w-4" /> Ship order…
+                <Button variant="outline" onClick={() => setShipOpen(true)} className="w-full gap-2 min-h-[44px] rounded-none">
+                  <Truck className="h-4 w-4" /> Ship order
                 </Button>
               ) : null}
               {canDeliver ? (
                 <Button
                   onClick={() => setDeliverOpen(true)}
-                  className="w-full gap-2 min-h-[44px] bg-brand-gradient-deep text-white hover:opacity-90"
+                  className="w-full gap-2 min-h-[44px] rounded-none bg-brand-gradient-deep text-white hover:opacity-90"
                 >
                   <PackageCheck className="h-4 w-4" /> Mark delivered
                 </Button>
               ) : null}
               {canRefund ? (
-                <Button variant="outline" onClick={() => setRefundOpen(true)} className="w-full gap-2 min-h-[44px] text-rose-600">
+                <Button variant="outline" onClick={() => setRefundOpen(true)} className="w-full gap-2 min-h-[44px] rounded-none text-rose-600">
                   <Undo2 className="h-4 w-4" /> Request refund
                 </Button>
               ) : null}
@@ -440,18 +576,10 @@ function OrderDetailView({ orderId, onBack, onMutated }: { orderId: string; onBa
         <Card className="print:hidden lg:col-span-2">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-sm"><RotateCcw className="h-4 w-4 text-primary" /> Status timeline</CardTitle>
+            <p className="text-xs text-muted-foreground">Follow the arrows down — the latest status sits at the bottom.</p>
           </CardHeader>
           <CardContent>
-            <ol className="relative space-y-4 border-l pl-5">
-              {order.history.map((h) => (
-                <li key={h.id} className="relative">
-                  <span className="absolute -left-[26px] top-1 h-3 w-3 rounded-full border-2 border-background bg-primary" aria-hidden />
-                  <p className="text-sm font-medium capitalize">{h.toStatus.replace(/_/g, " ")}</p>
-                  <p className="text-xs text-muted-foreground">{fmtDateTime(h.createdAt)} · by {h.actor}</p>
-                  {h.note ? <p className="mt-0.5 text-xs text-muted-foreground">{h.note}</p> : null}
-                </li>
-              ))}
-            </ol>
+            <StatusTimeline history={order.history} />
             {order.refunds.length > 0 ? (
               <>
                 <Separator className="my-3" />

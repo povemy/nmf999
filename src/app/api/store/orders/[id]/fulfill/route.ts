@@ -12,7 +12,19 @@ export const POST = handle(async (_req: Request, ctx: { params: Promise<{ id: st
 
   const order = await db.order.findFirst({ where: { OR: [{ id }, { orderNumber: id }], storeId: store.id } });
   if (!order) throw new ApiError(404, "NOT_FOUND", "Order not found");
-  if (!["paid", "processing"].includes(order.status)) {
+
+  // Idempotent no-op when already fulfilled (seller feedback 2026-12-06):
+  // repeated POSTs used to append duplicate "processing → processing" rows to
+  // the status history. Return the current state untouched instead.
+  if (order.status === "processing") {
+    const payload: FulfillData = {
+      id: order.id,
+      status: order.status,
+      fulfilledAt: order.fulfilledAt ? order.fulfilledAt.toISOString() : null,
+    } as FulfillData;
+    return ok(payload);
+  }
+  if (order.status !== "paid") {
     throw new ApiError(409, "INVALID_STATUS", `Cannot fulfill order in status '${order.status}'`);
   }
 

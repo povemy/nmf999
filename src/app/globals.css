@@ -326,6 +326,13 @@ body.backend-ui [data-slot="tabs-list"] {
 body.backend-ui [data-slot="tabs-trigger"] {
   border-radius: 9999px;
 }
+/* Square opt-out: a `rounded-none` utility on any backend button beats the
+   pill rule above (same specificity chain + class) — used by the order-detail
+   action card (Mark fulfilled / Ship order / Request refund, seller feedback
+   2026-12-06) wherever the design calls for sharp corners. */
+body.backend-ui [data-slot="button"].rounded-none {
+  border-radius: 0;
+}
 
 /* ---- Soft scrollbar (code.html) ---- */
 body.backend-ui ::-webkit-scrollbar {
