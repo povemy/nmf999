@@ -1,0 +1,293 @@
+/**
+ * update-center/github.ts — update CHECKER (read-only; never touches the
+ * live application checkout).
+ *
+ * Architecture: a mirror clone under <deployment-root>/repository is the
+ * single git source. `checkForUpdates()`:
+ *   1. ensures/fetches the mirror from the configured remote (git fetch —
+ *      explicitly NOT `git pull`, and never inside the project checkout),
+ *   2. resolves the RUNNING commit (BUILD_GIT_SHA of the live process →
+ *      active-release pointer → project git HEAD — in that order),
+ *   3. compares running..origin/<branch> with rev-list (exact SHAs, counts),
+ *   4. builds the pending-commit changelog with per-commit file stats via
+ *      `git log --name-status` (no GitHub API — no rate limits, works with
+ *      any credential type the remote uses).
+ *
+ * Degradation contract: ANY failure (network, auth, missing commit, bad
+ * config) returns { degraded: true, updateAvailable: false } — an update is
+ * never reported as available unless the comparison completed reliably.
+ */
+import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { deploymentPaths, ensureDeploymentRoot, PROJECT_ROOT, redactUrl, updateCenterConfig } from "./config";
+import { readActiveRelease } from "./state";
+import type { UpdateCheckData, UpdateCommitInfo } from "../../types/api-contract";
+
+const MAX_COMMITS = 50;
+const MAX_SAMPLE_FILES = 12;
+
+/** Run git in a directory; throws with a REDACTED message on failure. */
+function git(args: string[], cwd: string, timeoutMs = 60_000): string {
+  try {
+    return execFileSync("git", args, { cwd, encoding: "utf8", timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 });
+  } catch (e) {
+    const err = e as { stderr?: string; message?: string };
+    const raw = `${err.stderr?.toString() ?? ""} ${err.message ?? ""}`;
+    throw new Error(`git ${args[0]} failed: ${redactUrl(raw).slice(0, 400)}`);
+  }
+}
+
+/** Ensure the mirror clone exists (first use) — clone --mirror keeps ALL
+ *  refs without a working tree (small, fetch-friendly, no checkout risk). */
+function ensureMirror(): string {
+  const cfg = updateCenterConfig();
+  const p = deploymentPaths(cfg);
+  ensureDeploymentRoot(cfg);
+  if (!existsSync(join(p.repository, "config"))) {
+    git(["clone", "--mirror", cfg.remoteUrl, p.repository], p.root, 300_000);
+  }
+  return p.repository;
+}
+
+/** Fetch the mirror from the configured remote (origin only). */
+export function fetchMirror(): void {
+  const mirror = ensureMirror();
+  git(["remote", "set-url", "origin", updateCenterConfig().remoteUrl], mirror, 10_000);
+  git(["fetch", "--prune", "origin"], mirror, 300_000);
+}
+
+/** Resolve a ref inside the mirror to a full 40-hex SHA, or null. */
+function revParse(ref: string): string | null {
+  try {
+    const out = git(["rev-parse", "--verify", `${ref}^{commit}`], ensureMirror(), 15_000).trim();
+    return /^[0-9a-f]{40}$/.test(out) ? out : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The commit SHA of what is ACTUALLY running in production. */
+export function runningCommit(): { sha: string | null; source: UpdateCheckData["runningShaSource"] } {
+  // 1. BUILD_GIT_SHA — injected by start-preview.ts / the deployment runner
+  //    into the app process env at boot. Most truthful (the build itself).
+  const envSha = process.env.BUILD_GIT_SHA;
+  if (envSha && /^[0-9a-f]{7,40}$/i.test(envSha)) {
+    return { sha: envSha.toLowerCase(), source: "build-env" };
+  }
+  // 2. Active-release pointer (release-symlink deployments).
+  try {
+    const active = readActiveRelease();
+    if (active && /^[0-9a-f]{40}$/.test(active.sha)) return { sha: active.sha, source: "active-release" };
+  } catch {
+    /* fall through */
+  }
+  // 3. Project checkout HEAD (dev sandbox: preview is built from the tree).
+  try {
+    const out = execFileSync("git", ["rev-parse", "HEAD"], { cwd: PROJECT_ROOT, encoding: "utf8", timeout: 10_000 }).trim();
+    if (/^[0-9a-f]{40}$/.test(out)) return { sha: out, source: "git-head" };
+  } catch {
+    /* no checkout */
+  }
+  return { sha: null, source: "unknown" };
+}
+
+/** Changelog rows for runningSha..targetSha (newest first), with file stats.
+ *  Field separator %x00 (NUL), record separator %x1e (RS) — multi-line
+ *  commit bodies parse correctly. */
+function changelogBetween(mirror: string, fromSha: string, toSha: string): UpdateCommitInfo[] {
+  const cfg = updateCenterConfig();
+  const FIELD = "\x00";
+  const REC = "\x1e";
+  const log = git(
+    [
+      "log", "--no-color", "--no-decorate",
+      `--format=%H%x00%an%x00%aI%x00%s%x00%b%x1e`,
+      `${fromSha}..${toSha}`,
+    ],
+    mirror,
+    60_000
+  );
+
+  const commits: UpdateCommitInfo[] = [];
+  for (const rawEntry of log.split(REC)) {
+    const entry = rawEntry.replace(/^\n+/, "");
+    if (!entry.trim()) continue;
+    const parts = entry.split(FIELD);
+    const [sha, author, committedAt, subject, body] = parts;
+    if (!sha || !/^[0-9a-f]{40}$/.test(sha.trim())) continue;
+    // File stats per commit (name-status): A/M/D per path.
+    let added = 0, modified = 0, deleted = 0;
+    const sampleFiles: string[] = [];
+    try {
+      const files = git(
+        ["diff-tree", "--no-commit-id", "--name-status", "-r", "--root", sha.trim()],
+        mirror,
+        15_000
+      ).trim();
+      for (const line of files.split("\n")) {
+        if (!line) continue;
+        const [status, ...pathParts] = line.split("\t");
+        const path = pathParts.join("\t");
+        if (status.startsWith("A")) added += 1;
+        else if (status.startsWith("M")) modified += 1;
+        else if (status.startsWith("D")) deleted += 1;
+        if (sampleFiles.length < MAX_SAMPLE_FILES) sampleFiles.push(path);
+      }
+    } catch {
+      /* stats are best-effort */
+    }
+    const message = body?.trim() ? `${subject}\n\n${body.trim()}` : (subject ?? "");
+    commits.push({
+      sha: sha.trim(),
+      shortSha: sha.trim().slice(0, 7),
+      message,
+      author: author ?? "unknown",
+      committedAt: committedAt ?? "",
+      files: { added, modified, deleted },
+      sampleFiles,
+      url: `https://github.com/${cfg.repoOwner}/${cfg.repoName}/commit/${sha.trim()}`,
+    });
+    if (commits.length >= MAX_COMMITS) break;
+  }
+  return commits;
+}
+
+/** Full read-only update check. NEVER throws — degraded result on failure. */
+export function checkForUpdates(): UpdateCheckData {
+  const cfg = updateCenterConfig();
+  const now = new Date().toISOString();
+  const base: UpdateCheckData = {
+    repo: { owner: cfg.repoOwner, name: cfg.repoName, branch: cfg.branch },
+    runningSha: null,
+    runningShortSha: null,
+    runningShaSource: "unknown",
+    latestSha: null,
+    latestShortSha: null,
+    commitsAhead: 0,
+    commitsBehind: 0,
+    updateAvailable: false,
+    commits: [],
+    lastCheckAt: now,
+    degraded: false,
+  };
+
+  try {
+    fetchMirror();
+  } catch (e) {
+    return {
+      ...base,
+      degraded: true,
+      degradedReason: e instanceof Error ? e.message.slice(0, 300) : "git fetch failed",
+    };
+  }
+
+  const running = runningCommit();
+  base.runningSha = running.sha;
+  base.runningShaSource = running.source;
+  base.runningShortSha = running.sha ? running.sha.slice(0, 7) : null;
+
+  const latestSha = revParse(`origin/${cfg.branch}`);
+  if (!latestSha) {
+    return { ...base, degraded: true, degradedReason: `Branch origin/${cfg.branch} not found after fetch` };
+  }
+  base.latestSha = latestSha;
+  base.latestShortSha = latestSha.slice(0, 7);
+
+  if (!running.sha) {
+    // Cannot compare — but the branch head is known; report it WITHOUT
+    // claiming an update is available (comparison unreliable).
+    return { ...base, degraded: true, degradedReason: "Running commit could not be determined" };
+  }
+
+  try {
+    const mirror = ensureMirror();
+    // Is the running commit present in the mirror at all? (e.g. built from a
+    // fork/legacy remote → comparison across repositories is meaningless.)
+    try {
+      git(["cat-file", "-e", `${running.sha}^{commit}`], mirror, 10_000);
+    } catch {
+      return { ...base, degraded: true, degradedReason: "Running commit is not present in the configured repository history" };
+    }
+    const ahead = Number(git(["rev-list", "--count", `${running.sha}..${latestSha}`], mirror, 30_000).trim());
+    const behind = Number(git(["rev-list", "--count", `${latestSha}..${running.sha}`], mirror, 30_000).trim());
+    base.commitsAhead = Number.isFinite(ahead) ? ahead : 0;
+    base.commitsBehind = Number.isFinite(behind) ? behind : 0;
+    if (base.commitsAhead > 0) {
+      base.commits = changelogBetween(mirror, running.sha, latestSha);
+      base.updateAvailable = true;
+    }
+    return base;
+  } catch (e) {
+    return {
+      ...base,
+      degraded: true,
+      degradedReason: e instanceof Error ? e.message.slice(0, 300) : "commit comparison failed",
+    };
+  }
+}
+
+/* ----------------------------------------------- install-time validation */
+
+export class UpdateValidationError extends Error {
+  code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+/**
+ * Validate a client-supplied target SHA for deployment:
+ *   • full or short (≥7) hex, resolvable to a full 40-hex commit,
+ *   • present in the mirror (fetches on demand when missing),
+ *   • on the configured branch's history (ancestor of, or equal to, the
+ *     branch head — a force-pushed-away commit is REJECTED),
+ *   • different from the currently running commit.
+ * Returns the resolved FULL sha. Throws UpdateValidationError otherwise.
+ * NOTE: a branch that simply ADVANCED since review is fine — the reviewed
+ * SHA is deployed, never a silently newer one (task §3).
+ */
+export function validateTargetSha(input: string): { fullSha: string; latestSha: string; runningSha: string | null } {
+  const cfg = updateCenterConfig();
+  const trimmed = (input ?? "").trim().toLowerCase();
+  if (!/^[0-9a-f]{7,40}$/.test(trimmed)) {
+    throw new UpdateValidationError("INVALID_SHA", "Commit SHA must be 7-40 hexadecimal characters");
+  }
+  fetchMirror();
+  const mirror = ensureMirror();
+  const fullSha = revParse(trimmed);
+  if (!fullSha) {
+    throw new UpdateValidationError("SHA_NOT_FOUND", "That commit was not found in the configured repository");
+  }
+  const latestSha = revParse(`origin/${cfg.branch}`);
+  if (!latestSha) {
+    throw new UpdateValidationError("BRANCH_MISSING", `Branch origin/${cfg.branch} not found`);
+  }
+  // Ancestry: target must be an ancestor of (or equal to) the branch head.
+  try {
+    git(["merge-base", "--is-ancestor", fullSha, latestSha], mirror, 15_000);
+  } catch {
+    throw new UpdateValidationError(
+      "TARGET_NOT_ON_BRANCH",
+      `That commit is not on branch ${cfg.branch} (it may have been removed by a force push) — re-review the branch and approve a current commit`
+    );
+  }
+  const running = runningCommit();
+  if (running.sha && fullSha === running.sha) {
+    throw new UpdateValidationError("ALREADY_UP_TO_DATE", "That commit is already what production is running");
+  }
+  return { fullSha, latestSha, runningSha: running.sha };
+}
+
+/** Changelog snapshot for install: runningSha..targetSha frozen at approval. */
+export function changelogSnapshot(fromSha: string | null, toSha: string): UpdateCommitInfo[] {
+  const mirror = ensureMirror();
+  if (!fromSha) return [];
+  try {
+    git(["cat-file", "-e", `${fromSha}^{commit}`], mirror, 10_000);
+    return changelogBetween(mirror, fromSha, toSha);
+  } catch {
+    return [];
+  }
+}

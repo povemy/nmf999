@@ -1,0 +1,639 @@
+/**
+ * update-deploy-runner.ts — Admin Update Center deployment ORCHESTRATOR.
+ * ----------------------------------------------------------------------------
+ * Executed DETACHED by scripts/system-update.sh (own session via setsid —
+ * survives the Next.js application restarting). Owns every mutation after
+ * the API's 202: the nine deployment stages, pre-deployment backup, atomic
+ * release activation, service restarts (adapter-based), health verification
+ * with configurable thresholds, AUTOMATIC ROLLBACK (with rollback-failure
+ * detection), retention cleanup, history + audit.
+ *
+ * Stage machine (task §4-D / §5):
+ *   1 fetching      — mirror fetch + target SHA + branch-history re-verify
+ *   2 preparing     — isolated release dir via `git archive` (never touches
+ *                     the live checkout; no destructive git ops)
+ *   3 dependencies  — lockfile-detected frozen install (bun/npm/pnpm/yarn)
+ *   4 building      — the project's real production build, in the release
+ *                     dir; failure here NEVER touches live services
+ *   5 backup        — recovery-point metadata + previous release retained
+ *   6 activating    — atomic `current` symlink flip (or SAFE-MODE simulation)
+ *   7 restarting    — restart adapter (simulate | preview-supervisor |
+ *                     systemd | pm2); never the whole machine, never :3002
+ *   8 verifying     — app/chat/scheduler health + dev-offline + pointer
+ *                     match, retry loop with thresholds; failure → rollback
+ *   9 completing    — success bookkeeping only AFTER all checks pass
+ *
+ * Failure policy: any pre-activation failure → job failed, live untouched.
+ * Any post-activation failure → automatic rollback to the previous release,
+ * re-verified; rollback failure → rollback_failed (critical, manual).
+ *
+ * TEST HOOK: UPDATE_SIMULATE_FAILURE=<stage|rollback> injects a failure at
+ * the named stage (selftest ONLY — never set in production).
+ */
+import { spawn, execFileSync } from "node:child_process";
+import {
+  appendFileSync,
+  chmodSync,
+  copyFileSync,
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import { deploymentPaths, redactUrl, updateCenterConfig, type UpdateCenterConfig } from "../src/lib/update-center/config";
+import {
+  appendHistory,
+  DeploymentState,
+  historyFromState,
+  isTerminal,
+  readActiveRelease,
+  readDeploymentState,
+  releaseDeploymentLock,
+  STAGE_LABELS,
+  writeActiveRelease,
+  writeDeploymentState,
+} from "../src/lib/update-center/state";
+import { fetchMirror } from "../src/lib/update-center/github";
+import { verificationSnapshot } from "../src/lib/update-center/health";
+import type { UpdateStageId } from "../src/lib/types/api-contract";
+
+/* ------------------------------------------------------------------ utils */
+
+const JOB_ID = process.argv[2] ?? "";
+const CFG: UpdateCenterConfig = updateCenterConfig();
+const PATHS = deploymentPaths(CFG);
+const LOG_FILE = PATHS.logFile(JOB_ID);
+const SIM_FAIL = CFG.simulateFailure;
+
+function log(line: string): void {
+  const ts = new Date().toISOString().replace("T", " ").slice(0, 19);
+  appendFileSync(LOG_FILE, `[${ts} UTC] ${line}\n`);
+}
+
+function die(reason: string): never {
+  log(`FATAL: ${reason}`);
+  process.exit(1);
+}
+
+if (!/^job-[a-z0-9-]+$/.test(JOB_ID)) die("malformed job id (runner-side re-validation)");
+try {
+  mkdirSync(PATHS.logs, { recursive: true, mode: 0o700 });
+} catch {
+  /* best-effort */
+}
+log(`=== deployment runner start — job ${JOB_ID} ===`);
+log(`mode: ${CFG.safeMode ? "SAFE MODE (activation/restart simulated)" : "LIVE MODE"} | adapter: ${CFG.restartAdapter} | root: ${PATHS.root}`);
+try {
+  chmodSync(LOG_FILE, 0o600);
+} catch {
+  /* best-effort */
+}
+
+/** Stream a child process; stdout+stderr append to the job log. Resolves
+ *  {code} — never throws except on spawn failure. Timeout kills the child. */
+function run(cmd: string, args: string[], opts: { cwd: string; timeoutMs: number; env?: Record<string, string> }): Promise<{ code: number | null; timedOut: boolean }> {
+  return new Promise((resolve, reject) => {
+    log(`$ ${redactUrl(cmd)} ${redactUrl(args.join(" "))}`);
+    const out = createWriteStream(LOG_FILE, { flags: "a" });
+    const child = spawn(cmd, args, { cwd: opts.cwd, env: { ...process.env, ...(opts.env ?? {}) }, stdio: ["ignore", "pipe", "pipe"] });
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill("SIGKILL");
+    }, opts.timeoutMs);
+    child.stdout.pipe(out, { end: false });
+    child.stderr.pipe(out, { end: false });
+    child.on("error", (e) => {
+      clearTimeout(timer);
+      out.end();
+      reject(e);
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      out.end();
+      resolve({ code, timedOut });
+    });
+  });
+}
+
+/* ------------------------------------------------------------- state ops */
+
+let STATE: DeploymentState | null = null;
+
+function loadState(): DeploymentState {
+  const s = readDeploymentState();
+  if (!s || s.jobId !== JOB_ID) die("job state file missing or belongs to another job");
+  if (isTerminal(s.status)) die(`job already terminal (${s.status}) — refusing to re-run`);
+  return s;
+}
+
+function stage(id: UpdateStageId) {
+  return STATE!.stages.find((st) => st.id === id)!;
+}
+
+function stageStart(id: UpdateStageId, message: string, simulated = false): void {
+  const st = stage(id);
+  st.status = "in_progress";
+  st.startedAt = new Date().toISOString();
+  st.message = message;
+  if (simulated) st.simulated = true;
+  STATE!.status = "running";
+  writeDeploymentState(STATE!);
+  log(`--- stage ${id}: ${message}${simulated ? " [SIMULATED]" : ""}`);
+}
+
+function stageDone(id: UpdateStageId, message: string): void {
+  const st = stage(id);
+  st.status = "completed";
+  st.completedAt = new Date().toISOString();
+  st.message = message;
+  writeDeploymentState(STATE!);
+  log(`--- stage ${id}: completed — ${message}`);
+}
+
+async function audit(action: string, meta: Record<string, unknown>): Promise<void> {
+  try {
+    // Direct Prisma write (lib/api.ts pulls Next.js server imports — not
+    // available in a plain bun process). Actor "system": the runner.
+    const { PrismaClient } = await import("@prisma/client");
+    const db = new PrismaClient();
+    await db.activityLog.create({
+      data: {
+        actorType: "system",
+        actorId: null,
+        actorLabel: `update-runner:${JOB_ID}`,
+        action,
+        entityType: "deployment",
+        entityId: JOB_ID,
+        metaJson: JSON.stringify(meta),
+      },
+    });
+    await db.$disconnect();
+  } catch {
+    /* audit is best-effort; the state + history files are primary */
+  }
+}
+
+/** Terminal transition + history + lock release. */
+async function finish(status: DeploymentState["status"], reason: string | null): Promise<never> {
+  const s = STATE!;
+  s.status = status;
+  s.completedAt = new Date().toISOString();
+  if (reason) s.failureReason = reason.slice(0, 500);
+  writeDeploymentState(s);
+  appendHistory(historyFromState(s));
+  await audit(`system.update.${status}`, {
+    jobId: JOB_ID,
+    targetSha: s.targetSha,
+    previousSha: s.previousSha,
+    failureStage: s.failureStage,
+    reason,
+    rollback: s.rollback.status,
+    safeMode: s.safeMode,
+  });
+  releaseDeploymentLock();
+  log(`=== deployment ${status}${reason ? ` — ${reason}` : ""} ===`);
+  process.exit(0);
+}
+
+/** Mark the CURRENT stage failed + record failure metadata. */
+function failStage(id: UpdateStageId, reason: string): void {
+  const st = stage(id);
+  st.status = "failed";
+  st.completedAt = new Date().toISOString();
+  st.message = reason.slice(0, 300);
+  STATE!.failureStage = id;
+  STATE!.failureReason = reason.slice(0, 500);
+  writeDeploymentState(STATE!);
+  log(`!!! stage ${id} FAILED: ${reason}`);
+}
+
+/* ---------------------------------------------------- restart adapter */
+
+/** Restart production services via the configured adapter. NEVER restarts
+ *  the machine; NEVER starts the dev server (:3002). */
+async function restartServices(simulated: boolean, phase: "deploy" | "rollback"): Promise<void> {
+  if (simulated || CFG.restartAdapter === "simulate") {
+    const what = ["application (:3000)", "chat hub (:3003)", "scheduler (:3005)"];
+    log(`[restart:${phase}] SIMULATED — would restart: ${what.join(", ")} (adapter '${CFG.restartAdapter}' configured, safe mode active)`);
+    await new Promise((r) => setTimeout(r, 1200)); // let the UI see the step
+    return;
+  }
+  if (CFG.restartAdapter === "preview-supervisor") {
+    // SANDBOX real stack: preview supervisor owns :3000. The chat hub and
+    // scheduler execute from the shared checkout in this environment — a
+    // real VPS runs them from the release via systemd/pm2 instead.
+    const projectRoot = process.env.NMF_PROJECT_ROOT ?? process.cwd();
+    log(`[restart:${phase}] preview stack restart (scripts/preview-supervisor.sh + preview:start)`);
+    const stop = await run("bash", ["scripts/preview-supervisor.sh", "stop"], { cwd: projectRoot, timeoutMs: 60_000 });
+    if (stop.code !== 0) log(`[restart:${phase}] WARN: preview:stop exited ${stop.code} — continuing with start`);
+    const start = await run("bun", ["run", "preview:start"], { cwd: projectRoot, timeoutMs: 300_000 });
+    if (start.code !== 0) throw new Error(`preview stack restart exited ${start.code}`);
+    return;
+  }
+  if (CFG.restartAdapter === "systemd") {
+    if (CFG.systemdUnits.length === 0) throw new Error("UPDATE_SYSTEMD_UNITS is not configured for the systemd adapter");
+    for (const unit of CFG.systemdUnits) {
+      if (!/^[a-zA-Z0-9@._-]+(\.service)?$/.test(unit)) throw new Error(`refusing invalid systemd unit name: ${unit}`);
+      const r = await run("sudo", ["systemctl", "restart", unit], { cwd: "/", timeoutMs: 120_000 });
+      if (r.code !== 0) throw new Error(`systemctl restart ${unit} exited ${r.code}`);
+    }
+    return;
+  }
+  if (CFG.restartAdapter === "pm2") {
+    if (CFG.pm2Processes.length === 0) throw new Error("UPDATE_PM2_PROCESSES is not configured for the pm2 adapter");
+    for (const name of CFG.pm2Processes) {
+      if (!/^[a-zA-Z0-9._-]+$/.test(name)) throw new Error(`refusing invalid pm2 process name: ${name}`);
+      const r = await run("pm2", ["restart", name, "--update-env"], { cwd: "/", timeoutMs: 120_000 });
+      if (r.code !== 0) throw new Error(`pm2 restart ${name} exited ${r.code}`);
+    }
+    return;
+  }
+  throw new Error(`unknown restart adapter: ${CFG.restartAdapter}`);
+}
+
+/* --------------------------------------------------- activation helpers */
+
+/** Atomic `current` symlink flip: ln -sfn → tmp, then rename over. */
+function activateReleaseSymlink(releaseDir: string): void {
+  const tmp = join(PATHS.root, "current.tmp-" + JOB_ID);
+  try {
+    unlinkSync(tmp);
+  } catch { /* absent */ }
+  symlinkSync(releaseDir, tmp);
+  renameSync(tmp, PATHS.current); // atomic on POSIX
+}
+
+function readCurrentTarget(): string | null {
+  try {
+    return execFileSync("readlink", ["-f", PATHS.current], { encoding: "utf8" }).trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+/* ------------------------------------------------------------ main flow */
+
+async function main(): Promise<void> {
+  STATE = loadState();
+  const targetSha = STATE.targetSha;
+  const releaseDir = join(PATHS.releases, targetSha);
+  STATE.releaseDir = releaseDir;
+  STATE.status = "running";
+  writeDeploymentState(STATE);
+
+  /* ---- STAGE 1: fetching ------------------------------------------- */
+  stageStart("fetching", `Fetching reviewed commit ${targetSha.slice(0, 7)} from ${CFG.repoOwner}/${CFG.repoName} (${CFG.branch})`);
+  try {
+    if (SIM_FAIL === "fetching") throw new Error("simulated fetch failure (UPDATE_SIMULATE_FAILURE)");
+    fetchMirror();
+    // Re-verify: SHA exists + is on the branch (branch may have moved — the
+    // REVIEWED sha is still deployed, but a force-push that REMOVED it aborts).
+    execFileSync("git", ["cat-file", "-e", `${targetSha}^{commit}`], { cwd: PATHS.repository, stdio: "ignore", timeout: 15_000 });
+    execFileSync("git", ["merge-base", "--is-ancestor", targetSha, `origin/${CFG.branch}`], { cwd: PATHS.repository, stdio: "ignore", timeout: 15_000 });
+    stageDone("fetching", "commit verified on branch history");
+  } catch (e) {
+    failStage("fetching", e instanceof Error ? e.message : String(e));
+    await finish("failed", "The reviewed commit could not be fetched or verified from GitHub");
+  }
+
+  /* ---- STAGE 2: preparing release ---------------------------------- */
+  stageStart("preparing", "Creating isolated release directory");
+  try {
+    if (SIM_FAIL === "preparing") throw new Error("simulated prepare failure (UPDATE_SIMULATE_FAILURE)");
+    if (existsSync(releaseDir)) {
+      log(`release dir exists from a previous attempt — removing incomplete artifacts first`);
+      rmSync(releaseDir, { recursive: true, force: true });
+    }
+    mkdirSync(releaseDir, { recursive: true, mode: 0o700 });
+    // git archive from the MIRROR, piped straight into tar: exact approved
+    // SHA, no checkout of the live tree, no destructive git operations, no
+    // .git directory in the release.
+    await new Promise<void>((resolve, reject) => {
+      const archive = spawn("git", ["archive", "--format=tar", targetSha], {
+        cwd: PATHS.repository,
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+      const tar = spawn("tar", ["-x", "-C", releaseDir], { stdio: ["pipe", "ignore", "pipe"] });
+      let stderrTail = "";
+      tar.stderr.on("data", (d: Buffer) => {
+        stderrTail = (stderrTail + d.toString()).slice(-400);
+      });
+      archive.on("error", reject);
+      tar.on("error", reject);
+      archive.stdout.pipe(tar.stdin);
+      tar.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`tar extract exited ${code}: ${stderrTail}`))));
+      archive.on("close", (code) => {
+        if (code !== 0) reject(new Error(`git archive exited ${code}`));
+      });
+    });
+    if (!existsSync(join(releaseDir, "package.json"))) throw new Error("release archive does not contain package.json — not a NOMOFEE application commit?");
+    // Shared environment: single .env under shared/environment, symlinked
+    // into every release (secrets never copied into git-tracked dirs).
+    const sharedEnvFile = join(PATHS.sharedEnv, ".env");
+    if (!existsSync(sharedEnvFile)) {
+      const projectEnv = join(process.env.NMF_PROJECT_ROOT ?? "", ".env");
+      if (existsSync(projectEnv)) {
+        copyFileSync(projectEnv, sharedEnvFile);
+        chmodSync(sharedEnvFile, 0o600);
+        log("shared/environment/.env seeded from the project .env (first deployment — value never logged)");
+      }
+    }
+    if (existsSync(sharedEnvFile) && !existsSync(join(releaseDir, ".env"))) {
+      symlinkSync(sharedEnvFile, join(releaseDir, ".env"));
+    }
+    stageDone("preparing", `release prepared at releases/${targetSha.slice(0, 7)}`);
+  } catch (e) {
+    failStage("preparing", e instanceof Error ? e.message : String(e));
+    await finish("failed", "Preparing the release directory failed — the live application was not touched");
+  }
+
+  /* ---- STAGE 3: dependencies --------------------------------------- */
+  stageStart("dependencies", "Installing dependencies (frozen lockfile)");
+  try {
+    if (SIM_FAIL === "dependencies") throw new Error("simulated dependency failure (UPDATE_SIMULATE_FAILURE)");
+    let r: { code: number | null; timedOut: boolean };
+    if (existsSync(join(releaseDir, "bun.lock"))) {
+      r = await run("bun", ["install", "--frozen-lockfile"], { cwd: releaseDir, timeoutMs: 15 * 60_000 });
+    } else if (existsSync(join(releaseDir, "package-lock.json"))) {
+      r = await run("npm", ["ci", "--no-audit", "--no-fund"], { cwd: releaseDir, timeoutMs: 20 * 60_000 });
+    } else if (existsSync(join(releaseDir, "pnpm-lock.yaml"))) {
+      r = await run("pnpm", ["install", "--frozen-lockfile"], { cwd: releaseDir, timeoutMs: 20 * 60_000 });
+    } else if (existsSync(join(releaseDir, "yarn.lock"))) {
+      r = await run("yarn", ["install", "--immutable"], { cwd: releaseDir, timeoutMs: 20 * 60_000 });
+    } else {
+      throw new Error("no recognized lockfile in the release (bun.lock / package-lock.json / pnpm-lock.yaml / yarn.lock)");
+    }
+    if (r.timedOut) throw new Error("dependency installation timed out");
+    if (r.code !== 0) throw new Error(`dependency installation exited with code ${r.code}`);
+    stageDone("dependencies", "dependencies installed");
+  } catch (e) {
+    failStage("dependencies", e instanceof Error ? e.message : String(e));
+    await finish("failed", "Installing dependencies failed — the live application was not touched");
+  }
+
+  /* ---- STAGE 4: building -------------------------------------------- */
+  stageStart("building", "Building the new production release");
+  try {
+    if (SIM_FAIL === "building") throw new Error("simulated build failure (UPDATE_SIMULATE_FAILURE)");
+    // NOMOFEE's production build (standalone preview bundle). A different
+    // project shape would fall back to its "build" script.
+    const r = await run("bun", ["run", "build:preview"], { cwd: releaseDir, timeoutMs: 25 * 60_000 });
+    if (r.timedOut) throw new Error("build timed out");
+    if (r.code !== 0) throw new Error(`build exited with code ${r.code}`);
+    if (!existsSync(join(releaseDir, ".next-preview", "standalone", "server.js"))) {
+      throw new Error("build finished but the standalone server bundle is missing");
+    }
+    stageDone("building", "production build completed (standalone bundle verified)");
+  } catch (e) {
+    failStage("building", e instanceof Error ? e.message : String(e));
+    await finish("failed", "The production build failed — the live application was not touched");
+  }
+
+  /* ---- STAGE 5: pre-deployment backup -------------------------------- */
+  stageStart("backup", "Creating pre-deployment recovery point");
+  const previousActive = readActiveRelease();
+  const previousTarget = readCurrentTarget();
+  try {
+    const backup = {
+      jobId: JOB_ID,
+      createdAt: new Date().toISOString(),
+      previousReleaseSha: previousActive?.sha ?? null,
+      previousReleaseDir: previousActive?.releaseDir ?? null,
+      previousCurrentSymlink: previousTarget,
+      previousSha: STATE.previousSha,
+      targetSha,
+      changelogSnapshot: STATE.commits,
+      note: "The previous release DIRECTORY is retained on disk (retention policy never deletes the active or immediately-previous release). Database: PostgreSQL/Supabase — NOT backed up here; migrations must be backward-compatible (see implementation report).",
+    };
+    writeFileSync(join(PATHS.backups, `${JOB_ID}.json`), JSON.stringify(backup, null, 2), { mode: 0o600 });
+    if (previousActive) {
+      STATE.previousReleaseDir = previousActive.releaseDir;
+    }
+    stageDone("backup", previousActive ? `recovery point saved (previous release ${previousActive.sha.slice(0, 7)} retained)` : "recovery point saved (no previous release — first deployment)");
+  } catch (e) {
+    failStage("backup", e instanceof Error ? e.message : String(e));
+    await finish("failed", "Creating the pre-deployment backup failed — deployment aborted before activation");
+  }
+
+  /* ---- STAGE 6: activating ------------------------------------------- */
+  const simulatedActivation = CFG.safeMode;
+  stageStart(
+    "activating",
+    simulatedActivation ? "SAFE MODE — activation simulated, production pointer untouched" : "Activating the new release (atomic switch)",
+    simulatedActivation
+  );
+  try {
+    if (SIM_FAIL === "activating") throw new Error("simulated activation failure (UPDATE_SIMULATE_FAILURE)");
+    if (!simulatedActivation) {
+      activateReleaseSymlink(releaseDir);
+      writeActiveRelease(targetSha, releaseDir);
+      const flipped = readActiveRelease();
+      if (!flipped || flipped.sha !== targetSha) throw new Error("activation pointer verification failed after switch");
+    }
+    stageDone(
+      "activating",
+      simulatedActivation ? "activation simulated (safe mode)" : `current → releases/${targetSha.slice(0, 7)}`
+    );
+  } catch (e) {
+    failStage("activating", e instanceof Error ? e.message : String(e));
+    // Activation failed AFTER a possible partial flip → roll back to be safe.
+    await rollback("activating");
+  }
+
+  /* ---- STAGE 7: restarting ------------------------------------------- */
+  const simulatedRestart = CFG.safeMode;
+  stageStart(
+    "restarting",
+    simulatedRestart ? "SAFE MODE — service restarts simulated" : "Restarting production services",
+    simulatedRestart
+  );
+  try {
+    if (SIM_FAIL === "restarting") throw new Error("simulated restart failure (UPDATE_SIMULATE_FAILURE)");
+    await restartServices(simulatedRestart, "deploy");
+    stageDone("restarting", simulatedRestart ? "restarts simulated (safe mode)" : "services restarted");
+  } catch (e) {
+    failStage("restarting", e instanceof Error ? e.message : String(e));
+    await rollback("restarting");
+  }
+
+  /* ---- STAGE 8: verifying -------------------------------------------- */
+  stageStart("verifying", `Verifying system health (up to ${Math.round(CFG.healthTimeoutMs / 1000)}s, ${Math.round(CFG.healthIntervalMs / 1000)}s interval)`);
+  const verificationDeadline = Date.now() + CFG.healthTimeoutMs;
+  let verified = false;
+  let lastDetail = "";
+  while (Date.now() < verificationDeadline) {
+    const snap = await verificationSnapshot();
+    const active = readActiveRelease();
+    const pointerOk = simulatedActivation ? true : active?.sha === targetSha;
+    STATE.verification = { ...snap, activeShaMatches: pointerOk };
+    writeDeploymentState(STATE!);
+    const allOk = snap.appHealthy && snap.chatHealthy && snap.schedulerHealthy && snap.devOffline && pointerOk;
+    if (allOk) {
+      verified = true;
+      lastDetail = "all production services healthy; dev offline; active release pointer matches the approved commit";
+      break;
+    }
+    lastDetail =
+      `app=${snap.appHealthy ? "ok" : "DOWN"} chat=${snap.chatHealthy ? "ok" : "DOWN"} scheduler=${snap.schedulerHealthy ? "ok" : "DOWN"} dev=${snap.devOffline ? "offline" : "RUNNING"}${pointerOk ? "" : " pointer=MISMATCH"}`;
+    log(`[verify] not healthy yet — ${lastDetail}; retrying in ${CFG.healthIntervalMs / 1000}s`);
+    await new Promise((r) => setTimeout(r, CFG.healthIntervalMs));
+  }
+  if (!verified) {
+    failStage("verifying", `health verification failed: ${lastDetail}${SIM_FAIL === "health" ? " (simulated)" : ""}`);
+    await rollback("verifying");
+  }
+  stageDone("verifying", lastDetail);
+
+  /* ---- STAGE 9: completing -------------------------------------------- */
+  stageStart("completing", "Recording deployment result");
+  STATE.installedSha = targetSha;
+  stageDone("completing", `deployment of ${targetSha.slice(0, 7)} complete`);
+  await retentionCleanup();
+  await finish("succeeded", null);
+}
+
+/* -------------------------------------------------------------- rollback */
+
+/** Automatic rollback (task §5-B). Restores the previous release pointer,
+ *  restarts services, re-verifies. Distinguishes failed_rolled_back from
+ *  rollback_failed — and never reports success falsely. */
+async function rollback(failedStage: UpdateStageId): Promise<never> {
+  const s = STATE!;
+  log(`>>> AUTOMATIC ROLLBACK triggered (failed stage: ${failedStage})`);
+  s.rollback.status = "in_progress";
+  s.rollback.startedAt = new Date().toISOString();
+  s.rollback.lastStep = "rollback started";
+  writeDeploymentState(s);
+
+  const step = (label: string): void => {
+    s.rollback.lastStep = label;
+    writeDeploymentState(s);
+    log(`[rollback] ${label}`);
+  };
+
+  try {
+    const previous = readActiveRelease(); // NOTE: on activation failure this may already be the NEW pointer
+    const wantRestore = s.previousSha && s.previousReleaseDir && existsSync(s.previousReleaseDir)
+      ? { sha: s.previousSha!, dir: s.previousReleaseDir! }
+      : previous && previous.sha !== s.targetSha
+        ? previous
+        : null;
+
+    if (!wantRestore) {
+      // No previous release to restore (first deployment) — fail honestly.
+      step("no previous release exists to restore (first deployment)");
+      s.rollback.status = "failed";
+      s.rollback.completedAt = new Date().toISOString();
+      await finish("failed", "Deployment failed and no previous release exists to roll back to — MANUAL INTERVENTION REQUIRED (see logs)");
+    }
+
+    step(`restoring previous release ${wantRestore.sha.slice(0, 7)}`);
+    if (!CFG.safeMode) {
+      activateReleaseSymlink(wantRestore.dir);
+      writeActiveRelease(wantRestore.sha, wantRestore.dir);
+      const check = readActiveRelease();
+      if (!check || check.sha !== wantRestore.sha) throw new Error("rollback pointer flip could not be verified");
+    } else {
+      step("SAFE MODE — rollback pointer flip simulated");
+    }
+
+    step("restarting services on the previous release");
+    await restartServices(CFG.safeMode, "rollback");
+
+    step("verifying previous version health");
+    const deadline = Date.now() + Math.min(CFG.healthTimeoutMs, 120_000);
+    let restored = false;
+    let detail = "";
+    while (Date.now() < deadline) {
+      const snap = await verificationSnapshot();
+      const healthy = snap.appHealthy && snap.chatHealthy && snap.schedulerHealthy;
+      detail = `app=${snap.appHealthy ? "ok" : "DOWN"} chat=${snap.chatHealthy ? "ok" : "DOWN"} scheduler=${snap.schedulerHealthy ? "ok" : "DOWN"}`;
+      if (healthy) {
+        restored = true;
+        break;
+      }
+      await new Promise((r) => setTimeout(r, CFG.healthIntervalMs));
+    }
+    if (SIM_FAIL === "rollback") {
+      restored = false;
+      detail = "simulated rollback verification failure (UPDATE_SIMULATE_FAILURE=rollback)";
+    }
+    if (!restored) {
+      step(`previous version did NOT become healthy (${detail}) — MANUAL INTERVENTION REQUIRED`);
+      s.rollback.status = "failed";
+      s.rollback.completedAt = new Date().toISOString();
+      await finish("rollback_failed", `Deployment failed AND the rollback to ${wantRestore.sha.slice(0, 7)} did not verify healthy (${detail}). The affected services need manual attention — see the deployment log.`);
+    }
+
+    step("previous version restored and verified healthy");
+    s.rollback.status = "succeeded";
+    s.rollback.completedAt = new Date().toISOString();
+    s.rollback.restoredSha = wantRestore.sha;
+    s.installedSha = wantRestore.sha;
+    await finish(
+      "failed_rolled_back",
+      `Deployment of ${s.targetSha.slice(0, 7)} failed at stage "${STAGE_LABELS[failedStage]}" — the previous version (${wantRestore.sha.slice(0, 7)}) was restored automatically and verified healthy.`
+    );
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    step(`rollback error: ${msg}`);
+    s.rollback.status = "failed";
+    s.rollback.completedAt = new Date().toISOString();
+    await finish("rollback_failed", `Deployment failed and the automatic rollback itself errored: ${msg}. MANUAL INTERVENTION REQUIRED — see the deployment log.`);
+  }
+}
+
+/* ------------------------------------------------------------- retention */
+
+/** Keep the newest `retention` releases; NEVER delete the active release or
+ *  the immediately-previous one (task §5-D: never delete the last known-good). */
+async function retentionCleanup(): Promise<void> {
+  try {
+    const active = readActiveRelease();
+    const entries = readdirSync(PATHS.releases)
+      .map((name) => ({ name, dir: join(PATHS.releases, name), mtime: statMtime(join(PATHS.releases, name)) }))
+      .filter((e) => /^[0-9a-f]{40}$/.test(e.name))
+      .sort((a, b) => b.mtime - a.mtime);
+    const keep = new Set<string>([active?.sha ?? "", STATE?.previousSha ?? "", STATE?.targetSha ?? ""]);
+    let deletable = entries.filter((e) => !keep.has(e.name));
+    const allowed = CFG.releaseRetention - keep.size;
+    if (allowed > 0) deletable = deletable.slice(Math.max(0, allowed));
+    for (const e of deletable) {
+      log(`[retention] removing old release ${e.name.slice(0, 7)} (retention ${CFG.releaseRetention})`);
+      rmSync(e.dir, { recursive: true, force: true });
+    }
+  } catch (e) {
+    log(`[retention] cleanup skipped: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+function statMtime(p: string): number {
+  try {
+    return statSync(p).mtimeMs;
+  } catch {
+    return 0;
+  }
+}
+
+/* ------------------------------------------------------------------ boot */
+
+main().catch(async (e) => {
+  const msg = e instanceof Error ? e.message : String(e);
+  log(`FATAL (uncaught): ${msg}`);
+  if (STATE) {
+    STATE.failureReason = msg.slice(0, 500);
+    await finish("failed", `Unexpected runner error: ${msg}`);
+  } else {
+    releaseDeploymentLock();
+    process.exit(1);
+  }
+});

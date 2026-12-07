@@ -31,7 +31,7 @@
  *
  * Security: NEVER prints secret values — logs key names and status only.
  */
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createConnection } from "node:net";
 import { join, dirname } from "node:path";
@@ -129,6 +129,21 @@ async function main(): Promise<number> {
     PREVIEW_OPAQUE_COMPAT: "1",
   };
   delete env.NODE_OPTIONS; // NEVER inherit the dev-only --require preload patch
+
+  // ADMIN UPDATE CENTER: stamp the RUNNING build's git commit into the child
+  // env — /api/admin/updates/check reports it as the truthful "currently
+  // running" version (falls back to the active-release pointer / git HEAD
+  // when absent). Never secret-bearing; 40-hex or empty.
+  try {
+    env.BUILD_GIT_SHA = execFileSync("git", ["rev-parse", "HEAD"], {
+      cwd: PROJECT_ROOT,
+      encoding: "utf8",
+      timeout: 5000,
+    }).trim();
+  } catch {
+    /* no git checkout (release-dir deployment) — the deployment runner
+       passes its own BUILD_GIT_SHA via env, which the spread above keeps */
+  }
 
   const child = spawn("node", [SERVER_JS], {
     cwd: join(PROJECT_ROOT, ".next-preview", "standalone"),

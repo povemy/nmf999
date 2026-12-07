@@ -1,0 +1,1183 @@
+PROJECT: NOMOFEE — PRODUCTION ADMIN UPDATE CENTER
+TASK: Inspect, design, implement, secure, test and document a production-grade Admin Update Center with automated deployment, health verification and automatic rollback.
+
+IMPORTANT:
+Do not begin by blindly writing code. First inspect the existing repository, infrastructure assumptions, application architecture, authentication system, Admin UI design system and deployment configuration. Build this feature around the actual NOMOFEE infrastructure.
+
+The objective is to give authorised administrators a modern, easy-to-use interface to review GitHub updates, approve a specific version, deploy it safely, monitor progress and automatically recover if the deployment fails.
+
+==================================================
+1. EXISTING INFRASTRUCTURE — VERIFY BEFORE IMPLEMENTING
+==================================================
+
+Known starting context (verify against the actual server and repository):
+
+- Port 3000: Main production application (Next.js).
+- Port 3002: Development server. Expected to be OFFLINE in production.
+- Port 3003: Chat Hub (Socket.IO / Bun).
+- Port 3005: Scheduler / Cron Rail.
+- Caddy is used as the web server / reverse proxy.
+- Application and supporting services may have different process managers.
+- Existing application health endpoint may be /api/health.
+- PostgreSQL is hosted through Supabase.
+- The codebase is connected to GitHub.
+
+These are starting assumptions, NOT permission to make infrastructure changes without verification.
+
+Before implementation, inspect:
+
+1. Actual framework and application architecture.
+2. Package manager and lockfile (npm, pnpm, yarn or bun).
+3. Existing Admin dashboard components and styling conventions.
+4. Authentication, session validation, RBAC and CSRF middleware.
+5. Existing API route conventions.
+6. Git repository structure, branch and remote configuration.
+7. Actual deployment directory and Git working directory.
+8. Caddy configuration.
+9. Process manager (PM2, systemd, Docker or another system).
+10. How ports 3000, 3002, 3003 and 3005 are actually managed.
+11. Existing persistent storage, uploads, environment files and logs.
+12. Current health endpoints and background worker monitoring.
+13. Existing database migration mechanism.
+
+Do not assume that every service is managed by PM2 or systemd.
+
+Do not assume the scheduler exposes an HTTP or TCP health endpoint.
+
+If the current architecture cannot support an important part of this design safely, explain the limitation and recommend the appropriate integration before implementing it.
+
+==================================================
+2. ADMIN UPDATE CENTER — UI / UX DESIGN
+==================================================
+
+Design a modern, premium-quality Admin Update Center that feels like a native part of the existing NOMOFEE Admin Backend.
+
+DESIGN OBJECTIVE:
+
+Make deployment understandable to an administrator who is not a developer.
+
+The interface must be:
+- Modern and professional.
+- Compact but informative.
+- Responsive on desktop, tablet and mobile.
+- Consistent with the existing NOMOFEE design system.
+- Easy to understand without technical knowledge.
+- Clear about operational risks and deployment status.
+
+Do not create an unnecessarily complicated DevOps dashboard.
+
+RECOMMENDED PAGE STRUCTURE:
+
+A. PAGE HEADER
+
+Title: System Update Center
+
+Subtitle: Monitor system health, review application updates and manage deployments.
+
+Show:
+- Current production version.
+- Current Git branch.
+- Last update check timestamp.
+- Current deployment status.
+- Check for Updates button.
+
+B. SYSTEM HEALTH MONITOR
+
+Create a compact service-monitor card displaying:
+
+1. Production Application — Port 3000
+2. Development Server — Port 3002
+3. Chat Hub — Port 3003
+4. Scheduler / Cron Rail — Port 3005
+
+Each service should display:
+- Service name.
+- Port number where applicable.
+- Online / Offline / Degraded status.
+- Actual health-check result.
+- Response latency where measurable.
+- Last successful health check.
+- Refresh status action.
+
+Important:
+Port availability alone is not sufficient to establish service health.
+
+Use application health endpoints, actual process-manager status and worker heartbeats where appropriate.
+
+Port 3002 should be clearly labelled:
+
+Development Server — Expected Offline in Production.
+
+If it is running unexpectedly, display a warning rather than treating it as a normal production service.
+
+For Scheduler, determine the correct health mechanism. If it does not listen on port 3005, monitor its worker process and heartbeat instead of assuming that an open port is required.
+
+C. UPDATE REVIEW CARD
+
+When GitHub contains a newer version, show a clear update-available card.
+
+Display:
+
+- Currently installed version.
+- Latest available version.
+- Current commit SHA.
+- Target commit SHA.
+- Current branch.
+- Number of commits ahead.
+- Last update check timestamp.
+
+Show the pending commits in an expandable changelog.
+
+Each commit should include:
+- Commit message.
+- Author.
+- Commit timestamp.
+- Commit SHA.
+- Relevant changed-file summary.
+- Available GitHub commit link.
+
+The administrator must be able to inspect all pending changes before approving deployment.
+
+D. DEPLOYMENT CONFIRMATION
+
+Primary action:
+
+"Deploy Update & Restart Services"
+
+Only authorised Administrators can see or execute this action.
+
+Before deployment, show a confirmation dialog containing:
+
+- Current installed commit.
+- Exact target commit SHA.
+- Number of commits to install.
+- Changelog summary.
+- Services that will restart.
+- Expected rollback protection.
+- Warning that production services may briefly become unavailable.
+
+Require explicit administrator confirmation.
+
+The deployment must use the exact commit SHA that was reviewed and approved.
+
+Never silently substitute a newer GitHub commit after approval.
+
+E. LIVE DEPLOYMENT PROGRESS
+
+After deployment begins, display a dedicated progress view.
+
+Use a modern visual stepper:
+
+1. Fetching Reviewed Commit
+2. Installing Dependencies
+3. Building New Production Release
+4. Activating New Release
+5. Restarting Services
+6. Verifying System Health
+7. Completing Deployment
+
+Each stage should have:
+- Pending / In Progress / Completed / Failed status.
+- Start timestamp.
+- Completion timestamp.
+- Relevant progress message.
+
+Include a compact terminal/log panel showing recent deployment activity.
+
+Provide a copy-log action.
+
+Do not expose environment variables, private keys, tokens or other secrets in logs.
+
+During application restarts, the UI must gracefully handle Network Error, HTTP 502, HTTP 503 and temporary connection loss.
+
+Display:
+
+"System restarting — waiting for services to reconnect..."
+
+Keep the browser page intact and resume monitoring automatically.
+
+F. SUCCESS SCREEN
+
+When deployment succeeds, display:
+
+- Update Succeeded confirmation.
+- Installed commit SHA.
+- Previous commit SHA.
+- New version.
+- Deployment duration.
+- Completion timestamp.
+- Changelog of the installed commits.
+- Current service health.
+
+Include an Acknowledge button.
+
+Acknowledging should clear the active notification without deleting deployment history.
+
+G. FAILURE / AUTOMATIC ROLLBACK SCREEN
+
+If the newly deployed release fails:
+
+Display a prominent failure notification.
+
+Title:
+
+"Update Failed — Previous Version Restored"
+
+Show:
+- Failed deployment stage.
+- Failure reason.
+- Error details where safe.
+- Target commit SHA.
+- Previous working commit SHA.
+- Rollback status.
+- Rollback completion timestamp.
+- Service health after recovery.
+
+Clearly distinguish between:
+
+1. Deployment failed and rollback succeeded.
+2. Deployment failed and rollback also failed.
+
+If rollback fails, display a critical warning requiring manual intervention.
+
+Never display "Update Succeeded" merely because the deployment script exited.
+
+==================================================
+3. GITHUB CONNECTION AND UPDATE CHECKER
+==================================================
+
+Implement:
+
+GET /api/admin/updates/check
+
+The backend must connect to the configured GitHub repository using server-side credentials.
+
+Environment configuration:
+
+GITHUB_REPO_OWNER=
+GITHUB_REPO_NAME=
+GITHUB_BRANCH=
+GITHUB_TOKEN=
+
+GITHUB_TOKEN is optional for public repositories but should be a read-only credential where possible.
+
+Requirements:
+
+- Obtain the actual currently deployed commit SHA.
+- Retrieve the latest branch commit from GitHub.
+- Compare local and remote commit history.
+- Calculate commits ahead.
+- Retrieve the complete pending commit list.
+- Retrieve useful changed-file metadata.
+- Detect deleted, modified and added files where practical.
+- Return a structured response for the Admin UI.
+
+Do not execute Git pull during an update check.
+
+Handle:
+- GitHub API failures.
+- Authentication failures.
+- Rate limits.
+- Invalid repository configuration.
+- Branch changes.
+- Missing commits.
+- Repository access restrictions.
+
+Do not report an update as available if the comparison cannot be completed reliably.
+
+IMPORTANT COMMIT CONSISTENCY:
+
+The commit reviewed by the administrator must be the exact commit subsequently installed.
+
+Store the reviewed target SHA in the deployment job.
+
+If the branch changes after review, do not automatically install the newer commit.
+
+Use Git commit identifiers as immutable deployment targets.
+
+Validate SHA format and verify that the commit belongs to the intended repository and permitted branch history.
+
+==================================================
+4. SECURE DEPLOYMENT ENGINE
+==================================================
+
+This is the most sensitive part of the feature.
+
+The deployment mechanism must operate independently from the main application process.
+
+Do not run the entire deployment inside an HTTP request.
+
+Do not let restarting port 3000 terminate the deployment process.
+
+Use an appropriate detached deployment runner, preferably a dedicated systemd-managed deployment service or another reliable mechanism supported by the actual VPS configuration.
+
+Do not assume that a particular process manager is installed.
+
+A. DEPLOYMENT ARCHITECTURE
+
+Implement an isolated release-based deployment architecture.
+
+Do NOT fetch, install dependencies or build directly inside the live production directory.
+
+Recommended directory structure (adapt after inspecting actual filesystem permissions and conventions):
+
+/deployment-root/
+    repository/
+    releases/
+        <commit-sha-1>/
+        <commit-sha-2>/
+    current -> releases/<active-commit-sha>/
+    shared/
+        environment/
+        storage/
+        uploads/
+        logs/
+    state/
+        update-state.json
+        update-history.json
+        deployment.lock
+        deployment-backups/
+
+The actual deployment root must be outside any cleanup process that could remove active runtime data.
+
+The directory structure may be adjusted to fit the current application.
+
+B. DEPLOYMENT LOCK
+
+Only one deployment can run at a time.
+
+Implement a reliable server-side lock mechanism.
+
+Requirements:
+- Prevent multiple simultaneous update jobs.
+- Reject deployment requests while another deployment is active.
+- Handle stale locks safely.
+- Record job ID and deployment target.
+- Protect against duplicate button clicks and repeated API requests.
+
+C. DETACHED DEPLOYMENT RUNNER
+
+Implement a dedicated deployment runner.
+
+Suggested location:
+
+scripts/system-update.sh
+
+The runner must survive the main Next.js application restarting.
+
+Use safe detached execution or a system-level service that is independent of the application process.
+
+The HTTP endpoint should only validate the request, create the deployment job and trigger the runner.
+
+POST /api/admin/updates/install
+
+The endpoint must:
+
+1. Validate authentication.
+2. Validate Admin role.
+3. Validate CSRF protection.
+4. Verify the exact reviewed commit SHA.
+5. Verify no deployment is already running.
+6. Create a unique job ID.
+7. Persist deployment state.
+8. Preserve the changelog snapshot.
+9. Trigger the detached deployment runner.
+10. Immediately respond with HTTP 202 Accepted and the job ID.
+
+Never interpolate user-provided input into shell commands.
+
+Use safe argument arrays, fixed executable paths and strict input validation.
+
+Do not permit arbitrary shell commands through API parameters.
+
+D. DEPLOYMENT STAGES
+
+STAGE 1 — FETCHING
+
+- Fetch the approved commit from the configured GitHub repository.
+- Verify repository identity.
+- Verify the target SHA.
+- Verify the target belongs to the intended branch history.
+- Do not overwrite the live application.
+- Do not use destructive Git operations.
+- Do not execute unrestricted git reset or force-push operations.
+
+STAGE 2 — PREPARING RELEASE
+
+Create a separate release directory for the target commit.
+
+Check out the exact approved SHA.
+
+Link or mount only the necessary shared runtime resources.
+
+Preserve:
+- .env and environment configuration.
+- User uploads.
+- Application storage.
+- Runtime data.
+- Logs.
+- Database files if any exist.
+- Persistent application assets.
+
+Do not copy secrets into Git-tracked directories.
+
+STAGE 3 — INSTALLING DEPENDENCIES
+
+Detect the actual package manager from the repository and existing deployment configuration.
+
+Use the correct lockfile and frozen/immutable installation mode.
+
+Examples:
+- npm ci
+- pnpm install --frozen-lockfile
+- yarn install --immutable
+- Appropriate Bun frozen-lockfile installation.
+
+Do not blindly choose one.
+
+Only install dependencies as required by the actual release and project configuration.
+
+STAGE 4 — BUILDING
+
+Build the new production release separately from the live production release.
+
+Use the actual production build command.
+
+The build must complete successfully before switching production to the new release.
+
+If the build fails:
+- Abort deployment.
+- Keep the existing live release untouched.
+- Preserve the error logs.
+- Mark the job as failed.
+- Inform the Admin UI.
+
+Do not restart production services after a failed build.
+
+STAGE 5 — PRE-DEPLOYMENT BACKUP
+
+Before activating the new release, establish a temporary recovery point.
+
+This is mandatory.
+
+Create a deployment backup containing at least:
+
+- Previous active release identifier.
+- Previous commit SHA.
+- Previous release path.
+- Previous active symlink target.
+- Deployment configuration metadata.
+- Relevant service configuration references.
+- Deployment state and changelog snapshot.
+
+Keep the complete previous application release available.
+
+Do not delete the previous working release immediately.
+
+Use atomic file operations where possible.
+
+IMPORTANT:
+
+Do not treat an application-code backup as a database backup.
+
+Inspect database migration behaviour separately.
+
+Database migrations must be backward-compatible with the previous application version wherever possible.
+
+Do not automatically restore an old database snapshot over a live database unless a safe recovery strategy has explicitly addressed potential loss of new user transactions.
+
+If a migration is destructive or cannot safely support rollback, block automatic deployment or require a clearly documented maintenance and recovery procedure.
+
+Where supported and authorised, establish a pre-update database recovery point.
+
+Document exactly what is and is not recoverable.
+
+STAGE 6 — ACTIVATING NEW RELEASE
+
+After all preparation and backup checks succeed:
+
+- Atomically switch the active production release to the new release.
+- Ensure production services use the new release directory.
+- Record the new target SHA.
+- Maintain the previous release as the immediate rollback candidate.
+
+STAGE 7 — RESTARTING SERVICES
+
+Restart only the required production services:
+
+- Main application (3000).
+- Chat Hub (3003).
+- Scheduler / Cron Rail (3005).
+
+Use the actual process-management configuration discovered during inspection.
+
+Do not restart the entire VPS operating system.
+
+Do not start the development server on 3002.
+
+Do not invent restart commands.
+
+Implement a controlled restart adapter compatible with the real VPS environment.
+
+STAGE 8 — HEALTH VERIFICATION
+
+Wait for the restarted services to become operational.
+
+Verify:
+- Main application HTTP health.
+- Main production application responds correctly.
+- Chat Hub is running and accepts connections.
+- Scheduler worker is running and its heartbeat is current.
+- Expected production services are healthy.
+- Dev Server remains offline.
+
+Verify that the currently active commit SHA matches the approved target.
+
+Use appropriate retry intervals and timeouts.
+
+A TCP connection alone is not sufficient.
+
+STAGE 9 — SUCCESS
+
+Only after all required checks pass:
+
+- Mark the deployment as succeeded.
+- Record the installed SHA.
+- Record deployment duration.
+- Record completion timestamp.
+- Preserve the changelog.
+- Record service health.
+- Maintain deployment history.
+- Notify the Admin UI.
+
+==================================================
+5. AUTOMATIC FAILURE RECOVERY AND ROLLBACK
+==================================================
+
+THIS IS A MANDATORY FEATURE, NOT AN OPTIONAL ENHANCEMENT.
+
+Objective:
+
+If the new version fails after activation, automatically restore the previous working version.
+
+The previous production release must be retained as a temporary rollback backup throughout deployment and post-deployment verification.
+
+A. ROLLBACK TRIGGERS
+
+Initiate automatic rollback when:
+
+- The new application fails its health checks.
+- The application fails to reconnect within the defined verification timeout.
+- The newly deployed application returns repeated critical errors.
+- Chat Hub fails to restart or verify healthy.
+- Scheduler fails its required health or heartbeat verification.
+- The deployed commit SHA does not match the approved SHA.
+- A required production service becomes unhealthy after the deployment.
+
+Use configurable thresholds rather than treating a single brief network error as a permanent failure.
+
+B. AUTOMATIC ROLLBACK PROCEDURE
+
+When a deployment fails verification:
+
+1. Capture the failure reason and logs.
+2. Update deployment status to "rolling_back".
+3. Retrieve the previous known-good release identifier.
+4. Restore the previous active release pointer.
+5. Restart the affected production services using the actual process manager.
+6. Verify the previous version is operational.
+7. Confirm the previous commit SHA is active.
+8. Confirm the essential services are healthy.
+9. Record the rollback completion timestamp.
+10. Mark the deployment as "failed_rolled_back" if recovery succeeds.
+
+Do not delete the failed release immediately.
+
+Preserve its logs and deployment metadata for investigation.
+
+C. ROLLBACK FAILED
+
+If automatic rollback also fails:
+
+- Mark status as "rollback_failed".
+- Display a critical error in the Admin Update Center.
+- Preserve all recovery information.
+- Do not falsely report that the previous version was restored.
+- Provide the exact affected services.
+- Record the last successful recovery step.
+- Provide a clear manual recovery procedure in the report.
+
+D. RECOVERY HISTORY
+
+Keep a record of:
+- Original production commit.
+- Failed target commit.
+- Failure stage.
+- Failure reason.
+- Rollback start.
+- Rollback completion.
+- Restored commit.
+- Final service health.
+- Deployment and rollback logs.
+
+Keep deployment backups according to a configurable retention policy.
+
+Never delete the last known-good release.
+
+==================================================
+6. PERSISTENT STATE AND RECONNECTION
+==================================================
+
+Implement:
+
+GET /api/admin/updates/status
+
+GET /api/admin/updates/history
+
+GET /api/admin/system/health
+
+Persist deployment state outside the active release directory.
+
+Suggested persistent state file:
+
+update-state.json
+
+Use atomic writes (temporary file followed by rename) to prevent corrupted state during process interruption.
+
+Track:
+
+- Job ID.
+- Deployment status.
+- Current stage.
+- Progress messages.
+- Started timestamp.
+- Updated timestamp.
+- Completed timestamp.
+- Previous commit SHA.
+- Target commit SHA.
+- Installed commit SHA.
+- Changelog snapshot.
+- Deployment duration.
+- Failure reason.
+- Rollback status.
+- Restored release SHA.
+- Service verification results.
+
+Keep a separate append-only or otherwise tamper-resistant deployment audit history.
+
+The UI must persist the active job ID in localStorage.
+
+When the Admin refreshes the page:
+- Restore the active job.
+- Retrieve current server-side deployment state.
+- Resume progress monitoring.
+
+During restarts:
+- Handle connection failures without crashing.
+- Do not interpret a temporary 502/503 as an authentication failure.
+- Continue polling with an appropriate retry/backoff strategy.
+- Resume normal polling once the application reconnects.
+
+Use approximately two-second polling initially, with increasing intervals during prolonged unavailability.
+
+Implement beforeunload protection only while an update is actively running.
+
+Do not prevent normal navigation permanently after completion.
+
+==================================================
+7. SECURITY AND PERMISSION CONTROL
+==================================================
+
+All Admin Update Center routes must have server-side authentication and access control.
+
+Never rely on frontend visibility as a security measure.
+
+Permission model:
+
+ADMIN:
+- View system health.
+- Check GitHub updates.
+- Review commits.
+- Approve deployments.
+- Start deployment.
+- View logs.
+- View deployment history.
+- Acknowledge success or failure.
+
+MODERATOR:
+- View system health.
+- Check for updates.
+- Review commits and changelog.
+- View deployment progress.
+- View deployment history.
+
+MODERATOR MUST NOT:
+- Start deployment.
+- Approve installation.
+- Execute deployment scripts.
+- Restart production services.
+- Modify deployment settings.
+
+OTHER USERS:
+- No access to Admin Update Center endpoints.
+
+Security requirements:
+
+- Existing session verification.
+- Existing RBAC middleware.
+- CSRF protection for mutations.
+- Request validation.
+- Rate limiting.
+- Secure response headers where appropriate.
+- Server-side credential handling.
+- No private GitHub credentials in frontend code.
+- No exposed SSH private keys.
+- No arbitrary shell execution.
+- No user-controlled filesystem paths.
+- No arbitrary restart commands.
+- No public access to deployment logs or state files.
+- Audit logging for all privileged actions.
+
+Implement least-privilege execution.
+
+The web application should not receive unrestricted root or SSH access.
+
+Prefer a dedicated deployment service account or restricted system-level deployment agent with only the permissions needed to deploy approved releases and restart the required services.
+
+Do not give the application a general-purpose sudo permission.
+
+Never expose SSH credentials to JavaScript, browser storage or API responses.
+
+==================================================
+8. SERVER CONFIGURATION AND GITHUB SSH CONNECTION
+==================================================
+
+Prepare the project for a secure connection between the VPS deployment runner and the GitHub repository.
+
+Required configuration variables may include:
+
+GITHUB_REPO_OWNER=
+GITHUB_REPO_NAME=
+GITHUB_BRANCH=
+GITHUB_TOKEN=
+
+DEPLOYMENT_ROOT=
+DEPLOYMENT_STATE_DIR=
+DEPLOYMENT_LOG_DIR=
+
+UPDATE_HEALTH_TIMEOUT=
+UPDATE_HEALTH_INTERVAL=
+UPDATE_RELEASE_RETENTION=
+
+Use the existing project's configuration conventions.
+
+Do not automatically add environment variables without inspecting the current configuration.
+
+Use the safest appropriate GitHub authentication mechanism.
+
+Preferred option:
+
+A dedicated read-only GitHub deploy key stored securely on the VPS.
+
+The private SSH key must:
+- Exist only on the VPS.
+- Have restrictive filesystem permissions.
+- Never be committed to Git.
+- Never be returned by API endpoints.
+- Never be stored in frontend localStorage.
+- Be used only by the deployment runner.
+
+Configure SSH host key verification.
+
+Do not blindly trust SSH host keys obtained from an unverified source.
+
+Verify GitHub's published SSH host-key fingerprints before trusting them.
+
+For private repositories, use a read-only repository credential wherever possible.
+
+If using HTTPS and a GitHub token instead of SSH, use a narrowly scoped read-only credential.
+
+Do not place secrets directly into documentation.
+
+==================================================
+9. API AND BACKEND REQUIREMENTS
+==================================================
+
+Implement clean, maintainable backend endpoints using existing project conventions.
+
+Required endpoints:
+
+GET /api/admin/system/health
+
+GET /api/admin/updates/check
+
+POST /api/admin/updates/install
+
+GET /api/admin/updates/status
+
+GET /api/admin/updates/history
+
+GET /api/admin/updates/logs
+
+Optional acknowledgement endpoint:
+
+POST /api/admin/updates/acknowledge
+
+Requirements:
+
+- Consistent response structures.
+- Proper HTTP status codes.
+- Input validation.
+- Secure exception handling.
+- RBAC enforcement.
+- CSRF verification where required.
+- No filesystem path disclosure.
+- No secret disclosure.
+- Proper concurrent request handling.
+- Structured audit events.
+
+Do not let the logs endpoint accept arbitrary file paths.
+
+Only expose the current authorised deployment's safe log output.
+
+==================================================
+10. TESTING AND FAILURE SIMULATION
+==================================================
+
+Before considering the module production-ready, perform meaningful tests.
+
+A. FUNCTIONAL TESTS
+
+- Admin can access the Update Center.
+- Moderator can view updates but cannot deploy.
+- Unauthenticated users cannot access endpoints.
+- GitHub connection works.
+- Commit comparison is accurate.
+- Changelog is correctly displayed.
+- Deployment uses the approved SHA.
+- Duplicate deployments are rejected.
+- Deployment state survives browser refresh.
+- Progress tracking survives application restart.
+- Success notification works.
+- Acknowledgement preserves deployment history.
+
+B. FAILURE TESTS
+
+Simulate failures in a safe development or staging environment.
+
+Test:
+
+1. GitHub authentication failure.
+2. Git fetch failure.
+3. Invalid commit SHA.
+4. Dependency installation failure.
+5. Production build failure.
+6. Application restart failure.
+7. Main application health-check failure.
+8. Chat Hub failure.
+9. Scheduler heartbeat failure.
+10. Deployment timeout.
+11. Rollback success.
+12. Rollback failure.
+13. Duplicate deployment request.
+14. Main application becoming unavailable during deployment.
+
+Verify that a failed build leaves the existing application untouched.
+
+Verify that a deployment failure after activation restores the previous working version.
+
+Verify that the Admin receives accurate failure and recovery information.
+
+Do not perform failure simulations against live production.
+
+Do not execute a real deployment or restart production services without explicit administrator approval.
+
+==================================================
+11. REQUIRED MARKDOWN DOCUMENTATION
+==================================================
+
+Create TWO markdown documents inside the repository.
+
+DOCUMENT 1:
+
+docs/ADMIN_UPDATE_CENTER_IMPLEMENTATION_REPORT.md
+
+This must be a proper implementation report.
+
+Include:
+
+1. Executive summary.
+2. Initial infrastructure findings.
+3. Existing architecture discovered.
+4. Implemented features.
+5. UI/UX design summary.
+6. Backend endpoints.
+7. GitHub integration architecture.
+8. Deployment architecture.
+9. Release directory structure.
+10. Backup and rollback architecture.
+11. Security and RBAC implementation.
+12. Persistent state and logging.
+13. Health verification strategy.
+14. Testing performed.
+15. Test results.
+16. Known limitations.
+17. Outstanding risks.
+18. Files created or modified.
+19. Deployment prerequisites.
+20. Final production-readiness assessment.
+
+Be honest.
+
+Do not claim that something was tested, connected, deployed or verified unless it was actually tested, connected, deployed or verified.
+
+Clearly distinguish:
+- Implemented.
+- Tested.
+- Not tested.
+- Requires VPS configuration.
+- Requires administrator action.
+
+DOCUMENT 2:
+
+docs/ADMIN_UPDATE_CENTER_SERVER_GITHUB_SETUP.md
+
+This document is especially important.
+
+I need a practical, beginner-friendly guide explaining exactly what I need to do next to connect NOMOFEE to the VPS and GitHub so the deployment system can operate.
+
+Write this guide based on the actual repository and configuration you discover.
+
+Organise it into these sections:
+
+A. OVERVIEW
+
+Explain how NOMOFEE, the VPS, the deployment runner and GitHub communicate.
+
+Include a simple architecture diagram using Mermaid where appropriate.
+
+B. VPS REQUIREMENTS
+
+Explain:
+- Which existing services must be running.
+- Which deployment directories need to exist.
+- Which Linux permissions are required.
+- Which system packages or tools are missing.
+- Which process manager is actually being used.
+- Whether a dedicated deployment service account is needed.
+
+C. GITHUB CONNECTION
+
+Explain step by step:
+
+1. How to identify the correct GitHub repository.
+2. How to identify the production branch.
+3. How to generate an SSH key specifically for deployment.
+4. How to add its public key to GitHub as a read-only deploy key.
+5. Where to keep the private key on the VPS.
+6. How to set secure permissions.
+7. How to configure GitHub host-key verification.
+8. How to configure the Git remote.
+9. How to test SSH authentication.
+10. How to test repository read access.
+
+Include the exact Linux commands where they can safely be determined.
+
+Use placeholders for repository-specific values that are unknown.
+
+D. VPS TO WEB APPLICATION CONNECTION
+
+Explain how the Admin Update Center communicates with the deployment runner.
+
+Clarify whether the web application and deployment runner are on the same VPS.
+
+If they are on the same VPS, prefer a restricted local deployment mechanism instead of introducing unnecessary SSH connections between processes.
+
+If separate machines are involved, explain the safest restricted connection mechanism and required network permissions.
+
+Explain:
+- Which service account runs the deployment runner.
+- Which directories it can access.
+- Which services it can restart.
+- How the main app triggers the deployment.
+- How the deployment survives application restarts.
+- How the Admin UI reconnects to the running deployment.
+
+Do not expose SSH access through public frontend JavaScript.
+
+E. ENVIRONMENT VARIABLES
+
+List every required variable with:
+- Variable name.
+- Purpose.
+- Example format.
+- Whether it is mandatory.
+- Where to configure it.
+
+Use placeholders.
+
+Never place actual secret values in this document.
+
+F. PROCESS MANAGER CONFIGURATION
+
+Explain precisely how the existing services will be restarted.
+
+Use the actual process manager discovered during inspection.
+
+Do not provide imaginary PM2, systemd or Docker commands.
+
+G. FIRST-TIME SETUP CHECKLIST
+
+Provide a practical checklist in the correct execution order.
+
+Clearly distinguish:
+- Tasks the AI IDE has already completed.
+- Tasks I must execute manually.
+- Tasks requiring VPS access.
+- Tasks requiring GitHub repository-owner access.
+- Tasks requiring administrator approval.
+
+H. CONNECTION VERIFICATION
+
+Provide safe commands and expected results for verifying:
+
+- VPS access.
+- Git availability.
+- GitHub SSH authentication.
+- GitHub repository access.
+- Target branch access.
+- Commit retrieval.
+- Deployment directory permissions.
+- Deployment runner execution permissions.
+- Service restart permissions.
+- Health-check availability.
+
+I. FIRST DEPLOYMENT PROCEDURE
+
+Explain how I should conduct the first real update safely.
+
+Include:
+- Pre-deployment checks.
+- Initial known-good backup.
+- GitHub commit review.
+- Approval.
+- Deployment.
+- Health verification.
+- Automatic rollback behaviour.
+- Post-deployment confirmation.
+
+J. TROUBLESHOOTING
+
+Explain common errors and their solutions, including:
+- SSH authentication failure.
+- GitHub repository access denied.
+- Invalid deploy key.
+- Incorrect branch.
+- Permission denied.
+- Missing dependencies.
+- Build failure.
+- Service restart failure.
+- Health-check failure.
+- Rollback failure.
+
+K. PRODUCTION SAFETY
+
+Document anything that must never be done manually or automatically.
+
+Include a clear explanation of which activities require human approval.
+
+IMPORTANT DOCUMENTATION RULES:
+
+The guide must be written for someone who understands the basic use of a VPS but is not an infrastructure specialist.
+
+Explain technical terms in simple language.
+
+Provide commands that can be copied and executed.
+
+Never invent:
+- VPS IP addresses.
+- Repository URLs.
+- SSH usernames.
+- Filesystem paths.
+- Key filenames.
+- Service names.
+- Process IDs.
+- GitHub credentials.
+
+Use explicit placeholders wherever information has not been discovered.
+
+Never put private keys, tokens, passwords or secrets inside Markdown.
+
+==================================================
+12. FINAL IMPLEMENTATION RULES
+==================================================
+
+1. Integrate with the current NOMOFEE application architecture.
+2. Preserve the existing Admin UI design system.
+3. Do not introduce unnecessary frameworks or dependencies.
+4. Do not break the existing application, checkout, payment, inventory, chat or scheduler functionality.
+5. Do not change production infrastructure blindly.
+6. Do not expose unrestricted root access to the web application.
+7. Do not execute git pull inside the active production directory.
+8. Do not restart the entire VPS for normal application deployments.
+9. Do not automatically deploy a commit different from the one approved.
+10. Never remove the last known-good release.
+11. Automatic rollback must be implemented and tested in a safe environment.
+12. Preserve persistent application data and user uploads.
+13. Keep sensitive configuration outside Git.
+14. Do not treat .gitignore as a substitute for protecting tracked files.
+15. Do not claim production readiness based on a successful compilation alone.
+16. Do not perform a production deployment during development or implementation.
+
+Build clean, reusable components and maintainable backend services.
+
+Keep the deployment engine isolated from the public application request lifecycle.
+
+Use clear error handling, structured logging and reliable deployment-state transitions.
+
+==================================================
+13. FINAL DELIVERY CHECKLIST
+==================================================
+
+When finished, provide:
+
+1. A working Admin Update Center integrated into the existing Admin Backend.
+2. A modern, responsive and intuitive UI.
+3. Functional service health monitoring.
+4. Functional GitHub commit checker.
+5. Full pending commit review.
+6. Secure Admin-only deployment approval.
+7. Detached deployment runner.
+8. Isolated release-based deployment.
+9. Temporary previous-release backup.
+10. Automatic failure detection.
+11. Automatic rollback and recovery verification.
+12. Persistent deployment progress tracking.
+13. Post-deployment success/failure reports.
+14. Deployment history and audit logging.
+15. Proper testing results.
+16. docs/ADMIN_UPDATE_CENTER_IMPLEMENTATION_REPORT.md
+17. docs/ADMIN_UPDATE_CENTER_SERVER_GITHUB_SETUP.md
+
+At the end, give me a simple summary with three headings:
+
+A. WHAT HAS BEEN BUILT
+Explain what is implemented and working.
+
+B. WHAT STILL NEEDS MY ACTION
+List the exact manual VPS and GitHub setup steps I must perform before the first deployment.
+
+C. PRODUCTION READINESS
+Give an honest assessment of whether the system is:
+- Ready for staging tests.
+- Ready for VPS configuration.
+- Ready for controlled production deployment.
+- Not yet production-ready.
+
+Do not mark the project production-ready until the deployment, health verification and automatic rollback mechanisms have been tested successfully.
+
+FINAL PRIORITY:
+
+Reliability and recovery come before convenience.
+
+The Admin Update Center should make deployment easy for NOMOFEE administrators, while keeping the underlying deployment process safe enough that a failed update does not take the entire marketplace offline.

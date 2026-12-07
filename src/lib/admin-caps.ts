@@ -39,6 +39,12 @@ export const ADMIN_CAPS: Record<string, string[]> = {
    *  moderation, so the moderator role is included (no money/PII beyond the
    *  review author's own submission). */
   "reviews.moderate": ["superadmin", "ops", "moderator"],
+  /** Admin Update Center — APPROVE + START production deployments, restart
+   *  services via the deployment runner, acknowledge results. Viewing the
+   *  center (health board, update check, changelog, progress, history) is the
+   *  requireAdmin surface (every admin role incl. moderator); this cap gates
+   *  ONLY the destructive actions (task §7: moderator must NOT deploy). */
+  "system.update": ["superadmin", "ops"],
 };
 
 export type AdminCap = keyof typeof ADMIN_CAPS;
@@ -67,6 +73,10 @@ export const MFA_REQUIRED_CAPS: AdminCap[] = [
   "disputes.manage",
   "affiliate.finance",
   "reports.export",
+  // Production deployments restart live services — an un-enrolled privileged
+  // admin must not be able to trigger one (defense in depth: superadmin/ops
+  // already hold money caps and are gated by those anyway).
+  "system.update",
 ];
 
 /** True when `role` holds any money-moving capability → MFA enrollment is

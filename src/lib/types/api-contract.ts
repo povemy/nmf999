@@ -8282,3 +8282,217 @@ export interface AdminSettingsPutRow {
 
 /** PUT /api/admin/settings — update settings result */
 export type SettingsPutResponse = ApiOk<AdminSettingsPutRow[]>;
+
+// ============================================================================
+// ADMIN UPDATE CENTER — System Update Center contract (production update
+// pipeline: GitHub check → review → approve → detached deploy → verify →
+// rollback). All state originates from the deployment-root state files
+// (see src/lib/update-center/*); the API is a typed view over them.
+// ============================================================================
+
+/** One monitored production service (light probe board — NOT the deep
+ *  /api/admin/system/health ledger board; this endpoint is cheap to poll). */
+export interface UpdateServiceStatus {
+  /** Stable service id: app | dev | chat | scheduler */
+  id: "app" | "dev" | "chat" | "scheduler";
+  name: string;
+  port: number;
+  /** online | offline | degraded | expected_offline (dev server in prod). */
+  status: "online" | "offline" | "degraded" | "expected_offline" | "unknown";
+  /** True when the service answers its application-level health check (not
+   *  just a TCP accept). False for offline/degraded/unknown. */
+  healthy: boolean;
+  /** Probe round-trip in ms, when measurable. */
+  latencyMs: number | null;
+  /** Human summary of HOW health was determined (never a secret). */
+  detail: string;
+  /** ISO timestamp of the probe. */
+  checkedAt: string;
+  /** Non-fatal notes (e.g. dev server unexpectedly running in production). */
+  warning?: string;
+}
+
+/** GET /api/admin/system/services — light service monitor payload. */
+export interface UpdateServicesData {
+  services: UpdateServiceStatus[];
+  checkedAt: string;
+  /** True when every PRODUCTION service (app, chat, scheduler) is healthy. */
+  productionHealthy: boolean;
+}
+
+/** Pending-commit row for the changelog (files summary is capped server-side). */
+export interface UpdateCommitInfo {
+  sha: string;
+  shortSha: string;
+  message: string;
+  author: string;
+  /** ISO commit timestamp. */
+  committedAt: string;
+  /** Changed-file counts. */
+  files: { added: number; modified: number; deleted: number };
+  /** Up to 12 example paths (repo-relative) for the expandable detail. */
+  sampleFiles: string[];
+  /** Web URL to the commit on GitHub. */
+  url: string;
+}
+
+/** GET /api/admin/updates/check — GitHub comparison result. */
+export interface UpdateCheckData {
+  repo: { owner: string; name: string; branch: string };
+  /** Commit currently RUNNING in production (BUILD_GIT_SHA of the live
+   *  process; falls back to the active-release pointer, then git HEAD). */
+  runningSha: string | null;
+  runningShortSha: string | null;
+  /** Where runningSha came from: build-env | active-release | git-head | unknown. */
+  runningShaSource: "build-env" | "active-release" | "git-head" | "unknown";
+  /** Latest commit on the configured branch (after fetch). */
+  latestSha: string | null;
+  latestShortSha: string | null;
+  /** Commits on the branch that production does not have. */
+  commitsAhead: number;
+  /** 0 in a normal forward-only history; >0 means the branch rewound past
+   *  the running build (force-push/history rewrite — needs investigation). */
+  commitsBehind: number;
+  updateAvailable: boolean;
+  /** Pending commits (newest first), capped at 50. */
+  commits: UpdateCommitInfo[];
+  lastCheckAt: string;
+  /** True when the comparison could not be completed reliably (network,
+   *  auth, missing commit). When true, updateAvailable is ALWAYS false. */
+  degraded: boolean;
+  /** Safe, non-secret explanation when degraded. */
+  degradedReason?: string;
+}
+
+/** POST /api/admin/updates/install — body (the EXACT reviewed commit SHA). */
+export interface UpdateInstallBody {
+  targetSha: string;
+}
+
+/** POST /api/admin/updates/install — 202 Accepted response. */
+export interface UpdateInstallData {
+  jobId: string;
+  targetSha: string;
+  /** "started" — the detached runner owns everything after this. */
+  status: string;
+}
+
+/** Stage ids in execution order (runner state machine). */
+export type UpdateStageId =
+  | "fetching"
+  | "preparing"
+  | "dependencies"
+  | "building"
+  | "backup"
+  | "activating"
+  | "restarting"
+  | "verifying"
+  | "completing";
+
+export interface UpdateStageState {
+  id: UpdateStageId;
+  label: string;
+  status: "pending" | "in_progress" | "completed" | "failed" | "skipped";
+  /** True when this stage ran in SAFE-MODE simulation (no live mutation). */
+  simulated?: boolean;
+  startedAt: string | null;
+  completedAt: string | null;
+  /** Last progress message (sanitized — no secrets, no raw paths). */
+  message: string | null;
+}
+
+/** Terminal statuses: succeeded | failed | failed_rolled_back | rollback_failed | cancelled. */
+export type UpdateJobStatus =
+  | "preparing"
+  | "running"
+  | "succeeded"
+  | "failed"
+  | "failed_rolled_back"
+  | "rollback_failed"
+  | "cancelled";
+
+/** GET /api/admin/updates/status — live deployment job (null when idle). */
+export interface UpdateJobState {
+  jobId: string;
+  status: UpdateJobStatus;
+  stages: UpdateStageState[];
+  /** The EXACT approved commit SHA (pinned at install time). */
+  targetSha: string;
+  targetShortSha: string;
+  previousSha: string | null;
+  installedSha: string | null;
+  /** Changelog snapshot frozen at install time. */
+  commits: UpdateCommitInfo[];
+  startedAt: string | null;
+  updatedAt: string | null;
+  completedAt: string | null;
+  durationMs: number | null;
+  failureStage: UpdateStageId | null;
+  failureReason: string | null;
+  rollback: {
+    status: "none" | "in_progress" | "succeeded" | "failed";
+    startedAt: string | null;
+    completedAt: string | null;
+    restoredSha: string | null;
+    lastStep: string | null;
+  };
+  /** Live service-health snapshot captured by the runner's verification. */
+  verification: {
+    appHealthy: boolean | null;
+    chatHealthy: boolean | null;
+    schedulerHealthy: boolean | null;
+    devOffline: boolean | null;
+    activeShaMatches: boolean | null;
+  } | null;
+  /** True while the whole deployment ran in safe-mode simulation. */
+  safeMode: boolean;
+  /** Set when an admin acknowledged a terminal result (clears the banner). */
+  acknowledgedAt: string | null;
+  /** Short log tail for the compact terminal panel (full log via /logs). */
+  logTail: string[];
+}
+
+/** GET /api/admin/updates/history — past deployments (newest first). */
+export interface UpdateHistoryEntry {
+  jobId: string;
+  status: UpdateJobStatus;
+  targetSha: string;
+  targetShortSha: string;
+  previousSha: string | null;
+  installedSha: string | null;
+  startedAt: string | null;
+  completedAt: string | null;
+  durationMs: number | null;
+  failureStage: UpdateStageId | null;
+  failureReason: string | null;
+  rollbackStatus: "none" | "in_progress" | "succeeded" | "failed";
+  restoredSha: string | null;
+  commitCount: number;
+  safeMode: boolean;
+  acknowledgedAt: string | null;
+}
+
+export interface UpdateHistoryData {
+  entries: UpdateHistoryEntry[];
+  /** Configured release retention (how many releases are kept on disk). */
+  releaseRetention: number;
+}
+
+/** GET /api/admin/updates/logs — sanitized deployment log of a job. */
+export interface UpdateLogsData {
+  jobId: string;
+  /** Log lines (sanitized server-side; newest-last, capped). */
+  lines: string[];
+  truncated: boolean;
+}
+
+/** POST /api/admin/updates/acknowledge — body. */
+export interface UpdateAckBody {
+  jobId: string;
+}
+
+/** POST /api/admin/updates/acknowledge — result. */
+export interface UpdateAckData {
+  jobId: string;
+  acknowledgedAt: string;
+}

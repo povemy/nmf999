@@ -1,0 +1,214 @@
+/**
+ * update-center/config.ts — environment + path configuration for the Admin
+ * Update Center (production update pipeline).
+ *
+ * EVERY value has a safe default so the module works in the dev sandbox
+ * WITHOUT any new .env entries (the task forbids silently adding env vars).
+ * A real VPS deployment overrides via env — see
+ * docs/ADMIN_UPDATE_CENTER_SERVER_GITHUB_SETUP.md §E.
+ *
+ * Security invariants:
+ *   • NEVER log remote URLs or tokens (the origin remote embeds a PAT in
+ *     this sandbox; the mirror clone carries it inside .git/config with
+ *     0600 perms and is never printed).
+ *   • The deployment root lives OUTSIDE the project tree by default so a
+ *     platform reboot's git-snapshot restore cannot wipe active runtime
+ *     state (the same reason .next-preview is rebuilt, not trusted).
+ */
+import { existsSync, mkdirSync } from "node:fs";
+import { execSync } from "node:child_process";
+import { join } from "node:path";
+
+/**
+ * Project root (…/my-project). Resolution order:
+ *   1. NMF_PROJECT_ROOT env (explicit — set by the deployment runner on a
+ *      VPS where the app process runs from a release directory, not the
+ *      checkout)
+ *   2. import.meta.dirname chain (works under `bun scripts/…` and Next dev;
+ *      undefined under the webpack standalone build → falls through)
+ *   3. "/home/z/my-project" (this sandbox's fixed checkout path — the
+ *      documented dev-sandbox default; never trusted for mutations)
+ */
+function resolveProjectRoot(): string {
+  const fromEnv = process.env.NMF_PROJECT_ROOT;
+  if (fromEnv && fromEnv.trim() !== "") return fromEnv.trim();
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const dir = (import.meta as any).dirname as string | undefined;
+    if (dir) return join(dir, "..", "..", "..");
+  } catch {
+    /* standalone webpack build — no import.meta.dirname */
+  }
+  return "/home/z/my-project";
+}
+
+export const PROJECT_ROOT = resolveProjectRoot();
+
+function envStr(key: string, fallback: string): string {
+  const v = process.env[key];
+  return v && v.trim() !== "" ? v.trim() : fallback;
+}
+
+function envInt(key: string, fallback: number, min: number, max: number): number {
+  const n = Number(process.env[key]);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.floor(n)));
+}
+
+/** Parse owner/name out of a git remote URL (https or ssh forms). Never throws. */
+export function parseGitRemoteUrl(url: string): { owner: string; name: string } | null {
+  const m = url.match(/github\.com[/:]([^/]+)\/([^/.#?]+?)(?:\.git)?(?:[?#].*)?$/i);
+  if (!m) return null;
+  return { owner: m[1], name: m[2] };
+}
+
+/** The first github.com remote URL of the project checkout (MUST be redacted
+ *  before any logging — may embed a PAT in this sandbox). null when absent. */
+function originGithubUrl(): string | null {
+  try {
+    const out = execSync("git remote get-url origin", { cwd: PROJECT_ROOT, encoding: "utf8", timeout: 5000 }).trim();
+    return out.includes("github.com") ? out : null;
+  } catch {
+    return null;
+  }
+}
+
+export interface UpdateCenterConfig {
+  /** GitHub repository coordinates (env-overridable; derived from origin). */
+  repoOwner: string;
+  repoName: string;
+  branch: string;
+  /** Optional read-only token for HTTPS fetch (private repos / rate limits). */
+  githubToken: string | null;
+  /**
+   * Clone URL for the deployment mirror. Priority:
+   *   1. GITHUB_REMOTE_URL (explicit — e.g. git@github.com:owner/repo.git
+   *      with a read-only deploy key on a real VPS)
+   *   2. https://x-access-token:<GITHUB_TOKEN>@github.com/owner/repo.git
+   *      (token path)
+   *   3. the checkout's own origin URL (sandbox — works, never logged)
+   *   4. https://github.com/owner/repo.git (public repo, no auth)
+   */
+  remoteUrl: string;
+  /** Root holding repository/, releases/, current, shared/, state/, logs/. */
+  deploymentRoot: string;
+  /** Health verification loop. */
+  healthTimeoutMs: number;
+  healthIntervalMs: number;
+  /** How many releases to retain on disk (never deletes current/previous). */
+  releaseRetention: number;
+  /**
+   * SAFE MODE (default ON): the pipeline runs FOR REAL through the build
+   * stage in an isolated release directory, but activation + service
+   * restarts + rollback restarts are SIMULATED (recorded in state, marked
+   * simulated, no live mutation). Designed for drills/staging; a real VPS
+   * sets UPDATE_CENTER_SAFE_MODE=0 after configuring the restart adapter.
+   */
+  safeMode: boolean;
+  /**
+   * Restart adapter: "simulate" (safe mode), "preview-supervisor" (this
+   * sandbox's real stack: scripts/preview-supervisor.sh + start-preview.ts),
+   * "systemd" or "pm2" (VPS — unit/process names come from env lists).
+   */
+  restartAdapter: "simulate" | "preview-supervisor" | "systemd" | "pm2";
+  /** systemd units / pm2 process names for the real adapters (comma lists). */
+  systemdUnits: string[];
+  pm2Processes: string[];
+  /** TEST-ONLY failure injection (selftest): one of the stage ids or "rollback". */
+  simulateFailure: string | null;
+}
+
+let cached: UpdateCenterConfig | null = null;
+
+export function updateCenterConfig(): UpdateCenterConfig {
+  if (cached) return cached;
+  const origin = originGithubUrl();
+  const parsed = origin ? parseGitRemoteUrl(origin) : null;
+
+  const repoOwner = envStr("GITHUB_REPO_OWNER", parsed?.owner ?? "povemy");
+  const repoName = envStr("GITHUB_REPO_NAME", parsed?.name ?? "nmf999");
+  const branch = envStr("GITHUB_BRANCH", "main");
+  const githubToken = envStr("GITHUB_TOKEN", "") || null;
+
+  let remoteUrl = envStr("GITHUB_REMOTE_URL", "");
+  if (!remoteUrl) {
+    if (githubToken) {
+      remoteUrl = `https://x-access-token:${githubToken}@github.com/${repoOwner}/${repoName}.git`;
+    } else if (origin) {
+      remoteUrl = origin;
+    } else {
+      remoteUrl = `https://github.com/${repoOwner}/${repoName}.git`;
+    }
+  }
+
+  const deploymentRoot = envStr(
+    "DEPLOYMENT_ROOT",
+    join(PROJECT_ROOT, "..", ".nomofee-deployments")
+  );
+
+  const rawAdapter = envStr("UPDATE_RESTART_ADAPTER", "");
+  const safeMode = envStr("UPDATE_CENTER_SAFE_MODE", "1") !== "0";
+  const restartAdapter: UpdateCenterConfig["restartAdapter"] =
+    rawAdapter === "systemd" ? "systemd"
+    : rawAdapter === "pm2" ? "pm2"
+    : rawAdapter === "preview-supervisor" ? "preview-supervisor"
+    : safeMode ? "simulate"
+    : "preview-supervisor";
+
+  cached = {
+    repoOwner,
+    repoName,
+    branch,
+    githubToken,
+    remoteUrl,
+    deploymentRoot,
+    healthTimeoutMs: envInt("UPDATE_HEALTH_TIMEOUT_MS", 180_000, 15_000, 900_000),
+    healthIntervalMs: envInt("UPDATE_HEALTH_INTERVAL_MS", 5_000, 1_000, 60_000),
+    releaseRetention: envInt("UPDATE_RELEASE_RETENTION", 5, 2, 20),
+    safeMode,
+    restartAdapter,
+    systemdUnits: envStr("UPDATE_SYSTEMD_UNITS", "").split(",").map((s) => s.trim()).filter(Boolean),
+    pm2Processes: envStr("UPDATE_PM2_PROCESSES", "").split(",").map((s) => s.trim()).filter(Boolean),
+    simulateFailure: envStr("UPDATE_SIMULATE_FAILURE", "") || null,
+  };
+  return cached;
+}
+
+/** Layout helper — all deployment-root paths in one place. */
+export function deploymentPaths(cfg: UpdateCenterConfig) {
+  const root = cfg.deploymentRoot;
+  return {
+    root,
+    repository: join(root, "repository"),
+    releases: join(root, "releases"),
+    current: join(root, "current"),
+    shared: join(root, "shared"),
+    sharedEnv: join(root, "shared", "environment"),
+    state: join(root, "state"),
+    stateFile: join(root, "state", "update-state.json"),
+    historyFile: join(root, "state", "update-history.json"),
+    activeReleaseFile: join(root, "state", "active-release.json"),
+    lockDir: join(root, "state", "deployment.lock"),
+    backups: join(root, "state", "deployment-backups"),
+    logs: join(root, "logs"),
+    logFile: (jobId: string) => join(root, "logs", `${jobId}.log`),
+  };
+}
+
+/** Ensure the deployment-root skeleton exists (idempotent). */
+export function ensureDeploymentRoot(cfg: UpdateCenterConfig): void {
+  const p = deploymentPaths(cfg);
+  for (const dir of [p.repository, p.releases, p.sharedEnv, p.state, p.backups, p.logs]) {
+    if (!existsSync(dir)) {
+      mkdirSync(dir, { recursive: true, mode: 0o700 });
+    }
+  }
+}
+
+/** Redact credential material from any URL before it may be logged. */
+export function redactUrl(url: string): string {
+  return url
+    .replace(/x-access-token:[^@]+@/gi, "x-access-token:***@")
+    .replace(/https:\/\/[^@/]+@github\.com/gi, "https://***@github.com")
+    .replace(/(\/\/)[^@/]+@/g, "$1***@");
+}
