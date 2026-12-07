@@ -1,3 +1,4 @@
+import { NextRequest } from "next/server";
 import { handle, ok } from "@/lib/api";
 import { requireAdmin } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
@@ -10,7 +11,7 @@ export const dynamic = "force-dynamic";
 // probes; every admin role incl. moderator — task §7 view permission).
 // Distinct from /api/admin/system/health (the DEEP db/ledger board consumed
 // by the System Health view): these probes are cheap and polled frequently.
-export const GET = handle(async (req) => {
+export const GET = handle(async (req: NextRequest) => {
   rateLimit(req, "uc-services", 120);
   await requireAdmin();
   const data: UpdateServicesData = await probeAllServices();

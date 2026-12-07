@@ -1,3 +1,4 @@
+import { NextRequest } from "next/server";
 import { handle, ok } from "@/lib/api";
 import { requireAdmin } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
@@ -12,7 +13,7 @@ export const dynamic = "force-dynamic";
 // commit with origin/<branch>. Every admin role may check (task §7);
 // approval/deployment is separately cap-gated. Degraded results NEVER
 // report an update as available.
-export const GET = handle(async (req) => {
+export const GET = handle(async (req: NextRequest) => {
   rateLimit(req, "uc-check", 10);
   await requireAdmin();
   const data: UpdateCheckData = checkForUpdates();

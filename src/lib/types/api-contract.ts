@@ -8357,6 +8357,10 @@ export interface UpdateCheckData {
   /** Pending commits (newest first), capped at 50. */
   commits: UpdateCommitInfo[];
   lastCheckAt: string;
+  /** True when the pipeline runs in SAFE MODE (activation + service restarts
+   *  simulated — drill posture). The confirm dialog surfaces this so the
+   *  admin knows exactly what "Deploy" will and will not do. */
+  safeMode: boolean;
   /** True when the comparison could not be completed reliably (network,
    *  auth, missing commit). When true, updateAvailable is ALWAYS false. */
   degraded: boolean;

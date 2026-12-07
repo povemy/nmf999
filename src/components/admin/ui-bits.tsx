@@ -473,6 +473,7 @@ export function ConfirmDialog({
   destructive,
   loading,
   onConfirm,
+  children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -482,6 +483,8 @@ export function ConfirmDialog({
   destructive?: boolean;
   loading?: boolean;
   onConfirm: () => void;
+  /** Optional rich body between the description and the action row. */
+  children?: ReactNode;
 }) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
@@ -490,6 +493,7 @@ export function ConfirmDialog({
           <AlertDialogTitle>{title}</AlertDialogTitle>
           {description ? <AlertDialogDescription>{description}</AlertDialogDescription> : null}
         </AlertDialogHeader>
+        {children ? <div className="space-y-3">{children}</div> : null}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={loading}>Cancel</AlertDialogCancel>
           <AlertDialogAction

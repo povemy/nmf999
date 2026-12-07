@@ -28,7 +28,7 @@ import type {
   UpdateJobStatus,
   UpdateStageId,
   UpdateStageState,
-} from "../../types/api-contract";
+} from "../types/api-contract";
 
 /** Stage labels (single source; the UI mirrors ids only). */
 export const STAGE_LABELS: Record<UpdateStageId, string> = {

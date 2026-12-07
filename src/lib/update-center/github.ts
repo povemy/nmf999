@@ -22,7 +22,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { deploymentPaths, ensureDeploymentRoot, PROJECT_ROOT, redactUrl, updateCenterConfig } from "./config";
 import { readActiveRelease } from "./state";
-import type { UpdateCheckData, UpdateCommitInfo } from "../../types/api-contract";
+import type { UpdateCheckData, UpdateCommitInfo } from "../types/api-contract";
 
 const MAX_COMMITS = 50;
 const MAX_SAMPLE_FILES = 12;
@@ -65,6 +65,20 @@ function revParse(ref: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** Resolve the configured branch's TIP inside the mirror to a full SHA.
+ *
+ *  REF LAYOUT NOTE (verified empirically 2026-12-07): a `--mirror` clone
+ *  stores the remote's refs under their ORIGINAL names. GitHub only serves
+ *  refs/heads/* + refs/tags/* — it has NO refs/remotes/origin/*. So a mirror
+ *  cloned from GitHub resolves the branch ONLY as refs/heads/<branch>, and
+ *  `git fetch --prune origin` DELETES a refs/remotes/origin/<branch> that a
+ *  locally-seeded mirror happened to carry. Trying the tracking ref first
+ *  and falling back to refs/heads/<branch> keeps BOTH layouts (and a future
+ *  switch to a non-mirror clone) working. */
+export function branchTip(branch: string): string | null {
+  return revParse(`refs/remotes/origin/${branch}`) ?? revParse(`refs/heads/${branch}`);
 }
 
 /** The commit SHA of what is ACTUALLY running in production. */
@@ -169,6 +183,7 @@ export function checkForUpdates(): UpdateCheckData {
     updateAvailable: false,
     commits: [],
     lastCheckAt: now,
+    safeMode: cfg.safeMode,
     degraded: false,
   };
 
@@ -187,9 +202,9 @@ export function checkForUpdates(): UpdateCheckData {
   base.runningShaSource = running.source;
   base.runningShortSha = running.sha ? running.sha.slice(0, 7) : null;
 
-  const latestSha = revParse(`origin/${cfg.branch}`);
+  const latestSha = branchTip(cfg.branch);
   if (!latestSha) {
-    return { ...base, degraded: true, degradedReason: `Branch origin/${cfg.branch} not found after fetch` };
+    return { ...base, degraded: true, degradedReason: `Branch ${cfg.branch} not found after fetch` };
   }
   base.latestSha = latestSha;
   base.latestShortSha = latestSha.slice(0, 7);
@@ -260,11 +275,12 @@ export function validateTargetSha(input: string): { fullSha: string; latestSha: 
   if (!fullSha) {
     throw new UpdateValidationError("SHA_NOT_FOUND", "That commit was not found in the configured repository");
   }
-  const latestSha = revParse(`origin/${cfg.branch}`);
+  const latestSha = branchTip(cfg.branch);
   if (!latestSha) {
-    throw new UpdateValidationError("BRANCH_MISSING", `Branch origin/${cfg.branch} not found`);
+    throw new UpdateValidationError("BRANCH_MISSING", `Branch ${cfg.branch} not found`);
   }
-  // Ancestry: target must be an ancestor of (or equal to) the branch head.
+  // Ancestry: target must be an ancestor of (or equal to) the branch tip
+  // (resolved SHA — see branchTip's ref-layout note).
   try {
     git(["merge-base", "--is-ancestor", fullSha, latestSha], mirror, 15_000);
   } catch {

@@ -261,7 +261,8 @@ function StageList({ stages }: { stages: UpdateStageState[] }) {
 
 export function UpdateCenterView() {
   const me = useApp((s) => s.me);
-  const role = me.admin?.role ?? "";
+  // MeState is a discriminated union — .admin only exists on loaded members.
+  const role = me.loaded && me.admin ? me.admin.role : "";
   const canDeploy = roleHasCap(role, "system.update");
 
   const now = useNow();
@@ -828,16 +829,46 @@ export function UpdateCenterView() {
         </Card>
       </Collapsible>
 
-      {/* D. Deployment confirmation. */}
+      {/* D. Deployment confirmation (task §2-D): the admin consents to an
+          EXACT plan — reviewed SHA pinned, services listed, downtime window,
+          rollback promise, and the safe-mode posture spelled out. */}
       <ConfirmDialog
         open={confirmOpen}
         onOpenChange={(o) => !deploying && setConfirmOpen(o)}
         title="Deploy update & restart services?"
+        description={`This installs commit ${check?.latestShortSha ?? "—"} — exactly the version you reviewed above. The new release is built and fully verified before anything live changes.`}
         confirmLabel={deploying ? "Starting…" : "Deploy now"}
         loading={deploying}
         onConfirm={() => void startDeploy()}
-        description={undefined}
       >
+        <div className="grid gap-2 text-xs sm:grid-cols-2">
+          <div className="rounded-lg border p-2.5">
+            <p className="text-muted-foreground">Exact commit to install</p>
+            <p className="mt-0.5 break-all font-mono">{check?.latestSha ?? "—"}</p>
+          </div>
+          <div className="rounded-lg border p-2.5">
+            <p className="text-muted-foreground">Commits included</p>
+            <p className="mt-0.5">{check?.commits.length ?? 0}</p>
+          </div>
+          <div className="rounded-lg border p-2.5">
+            <p className="text-muted-foreground">Services restarted</p>
+            <p className="mt-0.5">App :3000 · Chat :3003 · Scheduler :3005</p>
+          </div>
+          <div className="rounded-lg border p-2.5">
+            <p className="text-muted-foreground">Expected downtime</p>
+            <p className="mt-0.5">~1–2 min during restart + health checks (the build runs before any restart)</p>
+          </div>
+        </div>
+        <p className="flex items-start gap-2 rounded-lg border bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground">
+          <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+          If health checks fail after the switch, the previous release is restored automatically and re-verified — you will see the result either way.
+        </p>
+        {check?.safeMode ? (
+          <p className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2.5 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
+            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+            SAFE-MODE DRILL: the release is built for real, but activation and service restarts are simulated — the currently running services are not touched.
+          </p>
+        ) : null}
       </ConfirmDialog>
     </div>
   );

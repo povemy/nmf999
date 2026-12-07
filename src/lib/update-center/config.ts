@@ -33,8 +33,7 @@ function resolveProjectRoot(): string {
   const fromEnv = process.env.NMF_PROJECT_ROOT;
   if (fromEnv && fromEnv.trim() !== "") return fromEnv.trim();
   try {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const dir = (import.meta as any).dirname as string | undefined;
+    const dir = (import.meta as unknown as { dirname?: string }).dirname;
     if (dir) return join(dir, "..", "..", "..");
   } catch {
     /* standalone webpack build — no import.meta.dirname */
@@ -116,6 +115,11 @@ export interface UpdateCenterConfig {
   pm2Processes: string[];
   /** TEST-ONLY failure injection (selftest): one of the stage ids or "rollback". */
   simulateFailure: string | null;
+  /** Require the dev server (:3002) to be OFFLINE for health verification
+   *  (production posture — default true). Set UPDATE_VERIFY_DEV_OFFLINE=0 on
+   *  a box that legitimately runs a dev instance alongside production (the
+   *  dev sandbox selftest does; production must keep the strict default). */
+  verifyDevOffline: boolean;
 }
 
 let cached: UpdateCenterConfig | null = null;
@@ -170,6 +174,7 @@ export function updateCenterConfig(): UpdateCenterConfig {
     systemdUnits: envStr("UPDATE_SYSTEMD_UNITS", "").split(",").map((s) => s.trim()).filter(Boolean),
     pm2Processes: envStr("UPDATE_PM2_PROCESSES", "").split(",").map((s) => s.trim()).filter(Boolean),
     simulateFailure: envStr("UPDATE_SIMULATE_FAILURE", "") || null,
+    verifyDevOffline: envStr("UPDATE_VERIFY_DEV_OFFLINE", "1") !== "0",
   };
   return cached;
 }

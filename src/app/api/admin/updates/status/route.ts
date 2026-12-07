@@ -1,3 +1,4 @@
+import { NextRequest } from "next/server";
 import { handle, ok } from "@/lib/api";
 import { requireAdmin } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
@@ -12,7 +13,7 @@ export const dynamic = "force-dynamic";
 // survives app restarts and browser refreshes). Every admin role may watch
 // progress (task §7). Includes a short sanitized log tail for the compact
 // terminal panel; the full log is at /api/admin/updates/logs.
-export const GET = handle(async (req) => {
+export const GET = handle(async (req: NextRequest) => {
   rateLimit(req, "uc-status", 240);
   await requireAdmin();
   const state = readDeploymentState();

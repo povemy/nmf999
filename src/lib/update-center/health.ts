@@ -20,8 +20,8 @@
  *
  * Every probe is bounded (3s connect + 5s total) and never throws.
  */
-import { db } from "../../db";
-import type { UpdateServiceStatus } from "../../types/api-contract";
+import { db } from "../db";
+import type { UpdateServiceStatus } from "../types/api-contract";
 
 const PROBE_TIMEOUT_MS = 5000;
 

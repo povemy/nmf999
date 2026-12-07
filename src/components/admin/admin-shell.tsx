@@ -26,6 +26,7 @@ import {
   PartyPopper,
   Percent,
   RefreshCw,
+  Rocket,
   RotateCcw,
   ShieldAlert,
   Scale,
@@ -93,6 +94,7 @@ import { HomepageLayoutView } from "./homepage-layout";
 import { SupportView } from "./support";
 import { ReportsView } from "./reports";
 import { SettingsView, AuditView, ActivityView, NotificationsView, HealthView, PdpaRequestsView } from "./system";
+import { UpdateCenterView } from "./update-center";
 import { MfaCard } from "./mfa-card";
 
 /* ------------------------------------------------------------ nav tree */
@@ -178,6 +180,11 @@ const NAV_GROUPS: NavGroup[] = [
   {
     label: "System",
     items: [
+      // Admin Update Center (task §7): the VIEW is the requireAdmin surface
+      // (every admin role — moderator watches read-only); the destructive
+      // deploy/acknowledge actions are gated server-side by system.update
+      // (superadmin/ops) and the button hides via the same cap matrix.
+      { view: "update-center", label: "Update Center", icon: Rocket },
       { view: "settings", label: "Settings", icon: Settings, caps: ["settings.manage"] },
       // F-07: "Feature Flags" nav entry removed with its dead page (no runtime
       // consumer ever read the FeatureFlag table; see system.tsx note).
@@ -233,6 +240,7 @@ const VIEW_MAP: Record<string, ComponentType<{ nav: AdminNav }>> = {
   tickets: SupportView,
   reports: ReportsView,
   settings: SettingsView,
+  "update-center": UpdateCenterView,
   audit: AuditView,
   activity: ActivityView,
   notifications: NotificationsView,

@@ -28,7 +28,10 @@
  * re-verified; rollback failure → rollback_failed (critical, manual).
  *
  * TEST HOOK: UPDATE_SIMULATE_FAILURE=<stage|rollback> injects a failure at
- * the named stage (selftest ONLY — never set in production).
+ * the named stage (selftest ONLY — never set in production). "rollback"
+ * forces BOTH the deploy health verification AND the rollback verification
+ * to fail — the only way to drill the rollback_failed path with a single
+ * injection value (a healthy box otherwise verifies fine).
  */
 import { spawn, execFileSync } from "node:child_process";
 import {
@@ -61,7 +64,7 @@ import {
   writeActiveRelease,
   writeDeploymentState,
 } from "../src/lib/update-center/state";
-import { fetchMirror } from "../src/lib/update-center/github";
+import { branchTip, fetchMirror } from "../src/lib/update-center/github";
 import { verificationSnapshot } from "../src/lib/update-center/health";
 import type { UpdateStageId } from "../src/lib/types/api-contract";
 
@@ -290,6 +293,20 @@ async function main(): Promise<void> {
   STATE.status = "running";
   writeDeploymentState(STATE);
 
+  // Re-stamp the deployment lock with THIS process: the runner is the live
+  // worker for the job (the API acquired the lock in the app process). If
+  // this process dies, a dead pid lets the next attempt reclaim instantly
+  // instead of waiting out the 30-minute staleness window.
+  try {
+    writeFileSync(
+      join(PATHS.lockDir, "info.json"),
+      JSON.stringify({ jobId: JOB_ID, targetSha, acquiredAt: new Date().toISOString(), pid: process.pid }, null, 2),
+      { mode: 0o600 }
+    );
+  } catch {
+    /* best-effort — the API-acquired lock still guards single-flight */
+  }
+
   /* ---- STAGE 1: fetching ------------------------------------------- */
   stageStart("fetching", `Fetching reviewed commit ${targetSha.slice(0, 7)} from ${CFG.repoOwner}/${CFG.repoName} (${CFG.branch})`);
   try {
@@ -297,8 +314,12 @@ async function main(): Promise<void> {
     fetchMirror();
     // Re-verify: SHA exists + is on the branch (branch may have moved — the
     // REVIEWED sha is still deployed, but a force-push that REMOVED it aborts).
+    // branchTip resolves refs/remotes/origin/<branch> → refs/heads/<branch>
+    // (a --mirror clone from GitHub has no refs/remotes/* — see its note).
     execFileSync("git", ["cat-file", "-e", `${targetSha}^{commit}`], { cwd: PATHS.repository, stdio: "ignore", timeout: 15_000 });
-    execFileSync("git", ["merge-base", "--is-ancestor", targetSha, `origin/${CFG.branch}`], { cwd: PATHS.repository, stdio: "ignore", timeout: 15_000 });
+    const branchHead = branchTip(CFG.branch);
+    if (!branchHead) throw new Error(`branch ${CFG.branch} could not be resolved in the mirror after fetch`);
+    execFileSync("git", ["merge-base", "--is-ancestor", targetSha, branchHead], { cwd: PATHS.repository, stdio: "ignore", timeout: 15_000 });
     stageDone("fetching", "commit verified on branch history");
   } catch (e) {
     failStage("fetching", e instanceof Error ? e.message : String(e));
@@ -314,27 +335,22 @@ async function main(): Promise<void> {
       rmSync(releaseDir, { recursive: true, force: true });
     }
     mkdirSync(releaseDir, { recursive: true, mode: 0o700 });
-    // git archive from the MIRROR, piped straight into tar: exact approved
-    // SHA, no checkout of the live tree, no destructive git operations, no
-    // .git directory in the release.
-    await new Promise<void>((resolve, reject) => {
-      const archive = spawn("git", ["archive", "--format=tar", targetSha], {
-        cwd: PATHS.repository,
-        stdio: ["ignore", "pipe", "ignore"],
-      });
-      const tar = spawn("tar", ["-x", "-C", releaseDir], { stdio: ["pipe", "ignore", "pipe"] });
-      let stderrTail = "";
-      tar.stderr.on("data", (d: Buffer) => {
-        stderrTail = (stderrTail + d.toString()).slice(-400);
-      });
-      archive.on("error", reject);
-      tar.on("error", reject);
-      archive.stdout.pipe(tar.stdin);
-      tar.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`tar extract exited ${code}: ${stderrTail}`))));
-      archive.on("close", (code) => {
-        if (code !== 0) reject(new Error(`git archive exited ${code}`));
-      });
-    });
+    // git archive from the MIRROR into a TARBALL FILE, then tar -f extract:
+    // exact approved SHA, no checkout of the live tree, no destructive git
+    // operations, no .git directory in the release. Deliberately NOT a
+    // `git archive | tar` pipe — bun's inter-child stream relay truncated
+    // large archives intermittently (selftest S5, 2026-12-07); a file-based
+    // hand-off is deterministic and keeps both exit codes observable.
+    const tarFile = join(PATHS.root, `archive-${JOB_ID}.tar`);
+    const arch = await run("git", ["archive", "--format=tar", `--output=${tarFile}`, targetSha], { cwd: PATHS.repository, timeoutMs: 120_000 });
+    if (arch.code !== 0 || arch.timedOut) throw new Error(`git archive exited ${arch.code ?? "timeout"}`);
+    const extract = await run("tar", ["-x", "-f", tarFile, "-C", releaseDir], { cwd: PATHS.root, timeoutMs: 180_000 });
+    try {
+      unlinkSync(tarFile);
+    } catch {
+      /* best-effort cleanup */
+    }
+    if (extract.code !== 0 || extract.timedOut) throw new Error(`tar extract exited ${extract.code ?? "timeout"}`);
     if (!existsSync(join(releaseDir, "package.json"))) throw new Error("release archive does not contain package.json — not a NOMOFEE application commit?");
     // Shared environment: single .env under shared/environment, symlinked
     // into every release (secrets never copied into git-tracked dirs).
@@ -468,18 +484,21 @@ async function main(): Promise<void> {
   /* ---- STAGE 8: verifying -------------------------------------------- */
   stageStart("verifying", `Verifying system health (up to ${Math.round(CFG.healthTimeoutMs / 1000)}s, ${Math.round(CFG.healthIntervalMs / 1000)}s interval)`);
   const verificationDeadline = Date.now() + CFG.healthTimeoutMs;
+  const forcedVerifyFail = SIM_FAIL === "rollback"; // drill: fail fast → rollback → rollback-failed
+  const devRequired = CFG.verifyDevOffline;
   let verified = false;
   let lastDetail = "";
-  while (Date.now() < verificationDeadline) {
+  while (!forcedVerifyFail && Date.now() < verificationDeadline) {
     const snap = await verificationSnapshot();
     const active = readActiveRelease();
     const pointerOk = simulatedActivation ? true : active?.sha === targetSha;
     STATE.verification = { ...snap, activeShaMatches: pointerOk };
     writeDeploymentState(STATE!);
-    const allOk = snap.appHealthy && snap.chatHealthy && snap.schedulerHealthy && snap.devOffline && pointerOk;
+    const devOk = !devRequired || snap.devOffline;
+    const allOk = snap.appHealthy && snap.chatHealthy && snap.schedulerHealthy && devOk && pointerOk;
     if (allOk) {
       verified = true;
-      lastDetail = "all production services healthy; dev offline; active release pointer matches the approved commit";
+      lastDetail = `all production services healthy; dev ${devRequired ? "offline" : "not required"}; active release pointer matches the approved commit`;
       break;
     }
     lastDetail =
@@ -488,7 +507,7 @@ async function main(): Promise<void> {
     await new Promise((r) => setTimeout(r, CFG.healthIntervalMs));
   }
   if (!verified) {
-    failStage("verifying", `health verification failed: ${lastDetail}${SIM_FAIL === "health" ? " (simulated)" : ""}`);
+    failStage("verifying", forcedVerifyFail ? "simulated verification failure (UPDATE_SIMULATE_FAILURE=rollback)" : `health verification failed: ${lastDetail}`);
     await rollback("verifying");
   }
   stageDone("verifying", lastDetail);
@@ -522,18 +541,23 @@ async function rollback(failedStage: UpdateStageId): Promise<never> {
 
   try {
     const previous = readActiveRelease(); // NOTE: on activation failure this may already be the NEW pointer
-    const wantRestore = s.previousSha && s.previousReleaseDir && existsSync(s.previousReleaseDir)
-      ? { sha: s.previousSha!, dir: s.previousReleaseDir! }
-      : previous && previous.sha !== s.targetSha
-        ? previous
-        : null;
+    // Normalize to {sha, dir} — the first source is the job's bookkeeping
+    // (previous release dir recorded at the backup stage), the fallback is
+    // the active-release POINTER (its field is releaseDir, NOT dir — passing
+    // the raw pointer here would hand activateReleaseSymlink `undefined`).
+    const wantRestore: { sha: string; dir: string } | null =
+      s.previousSha && s.previousReleaseDir && existsSync(s.previousReleaseDir)
+        ? { sha: s.previousSha, dir: s.previousReleaseDir }
+        : previous && previous.sha !== s.targetSha && previous.releaseDir
+          ? { sha: previous.sha, dir: previous.releaseDir }
+          : null;
 
     if (!wantRestore) {
       // No previous release to restore (first deployment) — fail honestly.
       step("no previous release exists to restore (first deployment)");
       s.rollback.status = "failed";
       s.rollback.completedAt = new Date().toISOString();
-      await finish("failed", "Deployment failed and no previous release exists to roll back to — MANUAL INTERVENTION REQUIRED (see logs)");
+      return finish("failed", "Deployment failed and no previous release exists to roll back to — MANUAL INTERVENTION REQUIRED (see logs)");
     }
 
     step(`restoring previous release ${wantRestore.sha.slice(0, 7)}`);
@@ -571,7 +595,7 @@ async function rollback(failedStage: UpdateStageId): Promise<never> {
       step(`previous version did NOT become healthy (${detail}) — MANUAL INTERVENTION REQUIRED`);
       s.rollback.status = "failed";
       s.rollback.completedAt = new Date().toISOString();
-      await finish("rollback_failed", `Deployment failed AND the rollback to ${wantRestore.sha.slice(0, 7)} did not verify healthy (${detail}). The affected services need manual attention — see the deployment log.`);
+      return finish("rollback_failed", `Deployment failed AND the rollback to ${wantRestore.sha.slice(0, 7)} did not verify healthy (${detail}). The affected services need manual attention — see the deployment log.`);
     }
 
     step("previous version restored and verified healthy");
@@ -579,7 +603,7 @@ async function rollback(failedStage: UpdateStageId): Promise<never> {
     s.rollback.completedAt = new Date().toISOString();
     s.rollback.restoredSha = wantRestore.sha;
     s.installedSha = wantRestore.sha;
-    await finish(
+    return finish(
       "failed_rolled_back",
       `Deployment of ${s.targetSha.slice(0, 7)} failed at stage "${STAGE_LABELS[failedStage]}" — the previous version (${wantRestore.sha.slice(0, 7)}) was restored automatically and verified healthy.`
     );
@@ -588,7 +612,7 @@ async function rollback(failedStage: UpdateStageId): Promise<never> {
     step(`rollback error: ${msg}`);
     s.rollback.status = "failed";
     s.rollback.completedAt = new Date().toISOString();
-    await finish("rollback_failed", `Deployment failed and the automatic rollback itself errored: ${msg}. MANUAL INTERVENTION REQUIRED — see the deployment log.`);
+    return finish("rollback_failed", `Deployment failed and the automatic rollback itself errored: ${msg}. MANUAL INTERVENTION REQUIRED — see the deployment log.`);
   }
 }
 
@@ -625,6 +649,33 @@ function statMtime(p: string): number {
 }
 
 /* ------------------------------------------------------------------ boot */
+
+// Crash last-resort guard: a runner crash must never leave a job "running"
+// forever or the single-flight lock held. SYNC writes only (no awaits — the
+// process may be dying); the job is marked failed honestly and the lock is
+// released, then we exit non-zero so wrappers (selftest) see the crash.
+process.on("uncaughtException", (e) => {
+  const msg = e instanceof Error ? (e.stack ?? e.message) : String(e);
+  try {
+    log(`FATAL (uncaughtException): ${msg}`);
+    const s = readDeploymentState();
+    if (s && s.jobId === JOB_ID && !isTerminal(s.status)) {
+      s.status = "failed";
+      s.completedAt = new Date().toISOString();
+      s.failureStage = s.failureStage ?? "fetching";
+      s.failureReason = `Runner crashed: ${e instanceof Error ? e.message : String(e)}`.slice(0, 500);
+      writeDeploymentState(s);
+      appendHistory(historyFromState(s));
+    }
+  } catch {
+    /* nothing more we can do */
+  }
+  releaseDeploymentLock();
+  process.exit(1);
+});
+process.on("unhandledRejection", (e) => {
+  throw e instanceof Error ? e : new Error(String(e));
+});
 
 main().catch(async (e) => {
   const msg = e instanceof Error ? e.message : String(e);
