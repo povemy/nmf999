@@ -1,0 +1,40 @@
+{
+  "cookies": [
+    {
+      "name": "sm_session",
+      "value": "dacffa68f092d03ad81bb791914bb84d4d8ad83598829042f7f48d7d5144c643",
+      "domain": "localhost",
+      "path": "/",
+      "expires": 1797230411.228013,
+      "size": 74,
+      "httpOnly": true,
+      "secure": true,
+      "session": false,
+      "sameSite": "None"
+    }
+  ],
+  "origins": [
+    {
+      "origin": "http://localhost:3000",
+      "localStorage": [
+        {
+          "name": "sm_session_token",
+          "value": "dacffa68f092d03ad81bb791914bb84d4d8ad83598829042f7f48d7d5144c643"
+        },
+        {
+          "name": "sm_surface",
+          "value": "seller"
+        },
+        {
+          "name": "sm_cart_token",
+          "value": "52eef03c31a84aad9ac6b000272779b0"
+        },
+        {
+          "name": "sm_shopper_token",
+          "value": "91ce230abb5b4887bba4e68be1305ed0"
+        }
+      ],
+      "sessionStorage": []
+    }
+  ]
+}

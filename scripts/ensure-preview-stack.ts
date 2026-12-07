@@ -16,13 +16,15 @@
  * already designates :3002 as the internal dev port.
  *
  * Cases:
- *   • Build missing (.next-preview/standalone/server.js) → loud one-line
- *     warning, exit 0 (dev continues; preview will 502 until
- *     `bun run build:preview` has been run once).
+ *   • Build wiped/gutted AND :3000 dark (platform reboot) → launch the
+ *     DETACHED self-heal chain (start-preview.ts, which REBUILDS first, then
+ *     the supervisor) and exit 0 — boot stays fast, preview restores itself
+ *     in ~1-2 min (logs to preview.log). This is the 2026-12-07 reboot fix:
+ *     the old code only warned on a missing build, so every platform reboot
+ *     left the preview dark until someone ran build:preview by hand.
  *   • :3000 already answering → supervisor liveness check, exit 0.
- *   • :3000 dark → start the preview server via start-preview.ts (detached,
- *     logs to preview.log), then start preview-supervisor.sh (detached,
- *     single-flight pidfile).
+ *   • Build gutted while :3000 answers → loud warn (cannot rebuild under a
+ *     live server), exit 0.
  *
  * NEVER prints secret values.
  */
@@ -31,7 +33,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { createConnection } from "node:net";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { standaloneIntact, rebuildPreview, STANDALONE_SERVER_JS } from "./lib/preview-build";
+import { standaloneIntact, STANDALONE_SERVER_JS } from "./lib/preview-build";
 
 const PROJECT_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SERVER_JS = STANDALONE_SERVER_JS;
@@ -67,7 +69,10 @@ function pidAliveAs(pid: string, marker: string): boolean {
   }
 }
 
-/** Durable detached launcher: `bash -c 'cd <dir> && nohup <cmd> >> log 2>&1 &'`. */
+/** Durable detached launcher: `bash -c 'cd <dir> && nohup <cmd> >> log 2>&1 &'`.
+ *  NOTE: for COMPOUND commands pass a quoted `bash -c '…'` string — otherwise
+ *  the `>> log` redirect binds only to the LAST pipeline segment (shell
+ *  precedence) and the earlier segments' output is lost. */
 function launchDetached(command: string, logFile: string): void {
   const child = spawn("bash", ["-c", `cd ${PROJECT_ROOT} && nohup ${command} >> ${logFile} 2>&1 &`], {
     stdio: "ignore",
@@ -88,29 +93,32 @@ async function main(): Promise<number> {
     log("WARN: ensure-preview-secrets could not run — preview boot may fail.");
   }
 
-  if (!existsSync(SERVER_JS)) {
-    log("production preview build MISSING (.next-preview/standalone/server.js) — IDE preview will show the gateway error page until `bun run build:preview` runs once. Dev server continues on :3002.");
-    return 0; // non-fatal by design — dev must still boot
+  const portUp = await portAnswering();
+
+  if (!existsSync(SERVER_JS) && !portUp) {
+    // Wiped-entirely case (the 2026-12-07 reboot signature). Delegated to the
+    // detached self-heal chain below — never block the dev-server boot on a
+    // ~1-2 min production build.
+    log(
+      ":3000 dark AND production preview build WIPED ENTIRELY (.next-preview removed by a platform reboot) — launching detached self-heal (rebuild → start → supervisor; see preview.log). Dev continues on :3002.",
+    );
+    launchDetached("bash -c 'bun run scripts/start-preview.ts && bash scripts/preview-supervisor.sh'", "preview.log");
+    return 0;
   }
 
-  // Post-incident hardening (marketplace-warmingup.md): the 2026-11-19 reboot
-  // stripped .next-preview/standalone/node_modules (Turbopack's traced server
-  // externals live there, e.g. @prisma/client) while leaving server.js intact —
-  // the old "server.js exists" check booted that gutted build and every DB
-  // route 500'd at module load. Validate the traced store too.
-  const portUp = await portAnswering();
   if (!standaloneIntact()) {
     if (portUp) {
-      // Something is already serving :3000 from a gutted build (it can only be
-      // 500ing DB routes). Do NOT rebuild under it — replacing .next-preview
-      // under a live server can crash it mid-chunk-read. Loud, actionable:
-      log("WARN: standalone traced store MISSING but :3000 is answering — the running preview server is almost certainly 500ing every DB route (\"Marketplace is warming up\" in the panel). Recover with: bun run preview:stop && bun run build:preview && bun run preview:start (the supervisor will also self-heal via start-preview's rebuild). Dev continues on :3002.");
+      // Something is already serving :3000 from a gutted/missing build (it can
+      // only be 500ing DB routes). Do NOT rebuild under it — replacing
+      // .next-preview under a live server can crash it mid-chunk-read. Loud,
+      // actionable:
+      log("WARN: standalone build MISSING/GUTTED but :3000 is answering — the running preview server is almost certainly 500ing every DB route (\"Marketplace is warming up\" in the panel). Recover with: bun run preview:stop && bun run build:preview && bun run preview:start (the supervisor will also self-heal via start-preview's rebuild). Dev continues on :3002.");
     } else {
-      log(":3000 dark AND standalone traced store missing — rebuilding the production preview before starting it (platform reboot stripped it)…");
-      const rebuilt = rebuildPreview(log);
-      if (!rebuilt) {
-        log("WARN: rebuild failed — the preview server will start from the existing (broken) build; the supervisor will keep retrying. See preview.log.");
-      }
+      // Gutted-but-present build (the 2026-11-19 incident shape): rebuild via
+      // the same detached self-heal chain — non-blocking for the boot path.
+      log(":3000 dark AND standalone traced store gutted (platform reboot) — launching detached self-heal (rebuild → start → supervisor; see preview.log).");
+      launchDetached("bash -c 'bun run scripts/start-preview.ts && bash scripts/preview-supervisor.sh'", "preview.log");
+      return 0;
     }
   }
 

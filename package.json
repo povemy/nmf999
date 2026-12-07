@@ -3,7 +3,7 @@
   "version": "0.2.1",
   "private": true,
   "scripts": {
-    "dev": "bun run scripts/ensure-env.ts && bun run scripts/ensure-preview-stack.ts && NODE_OPTIONS=\"--require /home/z/my-project/scripts/dev-preview-guard.cjs\" next dev -H 127.0.0.1 -p \"${SM_DEV_PORT:-3002}\" 2>&1 | tee \"${DEV_LOG_FILE:-dev.log}\"",
+    "dev": "bun run scripts/ensure-env.ts && bun run scripts/ensure-preview-stack.ts && bun run scripts/ensure-mini-services.ts && NODE_OPTIONS=\"--require /home/z/my-project/scripts/dev-preview-guard.cjs\" next dev -H 127.0.0.1 -p \"${SM_DEV_PORT:-3002}\" 2>&1 | tee \"${DEV_LOG_FILE:-dev.log}\"",
     "build": "next build && cp -r .next/static .next/standalone/.next/ && cp -r public .next/standalone/",
     "build:server": "next build && cp -r .next/static .next/standalone/.next/ && cp -r public .next/standalone/",
     "build:static": "BUILD_TARGET=static next build",

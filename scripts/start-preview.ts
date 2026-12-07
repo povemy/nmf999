@@ -86,8 +86,17 @@ function portAnswering(): Promise<boolean> {
 
 async function main(): Promise<number> {
   if (!existsSync(SERVER_JS)) {
-    log("FATAL: production preview build missing (.next-preview/standalone/server.js) — run `bun run build:preview` first.");
-    return 1;
+    // 2026-12-07 reboot fix: the platform reboot can wipe .next-preview
+    // ENTIRELY (not just gut the traced store). Rebuild instead of FATAL —
+    // this is the respawn/self-heal path, so nothing is serving from
+    // .next-preview while we rebuild. Single-flight via the rebuildPreview
+    // build lock (a concurrent healer WAITS rather than double-building).
+    log("production preview build MISSING ENTIRELY (.next-preview wiped by a platform reboot) — rebuilding before spawning…");
+    const rebuilt = rebuildPreview(log);
+    if (!rebuilt) {
+      log("FATAL: could not rebuild the production preview — not spawning a server that will 500 every DB route. The supervisor will retry with its rapid-fail pacing.");
+      return 1;
+    }
   }
 
   // Post-incident hardening (marketplace-warmingup.md): a gutted build

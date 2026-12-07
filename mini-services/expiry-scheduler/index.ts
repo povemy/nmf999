@@ -366,22 +366,23 @@ async function superviseDevServer(): Promise<void> {
   devSpawns++;
   if (devSpawns > 50) return; // hard cap: never fork-bomb a broken build
   devProbeFailures = 0;
-  console.log(`[dev-supervisor] port 3000 not answering twice in a row — spawning \`bun run dev\` (attempt ${devSpawns})`);
+  // 2026-12-07 reboot fix: heal via ensure-preview-stack (detached rebuild →
+  // start → supervisor, single-flighted by build lock + supervisor pidfile)
+  // instead of spawning a full `bun run dev`. The old blunt spawn raced the
+  // live dev server for :3002 (EADDRINUSE churn, dev.log/dev-supervisor.log
+  // target switching) whenever :3000 went dark — e.g. during the ~2 min
+  // post-reboot preview rebuild window this scheduler now runs inside of.
+  console.log(`[dev-supervisor] port 3000 not answering twice in a row — triggering ensure-preview-stack heal (attempt ${devSpawns})`);
   try {
-    devChild = spawn(process.execPath, ["run", "dev"], {
+    devChild = spawn("/bin/sh", ["-c", "exec bun run scripts/ensure-preview-stack.ts >> /tmp/ensure-preview-heal.log 2>&1"], {
       cwd: "/home/z/my-project",
       detached: true, // own process group — survives independently of this service
-      stdio: "ignore", // the dev script's own `tee $DEV_LOG_FILE` handles logging
-      // G6.4c: the spawned instance logs to ITS OWN file. Its `tee` TRUNCATES
-      // the target on start — tee-ing the live server's dev.log erased the
-      // log history mid-episode (the \0 sparse byte in dev.log). Default
-      // "dev-supervisor.log" keeps the live log intact for diagnosis.
-      env: { ...process.env, DEV_LOG_FILE: process.env.DEV_LOG_FILE || "dev-supervisor.log" },
+      stdio: "ignore", // redirected by the shell above
     });
     devChild.unref();
-    devChild.on("error", (e) => console.error(`[dev-supervisor] spawn failed: ${e instanceof Error ? e.message : e}`));
+    devChild.on("error", (e) => console.error(`[dev-supervisor] heal spawn failed: ${e instanceof Error ? e.message : e}`));
   } catch (e) {
-    console.error(`[dev-supervisor] spawn threw: ${e instanceof Error ? e.message : e}`);
+    console.error(`[dev-supervisor] heal spawn threw: ${e instanceof Error ? e.message : e}`);
   }
 }
 
@@ -398,20 +399,21 @@ async function superviseChatHub(): Promise<void> {
   hubSpawns++;
   if (hubSpawns > 50) return; // hard cap: never fork-bomb a broken build
   hubProbeFailures = 0;
-  console.log(`[dev-supervisor] chat hub :3003 not answering twice in a row — spawning \`bun run dev\` in mini-services/chat-service (attempt ${hubSpawns})`);
+  // 2026-12-07 reboot fix: heal via ensure-mini-services (bun install + bun
+  // run dev, port-probed single-flight) instead of a bare `bun run dev` in
+  // chat-service — after a platform reboot the service's node_modules is
+  // WIPED, so a bare run crashes on the missing socket.io import forever.
+  console.log(`[dev-supervisor] chat hub :3003 not answering twice in a row — triggering ensure-mini-services heal (attempt ${hubSpawns})`);
   try {
-    // /bin/sh -c exec: the hub's console output lands in hub.log (join
-    // denials, broadcasts, SPLIT-BRAIN fatals) instead of being discarded.
-    hubChild = spawn("/bin/sh", ["-c", "exec bun run dev >> hub.log 2>&1"], {
-      cwd: "/home/z/my-project/mini-services/chat-service",
+    hubChild = spawn("/bin/sh", ["-c", "exec bun run scripts/ensure-mini-services.ts >> /tmp/ensure-mini-heal.log 2>&1"], {
+      cwd: "/home/z/my-project",
       detached: true, // own process group — survives independently of this service
       stdio: "ignore", // redirected by the shell above
-      env: process.env,
     });
     hubChild.unref();
-    hubChild.on("error", (e) => console.error(`[dev-supervisor] hub spawn failed: ${e instanceof Error ? e.message : e}`));
+    hubChild.on("error", (e) => console.error(`[dev-supervisor] hub heal spawn failed: ${e instanceof Error ? e.message : e}`));
   } catch (e) {
-    console.error(`[dev-supervisor] hub spawn threw: ${e instanceof Error ? e.message : e}`);
+    console.error(`[dev-supervisor] hub heal spawn threw: ${e instanceof Error ? e.message : e}`);
   }
 }
 
