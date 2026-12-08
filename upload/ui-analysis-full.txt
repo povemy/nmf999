@@ -1,0 +1,90 @@
+# SYSTEM HEALTH STATUS Dashboard — Full Recreation Spec
+
+## 1) OVERALL LAYOUT (top → bottom)
+- **Canvas:** light gray/off-white page (~#e8eaee) with a single large dark sci-fi dashboard panel centered, slight drop shadow, ~1050×655px, corners mostly square (subtle cut).
+- **HUD header strip** (~40px tall): full-width segmented trim with left nav tabs (OVERVIEW, INFRASTRUCTURE), center glowing title "SYSTEM HEALTH STATUS" in an angular banner, right nav tabs (DEPLOYMENTS, METRICS ANALYSIS).
+- **Stat card row:** 6 equal-width KPI cards in one row (PRODUCTION APP SERVER / DEVELOPMENT SERVER / CHAT HUB SERVER / SCHEDULER · CRON RAIL / DEPLOYMENT HEAD ROOM / ACTIVE NODE COUNT).
+- **Middle band, 2 columns** (~55% / 45%):
+  - Left top: "APPLICATION UPDATES STATUS" panel — line chart (left ~70%) + 3 donut gauges stacked vertically (right ~30%).
+  - Right: "DEPLOYMENT HISTORY" panel — table with 7 rows spanning the full height of both left panels.
+- **Bottom left:** "COMMIT CHANGED LIST" panel with 3 commit cards.
+- No footer.
+
+## 2) HUD / SCI-FI TRIM
+- **Header:** layered horizontal cyan lines running full width; top line thinner, bottom line brighter. Edges have **45° angular cut segments** — stepped/notched bracket shapes at far left and far right (like circuit-trace elbows: line steps down/up in right angles, not curves).
+- **Title banner:** center trapezoid/hexagonal plate — top edge wider than bottom, with **angled (~30–45°) chamfered corners** on both sides; bright cyan border (~2px) with strong outer glow (cyan bloom); fill slightly lighter than background. Small tick marks/decorative notches on banner flanks.
+- **Nav tabs:** parallelogram/trapezoid shapes with **slanted side edges (~45° skew)**, thin cyan borders, darker fill, small glow. Active tab (OVERVIEW) brighter border + lighter fill. Tabs sit between short horizontal accent line segments connecting them.
+- **Panels:** each panel has a 1px cyan border with **corner-only bracket accents** — thicker bright cyan "L" brackets at the four corners (like camera-viewfinder corners), rest of the border dimmer. KPI cards use thin full borders with brighter corner ticks. Subtle cyan outer glow on all borders.
+- Small vertical tick marks along header lines above the card row.
+
+## 3) TEXT INVENTORY (verbatim, reading order)
+**Tabs/title:** `OVERVIEW` `INFRASTRUCTURE` `SYSTEM HEALTH STATUS` `DEPLOYMENTS` `METRICS ANALYSIS`
+
+**KPI cards:**
+1. `PRODUCTION APP SERVER` / `99.8%` / `CPU: 42%` `Memory: 58%`
+2. `DEVELOPMENT SERVER` / `98.4%` / `CPU: 28%` `Memory: 44%`
+3. `CHAT HUB SERVER` / `100%` / `12,450 active sockets`
+4. `SCHEDULER / CRON RAIL` / `0.02s` / `Avg Latency` `42 active jobs`
+5. `DEPLOYMENT HEAD ROOM` / `45%` / `Headroom capacity` `120GB available`
+6. `ACTIVE NODE COUNT` / `24 / 24` / `All online`
+
+**Left middle:** `APPLICATION UPDATES STATUS` / `CPU / Network Load over Time` / Y-axis: `100% 80% 60% 40% 20% 0%` / X-axis: `Sun Oct Wed Thu Fri Sat Mon Tuen` / Gauges: `STAGE: 20%` `PROD: 16%` `DEV: 15%`
+
+**Right:** `DEPLOYMENT HISTORY`; table headers: `ENVIRONMENT` `COMMIT / REVISION` `STATUS / TIMESTAMP`; rows:
+- `Production` | `v2.4.12 - SHA: d29f4a1` | `SUCCESS - 10:24 AM`
+- `Staging` | `v2.4.12-rc2 - SHA: 8c31e2b` | `SUCCESS - 09:15 AM`
+- `Production` | `v2.4.11 - SHA: f4a8b7c` | `SUCCESS - Yesterday`
+- `Development` | `v2.5.0-alpha - SHA: a12b3c4` | `TESTING - 08:30 AM`
+- `Chat Hub` | `v1.8.4 - SHA: 9e8d7c6` | `SUCCESS - 2 days ago`
+- `Scheduler` | `v1.2.0 - SHA: 5b4a3c2` | `SUCCESS - 3 days ago`
+- `Production` | `v2.4.10 - SHA: 7f6e5d4` | `SUCCESS - 4 days ago`
+- `Development` | `v2.4.9 - SHA: 3c2b1a0` | `SUCCESS - 5 days ago`
+
+**Bottom left:** `COMMIT CHANGED LIST`; three cards:
+- `FE-MAIN` (badge) / `SHA: d29f4a1` / `UI fixes & theme updates` / `Author: Alice | 10:24 AM`
+- `BE-CORE` / `SHA: 8c31e2b` / `Auth token middleware` / `Author: Bob | 09:15 AM`
+- `CHAT-HUB` / `SHA: f4a8b7c` / `Socket.io payload patch` / `Author: Charlie | Yesterday`
+
+## 4) COLOR PALETTE
+- Page background: `#e9ebee`
+- Dashboard bg: `#0a1b2e` → panels `#0e2238` / `#10263c` (subtle vertical gradient)
+- KPI card fill: `#0d2135` with faint gradient
+- Cyan border/accent: `#3fc6f0` / bright `#6fdcff`; glow `rgba(60,200,255,0.45)`
+- Title glow text: `#bfefff` core, cyan bloom
+- Big metric green: `#4ce87a` (99.8%, 98.4%, 100%)
+- Blue metric: `#4db8ff` (0.02s, 45%, 24/24)
+- Body text: `#dfeaf2`; labels `#9fc3d8`; dim `#7a99ad`
+- Table header row fill: `#1c3a55`; row separators `#1a3350`
+- SUCCESS: `#3fdc82`; TESTING: `#f5a623` (amber)
+- Chart lines: teal `#35c4d8`, green `#5fe08a`, orange `#f59e3c`, yellow `#e8d24a`; gridlines `#1b3550`
+- Donut track: `#1a3350`; arcs teal/green/orange matching chart
+- Commit card badges: cyan border pill, cyan text
+
+## 5) TYPOGRAPHY
+- Futuristic sans (feels like Rajdhani/Orbitron/Exo family), all-caps for labels/tabs/titles.
+- Title: ~22px, bold, wide letter-spacing (~2–3px), glowing.
+- Tabs/card headers: ~11px, letter-spacing 1–2px, semi-bold.
+- Big metrics: ~28–30px bold (green ones larger ~30px; blue ones similar).
+- Body/table: ~12–13px regular, sentence case for descriptions; timestamps inline.
+- Commit card text ~11–12px; SHA lines slightly dimmer.
+
+## 6) BUTTONS/TABS
+- Nav tabs: skewed parallelograms (transform: skewX(-20°) with unskewed text or clip-path), 1px cyan border, dark fill, glow on hover/active. `OVERVIEW` is active (brighter border + fill).
+- No other buttons; commit card badges (FE-MAIN etc.) are pill/stadium outlines: 1px cyan border, rounded-full, cyan text, transparent fill.
+
+## 7) METERS/GAUGES
+- **3 donut rings** (~44px dia, ~5px stroke): dark track circle, colored arc (teal ~20%, green ~16%, orange ~15%), starting at top going clockwise, small gap; labels right of ring, bold white ~14px with value.
+- **Line chart:** smooth curved lines (4 series: teal, green, orange, yellow), soft area glow beneath, dashed/solid thin gridlines, y % labels left, day labels below.
+- No progress bars elsewhere; KPI values act as static stats.
+
+## 8) ICONS/DECOR
+- No pictorial icons. Decorative: circuit-trace elbow lines and tick marks in header trim; corner brackets on all panels; small glow blooms; horizontal accent line segments between tabs; subtle inner glow on title banner.
+
+## 9) SPACING/ALIGNMENT
+- Outer dashboard padding ~20px; section gap ~16–18px.
+- KPI row: 6 equal columns, ~14px gaps, cards ~160px wide × 105px tall, content centered.
+- Middle band: left column ~55%, right ~45%; left column splits into chart panel (top ~48%) and commit panel (bottom).
+- Chart panel internal: chart left, gauge stack right, ~20px gutter.
+- Table: 3 columns (~25% / 40% / 35%), row height ~41px, header ~28px, thin bottom borders per row.
+- Commit cards: 3 equal columns, ~12px gap, left-aligned text, ~14px internal padding.
+- All content left-aligned inside panels except KPI cards (centered).

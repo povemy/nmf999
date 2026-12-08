@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans, Geist_Mono } from "next/font/google";
+import { Plus_Jakarta_Sans, Geist_Mono, Rajdhani, Orbitron } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/toaster";
 
@@ -11,6 +11,22 @@ const jakartaSans = Plus_Jakarta_Sans({
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+});
+
+// HUD console fonts (Admin Update Center "System Health Status" dashboard —
+// futuristic sci-fi framing per operator design reference 2026-12-09).
+// Rajdhani: tabular, squared techno sans for labels/values/tabs.
+// Orbitron: wide display face for the angular title banner only.
+const rajdhani = Rajdhani({
+  variable: "--font-hud",
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+});
+
+const orbitron = Orbitron({
+  variable: "--font-hud-display",
+  subsets: ["latin"],
+  weight: ["500", "700", "800"],
 });
 
 // ============================================================================
@@ -691,7 +707,7 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body
-        className={`${jakartaSans.variable} ${geistMono.variable} antialiased bg-background text-foreground`}
+        className={`${jakartaSans.variable} ${geistMono.variable} ${rajdhani.variable} ${orbitron.variable} antialiased bg-background text-foreground`}
       >
         {/* G6.4b: inline (pre-React) hydration watchdog — must execute even
             when React never hydrates; see the module docblock above. */}

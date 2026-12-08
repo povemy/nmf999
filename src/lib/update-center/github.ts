@@ -81,18 +81,40 @@ export function branchTip(branch: string): string | null {
   return revParse(`refs/remotes/origin/${branch}`) ?? revParse(`refs/heads/${branch}`);
 }
 
-/** The commit SHA of what is ACTUALLY running in production. */
+/** True when the sha resolves to a commit inside the mirror (cheap cat-file;
+ *  never throws — a missing mirror reads as "not present"). */
+function shaInMirror(sha: string): boolean {
+  try {
+    git(["cat-file", "-e", `${sha}^{commit}`], ensureMirror(), 10_000);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The commit SHA of what is ACTUALLY running in production.
+ *
+ *  AUDIT FIX (2026-12-09, found live): a rebase/history-rewrite orphans the
+ *  SHA the build was stamped with — BUILD_GIT_SHA then points at a commit
+ *  that no longer exists upstream, and every check degraded FOREVER with
+ *  "running commit is not present in the configured repository history".
+ *  Each source is now only trusted when the mirror actually HAS the commit;
+ *  otherwise the resolution falls through to the next source (the final
+ *  git-head fallback is still vetted by checkForUpdates' own cat-file gate,
+ *  which keeps the "built from a foreign repository" protection intact). */
 export function runningCommit(): { sha: string | null; source: UpdateCheckData["runningShaSource"] } {
   // 1. BUILD_GIT_SHA — injected by start-preview.ts / the deployment runner
   //    into the app process env at boot. Most truthful (the build itself).
   const envSha = process.env.BUILD_GIT_SHA;
-  if (envSha && /^[0-9a-f]{7,40}$/i.test(envSha)) {
+  if (envSha && /^[0-9a-f]{7,40}$/i.test(envSha) && shaInMirror(envSha.toLowerCase())) {
     return { sha: envSha.toLowerCase(), source: "build-env" };
   }
   // 2. Active-release pointer (release-symlink deployments).
   try {
     const active = readActiveRelease();
-    if (active && /^[0-9a-f]{40}$/.test(active.sha)) return { sha: active.sha, source: "active-release" };
+    if (active && /^[0-9a-f]{40}$/.test(active.sha) && shaInMirror(active.sha)) {
+      return { sha: active.sha, source: "active-release" };
+    }
   } catch {
     /* fall through */
   }
