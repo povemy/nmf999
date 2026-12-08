@@ -33,6 +33,7 @@
  *                    preview process and is excluded by pid + cwd.
  */
 import { existsSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
+import { spawn } from "node:child_process";
 import { kill } from "node:process";
 import { deploymentPaths, PROJECT_ROOT, updateCenterConfig } from "./config";
 import { atomicWriteJson, readJsonFile } from "./state";
@@ -201,6 +202,40 @@ export async function stopDevServer(
   return { wasRunning, killedPids, hold };
 }
 
+/** Ensure the dev supervisor (scripts/dev-supervisor.sh — the designed
+ *  keeper of :3002: probes every 10 s, respawns `bun run dev` after two
+ *  failures, revives its watchdog partner, HOLD-AWARE) is alive, spawning it
+ *  detached when missing.
+ *
+ *  AUDIT FIX (2026-12-09, found live): the hold-RELEASE paths previously
+ *  just wrote the hold file and ASSUMED the supervisor pair was running —
+ *  but it is started by an OUT-OF-MACHINE keepalive cron that does not exist
+ *  in every sandbox boot, so a pause→resume cycle left :3002 dark forever
+ *  with the UI promising "back in ~10–30 s". Every release of the dev hold
+ *  now also ensures its keeper exists. The script is single-flight (pidfile
+ *  + liveness check → a live instance is untouched) and hold-aware (refuses
+ *  to respawn :3002 while a hold is active), so spawning it is always safe.
+ *  Sanitized env (env -i) for the same leak reason as the mini-service
+ *  healer: this can run inside the preview process whose environment
+ *  carries PORT=3000 — the supervisor chain must never inherit it. */
+export function ensureDevSupervisor(): void {
+  const script = `${PROJECT_ROOT}/scripts/dev-supervisor.sh`;
+  if (!existsSync(script)) return; // production layouts have no dev supervisor
+  try {
+    const path = process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin";
+    const home = process.env.HOME ?? "/home/z";
+    const deployRoot = process.env.DEPLOYMENT_ROOT ?? "";
+    const cmd =
+      `cd ${PROJECT_ROOT} && nohup env -i ${deployRoot ? `DEPLOYMENT_ROOT="${deployRoot}" ` : ""}` +
+      `PATH="${path}" HOME="${home}" bash scripts/dev-supervisor.sh >> supervisor.log 2>&1 &`;
+    const child = spawn("bash", ["-c", cmd], { stdio: "ignore", detached: true });
+    child.unref();
+  } catch {
+    /* best-effort: a failed spawn just means :3002 relies on the platform's
+     * own boot chain (or a manual resume) — same as the pre-fix behaviour */
+  }
+}
+
 /** Manual release: the supervisor may restart :3002 immediately after. */
 export function resumeDevServer(actorEmail: string, reason: string | null): DevServerHoldRecord {
   const current = readDevServerHold();
@@ -228,6 +263,9 @@ export function resumeDevServer(actorEmail: string, reason: string | null): DevS
         history: [],
       };
   writeDevServerHold(rec);
+  // Release must also ensure the KEEPER exists — otherwise the revival
+  // promise ("back in ~10–30 s") silently depends on an out-of-band cron.
+  ensureDevSupervisor();
   return rec;
 }
 
@@ -262,6 +300,10 @@ export function noteDeploymentOutcomeOnHold(
     releasedAt: new Date().toISOString(),
     releasedBy: null,
   });
+  // Same audit fix as resumeDevServer: the outcome-noted release must ensure
+  // the dev supervisor exists to actually revive :3002 (the runner's finish()
+  // path fires on every terminal status — success, failure and rollback).
+  ensureDevSupervisor();
   return true;
 }
 

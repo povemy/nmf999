@@ -367,9 +367,14 @@ export async function resumePausableServices(requested: PausableId[], actorEmail
   }));
   resumed.push(...released);
   if (auxIds.length > 0) spawnMiniServiceHealer(); // revive even with no prior hold
-  if (requested.includes("dev") && readDevServerHold()?.active) {
+  if (requested.includes("dev")) {
+    // Idempotent: releases the hold when one is active, and ALWAYS ensures
+    // the dev supervisor exists (audit fix 2026-12-09: a resume/start of the
+    // dev server must never depend on an out-of-band keeper being alive —
+    // with the supervisor spawned, a dark :3002 returns in ~20–30 s).
+    const holdWasActive = !!readDevServerHold()?.active;
     resumeDevServer(actorEmail, null);
-    resumed.push("dev");
+    if (holdWasActive) resumed.push("dev");
   }
   return resumed;
 }

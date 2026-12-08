@@ -308,13 +308,22 @@ function DevServerFooter({
   onResumeClick: () => void;
 }) {
   // Offline with NO hold — unexpected (the supervisor should be reviving
-  // it). The tile is red; give the operator the context inline.
+  // it). The tile is red; offer a direct start (the resume path is
+  // idempotent: it spawns the dev supervisor when its keeper is missing).
   if (!hold && !devOnline) {
     return (
-      <p className={`${F_HUD} text-[10.5px] leading-snug text-[#7a99ad]`}>
-        Offline — no hold is active. The dev supervisor should bring it back within ~30 s; if it stays down, check
-        supervisor.log.
-      </p>
+      <>
+        <p className={`${F_HUD} text-[10.5px] leading-snug text-[#8fb0c5]`}>
+          Offline — no hold is active. The dev supervisor normally brings it back within ~30 s; if it stays down, start it
+          now or check supervisor.log.
+        </p>
+        {canDeploy ? (
+          <HudButton size="sm" className="w-full" onClick={onResumeClick} disabled={resuming}>
+            {resuming ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> : <Play className="h-3 w-3" aria-hidden />}
+            {resuming ? "Starting…" : "Start Dev Server"}
+          </HudButton>
+        ) : null}
+      </>
     );
   }
 
