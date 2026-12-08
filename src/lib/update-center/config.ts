@@ -17,7 +17,7 @@
  */
 import { existsSync, mkdirSync } from "node:fs";
 import { execSync } from "node:child_process";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 /**
  * Project root (…/my-project). Resolution order:
@@ -41,7 +41,7 @@ function resolveProjectRoot(): string {
   return "/home/z/my-project";
 }
 
-export const PROJECT_ROOT = resolveProjectRoot();
+export const PROJECT_ROOT = resolve(resolveProjectRoot());
 
 function envStr(key: string, fallback: string): string {
   const v = process.env[key];
@@ -145,9 +145,19 @@ export function updateCenterConfig(): UpdateCenterConfig {
     }
   }
 
-  const deploymentRoot = envStr(
-    "DEPLOYMENT_ROOT",
-    join(PROJECT_ROOT, "..", ".nomofee-deployments")
+  // RESOLVE() IS LOAD-BEARING: the default join(project, "..", root) contains
+  // a ".." segment, and every child path (release dirs → build cwd) inherits
+  // it. Turbopack's "distDirRoot must stay inside the project root" check
+  // compares normalized vs unnormalized prefixes and PANICS on ".." paths —
+  // observed 2026-12-08: the first UI drill (default root) failed its release
+  // build with exactly that panic while the identical code built cleanly in
+  // the selftest's already-clean /tmp roots. Normalizing here (and in
+  // scripts/system-update.sh) makes every derived path lexically clean.
+  const deploymentRoot = resolve(
+    envStr(
+      "DEPLOYMENT_ROOT",
+      join(PROJECT_ROOT, "..", ".nomofee-deployments")
+    )
   );
 
   const rawAdapter = envStr("UPDATE_RESTART_ADAPTER", "");

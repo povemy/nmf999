@@ -31,7 +31,9 @@ PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 export NMF_PROJECT_ROOT="$PROJECT_ROOT"
 
 # Deployment root resolution mirrors src/lib/update-center/config.ts defaults.
-DEPLOYMENT_ROOT="${DEPLOYMENT_ROOT:-$PROJECT_ROOT/../.nomofee-deployments}"
+# readlink -f NORMALIZES (".." segments panic Turbopack's distDirRoot check —
+# see the note in config.ts); -m needs no existing target.
+DEPLOYMENT_ROOT="${DEPLOYMENT_ROOT:-$(readlink -m "$PROJECT_ROOT/../.nomofee-deployments")}"
 LOG_DIR="$DEPLOYMENT_ROOT/logs"
 mkdir -p "$LOG_DIR" 2>/dev/null || true
 chmod 700 "$DEPLOYMENT_ROOT" "$LOG_DIR" 2>/dev/null || true
