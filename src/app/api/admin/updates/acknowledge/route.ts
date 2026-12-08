@@ -3,7 +3,7 @@ import { handle, ok, ApiError, logActivity } from "@/lib/api";
 import { requireCap } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
 import { readBody, reqStr } from "@/app/api/admin/_helpers";
-import { appendHistory, historyFromState, isTerminal, readDeploymentState, readHistory, writeDeploymentState, writeHistory } from "@/lib/update-center/state";
+import { historyFromState, isTerminal, readDeploymentState, readHistory, writeDeploymentState, writeHistory } from "@/lib/update-center/state";
 import type { UpdateAckBody, UpdateAckData } from "@/lib/types/api-contract";
 
 export const dynamic = "force-dynamic";
@@ -26,7 +26,16 @@ export const POST = handle(async (req: NextRequest) => {
     if (!state.acknowledgedAt) {
       state.acknowledgedAt = new Date().toISOString();
       writeDeploymentState(state);
-      appendHistory(historyFromState(state)); // refresh the history row
+      // UPDATE the existing row in place — appending here DUPLICATED the
+      // job's history entry (found while verifying the 2026-12-08 drill:
+      // acknowledging the active-state job added a second row for the same
+      // jobId instead of refreshing the first).
+      const history = readHistory();
+      const row = historyFromState(state);
+      const idx = history.findIndex((h) => h.jobId === jobId);
+      if (idx >= 0) history[idx] = row;
+      else history.unshift(row);
+      writeHistory(history);
     }
   } else {
     // Historical job (already rotated out of the active state file)?
