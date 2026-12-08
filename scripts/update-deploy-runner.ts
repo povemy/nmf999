@@ -20,7 +20,9 @@
  *   7 restarting    — restart adapter (simulate | preview-supervisor |
  *                     systemd | pm2); never the whole machine, never :3002
  *   8 verifying     — app/chat/scheduler health + dev-offline + pointer
- *                     match, retry loop with thresholds; failure → rollback
+ *                     match + SERVED-BUNDLE fingerprint (the document on
+ *                     :3000 must reference the release's static assets);
+ *                     failure → rollback
  *   9 completing    — success bookkeeping only AFTER all checks pass
  *
  * Failure policy: any pre-activation failure → job failed, live untouched.
@@ -38,6 +40,7 @@ import {
   appendFileSync,
   chmodSync,
   copyFileSync,
+  cpSync,
   createWriteStream,
   existsSync,
   mkdirSync,
@@ -336,6 +339,15 @@ async function restartServices(simulated: boolean, phase: "deploy" | "rollback")
     log(`[restart:${phase}] preview stack restart (scripts/preview-supervisor.sh + preview:start)`);
     const stop = await run("bash", ["scripts/preview-supervisor.sh", "stop"], { cwd: projectRoot, timeoutMs: 60_000 });
     if (stop.code !== 0) log(`[restart:${phase}] WARN: preview:stop exited ${stop.code} — continuing with start`);
+    // AUDIT FIX 2026-12-10 ("stale bundle" false-positive deploy): the
+    // preview server serves PROJECT_ROOT/.next-preview — NOT the activated
+    // release dir. Without this sync, a live deploy flipped `current`,
+    // restarted… straight back into the previous checkout build while every
+    // pointer claimed the new commit was live. Sync the ACTIVE release's
+    // build in while the server is stopped; the verifying stage's
+    // served-bundle fingerprint then confirms the bytes actually changed.
+    const sync = syncActiveReleaseBuildToPreview();
+    log(`[restart:${phase}] release-build sync: ${sync.ok ? "OK" : "WARN"} — ${sync.detail}`);
     const start = await run("bun", ["run", "preview:start"], { cwd: projectRoot, timeoutMs: 300_000 });
     if (start.code !== 0) throw new Error(`preview stack restart exited ${start.code}`);
     return;
@@ -359,6 +371,72 @@ async function restartServices(simulated: boolean, phase: "deploy" | "rollback")
     return;
   }
   throw new Error(`unknown restart adapter: ${CFG.restartAdapter}`);
+}
+
+/* --------------------------------------- sandbox preview-bundle sync */
+
+/** SANDBOX ADAPTER FIX (2026-12-10 audit): copy the ACTIVE release's
+ *  `.next-preview` build into PROJECT_ROOT/.next-preview (staging dir +
+ *  atomic rename; the preview server is already STOPPED at this point) so
+ *  the restart serves the release this deployment (or rollback) activated.
+ *  Rollbacks get it for free — they flip `current` back before restarting.
+ *  Failure is logged, not thrown: the verifying stage's served-bundle
+ *  fingerprint is the authority that fails the job honestly. */
+function syncActiveReleaseBuildToPreview(): { ok: boolean; detail: string } {
+  const projectRoot = process.env.NMF_PROJECT_ROOT ?? process.cwd();
+  const current = readCurrentTarget();
+  if (!current) return { ok: false, detail: "no active release pointer — serving the checkout build (pre-deploy fallback)" };
+  const relServer = join(current, ".next-preview", "standalone", "server.js");
+  if (!existsSync(relServer)) return { ok: false, detail: `active release ${current} has no standalone build` };
+  const previewDir = join(projectRoot, ".next-preview");
+  const staging = join(projectRoot, `.next-preview.staging-${JOB_ID}`);
+  const previous = join(projectRoot, ".next-preview.pre-sync");
+  try {
+    rmSync(staging, { recursive: true, force: true });
+    rmSync(previous, { recursive: true, force: true });
+    cpSync(join(current, ".next-preview"), staging, { recursive: true });
+    if (existsSync(previewDir)) renameSync(previewDir, previous);
+    try {
+      renameSync(staging, previewDir);
+    } catch (e) {
+      // swap failed midway — restore the old build rather than leave none
+      if (existsSync(previous) && !existsSync(previewDir)) renameSync(previous, previewDir);
+      throw e;
+    }
+    rmSync(previous, { recursive: true, force: true });
+    return { ok: true, detail: `synced ${current}/.next-preview → project root (atomic swap)` };
+  } catch (e) {
+    rmSync(staging, { recursive: true, force: true });
+    return { ok: false, detail: `sync failed: ${e instanceof Error ? e.message : String(e)}` };
+  }
+}
+
+/** Served-bundle fingerprint (2026-12-10 audit): GET the :3000 document and
+ *  require EVERY /_next/static/… asset it references to exist inside the
+ *  release's standalone static tree. A stale server references hashed
+ *  chunks from the PREVIOUS build — the changed ones are absent from the
+ *  new release — so a stale serve can no longer verify as a success. */
+async function servedBuildIsRelease(releaseDir: string): Promise<{ ok: boolean; detail: string }> {
+  const relStaticRoot = join(releaseDir, ".next-preview", "standalone", ".next-preview", "static");
+  if (!existsSync(relStaticRoot)) return { ok: false, detail: "release static tree missing — cannot fingerprint" };
+  let html: string;
+  try {
+    const res = await fetch("http://127.0.0.1:3000/", { signal: AbortSignal.timeout(5000) });
+    if (!res.ok) return { ok: false, detail: `GET / → HTTP ${res.status}` };
+    html = await res.text();
+  } catch (e) {
+    return { ok: false, detail: `GET / failed: ${e instanceof Error ? e.message : String(e)}` };
+  }
+  const refs = [...new Set([...html.matchAll(/\/_next\/static\/[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*/g)].map((m) => m[0]))];
+  if (refs.length === 0) return { ok: false, detail: "served HTML references no /_next/static assets" };
+  const missing = refs.filter((ref) => !existsSync(join(relStaticRoot, ref.slice("/_next/static/".length))));
+  if (missing.length > 0) {
+    return {
+      ok: false,
+      detail: `served HTML references ${missing.length}/${refs.length} asset(s) missing from the release (stale bundle?) — e.g. ${missing[0]}`,
+    };
+  }
+  return { ok: true, detail: `served bundle matches the release (${refs.length} static refs verified)` };
 }
 
 /* --------------------------------------------------- activation helpers */
@@ -616,17 +694,23 @@ async function main(): Promise<void> {
     const snap = await verificationSnapshot();
     const active = readActiveRelease();
     const pointerOk = simulatedActivation ? true : active?.sha === targetSha;
+    // AUDIT FIX 2026-12-10: pointer match alone proved nothing — the stale
+    // checkout bundle once verified green under a flipped pointer. Fingerprint
+    // the SERVED document against the release build every retry.
+    const bundle = simulatedActivation
+      ? { ok: true as const, detail: "activation simulated (safe mode) — bundle fingerprint skipped" }
+      : await servedBuildIsRelease(releaseDir);
     STATE.verification = { ...snap, activeShaMatches: pointerOk };
     writeDeploymentState(STATE!);
     const devOk = !devRequired || snap.devOffline;
-    const allOk = snap.appHealthy && snap.chatHealthy && snap.schedulerHealthy && devOk && pointerOk;
+    const allOk = snap.appHealthy && snap.chatHealthy && snap.schedulerHealthy && devOk && pointerOk && bundle.ok;
     if (allOk) {
       verified = true;
-      lastDetail = `all production services healthy; dev ${devRequired ? "offline" : "not required"}; active release pointer matches the approved commit`;
+      lastDetail = `all production services healthy; dev ${devRequired ? "offline" : "not required"}; active release pointer matches the approved commit; ${bundle.detail}`;
       break;
     }
     lastDetail =
-      `app=${snap.appHealthy ? "ok" : "DOWN"} chat=${snap.chatHealthy ? "ok" : "DOWN"} scheduler=${snap.schedulerHealthy ? "ok" : "DOWN"} dev=${snap.devOffline ? "offline" : "RUNNING"}${pointerOk ? "" : " pointer=MISMATCH"}`;
+      `app=${snap.appHealthy ? "ok" : "DOWN"} chat=${snap.chatHealthy ? "ok" : "DOWN"} scheduler=${snap.schedulerHealthy ? "ok" : "DOWN"} dev=${snap.devOffline ? "offline" : "RUNNING"}${pointerOk ? "" : " pointer=MISMATCH"}${bundle.ok ? "" : ` bundle=STALE (${bundle.detail})`}`;
     log(`[verify] not healthy yet — ${lastDetail}; retrying in ${CFG.healthIntervalMs / 1000}s`);
     await new Promise((r) => setTimeout(r, CFG.healthIntervalMs));
   }
@@ -703,8 +787,13 @@ async function rollback(failedStage: UpdateStageId): Promise<never> {
     let detail = "";
     while (Date.now() < deadline) {
       const snap = await verificationSnapshot();
-      const healthy = snap.appHealthy && snap.chatHealthy && snap.schedulerHealthy;
-      detail = `app=${snap.appHealthy ? "ok" : "DOWN"} chat=${snap.chatHealthy ? "ok" : "DOWN"} scheduler=${snap.schedulerHealthy ? "ok" : "DOWN"}`;
+      // AUDIT FIX 2026-12-10: the restored bundle must be the one actually
+      // served, not just a healthy (possibly stale) process.
+      const bundle = CFG.safeMode
+        ? { ok: true as const, detail: "safe mode — bundle fingerprint skipped" }
+        : await servedBuildIsRelease(wantRestore.dir);
+      const healthy = snap.appHealthy && snap.chatHealthy && snap.schedulerHealthy && bundle.ok;
+      detail = `app=${snap.appHealthy ? "ok" : "DOWN"} chat=${snap.chatHealthy ? "ok" : "DOWN"} scheduler=${snap.schedulerHealthy ? "ok" : "DOWN"}${bundle.ok ? "" : ` bundle=STALE (${bundle.detail})`}`;
       if (healthy) {
         restored = true;
         break;
