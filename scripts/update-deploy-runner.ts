@@ -100,13 +100,64 @@ try {
   /* best-effort */
 }
 
+/* ---------------------------------------------------- child environment */
+
+/** PASS-THROUGH set for sanitized release-build children. Everything else
+ *  the runner process inherited from the app server is dropped — a release
+ *  build must NEVER depend on the web application's ambient environment
+ *  (2026-12-08 drill: the build child inherited the preview server's full
+ *  env and Turbopack panicked with "distDirRoot must stay inside the project
+ *  root", while every reconstruction with a narrower env compiled the same
+ *  commit in the same release dir — the leaked key set was the only delta).
+ *  Dropped key NAMES are logged (never values) for postmortems. */
+const BUILD_ENV_PASS_THROUGH = new Set([
+  "PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "TERM", "TMPDIR",
+  "SHELL", "USER", "LOGNAME",
+  "http_proxy", "https_proxy", "no_proxy", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY",
+  "SSL_CERT_FILE", "SSL_CERT_DIR", "CURL_CA_BUNDLE", "NODE_EXTRA_CA_CERTS",
+  "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "BUN_INSTALL",
+]);
+
+/** Deterministic env for a command running INSIDE a release directory
+ *  (dependency install, production build): pass-through basics only, the
+ *  release's own node_modules/.bin FIRST on PATH (foreign checkout .bin
+ *  entries from the server's `bun run` chains are stripped so the release's
+ *  toolchain always wins), PWD aligned with cwd, and bun auto-loads the
+ *  release's .env for application config. */
+function cleanBuildEnv(cwd: string): { env: Record<string, string>; dropped: string[] } {
+  const env: Record<string, string> = {};
+  const dropped: string[] = [];
+  for (const [k, v] of Object.entries(process.env)) {
+    if (v === undefined) continue;
+    if (BUILD_ENV_PASS_THROUGH.has(k)) env[k] = v;
+    else dropped.push(k);
+  }
+  const cleanedPath = (env.PATH ?? "")
+    .split(":")
+    .filter((p) => p !== "" && !/node_modules\/\.bin$/.test(p))
+    .join(":");
+  env.PATH = [join(cwd, "node_modules", ".bin"), cleanedPath].filter(Boolean).join(":");
+  env.PWD = cwd;
+  return { env, dropped };
+}
+
+/** Log a sanitized-env decision once per stage (key NAMES only — values are
+ *  never written). */
+function logSanitizedEnv(cwd: string, stage: string): Record<string, string> {
+  const { env, dropped } = cleanBuildEnv(cwd);
+  log(`[${stage}] sanitized build env: kept ${Object.keys(env).length} pass-through keys, dropped ${dropped.length} inherited (${dropped.slice(0, 20).join(",")}${dropped.length > 20 ? ",…" : ""})`);
+  return env;
+}
+
 /** Stream a child process; stdout+stderr append to the job log. Resolves
- *  {code} — never throws except on spawn failure. Timeout kills the child. */
+ *  {code} — never throws except on spawn failure. Timeout kills the child.
+ *  opts.env REPLACES the inherited environment entirely (the deps/build
+ *  stages pass a sanitized env; other stages keep the ambient one). */
 function run(cmd: string, args: string[], opts: { cwd: string; timeoutMs: number; env?: Record<string, string> }): Promise<{ code: number | null; timedOut: boolean }> {
   return new Promise((resolve, reject) => {
     log(`$ ${redactUrl(cmd)} ${redactUrl(args.join(" "))}`);
     const out = createWriteStream(LOG_FILE, { flags: "a" });
-    const child = spawn(cmd, args, { cwd: opts.cwd, env: { ...process.env, ...(opts.env ?? {}) }, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(cmd, args, { cwd: opts.cwd, env: opts.env ?? { ...process.env }, stdio: ["ignore", "pipe", "pipe"] });
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = true;
@@ -376,15 +427,16 @@ async function main(): Promise<void> {
   stageStart("dependencies", "Installing dependencies (frozen lockfile)");
   try {
     if (SIM_FAIL === "dependencies") throw new Error("simulated dependency failure (UPDATE_SIMULATE_FAILURE)");
+    const depsEnv = logSanitizedEnv(releaseDir, "dependencies");
     let r: { code: number | null; timedOut: boolean };
     if (existsSync(join(releaseDir, "bun.lock"))) {
-      r = await run("bun", ["install", "--frozen-lockfile"], { cwd: releaseDir, timeoutMs: 15 * 60_000 });
+      r = await run("bun", ["install", "--frozen-lockfile"], { cwd: releaseDir, timeoutMs: 15 * 60_000, env: depsEnv });
     } else if (existsSync(join(releaseDir, "package-lock.json"))) {
-      r = await run("npm", ["ci", "--no-audit", "--no-fund"], { cwd: releaseDir, timeoutMs: 20 * 60_000 });
+      r = await run("npm", ["ci", "--no-audit", "--no-fund"], { cwd: releaseDir, timeoutMs: 20 * 60_000, env: depsEnv });
     } else if (existsSync(join(releaseDir, "pnpm-lock.yaml"))) {
-      r = await run("pnpm", ["install", "--frozen-lockfile"], { cwd: releaseDir, timeoutMs: 20 * 60_000 });
+      r = await run("pnpm", ["install", "--frozen-lockfile"], { cwd: releaseDir, timeoutMs: 20 * 60_000, env: depsEnv });
     } else if (existsSync(join(releaseDir, "yarn.lock"))) {
-      r = await run("yarn", ["install", "--immutable"], { cwd: releaseDir, timeoutMs: 20 * 60_000 });
+      r = await run("yarn", ["install", "--immutable"], { cwd: releaseDir, timeoutMs: 20 * 60_000, env: depsEnv });
     } else {
       throw new Error("no recognized lockfile in the release (bun.lock / package-lock.json / pnpm-lock.yaml / yarn.lock)");
     }
@@ -401,8 +453,11 @@ async function main(): Promise<void> {
   try {
     if (SIM_FAIL === "building") throw new Error("simulated build failure (UPDATE_SIMULATE_FAILURE)");
     // NOMOFEE's production build (standalone preview bundle). A different
-    // project shape would fall back to its "build" script.
-    const r = await run("bun", ["run", "build:preview"], { cwd: releaseDir, timeoutMs: 25 * 60_000 });
+    // project shape would fall back to its "build" script. SANITIZED ENV:
+    // the app server's ambient env must not leak into the release build
+    // (2026-12-08 drill postmortem — see cleanBuildEnv).
+    const buildEnv = logSanitizedEnv(releaseDir, "building");
+    const r = await run("bun", ["run", "build:preview"], { cwd: releaseDir, timeoutMs: 25 * 60_000, env: buildEnv });
     if (r.timedOut) throw new Error("build timed out");
     if (r.code !== 0) throw new Error(`build exited with code ${r.code}`);
     if (!existsSync(join(releaseDir, ".next-preview", "standalone", "server.js"))) {
