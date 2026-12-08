@@ -316,6 +316,21 @@ async function main(): Promise<number> {
   const defaultRootExisted = existsSync(defaultRoot);
 
   await preflightLiveServices();
+  // Memory heads-up (S5–S7 each run a full production build: Turbopack
+  // compile + tsc peak ≈ 2.5–3 GB. Run 3 on the 3.9 GB sandbox OOM-killed
+  // S5's tsc mid-suite with the whole stack resident — a warning, not a
+  // gate: the operator decides (stop the dev server for headroom).
+  try {
+    const meminfo = readFileSync("/proc/meminfo", "utf8");
+    const availMb = Math.round(Number(/MemAvailable:\s+(\d+) kB/.exec(meminfo)?.[1] ?? 0) / 1024);
+    if (availMb < 2600) {
+      say(`WARNING: only ${availMb} MB available — S5/S6/S7 build full releases and may hit the OOM killer. Consider stopping the dev server (:3002) for headroom.`);
+    } else {
+      say(`memory: ${availMb} MB available (S5–S7 need ~2.5–3 GB at build peak)`);
+    }
+  } catch {
+    /* non-Linux — skip */
+  }
   const { targetSha, previousSha } = makeFakeRemote();
   say(`target commit:  ${targetSha.slice(0, 7)} (fake-remote main)`);
   say(`previous seed:  ${previousSha.slice(0, 7)} (main~1 — the "previous release")`);
@@ -408,6 +423,11 @@ async function main(): Promise<number> {
   // The drill must never have touched the default deployment root (see the
   // pre-run snapshot in main() for why its mere existence is NOT a violation
   // — /api/admin/updates/check legitimately creates it on first admin use).
+  // NOTE: match the JOB-ID pattern, not the bare word "selftest" — the word
+  // legitimately appears in commit MESSAGES (e.g. "selftest isolation
+  // false-positive fix…") inside the frozen changelog of real deployments'
+  // state files (run 3, 2026-12-08: a genuine drill's changelog tripped it).
+  const SELFTEST_JOB_RE = /job-selftest-[a-z0-9-]+/;
   const drillLeak = ((): string | null => {
     if (!defaultRootExisted && existsSync(defaultRoot)) {
       return `the default deployment root ${defaultRoot} was created during the drill`;
@@ -416,19 +436,19 @@ async function main(): Promise<number> {
     // Any drill job id inside the default root = leakage.
     try {
       const stateFile = join(defaultRoot, "state", "update-state.json");
-      if (existsSync(stateFile) && readFileSync(stateFile, "utf8").includes("selftest")) {
+      if (existsSync(stateFile) && SELFTEST_JOB_RE.test(readFileSync(stateFile, "utf8"))) {
         return "default-root update-state.json references a selftest job";
       }
       const historyFile = join(defaultRoot, "state", "update-history.json");
-      if (existsSync(historyFile) && readFileSync(historyFile, "utf8").includes("selftest")) {
+      if (existsSync(historyFile) && SELFTEST_JOB_RE.test(readFileSync(historyFile, "utf8"))) {
         return "default-root update-history.json references a selftest job";
       }
       const logsDir = join(defaultRoot, "logs");
-      if (existsSync(logsDir) && (readdirSync(logsDir) as string[]).some((f) => f.includes("selftest"))) {
+      if (existsSync(logsDir) && (readdirSync(logsDir) as string[]).some((f) => f.includes("job-selftest-"))) {
         return "default-root logs/ contains a selftest job log";
       }
       const releasesDir = join(defaultRoot, "releases");
-      if (existsSync(releasesDir) && (readdirSync(releasesDir) as string[]).some((f) => f.includes("selftest"))) {
+      if (existsSync(releasesDir) && (readdirSync(releasesDir) as string[]).some((f) => f.includes("job-selftest-"))) {
         return "default-root releases/ contains a selftest artifact";
       }
     } catch {

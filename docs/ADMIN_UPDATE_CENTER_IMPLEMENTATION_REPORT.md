@@ -3,7 +3,7 @@
 **Project:** NOMOFEE marketplace (Next.js 16 / Bun / PostgreSQL-Supabase)
 **Module:** System Update Center — GitHub update review, safe deployment, health verification, automatic rollback
 **Report date:** 2026-12-08
-**Commits:** `953da8d` / `b1ae56a` (implementation), `17dae5f` (wiring + hardening + selftest), plus this session's audit-log accuracy fix
+**Commits:** `953da8d` / `b1ae56a` (implementation), `17dae5f` (wiring + hardening + selftest), `9c9b9f5` / `5fc2047` / `c5e710e` / `15bce55` (drill-discovered fixes: selftest isolation guard, path normalization, sanitized build env, acknowledge history dedupe)
 
 ---
 
@@ -238,11 +238,22 @@ Post-deployment verification additionally requires the active-release pointer to
 
 Per scenario the suite asserts: final status, failed stage, per-stage statuses, rollback outcome, history entry, **lock released**, sanitized log (no `ghp_` tokens, no unredacted credential URLs, no `/home/<user>/` paths; malformed job ids rejected), backup + standalone-build artifacts for post-build scenarios, seeded previous release retained, and that safe mode **never flipped** the active-release pointer. S5–S7 perform real frozen installs and real production builds (~1–2 min each). The suite also hard-fails if the default deployment root was touched (isolation guarantee).
 
-**B. Browser verification** — admin superadmin view (service board, update check, changelog, deploy dialog, history), moderator view (read-only), and unauthenticated access (redirected/401). Performed with the agent-browser at desktop + mobile widths.
+**B. Live UI drills through the real API (2026-12-08 01:42–02:06 UTC)** — four end-to-end deployments triggered from the Admin Update Center UI / install endpoint against the **real GitHub remote** (network fetch), each fetching, installing and building a real release in the default deployment root, in safe mode. This series is what production usage will look like, and it caught three real bugs the hermetic suite could not:
 
-**C. Lint / typecheck / production build** — `bun run lint` (0 errors), `build:preview` clean, preview bounced and re-verified.
+| Drill | Target | Outcome | Found → fixed |
+|---|---|---|---|
+| 1 | `9c9b9f5` | `failed` @ building | Turbopack `distDirRoot` panic — the default deployment-root path carried a `..` segment (the selftest's clean `/tmp` roots never hit it). Fix: `resolve()` the root everywhere (`5fc2047`) |
+| 2 | `5fc2047` | `failed` @ building | Same panic with clean paths — the standalone app server injects `__NEXT_PRIVATE_STANDALONE_CONFIG` into its own runtime env (invisible to `/proc/environ`, hence to every reconstruction); it leaked into the release build child via the runner's `{...process.env}` spread and broke Turbopack's root inference. Fix: dependency-install and build children now run with a **sanitized deterministic env** (pass-through basics only; dropped key names logged; `c5e710e`) |
+| 3 | `c5e710e` | `failed` @ building | Compile passed, TypeScript check OOM-killed (kernel kill at ~1.5 GB `next-build` RSS with the sandbox stack resident) — a genuine 3.9 GB-box memory-ceiling finding |
+| 4 | `c5e710e` | **`succeeded`** | All 9 stages in 77 s with the dev server's memory freed during the build; verification all green (app/chat/scheduler healthy, dev offline, active SHA match) |
 
-**D. Not performed** (explicitly): live GitHub fetch over the network from the check endpoint, live-mode activation (real `current` flip with services booting from it), systemd/pm2 adapter execution, a real production deployment, and rollback in live mode. These require the VPS configuration in the companion guide and administrator approval.
+Verified live during the series: failure screens with stage/reason ("live application untouched" — the marketplace never went down through any failed drill), the deploy confirmation dialog (exact SHA, services, downtime, safe-mode notice), the changelog with file stats and GitHub links, the CSRF gate (a cookie-bearing POST without browser origin attribution is refused `403 CSRF_REJECTED`), the success screen on a **fresh page load** (refresh-resume contract), the deployment history table (all four drills recorded, newest first), and the acknowledge flow — which exposed a fourth bug: acknowledging the active-state job **duplicated its history row**; fixed to update in place (`15bce55`).
+
+**C. Browser verification** — admin (superadmin/ops) view: service board, update check, changelog, deploy dialog, progress, success/failure screens, history, acknowledge; moderator view: read-only (no deploy/acknowledge controls rendered); unauthenticated: every endpoint refuses (`401 UNAUTHORIZED`). MFA gate verified end-to-end: an un-enrolled ops account is locked out of admin functions, guided through TOTP enrollment, and the privileged surface unlocks only after a confirmed enrollment + code sign-in.
+
+**D. Lint / typecheck / production build** — `bun run lint` 0 errors after every change; `build:preview` clean; preview bounced and re-verified after each fix.
+
+**E. Not performed** (explicitly): live-mode activation (real `current` flip with services booting from it), systemd/pm2 adapter execution, a real production deployment, and rollback in live mode. These require the VPS configuration in the companion guide and administrator approval. (The drills did exercise the real GitHub network fetch, real frozen install, real full production build including type checking, and the real health-verification probes.)
 
 ---
 
@@ -267,22 +278,38 @@ PASS  S7 clean safe-mode deployment (real build + simulated activation) — succ
 - Cross-scenario invariants held: every terminal status released the lock; no scenario deleted the seeded previous (last known-good) release; sanitized logs contained no credential patterns or home paths; `readJobLog` rejected malformed job ids (`../evil`, uppercase); safe mode never flipped the active-release pointer; the isolated roots were cleaned up afterwards.
 - Isolation note (fixed this session): the suite's final guard originally failed as a false positive — the *default* deployment root had been created by a legitimate `/api/admin/updates/check` call from a restored browser session (mirror clone only, no job artifacts). The guard now snapshots the default root before the run and fails only if the drill **created** it or left any selftest job inside it. Both runs (pre-fix 01:22, post-fix 01:29) passed all seven scenarios.
 
-**Reproduction:** `bun scripts/readiness/update-center-selftest.ts` (add `--keep` to inspect the isolated root; requires the local stack on :3000/:3003/:3005 for the S5–S7 read-only probes).
+**Live UI drill results (2026-12-08, default deployment root, real GitHub fetch, safe mode):**
 
-**Browser verification results:** see §14-B — all passed (service board live-probed, moderator saw no deploy controls, unauthenticated requests rejected by the API).
+```
+job-mxe1bj1x  9c9b9f5  failed      @ building  (9s)   → Turbopack distDirRoot panic (unnormalized root path)
+job-mxe1hvj9  5fc2047  failed      @ building  (9s)   → same panic (server-env leak: __NEXT_PRIVATE_STANDALONE_CONFIG)
+job-mxe21i6z  c5e710e  failed      @ building  (50s)  → TypeScript check OOM-killed (3.9 GB box, stack resident)
+job-mxe25v8g  c5e710e  SUCCEEDED   all 9 stages (77s) → verification: app ✓ chat ✓ scheduler ✓ dev offline ✓ SHA match ✓
+```
+
+Every failure left the live marketplace untouched and was reported honestly on the failure screen; the fourth drill completed the full approve → fetch → install → build → backup → activate (simulated) → restart (simulated) → verify → succeed path, and the success screen + history + acknowledge were verified in the browser on a fresh page load.
+
+**Regression re-run after the drill-discovered fixes (2026-12-08 02:17–02:22 UTC, sanitized-env runner, exit code 0): 7/7 scenarios passed** — S1 0s / S2 0s / S3 2s / S4 7s / S5 `failed_rolled_back` 75s / S6 `rollback_failed` 79s / S7 `succeeded` 78s, isolation guard clean, isolated roots cleaned up. (An intermediate run 3 had S5's build OOM-killed at the TypeScript step — the documented 3.9 GB-box memory edge, not a code fault: S6/S7 built fully in the same run, and run 4 with the dev server stopped for headroom passed everything. That run also tripped the isolation guard's naive `selftest` substring match against a *real* drill's changelog commit messages — the guard now matches the `job-selftest-` id pattern, and warns when available memory is under ~2.6 GB.)
+
+The acknowledge flow was re-verified on the fixed route after a preview rebuild: acknowledging the successful drill cleared the banner, kept all four history rows (no duplicate), and marked the job `acked` — history preserved, notification cleared.
+
+**Reproduction:** `bun scripts/readiness/update-center-selftest.ts` (add `--keep` to inspect the isolated root; requires the local stack on :3000/:3003/:3005 for the S5–S7 read-only probes, and ~2.5–3 GB free memory at build peak). The live drill is reproducible from the admin UI (System → Update Center) with safe mode on.
+
+**Browser verification results:** see §14-C — all passed (service board live-probed, moderator saw no deploy controls, unauthenticated requests rejected by the API, MFA gate enforced end-to-end).
 
 ---
 
 ## 16. Known Limitations
 
-1. **Safe mode is the tested posture.** Activation, restarts and rollback restarts are simulated in safe mode; the live-mode code paths exist but have not been executed against real services.
-2. **Sandbox preview does not boot from `current`.** :3000 serves from the checkout's `.next-preview`. On the VPS the service manager must run the app from `<DEPLOYMENT_ROOT>/current` for a release flip to take effect (setup guide §F). Without that wiring, a live-mode "success" would flip a pointer nothing serves from — which is exactly why safe mode is the default.
-3. **Chat/scheduler run from the shared checkout in the sandbox.** Their restarts via the `preview-supervisor` adapter restart :3000's stack; systemd/pm2 adapters (VPS) restart all three from their units.
-4. **No database snapshot/restore.** Rollback restores application code only; forward-compatible migrations are a hard prerequisite (§10).
-5. **Single-server design.** The runner assumes the app, services and deployment root share one host (true for the target VPS). Multi-machine deployment is out of scope.
-6. **`bun` runtime assumed on the VPS** for the runner and frozen installs (npm/pnpm/yarn supported for the install stage, but the orchestrator itself is a bun script).
-7. **Scheduler heartbeat freshness (90 s)** assumes the 30 s cadence; a deliberately idled scheduler reports *degraded* until ticks resume.
-8. **History is bounded at 50 entries**; the ActivityLog retains the full audit trail.
+1. **Safe mode is the tested posture.** Activation, restarts and rollback restarts are simulated in safe mode; the live-mode code paths exist but have not been executed against real services. (Everything up to and including activation — real GitHub fetch, frozen install, full production build, backup, health verification — HAS run end-to-end through the real API; see §14-B/§15.)
+2. **Build-memory ceiling on this sandbox (3.9 GB).** A full release build (Turbopack compile + TypeScript check) peaks near the box's limit with the whole stack resident; drill 3 was OOM-killed at the type-check step. On the VPS, size accordingly (≥4 GB free at build time) or schedule builds while the dev server is stopped.
+3. **Sandbox preview does not boot from `current`.** :3000 serves from the checkout's `.next-preview`. On the VPS the service manager must run the app from `<DEPLOYMENT_ROOT>/current` for a release flip to take effect (setup guide §F). Without that wiring, a live-mode "success" would flip a pointer nothing serves from — which is exactly why safe mode is the default.
+4. **Chat/scheduler run from the shared checkout in the sandbox.** Their restarts via the `preview-supervisor` adapter restart :3000's stack; systemd/pm2 adapters (VPS) restart all three from their units.
+5. **No database snapshot/restore.** Rollback restores application code only; forward-compatible migrations are a hard prerequisite (§10).
+6. **Single-server design.** The runner assumes the app, services and deployment root share one host (true for the target VPS). Multi-machine deployment is out of scope.
+7. **`bun` runtime assumed on the VPS** for the runner and frozen installs (npm/pnpm/yarn supported for the install stage, but the orchestrator itself is a bun script).
+8. **Scheduler heartbeat freshness (90 s)** assumes the 30 s cadence; a deliberately idled scheduler reports *degraded* until ticks resume.
+9. **History is bounded at 50 entries**; the ActivityLog retains the full audit trail.
 
 ---
 
@@ -322,6 +349,13 @@ PASS  S7 clean safe-mode deployment (real build + simulated activation) — succ
 - `src/lib/types/api-contract.ts` — +214 lines of Update Center types
 - `scripts/start-preview.ts` — `BUILD_GIT_SHA` injection (running-commit truth)
 - `.env.example` — documented configuration section (all optional, commented defaults)
+
+**Fixed during the live drill series (2026-12-08)**
+- `src/lib/update-center/config.ts` + `scripts/system-update.sh` — deployment-root path normalization (Turbopack panics on `..`-laden build cwd paths)
+- `scripts/update-deploy-runner.ts` — sanitized deterministic env for dependency-install/build children (the standalone server's runtime env — incl. `__NEXT_PRIVATE_STANDALONE_CONFIG` — must never leak into a release build); dropped key names logged, release `node_modules/.bin` first on PATH
+- `src/app/api/admin/updates/acknowledge/route.ts` — acknowledging the active-state job updates its history row in place (was duplicating it)
+- `src/app/api/admin/updates/install/route.ts` — audit row records the real safe-mode posture
+- `scripts/readiness/update-center-selftest.ts` — isolation guard snapshots the default root pre-run (existence alone is not leakage — the check endpoint legitimately mirror-clones on first admin use)
 
 ---
 
