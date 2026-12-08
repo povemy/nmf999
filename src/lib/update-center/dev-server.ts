@@ -1,0 +1,289 @@
+/**
+ * update-center/dev-server.ts — dev-server (:3002) hold with an operator
+ * REASON, plus the forcible (but scoped) stop of the dev pipeline.
+ *
+ * WHY: release builds (Turbopack + tsc) peak at ~2.5–3 GB. On the 4 GB
+ * sandbox with the whole stack resident, a deployment build is OOM-killed
+ * (exit 137, observed 2026-12-08 job-mxe2zign). Stopping the dev server
+ * frees ~1 GB of headroom — but the dev supervisor
+ * (scripts/dev-supervisor.sh) probes :3002 every 10 s and respawns it after
+ * two failures, so a naive kill is undone in ≤ 20 s. The HOLD is the
+ * contract between the Update Center and the supervisor:
+ *
+ *   • stop  — record { reason, requestedBy, requestedAt } in
+ *             <deployment-root>/state/dev-server-hold.json FIRST, then kill
+ *             the dev pipeline. The supervisor reads the file every cycle
+ *             and refuses to respawn while `"active": true` (it also KILLS a
+ *             dev server that starts during a hold — self-healing).
+ *   • hold  — stays active across supervisor/watchdog restarts and platform
+ *             reboots (the deployment root lives outside the project tree).
+ *   • release — EITHER the deployment runner notes its terminal outcome
+ *             (success or failure — "the deployment success/failed noted")
+ *             on the hold, OR an admin resumes manually. The supervisor
+ *             then brings :3002 back on its next cycle (fast: it respawns
+ *             immediately on the active→released transition).
+ *
+ * KILL SAFETY (verified 2026-12-08 process topology):
+ *   dev pipeline   — bash -c "…next dev -H 127.0.0.1 -p …" / node …/next
+ *                    dev / next-server, ALL with cwd == PROJECT_ROOT.
+ *   preview :3000  — next-server with cwd == PROJECT_ROOT/.next-preview/
+ *                    standalone (Next's standalone server.js chdirs to its
+ *                    own directory) — NEVER matched by the cwd-scoped
+ *                    patterns below. The API route itself runs inside that
+ *                    preview process and is excluded by pid + cwd.
+ */
+import { existsSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
+import { kill } from "node:process";
+import { deploymentPaths, PROJECT_ROOT, updateCenterConfig } from "./config";
+import { atomicWriteJson, readJsonFile } from "./state";
+import type { DevServerHoldStatus } from "../types/api-contract";
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** Cmdline fragments that identify the dev pipeline. Deliberately NARROW:
+ *  killing the `bash -c "… && next dev …"` wrapper cancels the remaining
+ *  boot-chain steps (ensure-env etc. are `&&`-chained), so the transient
+ *  ensure-* members never need to match — and can never collide with a
+ *  concurrently running `bun run preview:start` chain. Every match is
+ *  additionally cwd-scoped to PROJECT_ROOT. */
+const DEV_PIPELINE_MARKERS = [
+  "next dev -H 127.0.0.1 -p", // the bash -c boot wrapper AND the node process
+  "next-server", // dev next-server child (preview's cwd differs — see header)
+  "bun run dev", // bun parent of the wrapper, when it still waits
+];
+
+export interface DevServerHoldRecord extends DevServerHoldStatus {
+  /** Bounded audit trail of superseded holds (newest first, max 10). */
+  history: DevServerHoldStatus[];
+}
+
+const HISTORY_LIMIT = 10;
+
+function holdFile(): string {
+  return deploymentPaths(updateCenterConfig()).devServerHoldFile;
+}
+
+export function readDevServerHold(): DevServerHoldRecord | null {
+  return readJsonFile<DevServerHoldRecord>(holdFile());
+}
+
+function writeDevServerHold(rec: DevServerHoldRecord): void {
+  atomicWriteJson(holdFile(), rec);
+}
+
+/** Record → API shape (audit history stays server-side). */
+export function toApiHold(rec: DevServerHoldRecord | null): DevServerHoldStatus | null {
+  if (!rec) return null;
+  const { history: _history, ...api } = rec;
+  return api;
+}
+
+function archiveCurrent(current: DevServerHoldRecord | null): DevServerHoldStatus[] {
+  if (!current) return [];
+  const { history: _h, ...prev } = current;
+  return [prev, ...(_h ?? [])].slice(0, HISTORY_LIMIT);
+}
+
+/* --------------------------------------------------------- process control */
+
+interface ProcInfo {
+  pid: number;
+  cmdline: string;
+}
+
+/** List dev-pipeline processes: cwd MUST be exactly PROJECT_ROOT and the
+ *  cmdline must contain one of the markers. The preview server (:3000, cwd
+ *  = .next-preview/standalone), the preview supervisor, chat/scheduler
+ *  mini-services (different cwd) and this API process itself can never
+ *  match. */
+export function listDevPipelinePids(): ProcInfo[] {
+  const found: ProcInfo[] = [];
+  let entries: string[];
+  try {
+    entries = readdirSync("/proc");
+  } catch {
+    return found; // non-Linux — nothing to kill
+  }
+  for (const entry of entries) {
+    if (!/^\d+$/.test(entry)) continue;
+    const pid = Number(entry);
+    if (pid === process.pid) continue; // never self
+    let cwd: string | null = null;
+    let cmdline = "";
+    try {
+      cwd = readlinkSync(`/proc/${pid}/cwd`);
+      cmdline = readFileSync(`/proc/${pid}/cmdline`, "utf8").replace(/\0/g, " ").trim();
+    } catch {
+      continue; // process exited between readdir and read — ignore
+    }
+    if (cwd !== PROJECT_ROOT || cmdline === "") continue;
+    if (DEV_PIPELINE_MARKERS.some((m) => cmdline.includes(m))) {
+      found.push({ pid, cmdline });
+    }
+  }
+  return found;
+}
+
+/** True when something is listening on the dev port (127.0.0.1:3002). */
+export async function devPortListening(): Promise<boolean> {
+  const { connect } = await import("node:net");
+  return new Promise((resolve) => {
+    const sock = connect({ host: "127.0.0.1", port: 3002 });
+    const done = (v: boolean) => {
+      sock.destroy();
+      resolve(v);
+    };
+    sock.setTimeout(1200, () => done(false));
+    sock.on("connect", () => done(true));
+    sock.on("error", () => done(false));
+  });
+}
+
+/**
+ * Record the hold (reason + actor) and forcibly stop the dev pipeline.
+ * The hold is written BEFORE any signal so the supervisor can never race a
+ * respawn in the kill window. Returns what happened for the audit log.
+ */
+export async function stopDevServer(
+  actorEmail: string,
+  reason: string
+): Promise<{ wasRunning: boolean; killedPids: number[]; hold: DevServerHoldRecord }> {
+  const current = readDevServerHold();
+  const now = new Date().toISOString();
+
+  // Link an in-flight deployment job (the hold is released by ITS outcome).
+  let jobId: string | null = null;
+  try {
+    const state = readJsonFile<{ jobId: string; status: string }>(
+      deploymentPaths(updateCenterConfig()).stateFile
+    );
+    const TERMINAL = ["succeeded", "failed", "failed_rolled_back", "rollback_failed", "cancelled"];
+    if (state && !TERMINAL.includes(state.status)) jobId = state.jobId;
+  } catch {
+    /* no active job */
+  }
+
+  const hold: DevServerHoldRecord = {
+    active: true,
+    reason,
+    requestedBy: actorEmail,
+    requestedAt: now,
+    jobId,
+    deploymentOutcome: null,
+    releaseKind: null,
+    releasedAt: null,
+    releasedBy: null,
+    history: archiveCurrent(current),
+  };
+  writeDevServerHold(hold);
+
+  // Forcible stop (SIGTERM, then SIGKILL for survivors).
+  const killedPids: number[] = [];
+  const wasRunning = (await devPortListening()) || listDevPipelinePids().length > 0;
+  if (wasRunning) {
+    for (const round of ["SIGTERM", "SIGKILL"] as const) {
+      for (const proc of listDevPipelinePids()) {
+        try {
+          kill(proc.pid, round);
+          if (!killedPids.includes(proc.pid)) killedPids.push(proc.pid);
+        } catch {
+          /* already gone */
+        }
+      }
+      await sleep(round === "SIGTERM" ? 1500 : 400);
+    }
+  }
+  return { wasRunning, killedPids, hold };
+}
+
+/** Manual release: the supervisor may restart :3002 immediately after. */
+export function resumeDevServer(actorEmail: string, reason: string | null): DevServerHoldRecord {
+  const current = readDevServerHold();
+  const now = new Date().toISOString();
+  const rec: DevServerHoldRecord = current
+    ? {
+        ...current,
+        active: false,
+        releaseKind: "manual-resume",
+        releasedAt: now,
+        releasedBy: actorEmail,
+        reason: reason ?? current.reason,
+        history: current.history ?? [],
+      }
+    : {
+        active: false,
+        reason,
+        requestedBy: null,
+        requestedAt: null,
+        jobId: null,
+        deploymentOutcome: null,
+        releaseKind: "manual-resume",
+        releasedAt: now,
+        releasedBy: actorEmail,
+        history: [],
+      };
+  writeDevServerHold(rec);
+  return rec;
+}
+
+/** Stamp the active job onto a live hold (called at deployment creation so
+ *  the UI can show "held for job-…"). No-op when no hold is active. */
+export function linkHoldToJob(jobId: string): void {
+  const current = readDevServerHold();
+  if (!current || !current.active || current.deploymentOutcome) return;
+  if (current.jobId === jobId) return;
+  writeDevServerHold({ ...current, jobId });
+}
+
+/**
+ * The deployment runner's terminal hook: note the job's OUTCOME on the
+ * active hold and release it — the supervisor then restarts :3002. This is
+ * the "will not restart until the deployment success/failed noted"
+ * contract. Returns true when a hold was released.
+ */
+export function noteDeploymentOutcomeOnHold(
+  jobId: string,
+  status: string,
+  targetShortSha: string
+): boolean {
+  const current = readDevServerHold();
+  if (!current || !current.active || current.deploymentOutcome) return false;
+  writeDevServerHold({
+    ...current,
+    active: false,
+    jobId: current.jobId ?? jobId,
+    deploymentOutcome: { jobId, status, targetShortSha, notedAt: new Date().toISOString() },
+    releaseKind: "deployment-outcome",
+    releasedAt: new Date().toISOString(),
+    releasedBy: null,
+  });
+  return true;
+}
+
+/* ------------------------------------------------------------------ memory */
+
+/** Linux memory snapshot (release builds need ~2.6 GB free at peak). */
+export function memorySnapshot(): { availableMb: number; totalMb: number } | null {
+  try {
+    const meminfo = readFileSync("/proc/meminfo", "utf8");
+    const avail = Number(/MemAvailable:\s+(\d+) kB/.exec(meminfo)?.[1] ?? NaN);
+    const total = Number(/MemTotal:\s+(\d+) kB/.exec(meminfo)?.[1] ?? NaN);
+    if (!Number.isFinite(avail) || !Number.isFinite(total)) return null;
+    return { availableMb: Math.round(avail / 1024), totalMb: Math.round(total / 1024) };
+  } catch {
+    return null; // non-Linux
+  }
+}
+
+/** Guard used by the stop route: a well-formed reason. */
+export function validHoldReason(reason: string): string | null {
+  const trimmed = (reason ?? "").trim();
+  if (trimmed.length < 8) return "Provide a reason of at least 8 characters — the system records why the dev server was stopped.";
+  if (trimmed.length > 500) return "Keep the reason under 500 characters.";
+  return null;
+}
+
+/** File-existence probe (used by smoke checks; harmless otherwise). */
+export function holdFileExists(): boolean {
+  return existsSync(holdFile());
+}

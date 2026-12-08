@@ -8312,10 +8312,43 @@ export interface UpdateServiceStatus {
   warning?: string;
 }
 
+/** Why the dev server (:3002) is deliberately stopped (Update Center
+ *  "Stop Dev Server" action). The supervisor refuses to restart :3002 while
+ *  the hold is ACTIVE; the hold is released when a deployment job reaches a
+ *  terminal outcome (success or failure noted) or by a manual resume. */
+export interface DevServerHoldStatus {
+  /** True while :3002 must stay down (supervisor-enforced). */
+  active: boolean;
+  /** The operator's statement of WHY it was stopped (required, 8–500 chars). */
+  reason: string | null;
+  /** Admin email that requested the stop. */
+  requestedBy: string | null;
+  requestedAt: string | null;
+  /** Deployment job the hold is linked to (set when a job was active or
+   *  started while held; the runner notes its terminal outcome here). */
+  jobId: string | null;
+  /** Terminal outcome of the linked deployment (once noted, the hold is
+   *  released and the supervisor may restart :3002). */
+  deploymentOutcome: {
+    jobId: string;
+    status: string;
+    targetShortSha: string;
+    notedAt: string;
+  } | null;
+  /** How the hold ended: "deployment-outcome" | "manual-resume" | null. */
+  releaseKind: "deployment-outcome" | "manual-resume" | null;
+  releasedAt: string | null;
+  releasedBy: string | null;
+}
+
 /** GET /api/admin/system/services — light service monitor payload. */
 export interface UpdateServicesData {
   services: UpdateServiceStatus[];
   checkedAt: string;
+  /** Current dev-server hold record (null when never stopped deliberately). */
+  devServerHold?: DevServerHoldStatus | null;
+  /** Linux memory snapshot — release builds need ~2.6 GB free at peak. */
+  memory?: { availableMb: number; totalMb: number } | null;
   /** True when every PRODUCTION service (app, chat, scheduler) is healthy. */
   productionHealthy: boolean;
 }

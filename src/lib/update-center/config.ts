@@ -202,6 +202,10 @@ export function deploymentPaths(cfg: UpdateCenterConfig) {
     state: join(root, "state"),
     stateFile: join(root, "state", "update-state.json"),
     historyFile: join(root, "state", "update-history.json"),
+    /** Dev-server hold: WHY :3002 was deliberately stopped and when the
+     *  deployment outcome released the hold (read by scripts/dev-supervisor.sh
+     *  every probe cycle — keep the JSON flat and grep-friendly). */
+    devServerHoldFile: join(root, "state", "dev-server-hold.json"),
     activeReleaseFile: join(root, "state", "active-release.json"),
     lockDir: join(root, "state", "deployment.lock"),
     backups: join(root, "state", "deployment-backups"),

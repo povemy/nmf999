@@ -25,7 +25,7 @@
 // the failure as an auth error. The active job id is persisted in
 // localStorage; a page refresh resumes monitoring from server state.
 // ============================================================================
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
   AlertTriangle,
@@ -39,6 +39,9 @@ import {
   Loader2,
   MinusCircle,
   Package,
+  PauseCircle,
+  Play,
+  PowerOff,
   RefreshCw,
   Rocket,
   Server,
@@ -52,11 +55,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Textarea } from "@/components/ui/textarea";
 import { apiGet, apiSend } from "./use-api";
 import { useApp } from "@/lib/app-store";
 import { roleHasCap } from "@/lib/admin-caps";
 import { ConfirmDialog, ErrorState, PageHeader, StatusChip, fmtDT } from "./ui-bits";
 import type {
+  DevServerHoldStatus,
   UpdateCheckData,
   UpdateCommitInfo,
   UpdateHistoryData,
@@ -123,7 +128,11 @@ const SERVICE_STATUS_LABEL: Record<UpdateServiceStatus["status"], string> = {
   unknown: "Unknown",
 };
 
-function ServiceTile({ svc }: { svc: UpdateServiceStatus }) {
+function fmtGB(mb: number): string {
+  return `${(mb / 1024).toFixed(1)} GB`;
+}
+
+function ServiceTile({ svc, footer }: { svc: UpdateServiceStatus; footer?: ReactNode }) {
   const dot =
     svc.status === "online"
       ? "bg-emerald-500"
@@ -158,8 +167,116 @@ function ServiceTile({ svc }: { svc: UpdateServiceStatus }) {
           <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" aria-hidden /> {svc.warning}
         </p>
       ) : null}
+      {footer ? <div className="mt-2 space-y-2 border-t pt-2">{footer}</div> : null}
     </div>
   );
+}
+
+/* -------------------------------------------------- dev-server hold footer */
+
+/** The Development Server tile's action footer: the "Stop Dev Server"
+ *  control (with the recorded REASON), the hold state while stopped, and the
+ *  resume control. Exists because release builds need ~2.6 GB free and are
+ *  OOM-killed (exit 137) without the ~1 GB this frees. */
+function DevServerFooter({
+  hold,
+  devOnline,
+  memory,
+  canDeploy,
+  now,
+  stopping,
+  resuming,
+  onStopClick,
+  onResumeClick,
+}: {
+  hold: DevServerHoldStatus | null;
+  devOnline: boolean;
+  memory: { availableMb: number; totalMb: number } | null;
+  canDeploy: boolean;
+  now: number;
+  stopping: boolean;
+  resuming: boolean;
+  onStopClick: () => void;
+  onResumeClick: () => void;
+}) {
+  // Production posture (no hold, dev offline as expected) — nothing to do.
+  if (!hold && !devOnline) return null;
+
+  if (hold?.active) {
+    return (
+      <>
+        <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-2 py-1.5 text-[11px] text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
+          <p className="flex items-center gap-1.5 font-medium">
+            <PauseCircle className="h-3 w-3 shrink-0" aria-hidden /> Held — the supervisor will not restart it
+          </p>
+          {hold.reason ? <p className="mt-1 leading-snug">“{hold.reason}”</p> : null}
+          <p className="mt-1 text-amber-700/80 dark:text-amber-300/80">
+            {hold.requestedBy ? `by ${hold.requestedBy} · ` : ""}
+            {hold.requestedAt ? relativeAge(hold.requestedAt, now) : ""}
+          </p>
+          {hold.jobId ? (
+            <p className="mt-1 leading-snug">
+              Linked to deployment <span className="font-mono">{hold.jobId}</span> — it stays down until that
+              deployment&apos;s outcome is noted.
+            </p>
+          ) : (
+            <p className="mt-1 leading-snug">
+              It stays down until a deployment outcome is noted (success or failure) — or until resumed manually.
+            </p>
+          )}
+        </div>
+        {canDeploy ? (
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-8 w-full gap-1.5 text-xs"
+            onClick={onResumeClick}
+            disabled={resuming}
+          >
+            {resuming ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> : <Play className="h-3 w-3" aria-hidden />}
+            {resuming ? "Releasing hold…" : "Resume Dev Server"}
+          </Button>
+        ) : null}
+      </>
+    );
+  }
+
+  if (hold?.releaseKind === "deployment-outcome" && hold.deploymentOutcome) {
+    return (
+      <p className="text-[11px] leading-snug text-muted-foreground">
+        Deployment outcome noted — <span className="font-medium">{hold.deploymentOutcome.status}</span> (job{" "}
+        <span className="font-mono">{hold.deploymentOutcome.jobId}</span>,{" "}
+        <span className="font-mono">{hold.deploymentOutcome.targetShortSha}</span>) — hold released{" "}
+        {hold.releasedAt ? relativeAge(hold.releasedAt, now) : ""}. The dev server is restarting automatically.
+      </p>
+    );
+  }
+
+  if (devOnline) {
+    return (
+      <>
+        {canDeploy ? (
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-8 w-full gap-1.5 text-xs"
+            onClick={onStopClick}
+            disabled={stopping}
+          >
+            <PowerOff className="h-3 w-3" aria-hidden /> Stop Dev Server
+          </Button>
+        ) : null}
+        {memory && memory.availableMb < 2600 ? (
+          <p className="flex items-start gap-1.5 text-[11px] leading-snug text-amber-800 dark:text-amber-300">
+            <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" aria-hidden />
+            Only {fmtGB(memory.availableMb)} free — the release build needs ~2.6 GB. Stopping the dev server frees ~1 GB.
+          </p>
+        ) : null}
+      </>
+    );
+  }
+
+  return null;
 }
 
 /* ------------------------------------------------------------ changelog */
@@ -285,6 +402,15 @@ export function UpdateCenterView() {
   // Deploy dialog.
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deploying, setDeploying] = useState(false);
+
+  // Dev-server hold: stop (with reason) + resume actions.
+  const [stopOpen, setStopOpen] = useState(false);
+  const [stopReason, setStopReason] = useState(
+    "Free memory for the deployment build — release builds need ~2.6 GB free at peak."
+  );
+  const [stopping, setStopping] = useState(false);
+  const [resumeOpen, setResumeOpen] = useState(false);
+  const [resuming, setResuming] = useState(false);
 
   // History.
   const [history, setHistory] = useState<UpdateHistoryData | null>(null);
@@ -448,10 +574,89 @@ export function UpdateCenterView() {
     }
   };
 
+  /** Stop the dev server FORCIBLY with a recorded reason. The supervisor
+   *  honors the hold: :3002 stays down until a deployment outcome is noted
+   *  (or a manual resume) — freeing ~1 GB for the release build. */
+  const stopDevServer = async () => {
+    if (stopping) return;
+    if (stopReason.trim().length < 8) {
+      toast.error("A reason is required", { description: "The system records why the dev server was stopped — at least 8 characters." });
+      return;
+    }
+    setStopping(true);
+    try {
+      const res = await apiSend<{ wasRunning: boolean; killedProcessCount: number }>(
+        "/api/admin/updates/dev-server/stop",
+        "POST",
+        { reason: stopReason.trim() }
+      );
+      toast.success("Dev server stopped", {
+        description: res.wasRunning
+          ? `Stopped ${res.killedProcessCount} process group${res.killedProcessCount === 1 ? "" : "s"}. It stays down until a deployment outcome is noted — or you resume it.`
+          : "It was already down — the hold is recorded and the supervisor will not start it.",
+      });
+      setStopOpen(false);
+      await fetchServices();
+    } catch (e) {
+      toast.error("Could not stop the dev server", { description: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setStopping(false);
+    }
+  };
+
+  /** Release an active hold — the supervisor restarts :3002 (~10–30 s). */
+  const resumeDevServer = async () => {
+    if (resuming) return;
+    setResuming(true);
+    try {
+      await apiSend("/api/admin/updates/dev-server/resume", "POST", {});
+      toast.success("Hold released", { description: "The supervisor is bringing the dev server back (≈10–30 s including warmup)." });
+      setResumeOpen(false);
+      await fetchServices();
+    } catch (e) {
+      toast.error("Could not resume", { description: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setResuming(false);
+    }
+  };
+
   /* ------------------------------------------------------------ derived */
 
   const reviewedSha = check?.latestSha ?? null;
   const pendingCount = check?.commitsAhead ?? 0;
+
+  // Dev-server tile context (hold + memory travel with the services poll).
+  const devHold = services?.devServerHold ?? null;
+  const memory = services?.memory ?? null;
+  const devOnline = services?.services.find((s) => s.id === "dev")?.status === "online";
+
+  /** Build-headroom advisory next to the Deploy action: the 2026-12-08
+   *  deployment was OOM-killed (exit 137) with the whole stack resident. */
+  const memoryHint = useMemo(() => {
+    if (!check?.updateAvailable || !memory) return null;
+    const low = memory.availableMb < 2600;
+    if (!low) {
+      return (
+        <p className="text-xs text-muted-foreground">
+          Build headroom: <span className="font-medium text-emerald-700 dark:text-emerald-300">{fmtGB(memory.availableMb)} free</span> — enough for the release build (~2.6 GB peak).
+        </p>
+      );
+    }
+    return (
+      <p className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2.5 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
+        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+        <span>
+          Only <span className="font-semibold">{fmtGB(memory.availableMb)} free</span> — the release build needs ~2.6 GB and can be
+          OOM-killed without headroom.{" "}
+          {devOnline
+            ? "Use “Stop Dev Server” on the Development Server tile below to free ~1 GB (it restarts automatically once the deployment outcome is noted)."
+            : devHold?.active
+              ? "The dev server is already held — consider freeing more memory if the build still fails."
+              : "Consider stopping non-essential services before deploying."}
+        </span>
+      </p>
+    );
+  }, [check?.updateAvailable, memory, devOnline, devHold]);
 
   const terminalBanner = useMemo(() => {
     if (!job || jobActive) return null;
@@ -674,7 +879,25 @@ export function UpdateCenterView() {
           ) : (
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               {services.services.map((svc) => (
-                <ServiceTile key={svc.id} svc={svc} />
+                <ServiceTile
+                  key={svc.id}
+                  svc={svc}
+                  footer={
+                    svc.id === "dev" ? (
+                      <DevServerFooter
+                        hold={devHold}
+                        devOnline={devOnline}
+                        memory={memory}
+                        canDeploy={canDeploy}
+                        now={now}
+                        stopping={stopping}
+                        resuming={resuming}
+                        onStopClick={() => setStopOpen(true)}
+                        onResumeClick={() => setResumeOpen(true)}
+                      />
+                    ) : undefined
+                  }
+                />
               ))}
             </div>
           )}
@@ -760,13 +983,16 @@ export function UpdateCenterView() {
                 </div>
               </div>
               {canDeploy ? (
-                <div className="flex flex-wrap items-center gap-3">
-                  <Button className="min-h-[44px] gap-1.5" onClick={() => setConfirmOpen(true)} disabled={jobActive || !reviewedSha}>
-                    <Rocket className="h-4 w-4" aria-hidden /> Deploy Update &amp; Restart Services
-                  </Button>
-                  <p className="text-xs text-muted-foreground">
-                    Deploys exactly <span className="font-mono">{reviewedSha?.slice(0, 7)}</span> — the version you reviewed above.
-                  </p>
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Button className="min-h-[44px] gap-1.5" onClick={() => setConfirmOpen(true)} disabled={jobActive || !reviewedSha}>
+                      <Rocket className="h-4 w-4" aria-hidden /> Deploy Update &amp; Restart Services
+                    </Button>
+                    <p className="text-xs text-muted-foreground">
+                      Deploys exactly <span className="font-mono">{reviewedSha?.slice(0, 7)}</span> — the version you reviewed above.
+                    </p>
+                  </div>
+                  {memoryHint}
                 </div>
               ) : (
                 <p className="flex items-start gap-2 rounded-lg border bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground">
@@ -870,6 +1096,52 @@ export function UpdateCenterView() {
           </p>
         ) : null}
       </ConfirmDialog>
+
+      {/* Stop dev server — the reason is REQUIRED and recorded with the hold;
+          the supervisor will not restart :3002 until a deployment outcome is
+          noted (or this is resumed manually). */}
+      <ConfirmDialog
+        open={stopOpen}
+        onOpenChange={(o) => !stopping && setStopOpen(o)}
+        title="Stop the development server?"
+        description="It is stopped forcibly (SIGTERM, then SIGKILL) and the supervisor will NOT restart it until a deployment's outcome is noted — or you resume it. This frees ~1 GB of memory for the release build."
+        confirmLabel={stopping ? "Stopping…" : "Stop dev server"}
+        destructive
+        loading={stopping}
+        onConfirm={() => void stopDevServer()}
+      >
+        <div className="space-y-1.5">
+          <label htmlFor="dev-stop-reason" className="text-xs font-medium">
+            Reason <span className="text-red-600 dark:text-red-400">*</span> — recorded by the system
+          </label>
+          <Textarea
+            id="dev-stop-reason"
+            value={stopReason}
+            onChange={(e) => setStopReason(e.target.value)}
+            rows={3}
+            maxLength={500}
+            className="text-xs"
+            placeholder="Why is the dev server being stopped?"
+            aria-describedby="dev-stop-reason-hint"
+          />
+          <p id="dev-stop-reason-hint" className={`text-[11px] ${stopReason.trim().length < 8 ? "text-red-600 dark:text-red-400" : "text-muted-foreground"}`}>
+            {stopReason.trim().length < 8
+              ? "Provide a reason of at least 8 characters — the system acknowledges why the dev server was stopped."
+              : `${stopReason.trim().length}/500 characters`}
+          </p>
+        </div>
+      </ConfirmDialog>
+
+      {/* Resume dev server — releases the hold; the supervisor restarts :3002. */}
+      <ConfirmDialog
+        open={resumeOpen}
+        onOpenChange={(o) => !resuming && setResumeOpen(o)}
+        title="Resume the development server?"
+        description="This releases the hold. The supervisor restarts the dev server on :3002 within ~10–30 seconds (including warmup). Note: if a deployment is still running, restarting now reduces its build headroom."
+        confirmLabel={resuming ? "Releasing…" : "Release hold & restart"}
+        loading={resuming}
+        onConfirm={() => void resumeDevServer()}
+      />
     </div>
   );
 }

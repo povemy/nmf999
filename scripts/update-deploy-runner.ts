@@ -66,6 +66,7 @@ import {
 } from "../src/lib/update-center/state";
 import { branchTip, fetchMirror } from "../src/lib/update-center/github";
 import { verificationSnapshot } from "../src/lib/update-center/health";
+import { noteDeploymentOutcomeOnHold } from "../src/lib/update-center/dev-server";
 import type { UpdateStageId } from "../src/lib/types/api-contract";
 
 /* ------------------------------------------------------------------ utils */
@@ -244,6 +245,17 @@ async function finish(status: DeploymentState["status"], reason: string | null):
   if (reason) s.failureReason = reason.slice(0, 500);
   writeDeploymentState(s);
   appendHistory(historyFromState(s));
+  // Dev-server hold contract (task: "will not restart until the deployment
+  // success/failed noted"): release the hold with this job's terminal
+  // OUTCOME — the supervisor then restarts :3002 on its next cycle. The
+  // outcome is what releases the hold, success or failure alike.
+  try {
+    if (noteDeploymentOutcomeOnHold(JOB_ID, status, s.targetSha.slice(0, 7))) {
+      log(`dev-server hold released — deployment outcome noted (${status})`);
+    }
+  } catch {
+    /* best-effort: a failed release just means the supervisor keeps :3002 down until a manual resume */
+  }
   await audit(`system.update.${status}`, {
     jobId: JOB_ID,
     targetSha: s.targetSha,
@@ -721,6 +733,8 @@ process.on("uncaughtException", (e) => {
       s.failureReason = `Runner crashed: ${e instanceof Error ? e.message : String(e)}`.slice(0, 500);
       writeDeploymentState(s);
       appendHistory(historyFromState(s));
+      // The crash IS a terminal outcome — release the dev-server hold too.
+      noteDeploymentOutcomeOnHold(JOB_ID, s.status, s.targetSha.slice(0, 7));
     }
   } catch {
     /* nothing more we can do */

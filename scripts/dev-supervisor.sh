@@ -106,14 +106,101 @@ kill_dev_pipeline() {
   sleep 3
 }
 
+# ----------------------------------------------------------------------------
+# DEV-SERVER HOLD (Admin Update Center "Stop Dev Server", 2026-12-08).
+# The Update Center API writes <deployment-root>/state/dev-server-hold.json
+# with { "active": true, "reason": … } BEFORE killing :3002. While that flag
+# is true this supervisor must NOT respawn the dev server (a release build
+# needs the ~1 GB of headroom; OOM-killed builds observed at exit 137). The
+# hold is released — active:false — when a deployment job's terminal OUTCOME
+# is noted (success or failure) or an admin resumes manually; on that
+# transition we respawn IMMEDIATELY (no 2-failure wait). If something DID
+# start :3002 during a hold (e.g. a platform reboot's `bun run dev`), the
+# hold is enforced: the pipeline is killed again.
+# ----------------------------------------------------------------------------
+DEPLOY_ROOT="${DEPLOYMENT_ROOT:-/home/z/.nomofee-deployments}"
+HOLD_FILE="$DEPLOY_ROOT/state/dev-server-hold.json"
+
+hold_active() {
+  [ -f "$HOLD_FILE" ] && grep -Eq '"active"[[:space:]]*:[[:space:]]*true' "$HOLD_FILE"
+}
+
+# Narrow kill for hold enforcement: only the long-lived dev-server members
+# (never the transient ensure-* chain — killing the `bash -c "… && next dev …"
+# wrapper cancels any pending chain steps by itself).
+stop_dev_server_processes() {
+  local pid cwd
+  for pid in $(pgrep -f "next dev -H 127.0.0.1 -p" 2>/dev/null; pgrep -f "bun run dev" 2>/dev/null; pgrep -f "next-server" 2>/dev/null); do
+    [ -d "/proc/$pid" ] || continue
+    cwd=$(readlink "/proc/$pid/cwd" 2>/dev/null)
+    [ "$cwd" = "/home/z/my-project" ] || continue
+    kill "$pid" 2>/dev/null
+  done
+  sleep 2
+}
+
+respawn_dev() {
+  bash -c 'cd /home/z/my-project && nohup bun run dev >> supervisor.log 2>&1 &'
+  # G6.5 warmup: absorb the cold-compile window HERE, not in the user's
+  # preview panel — probe "/" until 200, then warm the bootstrap APIs.
+  bash scripts/warm-server.sh >> supervisor.log 2>&1 || true
+}
+
 fails=0
+was_held=0
+if hold_active; then
+  was_held=1
+  echo "[supervisor $(date -u +%FT%TZ)] dev-server hold ACTIVE at startup — :3002 stays down until the deployment outcome is noted (or manual resume)" >> supervisor.log
+fi
+
 # Initial sweep at startup — doubles as the boot health check and takes any
 # cold-compile hit BEFORE user traffic can (see warm-server.sh rationale).
-warm_sweep
+# Skipped while a hold is active (the dev server is deliberately down).
+if [ "$was_held" -eq 0 ]; then
+  warm_sweep
+fi
 last_warm=$(date +%s)
 
 while true; do
   revive_watchdog
+
+  # ---- dev-server hold gate ------------------------------------------
+  if hold_active; then
+    if [ "$was_held" -eq 0 ]; then
+      echo "[supervisor $(date -u +%FT%TZ)] dev-server hold ACTIVE — suppressing :3002 until the deployment outcome is noted" >> supervisor.log
+      was_held=1
+    fi
+    fails=0
+    # Enforce: if anything started :3002 during the hold, stop it again.
+    hcode=$(curl -s -m 8 -o /dev/null -w "%{http_code}" http://127.0.0.1:3002/ 2>/dev/null)
+    if [ -n "$hcode" ] && [ "$hcode" != "000" ]; then
+      echo "[supervisor $(date -u +%FT%TZ)] dev server answering (:${hcode}) during an active hold — enforcing the stop" >> supervisor.log
+      stop_dev_server_processes
+    fi
+    sleep 10
+    continue
+  fi
+
+  # Hold just RELEASED (deployment outcome noted / manual resume): bring
+  # the dev server back IMMEDIATELY — no 2-failure wait — unless something
+  # already did.
+  if [ "$was_held" -eq 1 ]; then
+    was_held=0
+    rcode=$(curl -s -m 8 -o /dev/null -w "%{http_code}" http://127.0.0.1:3002/ 2>/dev/null)
+    if [ "$rcode" = "200" ]; then
+      echo "[supervisor $(date -u +%FT%TZ)] dev-server hold released — :3002 already answering" >> supervisor.log
+    else
+      echo "[supervisor $(date -u +%FT%TZ)] dev-server hold released — respawning dev server now" >> supervisor.log
+      stop_dev_server_processes
+      respawn_dev
+      echo "[supervisor $(date -u +%FT%TZ)] post-hold respawn warmup complete" >> supervisor.log
+      fails=0
+      last_warm=$(date +%s)
+      sleep 10
+      continue
+    fi
+  fi
+  # ---------------------------------------------------------------------
 
   now=$(date +%s)
   if [ $((now - last_warm)) -ge "$WARM_INTERVAL_SEC" ]; then
@@ -130,10 +217,7 @@ while true; do
     if [ "$fails" -ge 2 ]; then
       echo "[supervisor $(date -u +%FT%TZ)] dev server dead/hung — killing pipeline + respawning" >> supervisor.log
       kill_dev_pipeline
-      bash -c 'cd /home/z/my-project && nohup bun run dev >> supervisor.log 2>&1 &'
-      # G6.5 warmup: absorb the cold-compile window HERE, not in the user's
-      # preview panel — probe "/" until 200, then warm the bootstrap APIs.
-      bash scripts/warm-server.sh >> supervisor.log 2>&1 || true
+      respawn_dev
       echo "[supervisor $(date -u +%FT%TZ)] respawn warmup complete" >> supervisor.log
       fails=0
       last_warm=$(date +%s)
