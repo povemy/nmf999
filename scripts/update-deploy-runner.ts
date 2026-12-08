@@ -303,6 +303,24 @@ function failStage(id: UpdateStageId, reason: string): void {
 /** Restart production services via the configured adapter. NEVER restarts
  *  the machine; NEVER starts the dev server (:3002). */
 async function restartServices(simulated: boolean, phase: "deploy" | "rollback"): Promise<void> {
+  // HEADROOM HOLDS (audit fix 2026-12-09): the restart moment is the
+  // "deployment outcome" for paused aux services in BOTH modes — a DRILL
+  // (simulated restart) must exercise the same release+revival semantics as
+  // the live path. Before this fix, the recommended pause-all → drill
+  // sequence could never pass verification: the simulated branch returned
+  // before the hold release, so chat/scheduler stayed held while STAGE 8
+  // required them healthy (guaranteed 180 s timeout → rollback). The DEV
+  // hold is deliberately NOT released here in any mode — verification
+  // requires :3002 OFFLINE; finish() notes the terminal outcome on it (the
+  // supervisor then revives it after verification).
+  try {
+    const released = releaseServiceHoldsForRestart();
+    if (released.length > 0) {
+      log(`[restart:${phase}] service holds released (${released.join(", ")}) — reviving chat/scheduler via ensure-mini-services`);
+    }
+  } catch (e) {
+    log(`[restart:${phase}] WARN: service-hold release failed (${e instanceof Error ? e.message : e}) — continuing`);
+  }
   if (simulated || CFG.restartAdapter === "simulate") {
     const what = ["application (:3000)", "chat hub (:3003)", "scheduler (:3005)"];
     log(`[restart:${phase}] SIMULATED — would restart: ${what.join(", ")} (adapter '${CFG.restartAdapter}' configured, safe mode active)`);
@@ -312,21 +330,8 @@ async function restartServices(simulated: boolean, phase: "deploy" | "rollback")
   if (CFG.restartAdapter === "preview-supervisor") {
     // SANDBOX real stack: preview supervisor owns :3000. The chat hub and
     // scheduler execute from the shared checkout in this environment — a
-    // real VPS runs them from the release via systemd/pm2 instead.
-    //
-    // HEADROOM HOLDS (2026-12-09): if the admin paused chat/scheduler for
-    // the build, release those holds NOW — verification (the next stage)
-    // requires them healthy, and the restart is exactly the "deployment
-    // outcome" moment for them. The healer revives them in parallel with
-    // the preview restart (it is hold-aware, port-probed, single-flight).
-    try {
-      const released = releaseServiceHoldsForRestart();
-      if (released.length > 0) {
-        log(`[restart:${phase}] service holds released (${released.join(", ")}) — reviving chat/scheduler via ensure-mini-services`);
-      }
-    } catch (e) {
-      log(`[restart:${phase}] WARN: service-hold release failed (${e instanceof Error ? e.message : e}) — continuing`);
-    }
+    // real VPS runs them from the release via systemd/pm2 instead. (Aux
+    // holds were already released above — both modes.)
     const projectRoot = process.env.NMF_PROJECT_ROOT ?? process.cwd();
     log(`[restart:${phase}] preview stack restart (scripts/preview-supervisor.sh + preview:start)`);
     const stop = await run("bash", ["scripts/preview-supervisor.sh", "stop"], { cwd: projectRoot, timeoutMs: 60_000 });
