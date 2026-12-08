@@ -499,13 +499,35 @@ async function main(): Promise<void> {
     // the app server's ambient env must not leak into the release build
     // (2026-12-08 drill postmortem — see cleanBuildEnv).
     const buildEnv = logSanitizedEnv(releaseDir, "building");
-    const r = await run("bun", ["run", "build:preview"], { cwd: releaseDir, timeoutMs: 25 * 60_000, env: buildEnv });
+    // MEMORY-SHAPED BUILD (2026-12-09 audit, after exit-137 OOM at ~2.87 GB
+    // free): a COLD release build runs Turbopack compile + the in-build type
+    // checker CONCURRENTLY in one process → ~3.2 GB peak. Shape it into two
+    // SEQUENTIAL bounded peaks instead: (1) type-check the exact release
+    // tree in its OWN tsc process (the same tsconfig.ci.json scope next
+    // build uses — src/ + config files), which exits and returns its memory
+    // before (2) `next build` runs with NMF_RELEASE_BUILD_NO_TSC=1 (the
+    // release's next.config skips only the in-build RE-check — see its
+    // comment). Type errors still hard-fail the stage here; nothing ships
+    // unchecked.
+    const tsc = await run("bunx", ["tsc", "-p", "tsconfig.ci.json", "--noEmit"], {
+      cwd: releaseDir,
+      timeoutMs: 10 * 60_000,
+      env: buildEnv,
+    });
+    if (tsc.timedOut) throw new Error("release type check timed out");
+    if (tsc.code !== 0) throw new Error(`release type check failed (tsc exited ${tsc.code})`);
+    log("[building] release type check passed (isolated process) — building with in-build re-check skipped");
+    const r = await run("bun", ["run", "build:preview"], {
+      cwd: releaseDir,
+      timeoutMs: 25 * 60_000,
+      env: { ...buildEnv, NMF_RELEASE_BUILD_NO_TSC: "1" },
+    });
     if (r.timedOut) throw new Error("build timed out");
     if (r.code !== 0) throw new Error(`build exited with code ${r.code}`);
     if (!existsSync(join(releaseDir, ".next-preview", "standalone", "server.js"))) {
       throw new Error("build finished but the standalone server bundle is missing");
     }
-    stageDone("building", "production build completed (standalone bundle verified)");
+    stageDone("building", "production build completed (type check + standalone bundle verified)");
   } catch (e) {
     failStage("building", e instanceof Error ? e.message : String(e));
     await finish("failed", "The production build failed — the live application was not touched");

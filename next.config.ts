@@ -177,8 +177,20 @@ const nextConfig: NextConfig = {
   // there while all gates stayed green — the silently broken hole). The two
   // production mini-services (chat hub, expiry-scheduler) are gated via their
   // OWN tsconfigs (CI step + root `bun run typecheck`).
+  //
+  // RELEASE-BUILD MEMORY SHAPING (Update Center audit, 2026-12-09): a COLD
+  // release build (fresh node_modules + fresh dist dir, no Turbopack cache)
+  // running compile + the in-build type checker CONCURRENTLY inside one
+  // `next build` process peaks at ~3.2 GB — OOM-killed (exit 137) on this
+  // 4 GB sandbox even with every pausable service held. When the deployment
+  // runner sets NMF_RELEASE_BUILD_NO_TSC=1 it has ALREADY type-checked the
+  // exact release tree in its own bounded process (tsc exits, memory
+  // returns) — skipping the in-build re-check shapes the build into two
+  // sequential ~2–2.6 GB peaks. Type safety is NOT skipped: the standalone
+  // check hard-fails the deployment stage on any src/ error. Local, dev and
+  // preview builds never set the flag and keep the full in-build check.
   typescript: {
-    ignoreBuildErrors: false,
+    ignoreBuildErrors: process.env.NMF_RELEASE_BUILD_NO_TSC === "1",
     tsconfigPath: "./tsconfig.ci.json",
   },
   reactStrictMode: false,
