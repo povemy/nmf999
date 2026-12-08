@@ -8,17 +8,16 @@
 // platform page, cyan circuit-trace trim, trapezoid title banner, chamfered
 // buttons (see src/components/admin/hud.tsx which owns the visual kit).
 //
-// Console layout (mirrors the reference photo):
-//   HudHeader  — trim strip: [OVERVIEW][INFRASTRUCTURE] SYSTEM HEALTH STATUS
-//                [DEPLOYMENTS][METRICS ANALYSIS] — functional view switches
-//   OVERVIEW   — 6 live KPI cards · APPLICATION UPDATES STATUS (live response
-//                chart + MEM/NODES/ROOM gauges) · DEPLOYMENT HISTORY table ·
-//                COMMIT CHANGED LIST cards
-//   INFRASTRUCTURE — app :3000 / dev :3002 / chat :3003 / scheduler :3005
-//                tiles with per-service pause/resume (deployment-headroom
-//                holds) + the headroom strip with the master pause/resume
-//   DEPLOYMENTS   — update review + deploy action + live 9-stage progress +
-//                terminal log + full history
+// Console layout (2026-12-10 operator revamp — the Infrastructure and
+// Deployments views were merged INTO OVERVIEW; the console is two views):
+//   HudHeader  — trim strip: [OVERVIEW] SYSTEM HEALTH STATUS
+//                [METRICS ANALYSIS] — functional view switches
+//   OVERVIEW   — 6 live KPI cards · DEPLOYMENT HEADROOM strip (master
+//                pause/resume) · per-service control cards (dev :3002 /
+//                chat :3003 / scheduler :3005 stop-pause-resume) ·
+//                APPLICATION UPDATES STATUS (update review + deploy action +
+//                live 9-stage progress + terminal log/result) · DEPLOYMENT
+//                HISTORY table · COMMIT CHANGED LIST cards
 //   METRICS ANALYSIS — large live chart + gauges + probe details
 //
 // Behaviour contracts preserved verbatim from the previous implementation:
@@ -43,7 +42,6 @@ import {
   Copy,
   ExternalLink,
   Gauge as GaugeIcon,
-  History,
   Loader2,
   MinusCircle,
   Package,
@@ -55,7 +53,6 @@ import {
   ShieldAlert,
   ShieldCheck,
   Terminal,
-  Undo2,
   XCircle,
   CheckCircle2,
 } from "lucide-react";
@@ -237,9 +234,30 @@ function HudError({ message, onRetry }: { message: string; onRetry: () => void }
   );
 }
 
-/* ------------------------------------------------------------- service tile */
+/* ------------------------------------------------ service control cards */
 
-function HudServiceTile({ svc, footer }: { svc: UpdateServiceStatus; footer?: ReactNode }) {
+/** Compact per-service control card (OVERVIEW). The 2026-12-10 revamp
+ *  retired the Infrastructure service board — these cards carry just the
+ *  stop / pause / resume controls (moved here verbatim) with a one-line
+ *  context; live probe telemetry lives in the KPI row and the Metrics
+ *  view. */
+function ServiceControlCard({
+  title,
+  port,
+  tone,
+  statusLabel,
+  context,
+  action,
+}: {
+  title: string;
+  port: number;
+  tone: "green" | "amber" | "red" | "dim";
+  statusLabel: string;
+  /** One-to-three compact context lines (held reason, impact, guidance). */
+  context: ReactNode;
+  /** The control button(s) — or the capability note for read-only roles. */
+  action: ReactNode;
+}) {
   return (
     <div className="relative flex flex-col border border-[#1b4a66]/70 bg-[linear-gradient(180deg,#0d2135_0%,#0b1d2f_100%)] p-3.5">
       <span aria-hidden className="absolute left-0 top-0 h-2 w-2 border-l border-t border-[#5bd6ff]/80" />
@@ -248,48 +266,30 @@ function HudServiceTile({ svc, footer }: { svc: UpdateServiceStatus; footer?: Re
       <span aria-hidden className="absolute bottom-0 right-0 h-2 w-2 border-b border-r border-[#5bd6ff]/80" />
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          <HudDot tone={dotTone(svc.status)} pulse={svc.status === "online"} />
+          <HudDot tone={tone} pulse={tone === "green"} />
           <div className="min-w-0">
-            <p className={`${F_HUD} truncate text-[13px] font-semibold tracking-[0.04em] text-[#eaf7ff]`}>{svc.name}</p>
-            <p className={`${F_HUD} text-[10px] tracking-[0.14em] text-[#7a99ad]`}>PORT {svc.port}</p>
+            <p className={`${F_HUD} truncate text-[13px] font-semibold tracking-[0.04em] text-[#eaf7ff]`}>{title}</p>
+            <p className={`${F_HUD} text-[10px] tracking-[0.14em] text-[#7a99ad]`}>PORT {port}</p>
           </div>
         </div>
-        <HudBadge tone={statusTone(svc.status)} className="shrink-0">
-          {SERVICE_STATUS_LABEL[svc.status]}
+        <HudBadge tone={tone} className="shrink-0">
+          {statusLabel}
         </HudBadge>
       </div>
-      <p
-        className={`${F_HUD} mt-2 line-clamp-2 min-h-[28px] text-[10.5px] leading-snug text-[#8fb0c5]`}
-        title={svc.detail}
-      >
-        {svc.detail}
-      </p>
-      <div className={`${F_HUD} mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] tracking-[0.08em] text-[#7a99ad]`}>
-        {svc.latencyMs != null ? <span className="text-[#bfe7fa]">{svc.latencyMs} MS</span> : null}
-        <span>{svc.checkedAt ? fmtDT(svc.checkedAt) : "—"}</span>
-      </div>
-      {svc.warning ? (
-        <div className="mt-2">
-          <HudNote tone="amber" icon={<AlertTriangle className="h-3 w-3 shrink-0" aria-hidden />} title={null}>
-            {svc.warning}
-          </HudNote>
-        </div>
-      ) : null}
-      {footer ? <div className="mt-2.5 space-y-2 border-t border-[#1a3350]/80 pt-2.5">{footer}</div> : null}
+      <div className={`${F_HUD} mt-2 min-h-[44px] space-y-1 text-[10.5px] leading-snug text-[#8fb0c5]`}>{context}</div>
+      <div className="mt-2.5 space-y-2 border-t border-[#1a3350]/80 pt-2.5">{action}</div>
     </div>
   );
 }
 
-/* -------------------------------------------------- dev-server hold footer */
-
-/** The Development Server tile's action footer: the "Stop Dev Server"
- *  control (with the recorded REASON), the hold state while stopped, and the
- *  resume control. Exists because release builds need ~2.6 GB free and are
- *  OOM-killed (exit 137) without the ~1 GB this frees. */
-function DevServerFooter({
+/** Development Server control card: the "Stop Dev Server" control (with the
+ *  recorded REASON), the hold state while stopped, and resume/start. Exists
+ *  because release builds need ~2.6 GB free and are OOM-killed (exit 137)
+ *  without the ~1 GB this frees. */
+function DevControlCard({
+  statusLabel,
   hold,
   devOnline,
-  memory,
   canDeploy,
   now,
   stopping,
@@ -297,9 +297,9 @@ function DevServerFooter({
   onStopClick,
   onResumeClick,
 }: {
+  statusLabel: string;
   hold: DevServerHoldStatus | null;
   devOnline: boolean;
-  memory: { availableMb: number; totalMb: number } | null;
   canDeploy: boolean;
   now: number;
   stopping: boolean;
@@ -307,184 +307,149 @@ function DevServerFooter({
   onStopClick: () => void;
   onResumeClick: () => void;
 }) {
-  // 1. ACTIVE hold — the held banner + resume control (checked FIRST: a
-  //    hold record can exist while inactive — released by resume or a
-  //    deployment outcome — and must not shadow the states below).
-  if (hold?.active) {
-    return (
-      <>
-        <HudNote tone="amber" icon={<PauseCircle className="h-3 w-3 shrink-0" aria-hidden />} title="Held — the supervisor will not restart it">
-          {hold.reason ? <p>“{hold.reason}”</p> : null}
-          <p className="text-[#d9c9a8]/80">
-            {hold.requestedBy ? `by ${hold.requestedBy} · ` : ""}
-            {hold.requestedAt ? relativeAge(hold.requestedAt, now) : ""}
-          </p>
-          {hold.jobId ? (
-            <p>
-              Linked to deployment <span className="font-mono text-[#ffd28a]">{hold.jobId}</span> — it stays down until that
-              deployment&apos;s outcome is noted.
+  const outcome = hold?.releaseKind === "deployment-outcome" && hold.deploymentOutcome ? hold.deploymentOutcome : null;
+  return (
+    <ServiceControlCard
+      title="Development Server"
+      port={3002}
+      tone={hold?.active ? "amber" : devOnline ? "green" : "red"}
+      statusLabel={statusLabel}
+      context={
+        hold?.active ? (
+          <>
+            <p className="line-clamp-1 text-[#ffd28a]" title={hold.reason ?? undefined}>
+              {hold.reason ? `“${hold.reason}”` : "Held for deployment headroom."}
             </p>
-          ) : (
-            <p>It stays down until a deployment outcome is noted (success or failure) — or until resumed manually.</p>
-          )}
-        </HudNote>
-        {canDeploy ? (
-          <HudButton size="sm" className="w-full" onClick={onResumeClick} disabled={resuming}>
-            {resuming ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> : <Play className="h-3 w-3" aria-hidden />}
-            {resuming ? "Releasing hold…" : "Resume Dev Server"}
-          </HudButton>
-        ) : null}
-      </>
-    );
-  }
-
-  // 2. OFFLINE with no active hold (never started, crashed, or the hold
-  //    was released and the revival has not landed yet) — guidance + a
-  //    direct Start. The resume path is idempotent and spawns the dev
-  //    supervisor when its keeper is missing, so this button ALWAYS works.
-  if (!devOnline) {
-    return (
-      <>
-        {hold?.releaseKind === "deployment-outcome" && hold.deploymentOutcome ? (
-          <p className={`${F_HUD} text-[10.5px] leading-snug text-[#8fb0c5]`}>
-            Deployment outcome noted — <span className="font-semibold text-[#eaf7ff]">{hold.deploymentOutcome.status}</span>{" "}
-            (job <span className="font-mono">{hold.deploymentOutcome.jobId}</span>) — hold released{" "}
-            {hold.releasedAt ? relativeAge(hold.releasedAt, now) : ""}. The dev server is restarting automatically…
+            <p className="text-[#d9c9a8]/80">
+              {hold.requestedBy ? `by ${hold.requestedBy} · ` : ""}
+              {hold.requestedAt ? relativeAge(hold.requestedAt, now) : ""}
+            </p>
+            <p>
+              {hold.jobId
+                ? `Linked to deployment ${hold.jobId} — stays down until its outcome is noted.`
+                : "Stays down until a deployment outcome is noted — or until resumed manually."}
+            </p>
+          </>
+        ) : devOnline ? (
+          <p>
+            {outcome
+              ? `Deployment outcome noted (${outcome.status}) — hold released, back online.`
+              : "Running — stopping it frees ~1 GB of headroom for the release build peak (~2.6 GB)."}
           </p>
         ) : (
-          <p className={`${F_HUD} text-[10.5px] leading-snug text-[#8fb0c5]`}>
-            Offline — no hold is active. The dev supervisor normally brings it back within ~30 s; if it stays down, start
-            it now or check supervisor.log.
+          <p>
+            {outcome
+              ? `Deployment outcome noted (${outcome.status}) — hold released, restarting automatically…`
+              : "Offline, no hold active — the supervisor normally revives it within ~30 s, or start it below."}
           </p>
-        )}
-        {canDeploy ? (
-          <HudButton size="sm" className="w-full" onClick={onResumeClick} disabled={resuming}>
-            {resuming ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> : <Play className="h-3 w-3" aria-hidden />}
-            {resuming ? "Starting…" : "Start Dev Server"}
-          </HudButton>
-        ) : null}
-      </>
-    );
-  }
-
-  // 3. Online + outcome-noted hold — the outcome note + the Stop control.
-  if (hold?.releaseKind === "deployment-outcome" && hold.deploymentOutcome) {
-    return (
-      <>
-        <p className={`${F_HUD} text-[10.5px] leading-snug text-[#8fb0c5]`}>
-          Deployment outcome noted — <span className="font-semibold text-[#eaf7ff]">{hold.deploymentOutcome.status}</span> (job{" "}
-          <span className="font-mono">{hold.deploymentOutcome.jobId}</span>,{" "}
-          <span className="font-mono">{hold.deploymentOutcome.targetShortSha}</span>) — hold released{" "}
-          {hold.releasedAt ? relativeAge(hold.releasedAt, now) : ""}. The dev server is back online.
-        </p>
-        {canDeploy ? (
-          <HudButton size="sm" variant="danger" className="w-full" onClick={onStopClick} disabled={stopping}>
-            <PowerOff className="h-3 w-3" aria-hidden /> Stop Dev Server
-          </HudButton>
-        ) : null}
-      </>
-    );
-  }
-
-  // 4. Plain online — the Stop control + the low-memory advisory.
-  if (devOnline) {
-    return (
-      <>
-        {canDeploy ? (
-          <HudButton size="sm" variant="danger" className="w-full" onClick={onStopClick} disabled={stopping}>
-            <PowerOff className="h-3 w-3" aria-hidden /> Stop Dev Server
-          </HudButton>
-        ) : null}
-        {memory && memory.availableMb < 2600 ? (
-          <HudNote tone="amber" icon={<AlertTriangle className="h-3 w-3 shrink-0" aria-hidden />}>
-            Only {fmtGB(memory.availableMb)} free — the release build needs ~2.6 GB. Stopping the dev server frees ~1 GB.
-          </HudNote>
-        ) : null}
-      </>
-    );
-  }
-
-  return null;
+        )
+      }
+      action={
+        canDeploy ? (
+          hold?.active || !devOnline ? (
+            <HudButton size="sm" className="w-full" onClick={onResumeClick} disabled={resuming}>
+              {resuming ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> : <Play className="h-3 w-3" aria-hidden />}
+              {resuming ? (hold?.active ? "Releasing hold…" : "Starting…") : hold?.active ? "Resume Dev Server" : "Start Dev Server"}
+            </HudButton>
+          ) : (
+            <HudButton size="sm" variant="danger" className="w-full" onClick={onStopClick} disabled={stopping}>
+              <PowerOff className="h-3 w-3" aria-hidden /> Stop Dev Server
+            </HudButton>
+          )
+        ) : (
+          <p className={`${F_HUD} text-[10px] leading-snug tracking-[0.06em] text-[#7a99ad]`}>
+            Controls require the system.update capability (superadmin / ops).
+          </p>
+        )
+      }
+    />
+  );
 }
 
-/* ------------------------------------------------- aux service hold footer */
-
-/** Chat-hub / scheduler tile footer: the "Pause for deployment" control
+/** Chat-hub / scheduler control card: the "Pause for deployment" control
  *  (headroom hold with a recorded reason — same contract as the dev-server
  *  stop), the held state while paused, and resume/start. These services are
  *  small (~30–40 MB each) but every megabyte counts near the release build's
  *  ~2.6 GB peak, and pausing the scheduler also quietens its 30 s cron/DB
  *  activity during the build window. */
-function AuxServiceFooter({
+function AuxControlCard({
+  title,
   name,
+  port,
+  statusLabel,
   hold,
   running,
+  rssMb,
+  impact,
   canDeploy,
   now,
   resuming,
   onPauseClick,
   onResumeClick,
-  impact,
 }: {
+  title: string;
   name: string;
+  port: number;
+  statusLabel: string;
   hold: ServiceHoldStatus | null;
   running: boolean;
+  rssMb: number | null;
+  impact: string;
   canDeploy: boolean;
   now: number;
   resuming: boolean;
   onPauseClick: () => void;
   onResumeClick: () => void;
-  impact: string;
 }) {
-  if (hold?.active) {
-    return (
-      <>
-        <HudNote tone="amber" icon={<PauseCircle className="h-3 w-3 shrink-0" aria-hidden />} title="Paused — held for deployment headroom">
-          {hold.reason ? <p>“{hold.reason}”</p> : null}
-          <p className="text-[#d9c9a8]/80">
-            {hold.requestedBy ? `by ${hold.requestedBy} · ` : ""}
-            {hold.requestedAt ? relativeAge(hold.requestedAt, now) : ""}
-          </p>
-          {hold.jobId ? (
-            <p>
-              Linked to deployment <span className="font-mono text-[#ffd28a]">{hold.jobId}</span> — it resumes when that
-              deployment’s outcome is noted.
+  return (
+    <ServiceControlCard
+      title={title}
+      port={port}
+      tone={hold?.active ? "amber" : running ? "green" : "red"}
+      statusLabel={statusLabel}
+      context={
+        hold?.active ? (
+          <>
+            <p className="line-clamp-1 text-[#ffd28a]" title={hold.reason ?? undefined}>
+              {hold.reason ? `“${hold.reason}”` : "Paused for deployment headroom."}
             </p>
+            <p className="text-[#d9c9a8]/80">
+              {hold.requestedBy ? `by ${hold.requestedBy} · ` : ""}
+              {hold.requestedAt ? relativeAge(hold.requestedAt, now) : ""}
+            </p>
+            <p>
+              {hold.jobId
+                ? `Linked to deployment ${hold.jobId} — resumes when its outcome is noted.`
+                : "Resumes automatically when a deployment outcome is noted — or manually below."}
+            </p>
+          </>
+        ) : running ? (
+          <p>
+            Running{rssMb ? ` · ~${fmtMB(rssMb)} resident` : ""} — {impact}
+          </p>
+        ) : (
+          <p>Not running, no hold active — an administrator can start it from here.</p>
+        )
+      }
+      action={
+        canDeploy ? (
+          hold?.active || !running ? (
+            <HudButton size="sm" className="w-full" onClick={onResumeClick} disabled={resuming}>
+              {resuming ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> : <Play className="h-3 w-3" aria-hidden />}
+              {resuming ? (hold?.active ? "Resuming…" : "Starting…") : hold?.active ? `Resume ${name}` : `Start ${name}`}
+            </HudButton>
           ) : (
-            <p>It resumes automatically when a deployment outcome is noted — or you can resume it manually below.</p>
-          )}
-        </HudNote>
-        {canDeploy ? (
-          <HudButton size="sm" className="w-full" onClick={onResumeClick} disabled={resuming}>
-            {resuming ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> : <Play className="h-3 w-3" aria-hidden />}
-            {resuming ? "Resuming…" : `Resume ${name}`}
-          </HudButton>
-        ) : null}
-      </>
-    );
-  }
-
-  if (running) {
-    return (
-      <>
-        {canDeploy ? (
-          <HudButton size="sm" className="w-full" onClick={onPauseClick}>
-            <PauseCircle className="h-3 w-3" aria-hidden /> Pause for deployment
-          </HudButton>
-        ) : null}
-        <p className={`${F_HUD} text-[10.5px] leading-snug text-[#7a99ad]`}>{impact}</p>
-      </>
-    );
-  }
-
-  // Down WITHOUT a hold (crashed / never started) — offer a start.
-  return canDeploy ? (
-    <HudButton size="sm" className="w-full" onClick={onResumeClick} disabled={resuming}>
-      {resuming ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> : <Play className="h-3 w-3" aria-hidden />}
-      {resuming ? "Starting…" : `Start ${name}`}
-    </HudButton>
-  ) : (
-    <p className={`${F_HUD} text-[10.5px] leading-snug text-[#7a99ad]`}>Not running — an administrator can start it from here.</p>
+            <HudButton size="sm" className="w-full" onClick={onPauseClick}>
+              <PauseCircle className="h-3 w-3" aria-hidden /> Pause for deployment
+            </HudButton>
+          )
+        ) : (
+          <p className={`${F_HUD} text-[10px] leading-snug tracking-[0.06em] text-[#7a99ad]`}>
+            Controls require the system.update capability (superadmin / ops).
+          </p>
+        )
+      }
+    />
   );
 }
 
@@ -693,7 +658,7 @@ function HistoryTable({ entries, maxRows }: { entries: UpdateHistoryData["entrie
 
 /* ------------------------------------------------------------- main view */
 
-type HudTabId = "overview" | "infrastructure" | "deployments" | "metrics";
+type HudTabId = "overview" | "metrics";
 
 export function UpdateCenterView() {
   const me = useApp((s) => s.me);
@@ -894,11 +859,12 @@ export function UpdateCenterView() {
     };
   }, [pollStatus, jobActive, reconnectErrCount]);
 
-  // Auto-switch to the live deployment view when a job starts (unless the
-  // operator navigated manually). Resets when the job ends.
+  // Auto-switch to the overview (where the live deployment progress now
+  // renders inside APPLICATION UPDATES STATUS) when a job starts, unless the
+  // operator navigated manually. Resets when the job ends.
   useEffect(() => {
     if (jobActive) {
-      if (!manualTabRef.current) setTab("deployments");
+      if (!manualTabRef.current) setTab("overview");
     } else {
       manualTabRef.current = false;
     }
@@ -1083,6 +1049,9 @@ export function UpdateCenterView() {
   const pausableSummary = pausable
     .map((p) => `${p.name} ${p.held ? "(already paused)" : p.running && p.rssMb ? `~${fmtMB(p.rssMb)}` : p.running ? "(running)" : "(down)"}`)
     .join(" · ");
+  // Resident memory of the aux services — shown on their control cards.
+  const chatRssMb = pausable.find((p) => p.id === "chat")?.rssMb ?? null;
+  const schedRssMb = pausable.find((p) => p.id === "scheduler")?.rssMb ?? null;
 
   // Node counts for the ACTIVE NODE COUNT KPI.
   const totalNodes = services?.services.length ?? 0;
@@ -1128,10 +1097,10 @@ export function UpdateCenterView() {
         Only <span className="font-semibold text-[#ffd28a]">{fmtGB(memory.availableMb)} free</span> — the release build needs ~2.6 GB
         and can be OOM-killed without headroom.{" "}
         {devOnline
-          ? `Use “Pause all pausable” in the Infrastructure view to free ≈${fmtMB(totalPausableMb > 0 ? totalPausableMb : 1100)} — services resume automatically once the deployment outcome is noted.`
+          ? `Use “Pause all pausable” above to free ≈${fmtMB(totalPausableMb > 0 ? totalPausableMb : 1100)} — services resume automatically once the deployment outcome is noted.`
           : devHold?.active
-            ? "The dev server is already paused — pausing the chat hub and scheduler (Infrastructure view) frees a little more and quietens cron activity during the build."
-            : "Consider pausing non-essential services before deploying (Infrastructure view)."}
+            ? "The dev server is already paused — pausing the chat hub and scheduler (cards above) frees a little more and quietens cron activity during the build."
+            : "Consider pausing non-essential services before deploying (controls above)."}
       </HudNote>
     );
   }, [check?.updateAvailable, memory, devOnline, devHold, totalPausableMb]);
@@ -1200,105 +1169,128 @@ export function UpdateCenterView() {
     ];
   }, [app, dev, chat, scheduler, devHold, auxHolds, liveStats, memory, roomPct, onlineNodes, totalNodes, heldNodes, downNodes]);
 
-  /* ------------------------------------------------ terminal result banner */
+  /* --------------------------------------------- terminal result block */
 
-  const terminalBanner = useMemo(() => {
+  /** The finished-run result — rendered inside APPLICATION UPDATES STATUS
+   *  (Overview) until acknowledged: success summary or failure/rollback
+   *  detail with the acknowledge control. */
+  const terminalResult = useMemo(() => {
     if (!job || jobActive) return null;
     if (job.acknowledgedAt) return null;
     if (job.status === "succeeded") {
       return (
-        <HudPanel label="Update succeeded" actions={job.safeMode ? <HudBadge tone="amber">safe-mode drill</HudBadge> : null}>
-          <div className="space-y-3">
-            <p className={`${F_HUD} flex flex-wrap items-center gap-2 text-[12.5px] text-[#a9f2c1]`}>
-              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden />
-              Deployed <span className="font-mono text-[#eaf7ff]">{job.installedSha?.slice(0, 7) ?? job.targetShortSha}</span> (was{" "}
-              <span className="font-mono">{job.previousSha?.slice(0, 7) ?? "—"}</span>) in {fmtDuration(job.durationMs)} — completed{" "}
-              {job.completedAt ? fmtDT(job.completedAt) : "—"}.
+        <div className="space-y-3 border border-[#2c7a52]/60 bg-[#0c2318]/50 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className={`${F_HUD} flex items-center gap-1.5 text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[#a9f2c1]`}>
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden /> Update succeeded
             </p>
-            <div className="grid gap-2 text-[11px] sm:grid-cols-3">
-              <div className="border border-[#1b4a66]/70 bg-[#0c1f33]/60 p-2.5">
-                <p className="text-[#7a99ad]">Installed commit</p>
-                <p className="mt-0.5 font-mono text-[#8fdcff]">{job.installedSha?.slice(0, 7) ?? job.targetShortSha}</p>
-              </div>
-              <div className="border border-[#1b4a66]/70 bg-[#0c1f33]/60 p-2.5">
-                <p className="text-[#7a99ad]">Previous commit</p>
-                <p className="mt-0.5 font-mono text-[#8fdcff]">{job.previousSha?.slice(0, 7) ?? "—"}</p>
-              </div>
-              <div className="border border-[#1b4a66]/70 bg-[#0c1f33]/60 p-2.5">
-                <p className="text-[#7a99ad]">Commits installed</p>
-                <p className="mt-0.5 text-[#eaf7ff]">{job.commits.length}</p>
-              </div>
-            </div>
-            {services ? (
-              <p className={`${F_HUD} text-[10.5px] text-[#7a99ad]`}>
-                Current services: app {appHealthy ? "healthy" : "unhealthy"} · chat {chat?.healthy ? "healthy" : "unhealthy"} ·
-                scheduler {scheduler?.healthy ? "healthy" : "unhealthy"}
-              </p>
-            ) : null}
-            {canDeploy ? (
-              <HudButton variant="primary" onClick={() => void acknowledge()}>
-                Acknowledge
-              </HudButton>
-            ) : (
-              <p className={`${F_HUD} text-[10.5px] text-[#7a99ad]`}>An administrator (superadmin/ops) can acknowledge this result.</p>
-            )}
+            {job.safeMode ? <HudBadge tone="amber">safe-mode drill</HudBadge> : null}
           </div>
-        </HudPanel>
+          <p className={`${F_HUD} flex flex-wrap items-center gap-2 text-[12px] text-[#a9f2c1]`}>
+            Deployed <span className="font-mono text-[#eaf7ff]">{job.installedSha?.slice(0, 7) ?? job.targetShortSha}</span> (was{" "}
+            <span className="font-mono">{job.previousSha?.slice(0, 7) ?? "—"}</span>) in {fmtDuration(job.durationMs)} — completed{" "}
+            {job.completedAt ? fmtDT(job.completedAt) : "—"}.
+          </p>
+          <div className="grid gap-2 text-[11px] sm:grid-cols-3">
+            <div className="border border-[#1b4a66]/70 bg-[#0c1f33]/60 p-2.5">
+              <p className="text-[#7a99ad]">Installed commit</p>
+              <p className="mt-0.5 font-mono text-[#8fdcff]">{job.installedSha?.slice(0, 7) ?? job.targetShortSha}</p>
+            </div>
+            <div className="border border-[#1b4a66]/70 bg-[#0c1f33]/60 p-2.5">
+              <p className="text-[#7a99ad]">Previous commit</p>
+              <p className="mt-0.5 font-mono text-[#8fdcff]">{job.previousSha?.slice(0, 7) ?? "—"}</p>
+            </div>
+            <div className="border border-[#1b4a66]/70 bg-[#0c1f33]/60 p-2.5">
+              <p className="text-[#7a99ad]">Commits installed</p>
+              <p className="mt-0.5 text-[#eaf7ff]">{job.commits.length}</p>
+            </div>
+          </div>
+          {services ? (
+            <p className={`${F_HUD} text-[10.5px] text-[#7a99ad]`}>
+              Current services: app {appHealthy ? "healthy" : "unhealthy"} · chat {chat?.healthy ? "healthy" : "unhealthy"} ·
+              scheduler {scheduler?.healthy ? "healthy" : "unhealthy"}
+            </p>
+          ) : null}
+          {canDeploy ? (
+            <HudButton variant="primary" onClick={() => void acknowledge()}>
+              Acknowledge
+            </HudButton>
+          ) : (
+            <p className={`${F_HUD} text-[10.5px] text-[#7a99ad]`}>An administrator (superadmin/ops) can acknowledge this result.</p>
+          )}
+        </div>
       );
     }
     const rolledBack = job.status === "failed_rolled_back";
     const rollbackFailed = job.status === "rollback_failed";
     if (rolledBack || rollbackFailed || job.status === "failed") {
       return (
-        <HudPanel label={rollbackFailed ? "Update failed — rollback FAILED (manual intervention required)" : rolledBack ? "Update failed — previous version restored" : "Update failed — live application untouched"}>
-          <div className="space-y-3">
-            <p className={`${F_HUD} text-[12px] ${rollbackFailed ? "text-[#ffadad]" : "text-[#ffd28a]"}`}>
-              {job.failureReason ?? "The deployment did not complete."}
+        <div
+          className={`space-y-3 border p-3 ${
+            rollbackFailed ? "border-[#ff5d5d]/60 bg-[#281013]/50" : "border-[#f5a623]/50 bg-[#241a09]/40"
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p
+              className={`${F_HUD} flex items-center gap-1.5 text-[11.5px] font-semibold uppercase tracking-[0.14em] ${
+                rollbackFailed ? "text-[#ffadad]" : "text-[#ffd28a]"
+              }`}
+            >
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              {rollbackFailed
+                ? "Update failed — rollback FAILED (manual intervention required)"
+                : rolledBack
+                  ? "Update failed — previous version restored"
+                  : "Update failed — live application untouched"}
             </p>
-            <div className="grid gap-2 text-[11px] sm:grid-cols-2 lg:grid-cols-4">
-              <div className="border border-[#1b4a66]/70 bg-[#0c1f33]/60 p-2.5">
-                <p className="text-[#7a99ad]">Failed stage</p>
-                <p className="mt-0.5 capitalize text-[#eaf7ff]">{job.failureStage?.replace(/_/g, " ") ?? "—"}</p>
-              </div>
-              <div className="border border-[#1b4a66]/70 bg-[#0c1f33]/60 p-2.5">
-                <p className="text-[#7a99ad]">Target commit</p>
-                <p className="mt-0.5 font-mono text-[#8fdcff]">{job.targetShortSha}</p>
-              </div>
-              <div className="border border-[#1b4a66]/70 bg-[#0c1f33]/60 p-2.5">
-                <p className="text-[#7a99ad]">Previous commit</p>
-                <p className="mt-0.5 font-mono text-[#8fdcff]">{job.previousSha?.slice(0, 7) ?? "—"}</p>
-              </div>
-              <div className="border border-[#1b4a66]/70 bg-[#0c1f33]/60 p-2.5">
-                <p className="text-[#7a99ad]">Rollback</p>
-                <p className="mt-0.5 capitalize text-[#eaf7ff]">
-                  {job.rollback.status}
-                  {job.rollback.completedAt ? ` · ${fmtDT(job.rollback.completedAt)}` : ""}
-                </p>
-              </div>
-            </div>
-            {rollbackFailed ? (
-              <HudNote tone="red" icon={<AlertTriangle className="h-3 w-3 shrink-0" aria-hidden />}>
-                Automatic rollback did NOT verify healthy. Last recovery step: {job.rollback.lastStep ?? "—"}. Do not assume the
-                previous version is serving — check the service board (Infrastructure) and the deployment log, then follow the manual
-                recovery procedure in the documentation.
-              </HudNote>
-            ) : rolledBack ? (
-              <HudNote tone="green" icon={<ShieldCheck className="h-3 w-3 shrink-0" aria-hidden />}>
-                Restored to {job.rollback.restoredSha?.slice(0, 7) ?? job.previousSha?.slice(0, 7) ?? "—"} and verified healthy at{" "}
-                {job.rollback.completedAt ? fmtDT(job.rollback.completedAt) : "—"}.
-              </HudNote>
-            ) : (
-              <p className={`${F_HUD} text-[10.5px] text-[#7a99ad]`}>
-                The failure happened before activation — the live application was never switched and services were not restarted.
-              </p>
-            )}
-            {canDeploy ? (
-              <HudButton onClick={() => void acknowledge()}>Acknowledge</HudButton>
-            ) : (
-              <p className={`${F_HUD} text-[10.5px] text-[#7a99ad]`}>An administrator (superadmin/ops) can acknowledge this result.</p>
-            )}
+            {job.safeMode ? <HudBadge tone="amber">safe-mode drill</HudBadge> : null}
           </div>
-        </HudPanel>
+          <p className={`${F_HUD} text-[12px] ${rollbackFailed ? "text-[#ffadad]" : "text-[#ffd28a]"}`}>
+            {job.failureReason ?? "The deployment did not complete."}
+          </p>
+          <div className="grid gap-2 text-[11px] sm:grid-cols-2 xl:grid-cols-4">
+            <div className="border border-[#1b4a66]/70 bg-[#0c1f33]/60 p-2.5">
+              <p className="text-[#7a99ad]">Failed stage</p>
+              <p className="mt-0.5 capitalize text-[#eaf7ff]">{job.failureStage?.replace(/_/g, " ") ?? "—"}</p>
+            </div>
+            <div className="border border-[#1b4a66]/70 bg-[#0c1f33]/60 p-2.5">
+              <p className="text-[#7a99ad]">Target commit</p>
+              <p className="mt-0.5 font-mono text-[#8fdcff]">{job.targetShortSha}</p>
+            </div>
+            <div className="border border-[#1b4a66]/70 bg-[#0c1f33]/60 p-2.5">
+              <p className="text-[#7a99ad]">Previous commit</p>
+              <p className="mt-0.5 font-mono text-[#8fdcff]">{job.previousSha?.slice(0, 7) ?? "—"}</p>
+            </div>
+            <div className="border border-[#1b4a66]/70 bg-[#0c1f33]/60 p-2.5">
+              <p className="text-[#7a99ad]">Rollback</p>
+              <p className="mt-0.5 capitalize text-[#eaf7ff]">
+                {job.rollback.status}
+                {job.rollback.completedAt ? ` · ${fmtDT(job.rollback.completedAt)}` : ""}
+              </p>
+            </div>
+          </div>
+          {rollbackFailed ? (
+            <HudNote tone="red" icon={<AlertTriangle className="h-3 w-3 shrink-0" aria-hidden />}>
+              Automatic rollback did NOT verify healthy. Last recovery step: {job.rollback.lastStep ?? "—"}. Do not assume the
+              previous version is serving — check the service status cards above, the Metrics view, and the deployment log, then
+              follow the manual recovery procedure in the documentation.
+            </HudNote>
+          ) : rolledBack ? (
+            <HudNote tone="green" icon={<ShieldCheck className="h-3 w-3 shrink-0" aria-hidden />}>
+              Restored to {job.rollback.restoredSha?.slice(0, 7) ?? job.previousSha?.slice(0, 7) ?? "—"} and verified healthy at{" "}
+              {job.rollback.completedAt ? fmtDT(job.rollback.completedAt) : "—"}.
+            </HudNote>
+          ) : (
+            <p className={`${F_HUD} text-[10.5px] text-[#7a99ad]`}>
+              The failure happened before activation — the live application was never switched and services were not restarted.
+            </p>
+          )}
+          {canDeploy ? (
+            <HudButton onClick={() => void acknowledge()}>Acknowledge</HudButton>
+          ) : (
+            <p className={`${F_HUD} text-[10.5px] text-[#7a99ad]`}>An administrator (superadmin/ops) can acknowledge this result.</p>
+          )}
+        </div>
       );
     }
     return null;
@@ -1352,9 +1344,7 @@ export function UpdateCenterView() {
           active={tab}
           onTabChange={(id) => handleTab(id as HudTabId)}
           tabs={[
-            { id: "overview", label: "OVERVIEW" },
-            { id: "infrastructure", label: "INFRASTRUCTURE" },
-            { id: "deployments", label: "DEPLOYMENTS", alert: jobActive },
+            { id: "overview", label: "OVERVIEW", alert: jobActive },
             { id: "metrics", label: "METRICS ANALYSIS" },
           ]}
         />
@@ -1376,212 +1366,35 @@ export function UpdateCenterView() {
           {/* ---------------------------------------------------- OVERVIEW */}
           {tab === "overview" ? (
             <div className="space-y-3">
-              {/* live/terminal deployment pointer strip */}
-              {jobActive || (job && !job.acknowledgedAt) ? (
-                <div className="flex flex-wrap items-center justify-between gap-3 border border-[#3fc6f0]/40 bg-[#0c2338]/70 px-3.5 py-2.5">
-                  <p className={`${F_HUD} flex items-center gap-2 text-[11.5px] font-semibold uppercase tracking-[0.12em] text-[#a8e2fa]`}>
-                    <Rocket className="h-3.5 w-3.5" aria-hidden />
-                    {jobActive ? `Deployment in progress — ${job?.targetShortSha}` : `Deployment result ready — ${job?.status?.replace(/_/g, " ")}`}
-                  </p>
-                  <HudButton size="sm" onClick={() => handleTab("deployments")}>
-                    View deployment →
-                  </HudButton>
-                </div>
-              ) : null}
-
-              {/* KPI row — 6 live cards */}
+              {/* KPI row + deployment headroom + per-service controls */}
               {servicesError && !services ? (
                 <HudError message={servicesError} onRetry={() => void fetchServices()} />
               ) : !services ? (
-                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">
-                  {Array.from({ length: 6 }, (_, i) => (
-                    <div key={i} className="h-[104px] animate-pulse border border-[#1b4a66]/50 bg-[#123049]/50" />
-                  ))}
-                </div>
-              ) : (
-                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">
-                  {kpiCards.map((c) => (
-                    <HudCard key={c.label} label={c.label} value={c.value} tone={c.tone as "green"} lines={c.lines} />
-                  ))}
-                </div>
-              )}
-
-              {/* middle band: updates status + gauges | deployment history */}
-              <div className="grid gap-3 lg:grid-cols-[1.15fr_1fr]">
-                <HudPanel
-                  label="Application Updates Status"
-                  actions={
-                    <>
-                      <HudButton size="sm" onClick={() => void runCheck()} disabled={checking}>
-                        <RefreshCw className={checking ? "h-3 w-3 animate-spin" : "h-3 w-3"} aria-hidden />
-                        {checking ? "Checking…" : "Check"}
-                      </HudButton>
-                      {check?.updateAvailable && canDeploy && !jobActive ? (
-                        <HudButton size="sm" variant="primary" onClick={() => setConfirmOpen(true)} disabled={!reviewedSha}>
-                          <Rocket className="h-3 w-3" aria-hidden /> Deploy {check.latestShortSha}
-                        </HudButton>
-                      ) : null}
-                    </>
-                  }
-                >
-                  <div className="space-y-3">
-                    {checkError && !check ? (
-                      <HudError message={checkError} onRetry={() => void runCheck()} />
-                    ) : !check ? (
-                      <div className="h-16 animate-pulse border border-[#1b4a66]/50 bg-[#123049]/50" />
-                    ) : check.degraded ? (
-                      <HudNote tone="amber" icon={<AlertTriangle className="h-3 w-3 shrink-0" aria-hidden />} title="Update check unavailable">
-                        <p>{check.degradedReason ?? "GitHub comparison failed."} No update will be offered while the check cannot complete reliably.</p>
-                      </HudNote>
-                    ) : !check.updateAvailable ? (
-                      <HudNote tone="green" icon={<ShieldCheck className="h-3 w-3 shrink-0" aria-hidden />} title="You are up to date">
-                        <p>
-                          Production is running <span className="font-mono text-[#a9f2c1]">{check.runningShortSha}</span> — the latest
-                          commit on {check.repo.branch}
-                          {check.commitsBehind > 0
-                            ? ` (note: the branch is ${check.commitsBehind} commit(s) BEHIND the running build — history rewrite? investigate before deploying)`
-                            : ""}
-                          .
-                        </p>
-                      </HudNote>
-                    ) : (
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-                        <HudKV k="Installed" v={check.runningShortSha ?? "unknown"} tone="text-[#8fdcff]" />
-                        <HudKV k="Latest" v={check.latestShortSha} tone="text-[#a9f2c1]" />
-                        <HudKV k="Ahead" v={`${pendingCount} commit${pendingCount === 1 ? "" : "s"}`} tone="text-[#ffd28a]" />
-                      </div>
-                    )}
-                    <HudChart
-                      series={chartSeries}
-                      xLabels={chartLabels}
-                      unit="ms"
-                      collectHint="Collecting live samples — the curve fills in as the 15 s probe cadence accumulates history."
-                    />
-                    <div className="flex flex-col gap-2.5 border-t border-[#1a3350]/70 pt-3 sm:flex-row sm:items-center sm:justify-around">
-                      <HudGauge label="MEM" value={memPct} color={HUD.teal} />
-                      <HudGauge label="NODES" value={nodesPct} color="#5fe08a" />
-                      <HudGauge label="ROOM" value={roomPct} color={HUD.orange} />
-                    </div>
-                  </div>
-                </HudPanel>
-
-                <HudPanel label="Deployment History" bodyClassName="p-3.5">
-                  {history && history.entries.length > 0 ? (
-                    <HistoryTable entries={history.entries} maxRows={8} />
-                  ) : (
-                    <div className="flex h-full min-h-[180px] items-center justify-center border border-dashed border-[#2a6488]/60 bg-[#0c1f33]/40 px-3.5 py-8 text-center">
-                      <div>
-                        <p className={`${F_HUD} text-[11.5px] text-[#8fb0c5]`}>
-                          No deployments recorded yet — the first deploy will be listed here.
-                        </p>
-                        <p className={`${F_HUD} mt-1 text-[10px] tracking-[0.1em] text-[#5c7d94]`}>
-                          ENVIRONMENT · COMMIT / REVISION · STATUS / TIMESTAMP
-                        </p>
-                      </div>
-                    </div>
-                  )}
-                </HudPanel>
-              </div>
-
-              {/* commit changed list */}
-              <HudPanel
-                label="Commit Changed List"
-                actions={
-                  check?.updateAvailable ? (
-                    <span className={`${F_HUD} text-[10px] tracking-[0.12em] text-[#7a99ad]`}>
-                      {check.commits.length} PENDING · NEWEST FIRST
-                    </span>
-                  ) : null
-                }
-              >
-                {check?.updateAvailable && check.commits.length > 0 ? (
-                  <div className="grid gap-2.5 sm:grid-cols-3">
-                    {check.commits.slice(0, 3).map((c) => (
-                      <CommitCard key={c.sha} commit={c} />
+                <div className="space-y-3">
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">
+                    {Array.from({ length: 6 }, (_, i) => (
+                      <div key={i} className="h-[104px] animate-pulse border border-[#1b4a66]/50 bg-[#123049]/50" />
                     ))}
                   </div>
-                ) : (
-                  <div className="border border-dashed border-[#2a6488]/60 bg-[#0c1f33]/40 px-3.5 py-5 text-center">
-                    <p className={`${F_HUD} text-[11.5px] text-[#8fb0c5]`}>
-                      {check?.degraded
-                        ? "Pending changes are unavailable while the update check is degraded."
-                        : `No pending changes — production (${check?.runningShortSha ?? "—"}) is the newest commit on ${check?.repo.branch ?? "main"}.`}
-                    </p>
-                    <p className={`${F_HUD} mt-1 text-[10px] tracking-[0.1em] text-[#5c7d94]`}>
-                      {check?.updateAvailable ? "FULL CHANGELOG: DEPLOYMENTS VIEW" : "NEW COMMITS APPEAR HERE AFTER A CHECK"}
-                    </p>
+                  <div className="h-24 animate-pulse border border-[#1b4a66]/50 bg-[#123049]/50" />
+                  <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+                    {Array.from({ length: 3 }, (_, i) => (
+                      <div key={i} className="h-36 animate-pulse border border-[#1b4a66]/50 bg-[#123049]/50" />
+                    ))}
                   </div>
-                )}
-              </HudPanel>
-            </div>
-          ) : null}
-
-          {/* ---------------------------------------------- INFRASTRUCTURE */}
-          {tab === "infrastructure" ? (
-            <div className="space-y-3">
-              {servicesError && !services ? (
-                <HudError message={servicesError} onRetry={() => void fetchServices()} />
-              ) : !services ? (
-                <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
-                  {Array.from({ length: 4 }, (_, i) => (
-                    <div key={i} className="h-40 animate-pulse border border-[#1b4a66]/50 bg-[#123049]/50" />
-                  ))}
                 </div>
               ) : (
                 <>
-                  <HudPanel label="Service Board — Application-Level Probes" actions={<HudBadge tone="dim">auto-refresh 15 s</HudBadge>} bodyClassName="p-3">
-                    <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
-                      {services.services.map((svc) => (
-                        <HudServiceTile
-                          key={svc.id}
-                          svc={svc}
-                          footer={
-                            svc.id === "dev" ? (
-                              <DevServerFooter
-                                hold={devHold}
-                                devOnline={devOnline}
-                                memory={memory}
-                                canDeploy={canDeploy}
-                                now={now}
-                                stopping={stopping}
-                                resuming={resuming}
-                                onStopClick={() => setStopOpen(true)}
-                                onResumeClick={() => setResumeOpen(true)}
-                              />
-                            ) : svc.id === "chat" ? (
-                              <AuxServiceFooter
-                                name="Chat Hub"
-                                hold={auxHolds?.chat ?? null}
-                                running={chatOnline}
-                                canDeploy={canDeploy}
-                                now={now}
-                                resuming={resumingId === "chat"}
-                                onPauseClick={() => setPauseTarget("chat")}
-                                onResumeClick={() => setResumeTarget("chat")}
-                                impact="Chat goes offline for buyers & sellers while paused — it returns automatically after the deployment."
-                              />
-                            ) : svc.id === "scheduler" ? (
-                              <AuxServiceFooter
-                                name="Scheduler"
-                                hold={auxHolds?.scheduler ?? null}
-                                running={schedulerOnline}
-                                canDeploy={canDeploy}
-                                now={now}
-                                resuming={resumingId === "scheduler"}
-                                onPauseClick={() => setPauseTarget("scheduler")}
-                                onResumeClick={() => setResumeTarget("scheduler")}
-                                impact="Cron ticks (expiry sweeps, refunds, webhook retries) pause while held and catch up after resume."
-                              />
-                            ) : undefined
-                          }
-                        />
-                      ))}
-                    </div>
-                  </HudPanel>
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">
+                    {kpiCards.map((c) => (
+                      <HudCard key={c.label} label={c.label} value={c.value} tone={c.tone as "green"} lines={c.lines} />
+                    ))}
+                  </div>
 
-                  {/* Headroom strip — live pausable-service inventory + the
-                      master pause/resume controls (dev + chat + scheduler;
-                      the app on :3000 is never pausable: it is the product). */}
+                  {/* Deployment Headroom — moved from the retired Infrastructure
+                      view (2026-12-10 revamp): live pausable-service inventory
+                      + the master pause/resume (dev + chat + scheduler; the
+                      app on :3000 is never pausable: it is the product). */}
                   <HudPanel
                     label="Deployment Headroom"
                     actions={
@@ -1645,161 +1458,251 @@ export function UpdateCenterView() {
                       </p>
                     </div>
                   </HudPanel>
+
+                  {/* per-service controls — the stop/pause/resume buttons from
+                      the retired Infrastructure board, one compact card per
+                      pausable service (telemetry lives in the KPI row and
+                      the Metrics view) */}
+                  <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+                    <DevControlCard
+                      statusLabel={dev ? SERVICE_STATUS_LABEL[dev.status] : "Unknown"}
+                      hold={devHold}
+                      devOnline={devOnline}
+                      canDeploy={canDeploy}
+                      now={now}
+                      stopping={stopping}
+                      resuming={resuming}
+                      onStopClick={() => setStopOpen(true)}
+                      onResumeClick={() => setResumeOpen(true)}
+                    />
+                    <AuxControlCard
+                      title="Chat Hub Server"
+                      name="Chat Hub"
+                      port={3003}
+                      statusLabel={chat ? SERVICE_STATUS_LABEL[chat.status] : "Unknown"}
+                      hold={auxHolds?.chat ?? null}
+                      running={chatOnline}
+                      rssMb={chatRssMb}
+                      impact="chat goes offline for buyers & sellers while paused and returns automatically after the deployment."
+                      canDeploy={canDeploy}
+                      now={now}
+                      resuming={resumingId === "chat"}
+                      onPauseClick={() => setPauseTarget("chat")}
+                      onResumeClick={() => setResumeTarget("chat")}
+                    />
+                    <AuxControlCard
+                      title="Scheduler · Cron Rail"
+                      name="Scheduler"
+                      port={3005}
+                      statusLabel={scheduler ? SERVICE_STATUS_LABEL[scheduler.status] : "Unknown"}
+                      hold={auxHolds?.scheduler ?? null}
+                      running={schedulerOnline}
+                      rssMb={schedRssMb}
+                      impact="cron ticks (expiry sweeps, refunds, webhook retries) pause while held and catch up after resume."
+                      canDeploy={canDeploy}
+                      now={now}
+                      resuming={resumingId === "scheduler"}
+                      onPauseClick={() => setPauseTarget("scheduler")}
+                      onResumeClick={() => setResumeTarget("scheduler")}
+                    />
+                  </div>
                 </>
               )}
-            </div>
-          ) : null}
 
-          {/* ------------------------------------------------ DEPLOYMENTS */}
-          {tab === "deployments" ? (
-            <div className="space-y-3">
-              {/* E. Live deployment progress (active job). */}
-              {jobActive && job ? (
+              {/* middle band: application updates status (the deployments
+                  workflow) | deployment history */}
+              <div className="grid items-start gap-3 lg:grid-cols-[1.15fr_1fr]">
                 <HudPanel
-                  label="Deployment in progress"
+                  label="Application Updates Status"
                   actions={
-                    <>
-                      <HudBadge tone="cyan">{job.status.replace(/_/g, " ")}</HudBadge>
-                      {job.safeMode ? <HudBadge tone="amber">safe-mode drill</HudBadge> : null}
-                    </>
+                    <HudButton size="sm" onClick={() => void runCheck()} disabled={checking}>
+                      <RefreshCw className={checking ? "h-3 w-3 animate-spin" : "h-3 w-3"} aria-hidden />
+                      {checking ? "Checking…" : "Check"}
+                    </HudButton>
                   }
                 >
                   <div className="space-y-3">
-                    <p className={`${F_HUD} text-[11.5px] text-[#8fb0c5]`}>
-                      Installing approved commit <span className="font-mono text-[#8fdcff]">{job.targetShortSha}</span> — started{" "}
-                      {job.startedAt ? fmtDT(job.startedAt) : "—"}. Production services may briefly become unavailable while they
-                      restart.
-                    </p>
-                    <div className="grid gap-4 lg:grid-cols-2">
-                      <StageList stages={job.stages} />
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <p className={`${F_HUD} flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#9fc3d8]`}>
-                            <Terminal className="h-3.5 w-3.5" aria-hidden /> Deployment log
+                    {/* live deployment progress (from the retired Deployments
+                        view) — 9-stage stepper + terminal log */}
+                    {jobActive && job ? (
+                      <div className="space-y-3 border border-[#3fc6f0]/45 bg-[#0c2338]/60 p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className={`${F_HUD} flex items-center gap-1.5 text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[#a8e2fa]`}>
+                            <Rocket className="h-3.5 w-3.5" aria-hidden /> Deployment in progress
                           </p>
-                          <HudButton
-                            size="sm"
-                            variant="ghost"
-                            disabled={!job.logTail?.length}
-                            onClick={() => void copyToClipboard(job.logTail.join("\n"), "Deployment log")}
-                          >
-                            <Copy className="h-3 w-3" aria-hidden /> Copy log
-                          </HudButton>
+                          <div className="flex flex-wrap gap-2">
+                            <HudBadge tone="cyan">{job.status.replace(/_/g, " ")}</HudBadge>
+                            {job.safeMode ? <HudBadge tone="amber">safe-mode drill</HudBadge> : null}
+                          </div>
                         </div>
-                        <pre
-                          ref={logRef}
-                          className="max-h-72 overflow-y-auto whitespace-pre-wrap break-all rounded-[3px] border border-[#123a54] bg-[#04101c] p-3 font-mono text-[11px] leading-relaxed text-[#bfe7fa] [scrollbar-width:thin] [scrollbar-color:rgba(63,198,240,0.4)_transparent]"
-                          aria-label="Live deployment log tail"
-                        >
-                          {job.logTail?.length ? job.logTail.join("\n") : "Waiting for runner output…"}
-                        </pre>
-                      </div>
-                    </div>
-                  </div>
-                </HudPanel>
-              ) : null}
-
-              {/* F/G. Terminal result banner (until acknowledged). */}
-              {terminalBanner}
-
-              {/* C. Update review. */}
-              <HudPanel
-                label="Application Updates"
-                actions={
-                  <HudButton size="sm" onClick={() => void runCheck()} disabled={checking}>
-                    <RefreshCw className={checking ? "h-3 w-3 animate-spin" : "h-3 w-3"} aria-hidden />
-                    {checking ? "Checking…" : "Check for updates"}
-                  </HudButton>
-                }
-              >
-                {checkError && !check ? (
-                  <HudError message={checkError} onRetry={() => void runCheck()} />
-                ) : !check ? (
-                  <div className="h-16 animate-pulse border border-[#1b4a66]/50 bg-[#123049]/50" />
-                ) : check.degraded ? (
-                  <HudNote tone="amber" icon={<AlertTriangle className="h-3 w-3 shrink-0" aria-hidden />} title="Update check unavailable">
-                    <p>
-                      Repository {check.repo.owner}/{check.repo.name} · branch {check.repo.branch} · last checked{" "}
-                      {relativeAge(check.lastCheckAt, now)} — {check.degradedReason ?? "GitHub comparison failed."} No update will be
-                      offered while the check cannot complete reliably.
-                    </p>
-                  </HudNote>
-                ) : !check.updateAvailable ? (
-                  <HudNote tone="green" icon={<ShieldCheck className="h-3 w-3 shrink-0" aria-hidden />} title="You are up to date">
-                    <p>
-                      Repository {check.repo.owner}/{check.repo.name} · branch {check.repo.branch} · last checked{" "}
-                      {relativeAge(check.lastCheckAt, now)}. Production is running{" "}
-                      <span className="font-mono text-[#a9f2c1]">{check.runningShortSha}</span> — the latest commit on{" "}
-                      {check.repo.branch}
-                      {check.commitsBehind > 0
-                        ? ` (the branch is ${check.commitsBehind} commit(s) BEHIND the running build — history rewrite? investigate before deploying)`
-                        : ""}
-                      .
-                    </p>
-                  </HudNote>
-                ) : (
-                  <div className="space-y-3">
-                    <div className="grid gap-2 text-[11px] sm:grid-cols-2 lg:grid-cols-4">
-                      <div className="border border-[#1b4a66]/70 bg-[#0c1f33]/60 p-2.5">
-                        <p className="text-[#7a99ad]">Installed version</p>
-                        <p className="mt-0.5 font-mono text-[#8fdcff]">{check.runningShortSha ?? "unknown"}</p>
-                      </div>
-                      <div className="border border-[#1b4a66]/70 bg-[#0c1f33]/60 p-2.5">
-                        <p className="text-[#7a99ad]">Latest available</p>
-                        <p className="mt-0.5 font-mono text-[#8fdcff]">{check.latestShortSha}</p>
-                      </div>
-                      <div className="border border-[#1b4a66]/70 bg-[#0c1f33]/60 p-2.5">
-                        <p className="text-[#7a99ad]">Commits ahead</p>
-                        <p className="mt-0.5 font-semibold text-[#a9f2c1]">{pendingCount}</p>
-                      </div>
-                      <div className="border border-[#1b4a66]/70 bg-[#0c1f33]/60 p-2.5">
-                        <p className="text-[#7a99ad]">Branch</p>
-                        <p className="mt-0.5 font-mono text-[#8fdcff]">{check.repo.branch}</p>
-                      </div>
-                    </div>
-                    <div>
-                      <p className={`${F_HUD} mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#9fc3d8]`}>
-                        <Package className="h-3.5 w-3.5" aria-hidden /> Pending changes ({check.commits.length} shown, newest first)
-                      </p>
-                      <div className="max-h-96 space-y-2 overflow-y-auto pr-1 [scrollbar-width:thin] [scrollbar-color:rgba(63,198,240,0.4)_transparent]">
-                        {check.commits.map((c) => (
-                          <CommitRow key={c.sha} commit={c} />
-                        ))}
-                      </div>
-                    </div>
-                    {canDeploy ? (
-                      <div className="space-y-2.5">
-                        <div className="flex flex-wrap items-center gap-3">
-                          <HudButton variant="primary" onClick={() => setConfirmOpen(true)} disabled={jobActive || !reviewedSha}>
-                            <Rocket className="h-3.5 w-3.5" aria-hidden /> Deploy Update &amp; Restart Services
-                          </HudButton>
-                          <p className={`${F_HUD} text-[10.5px] text-[#7a99ad]`}>
-                            Deploys exactly <span className="font-mono text-[#8fdcff]">{reviewedSha?.slice(0, 7)}</span> — the version
-                            you reviewed above.
-                          </p>
+                        <p className={`${F_HUD} text-[11.5px] leading-relaxed text-[#8fb0c5]`}>
+                          Installing approved commit <span className="font-mono text-[#8fdcff]">{job.targetShortSha}</span> — started{" "}
+                          {job.startedAt ? fmtDT(job.startedAt) : "—"}. Production services may briefly become unavailable while
+                          they restart.
+                        </p>
+                        <div className="grid gap-4 lg:grid-cols-2">
+                          <StageList stages={job.stages} />
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <p className={`${F_HUD} flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#9fc3d8]`}>
+                                <Terminal className="h-3.5 w-3.5" aria-hidden /> Deployment log
+                              </p>
+                              <HudButton
+                                size="sm"
+                                variant="ghost"
+                                disabled={!job.logTail?.length}
+                                onClick={() => void copyToClipboard(job.logTail.join("\n"), "Deployment log")}
+                              >
+                                <Copy className="h-3 w-3" aria-hidden /> Copy log
+                              </HudButton>
+                            </div>
+                            <pre
+                              ref={logRef}
+                              className="max-h-72 overflow-y-auto whitespace-pre-wrap break-all rounded-[3px] border border-[#123a54] bg-[#04101c] p-3 font-mono text-[11px] leading-relaxed text-[#bfe7fa] [scrollbar-width:thin] [scrollbar-color:rgba(63,198,240,0.4)_transparent]"
+                              aria-label="Live deployment log tail"
+                            >
+                              {job.logTail?.length ? job.logTail.join("\n") : "Waiting for runner output…"}
+                            </pre>
+                          </div>
                         </div>
-                        {memoryHint}
                       </div>
-                    ) : (
-                      <HudNote tone="cyan" icon={<ShieldAlert className="h-3 w-3 shrink-0" aria-hidden />}>
-                        Reviewing updates is available to all administrators. Deploying requires the{" "}
-                        <span className="font-mono">system.update</span> capability (superadmin / operations).
+                    ) : null}
+
+                    {/* terminal result — until acknowledged (from the retired
+                        Deployments view) */}
+                    {terminalResult}
+
+                    {/* update review — check status, pending changelog, and the
+                        deploy action (from the retired Deployments view) */}
+                    {checkError && !check ? (
+                      <HudError message={checkError} onRetry={() => void runCheck()} />
+                    ) : !check ? (
+                      <div className="h-16 animate-pulse border border-[#1b4a66]/50 bg-[#123049]/50" />
+                    ) : check.degraded ? (
+                      <HudNote tone="amber" icon={<AlertTriangle className="h-3 w-3 shrink-0" aria-hidden />} title="Update check unavailable">
+                        <p>
+                          Repository {check.repo.owner}/{check.repo.name} · branch {check.repo.branch} · last checked{" "}
+                          {relativeAge(check.lastCheckAt, now)} — {check.degradedReason ?? "GitHub comparison failed."} No update
+                          will be offered while the check cannot complete reliably.
+                        </p>
                       </HudNote>
+                    ) : !check.updateAvailable ? (
+                      <HudNote tone="green" icon={<ShieldCheck className="h-3 w-3 shrink-0" aria-hidden />} title="You are up to date">
+                        <p>
+                          Repository {check.repo.owner}/{check.repo.name} · branch {check.repo.branch} · last checked{" "}
+                          {relativeAge(check.lastCheckAt, now)}. Production is running{" "}
+                          <span className="font-mono text-[#a9f2c1]">{check.runningShortSha}</span> — the latest commit on{" "}
+                          {check.repo.branch}
+                          {check.commitsBehind > 0
+                            ? ` (the branch is ${check.commitsBehind} commit(s) BEHIND the running build — history rewrite? investigate before deploying)`
+                            : ""}
+                          .
+                        </p>
+                      </HudNote>
+                    ) : (
+                      <div className="space-y-3">
+                        <div className="grid gap-2 text-[11px] sm:grid-cols-2 xl:grid-cols-4">
+                          <div className="border border-[#1b4a66]/70 bg-[#0c1f33]/60 p-2.5">
+                            <p className="text-[#7a99ad]">Installed version</p>
+                            <p className="mt-0.5 font-mono text-[#8fdcff]">{check.runningShortSha ?? "unknown"}</p>
+                          </div>
+                          <div className="border border-[#1b4a66]/70 bg-[#0c1f33]/60 p-2.5">
+                            <p className="text-[#7a99ad]">Latest available</p>
+                            <p className="mt-0.5 font-mono text-[#8fdcff]">{check.latestShortSha}</p>
+                          </div>
+                          <div className="border border-[#1b4a66]/70 bg-[#0c1f33]/60 p-2.5">
+                            <p className="text-[#7a99ad]">Commits ahead</p>
+                            <p className="mt-0.5 font-semibold text-[#a9f2c1]">{pendingCount}</p>
+                          </div>
+                          <div className="border border-[#1b4a66]/70 bg-[#0c1f33]/60 p-2.5">
+                            <p className="text-[#7a99ad]">Branch</p>
+                            <p className="mt-0.5 font-mono text-[#8fdcff]">{check.repo.branch}</p>
+                          </div>
+                        </div>
+                        <div>
+                          <p className={`${F_HUD} mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#9fc3d8]`}>
+                            <Package className="h-3.5 w-3.5" aria-hidden /> Pending changes ({check.commits.length} shown, newest first)
+                          </p>
+                          <div className="max-h-96 space-y-2 overflow-y-auto pr-1 [scrollbar-width:thin] [scrollbar-color:rgba(63,198,240,0.4)_transparent]">
+                            {check.commits.map((c) => (
+                              <CommitRow key={c.sha} commit={c} />
+                            ))}
+                          </div>
+                        </div>
+                        {canDeploy ? (
+                          <div className="space-y-2.5">
+                            <div className="flex flex-wrap items-center gap-3">
+                              <HudButton variant="primary" onClick={() => setConfirmOpen(true)} disabled={jobActive || !reviewedSha}>
+                                <Rocket className="h-3.5 w-3.5" aria-hidden /> Deploy Update &amp; Restart Services
+                              </HudButton>
+                              <p className={`${F_HUD} text-[10.5px] text-[#7a99ad]`}>
+                                Deploys exactly <span className="font-mono text-[#8fdcff]">{reviewedSha?.slice(0, 7)}</span> — the
+                                version you reviewed above.
+                              </p>
+                            </div>
+                            {memoryHint}
+                          </div>
+                        ) : (
+                          <HudNote tone="cyan" icon={<ShieldAlert className="h-3 w-3 shrink-0" aria-hidden />}>
+                            Reviewing updates is available to all administrators. Deploying requires the{" "}
+                            <span className="font-mono">system.update</span> capability (superadmin / operations).
+                          </HudNote>
+                        )}
+                      </div>
                     )}
                   </div>
-                )}
-              </HudPanel>
+                </HudPanel>
 
-              {/* Deployment history (full). */}
+                <HudPanel
+                  label="Deployment History"
+                  bodyClassName="p-3.5"
+                  actions={history?.entries.length ? <HudBadge tone="dim">{history.entries.length} recorded</HudBadge> : null}
+                >
+                  {history && history.entries.length > 0 ? (
+                    <HistoryTable entries={history.entries} />
+                  ) : (
+                    <div className="flex h-full min-h-[180px] items-center justify-center border border-dashed border-[#2a6488]/60 bg-[#0c1f33]/40 px-3.5 py-8 text-center">
+                      <div>
+                        <p className={`${F_HUD} text-[11.5px] text-[#8fb0c5]`}>
+                          No deployments recorded yet — the first deploy will be listed here.
+                        </p>
+                        <p className={`${F_HUD} mt-1 text-[10px] tracking-[0.1em] text-[#5c7d94]`}>
+                          ENVIRONMENT · COMMIT / REVISION · STATUS / TIMESTAMP
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                </HudPanel>
+              </div>
+
+              {/* commit changed list */}
               <HudPanel
-                label="Deployment History"
-                bodyClassName="p-0"
-                actions={history?.entries.length ? <HudBadge tone="dim">{history.entries.length} recorded</HudBadge> : null}
+                label="Commit Changed List"
+                actions={
+                  check?.updateAvailable ? (
+                    <span className={`${F_HUD} text-[10px] tracking-[0.12em] text-[#7a99ad]`}>
+                      {check.commits.length} PENDING · NEWEST FIRST
+                    </span>
+                  ) : null
+                }
               >
-                {history && history.entries.length > 0 ? (
-                  <HistoryTable entries={history.entries} />
+                {check?.updateAvailable && check.commits.length > 0 ? (
+                  <div className="grid gap-2.5 sm:grid-cols-3">
+                    {check.commits.slice(0, 3).map((c) => (
+                      <CommitCard key={c.sha} commit={c} />
+                    ))}
+                  </div>
                 ) : (
-                  <p className={`${F_HUD} px-3.5 py-6 text-center text-[11px] text-[#7a99ad]`}>No deployments recorded yet.</p>
+                  <div className="border border-dashed border-[#2a6488]/60 bg-[#0c1f33]/40 px-3.5 py-5 text-center">
+                    <p className={`${F_HUD} text-[11.5px] text-[#8fb0c5]`}>
+                      {check?.degraded
+                        ? "Pending changes are unavailable while the update check is degraded."
+                        : `No pending changes — production (${check?.runningShortSha ?? "—"}) is the newest commit on ${check?.repo.branch ?? "main"}.`}
+                    </p>
+                    <p className={`${F_HUD} mt-1 text-[10px] tracking-[0.1em] text-[#5c7d94]`}>
+                      {check?.updateAvailable ? "FULL CHANGELOG: APPLICATION UPDATES STATUS ABOVE" : "NEW COMMITS APPEAR HERE AFTER A CHECK"}
+                    </p>
+                  </div>
                 )}
               </HudPanel>
             </div>
