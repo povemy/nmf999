@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { handle, ok, ApiError, logActivity } from "@/lib/api";
+import { handle, ok, logActivity } from "@/lib/api";
 import { requireCap } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
 import { readBody } from "@/app/api/admin/_helpers";
@@ -7,17 +7,19 @@ import { readDevServerHold, resumeDevServer, toApiHold } from "@/lib/update-cent
 
 export const dynamic = "force-dynamic";
 
-// POST /api/admin/updates/dev-server/resume { reason? } — release an active
-// dev-server hold. The supervisor notices the release on its next cycle
-// (≤ ~10 s + warmup) and brings :3002 back. 409 when no hold is active.
+// POST /api/admin/updates/dev-server/resume { reason? } — release a
+// dev-server hold and ensure the dev supervisor exists so :3002 is revived.
+// IDEMPOTENT (audit fix 2026-12-09): a dark dev server with NO active hold
+// can still be STARTED from here — the old 409 ("nothing to resume") made
+// the UI's Start control a dead end whenever the hold had already been
+// released (e.g. by an earlier resume-all), and the revival silently
+// depended on an out-of-band supervisor being alive.
 export const POST = handle(async (req: NextRequest) => {
   rateLimit(req, "uc-dev-resume", 6);
   const admin = await requireCap("system.update");
 
   const current = readDevServerHold();
-  if (!current || !current.active) {
-    throw new ApiError(409, "NO_ACTIVE_HOLD", "The dev server is not being held — nothing to resume");
-  }
+  const wasHeld = !!current?.active;
 
   let reason: string | null = null;
   try {
@@ -27,6 +29,9 @@ export const POST = handle(async (req: NextRequest) => {
     /* empty body is fine */
   }
 
+  // Releases the hold when one is active; ALWAYS spawns the dev supervisor
+  // when missing (single-flight, hold-aware) — a dark :3002 returns in
+  // ~20–30 s + warmup.
   const hold = resumeDevServer(admin.email, reason);
 
   await logActivity({
@@ -35,12 +40,13 @@ export const POST = handle(async (req: NextRequest) => {
     actorLabel: admin.email,
     action: "admin.update.dev_server_resumed",
     entityType: "dev-server",
-    entityId: current.jobId ?? "dev",
-    meta: { holdSince: current.requestedAt, reason },
+    entityId: current?.jobId ?? "dev",
+    meta: { holdSince: current?.requestedAt ?? null, reason, wasHeld },
   }).catch(() => undefined);
 
   return ok({
     resumed: true,
+    wasHeld,
     hold: toApiHold(hold),
     note: "The supervisor will restart the dev server within ~10–30 s (including warmup).",
   });

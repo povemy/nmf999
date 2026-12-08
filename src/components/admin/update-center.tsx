@@ -307,26 +307,9 @@ function DevServerFooter({
   onStopClick: () => void;
   onResumeClick: () => void;
 }) {
-  // Offline with NO hold — unexpected (the supervisor should be reviving
-  // it). The tile is red; offer a direct start (the resume path is
-  // idempotent: it spawns the dev supervisor when its keeper is missing).
-  if (!hold && !devOnline) {
-    return (
-      <>
-        <p className={`${F_HUD} text-[10.5px] leading-snug text-[#8fb0c5]`}>
-          Offline — no hold is active. The dev supervisor normally brings it back within ~30 s; if it stays down, start it
-          now or check supervisor.log.
-        </p>
-        {canDeploy ? (
-          <HudButton size="sm" className="w-full" onClick={onResumeClick} disabled={resuming}>
-            {resuming ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> : <Play className="h-3 w-3" aria-hidden />}
-            {resuming ? "Starting…" : "Start Dev Server"}
-          </HudButton>
-        ) : null}
-      </>
-    );
-  }
-
+  // 1. ACTIVE hold — the held banner + resume control (checked FIRST: a
+  //    hold record can exist while inactive — released by resume or a
+  //    deployment outcome — and must not shadow the states below).
   if (hold?.active) {
     return (
       <>
@@ -355,6 +338,36 @@ function DevServerFooter({
     );
   }
 
+  // 2. OFFLINE with no active hold (never started, crashed, or the hold
+  //    was released and the revival has not landed yet) — guidance + a
+  //    direct Start. The resume path is idempotent and spawns the dev
+  //    supervisor when its keeper is missing, so this button ALWAYS works.
+  if (!devOnline) {
+    return (
+      <>
+        {hold?.releaseKind === "deployment-outcome" && hold.deploymentOutcome ? (
+          <p className={`${F_HUD} text-[10.5px] leading-snug text-[#8fb0c5]`}>
+            Deployment outcome noted — <span className="font-semibold text-[#eaf7ff]">{hold.deploymentOutcome.status}</span>{" "}
+            (job <span className="font-mono">{hold.deploymentOutcome.jobId}</span>) — hold released{" "}
+            {hold.releasedAt ? relativeAge(hold.releasedAt, now) : ""}. The dev server is restarting automatically…
+          </p>
+        ) : (
+          <p className={`${F_HUD} text-[10.5px] leading-snug text-[#8fb0c5]`}>
+            Offline — no hold is active. The dev supervisor normally brings it back within ~30 s; if it stays down, start
+            it now or check supervisor.log.
+          </p>
+        )}
+        {canDeploy ? (
+          <HudButton size="sm" className="w-full" onClick={onResumeClick} disabled={resuming}>
+            {resuming ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> : <Play className="h-3 w-3" aria-hidden />}
+            {resuming ? "Starting…" : "Start Dev Server"}
+          </HudButton>
+        ) : null}
+      </>
+    );
+  }
+
+  // 3. Online + outcome-noted hold — the outcome note + the Stop control.
   if (hold?.releaseKind === "deployment-outcome" && hold.deploymentOutcome) {
     return (
       <>
@@ -362,10 +375,9 @@ function DevServerFooter({
           Deployment outcome noted — <span className="font-semibold text-[#eaf7ff]">{hold.deploymentOutcome.status}</span> (job{" "}
           <span className="font-mono">{hold.deploymentOutcome.jobId}</span>,{" "}
           <span className="font-mono">{hold.deploymentOutcome.targetShortSha}</span>) — hold released{" "}
-          {hold.releasedAt ? relativeAge(hold.releasedAt, now) : ""}.{" "}
-          {devOnline ? "The dev server is back online." : "The dev server is restarting automatically."}
+          {hold.releasedAt ? relativeAge(hold.releasedAt, now) : ""}. The dev server is back online.
         </p>
-        {devOnline && canDeploy ? (
+        {canDeploy ? (
           <HudButton size="sm" variant="danger" className="w-full" onClick={onStopClick} disabled={stopping}>
             <PowerOff className="h-3 w-3" aria-hidden /> Stop Dev Server
           </HudButton>
@@ -374,6 +386,7 @@ function DevServerFooter({
     );
   }
 
+  // 4. Plain online — the Stop control + the low-memory advisory.
   if (devOnline) {
     return (
       <>
