@@ -243,12 +243,26 @@ function DevServerFooter({
 
   if (hold?.releaseKind === "deployment-outcome" && hold.deploymentOutcome) {
     return (
-      <p className="text-[11px] leading-snug text-muted-foreground">
-        Deployment outcome noted — <span className="font-medium">{hold.deploymentOutcome.status}</span> (job{" "}
-        <span className="font-mono">{hold.deploymentOutcome.jobId}</span>,{" "}
-        <span className="font-mono">{hold.deploymentOutcome.targetShortSha}</span>) — hold released{" "}
-        {hold.releasedAt ? relativeAge(hold.releasedAt, now) : ""}. The dev server is restarting automatically.
-      </p>
+      <>
+        <p className="text-[11px] leading-snug text-muted-foreground">
+          Deployment outcome noted — <span className="font-medium">{hold.deploymentOutcome.status}</span> (job{" "}
+          <span className="font-mono">{hold.deploymentOutcome.jobId}</span>,{" "}
+          <span className="font-mono">{hold.deploymentOutcome.targetShortSha}</span>) — hold released{" "}
+          {hold.releasedAt ? relativeAge(hold.releasedAt, now) : ""}.{" "}
+          {devOnline ? "The dev server is back online." : "The dev server is restarting automatically."}
+        </p>
+        {devOnline && canDeploy ? (
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-8 w-full gap-1.5 text-xs"
+            onClick={onStopClick}
+            disabled={stopping}
+          >
+            <PowerOff className="h-3 w-3" aria-hidden /> Stop Dev Server
+          </Button>
+        ) : null}
+      </>
     );
   }
 
