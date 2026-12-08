@@ -65,6 +65,7 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
+import { join, resolve } from "node:path";
 // G4.6: shared structured logger — zero-dep (console + JSON only), so it is
 // import-safe from this bun mini-service. Relative path into the app tree;
 // typechecked by THIS service's tsconfig via the followed import.
@@ -353,6 +354,27 @@ async function chatHubAnswering(): Promise<boolean> {
 }
 let devProbeFailures = 0;
 let hubProbeFailures = 0;
+
+/** True while the Update Center holds the chat hub down for deployment
+ *  headroom ("Pause for deployment", 2026-12-09 — service-holds.json
+ *  {chat:{active:true}}). While held, this supervisor must NOT heal :3003:
+ *  the pause is deliberate (release builds need ~2.6 GB free) and reviving
+ *  the hub would silently undo it. Read errors → false (a missing/unreadable
+ *  hold file must never wedge healing). NOTE: the deployment root lives
+ *  OUTSIDE the project tree — same default as
+ *  src/lib/update-center/config.ts. */
+function chatHoldActive(): boolean {
+  try {
+    const root = resolve(
+      process.env.DEPLOYMENT_ROOT ?? join(import.meta.dir, "..", "..", "..", ".nomofee-deployments")
+    );
+    const raw = readFileSync(join(root, "state", "service-holds.json"), "utf8");
+    const holds = JSON.parse(raw) as Record<string, { active?: unknown }>;
+    return holds?.chat?.active === true;
+  } catch {
+    return false;
+  }
+}
 async function superviseDevServer(): Promise<void> {
   if (DEV_SUPERVISOR !== "1") return;
   if (await devServerAnswering()) {
@@ -388,6 +410,13 @@ async function superviseDevServer(): Promise<void> {
 
 async function superviseChatHub(): Promise<void> {
   if (DEV_SUPERVISOR !== "1") return;
+  // Headroom hold gate: a deliberately paused chat hub must stay down (the
+  // hold is released by a deployment outcome/restart or a manual resume —
+  // both of which revive the hub via ensure-mini-services themselves).
+  if (chatHoldActive()) {
+    hubProbeFailures = 0;
+    return;
+  }
   if (await chatHubAnswering()) {
     hubProbeFailures = 0;
     return;

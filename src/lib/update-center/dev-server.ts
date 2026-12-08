@@ -50,6 +50,11 @@ const DEV_PIPELINE_MARKERS = [
   "next dev -H 127.0.0.1 -p", // the bash -c boot wrapper AND the node process
   "next-server", // dev next-server child (preview's cwd differs — see header)
   "bun run dev", // bun parent of the wrapper, when it still waits
+  // Turbopack transform pool workers (postcss etc.) — children of the dev
+  // next-server, cwd PROJECT_ROOT, path is DEV-ONLY (.next-preview can never
+  // match). Without this marker they escaped both the kill sweep (orphaned
+  // until their IPC watch noticed the dead parent) and the RSS accounting.
+  ".next/dev/build/chunks/pool_entry",
 ];
 
 export interface DevServerHoldRecord extends DevServerHoldStatus {

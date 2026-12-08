@@ -5,23 +5,30 @@
  * Design (task §2-B/§4-STAGE 8: "port availability alone is not sufficient"):
  *   • app (:3000)  — HTTP GET /api/health/live (process-level, no DB) must
  *                    answer 200 with a JSON body. Latency measured.
- *   • dev  (:3002) — same probe; in production this service is EXPECTED
- *                    OFFLINE. Online → status "expected_offline" flipped to
- *                    a WARNING (never counted as a normal healthy service).
+ *   • dev  (:3002) — same probe. OFFLINE reports a plain red "offline"
+ *                    (operator request 2026-12-09: a down service must read
+ *                    as down, not as a green "expected" state); the hold
+ *                    banner on the tile explains a deliberate stop. Online
+ *                    stays a WARNING (it should be offline in production).
  *   • chat (:3003) — socket.io handshake probe: GET
  *                    /socket.io/?EIO=4&transport=polling must answer 200
  *                    with a session id ("sid") — proof the socket server is
  *                    accepting real handshakes, not just holding the port.
+ *                    Offline + an active headroom hold → amber "held"
+ *                    (deliberate pause, auto-resume promise) instead of red.
  *   • scheduler (:3005) — TWO signals: (1) its HTTP status page on :3005
  *                    (process alive), (2) the durable DB heartbeat — the
  *                    `cron.expiry_sweep.last` Setting row every cron route
  *                    writes on each tick (proves ticks actually FLOW). Both
  *                    must be current for "online"; process-only → degraded.
+ *                    Down + an active headroom hold → amber "held".
  *
  * Every probe is bounded (3s connect + 5s total) and never throws.
  */
 import { db } from "../db";
-import type { UpdateServiceStatus } from "../types/api-contract";
+import type { DevServerHoldStatus, ServiceHoldStatus, UpdateServiceStatus } from "../types/api-contract";
+import { readDevServerHold } from "./dev-server";
+import { readServiceHolds } from "./service-holds";
 
 const PROBE_TIMEOUT_MS = 5000;
 
@@ -89,17 +96,22 @@ async function probeDev(): Promise<UpdateServiceStatus> {
   const checkedAt = new Date().toISOString();
   const r = await httpProbe("http://127.0.0.1:3002/api/health/live");
   const offline = !r.ok && r.status == null;
+  const hold: DevServerHoldStatus | null = readDevServerHold();
   return {
     id: "dev",
     name: "Development Server",
     port: 3002,
-    // Offline is the EXPECTED production state — reported as expected_offline
-    // (a GOOD state), not "offline" (which reads as failure for prod ports).
-    status: offline ? "expected_offline" : "online",
-    healthy: offline,
+    // Operator decision (2026-12-09): offline reads as DOWN (red) — the tile
+    // footer/banner carries the "deliberately held for deployment" context.
+    // Production posture is unchanged elsewhere (verificationSnapshot still
+    // treats an offline dev server as the correct production state).
+    status: offline ? "offline" : "online",
+    healthy: false,
     latencyMs: r.ok ? r.ms : null,
     detail: offline
-      ? "No listener on :3002 — correct for production"
+      ? hold?.active
+        ? "No listener on :3002 — held for deployment headroom (supervisor-enforced stop)"
+        : "No listener on :3002 — not running (the dev supervisor should bring it back within ~30 s)"
       : r.ok
         ? `GET /api/health/live → 200 (${r.ms} ms)`
         : `Listener on :3002 answered HTTP ${r.status}`,
@@ -114,18 +126,22 @@ async function probeChat(): Promise<UpdateServiceStatus> {
   const checkedAt = new Date().toISOString();
   const r = await httpProbe("http://127.0.0.1:3003/socket.io/?EIO=4&transport=polling");
   const handshakeOk = r.ok && r.body.includes('"sid"');
+  const hold: ServiceHoldStatus | null = readServiceHolds().chat;
+  const heldDown = !handshakeOk && r.status == null && !!hold?.active;
   return {
     id: "chat",
     name: "Chat Hub",
     port: 3003,
-    status: handshakeOk ? "online" : r.status != null ? "degraded" : "offline",
+    status: handshakeOk ? "online" : heldDown ? "held" : r.status != null ? "degraded" : "offline",
     healthy: handshakeOk,
     latencyMs: r.ok ? r.ms : null,
     detail: handshakeOk
       ? `socket.io handshake accepted (${r.ms} ms)`
-      : r.status != null
-        ? `socket.io handshake probe → HTTP ${r.status}`
-        : "no socket.io listener on :3003",
+      : heldDown
+        ? `Paused for deployment headroom${hold?.requestedBy ? ` by ${hold.requestedBy}` : ""} — resumes automatically when the deployment outcome is noted (or on manual resume)`
+        : r.status != null
+          ? `socket.io handshake probe → HTTP ${r.status}`
+          : "no socket.io listener on :3003",
     checkedAt,
   };
 }
@@ -138,8 +154,10 @@ async function probeScheduler(): Promise<UpdateServiceStatus> {
   ]);
   const processAlive = http.ok || http.status != null;
   const ticksFlowing = heartbeatFresh(heartbeat);
+  const hold: ServiceHoldStatus | null = readServiceHolds().scheduler;
+  const heldDown = !processAlive && !!hold?.active;
   const status: UpdateServiceStatus["status"] =
-    processAlive && ticksFlowing ? "online" : processAlive ? "degraded" : "offline";
+    processAlive && ticksFlowing ? "online" : processAlive ? "degraded" : heldDown ? "held" : "offline";
   const ageSec = heartbeat ? Math.round((Date.now() - heartbeat.at.getTime()) / 1000) : null;
   return {
     id: "scheduler",
@@ -153,21 +171,28 @@ async function probeScheduler(): Promise<UpdateServiceStatus> {
         ? `status page up + ${heartbeat!.key} heartbeat ${ageSec}s old`
         : processAlive
           ? `status page up but cron heartbeat is ${heartbeat ? `${ageSec}s old` : "missing"} (ticks not flowing)`
-          : "no status-page listener on :3005",
+          : heldDown
+            ? `Paused for deployment headroom${hold?.requestedBy ? ` by ${hold.requestedBy}` : ""} — cron ticks paused, sweeps catch up after resume`
+            : "no status-page listener on :3005",
     checkedAt,
   };
 }
 
-/** Probe all four services (parallel). Never throws. */
+/** Probe all four services (parallel). Never throws. `productionPaused`
+ *  distinguishes a deliberate headroom pause (chat/scheduler held) from an
+ *  unexpected outage — the UI badge shows amber instead of red for it. */
 export async function probeAllServices(): Promise<{
   services: UpdateServiceStatus[];
   checkedAt: string;
   productionHealthy: boolean;
+  productionPaused: boolean;
 }> {
   const [app, dev, chat, scheduler] = await Promise.all([probeApp(), probeDev(), probeChat(), probeScheduler()]);
   const services = [app, dev, chat, scheduler];
   const productionHealthy = app.healthy && chat.healthy && scheduler.healthy;
-  return { services, checkedAt: new Date().toISOString(), productionHealthy };
+  const holds = readServiceHolds();
+  const productionPaused = !!(holds.chat?.active || holds.scheduler?.active);
+  return { services, checkedAt: new Date().toISOString(), productionHealthy, productionPaused };
 }
 
 /** Compact verdict used by the runner's verification stage (STAGE 8). */
@@ -183,6 +208,9 @@ export async function verificationSnapshot(): Promise<{
     appHealthy: app.healthy,
     chatHealthy: chat.healthy,
     schedulerHealthy: scheduler.healthy,
-    devOffline: dev.status === "expected_offline",
+    // Production posture: anything but "online" counts as offline (the probe
+    // now reports a down dev server as plain "offline"; "expected_offline"
+    // is only kept in the contract for older payloads).
+    devOffline: dev.status !== "online",
   };
 }

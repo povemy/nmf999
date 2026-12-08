@@ -28,18 +28,18 @@
  * dev-supervisor also watches it), expiry-scheduler 3005 (30 s cron rail).
  */
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { createConnection } from "node:net";
-import { join, dirname } from "node:path";
+import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PROJECT_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const MINI_ROOT = join(PROJECT_ROOT, "mini-services");
 
-/** dir name → fixed public port. Add future mini services here. */
-const SERVICES: { dir: string; port: number }[] = [
-  { dir: "chat-service", port: 3003 },
-  { dir: "expiry-scheduler", port: 3005 },
+/** dir name → { fixed public port, headroom-hold id }. Add future services here. */
+const SERVICES: { dir: string; port: number; holdId: string }[] = [
+  { dir: "chat-service", port: 3003, holdId: "chat" },
+  { dir: "expiry-scheduler", port: 3005, holdId: "scheduler" },
 ];
 
 /** A healer window this long suppresses duplicate launches (install + boot
@@ -98,6 +98,27 @@ function tryAcquireHealLock(name: string): boolean {
   }
 }
 
+/** True while the Update Center holds this service down for deployment
+ *  headroom (active pause — "Pause for deployment", 2026-12-09). A release
+ *  build needs ~2.6 GB free and an admin may pause the chat hub / scheduler
+ *  to get it; reviving them here would silently undo that. Read errors →
+ *  false: a missing/unreadable hold file must never wedge revival. The
+ *  deployment root lives OUTSIDE the project tree (same default as
+ *  src/lib/update-center/config.ts — platform reboots git-restore the
+ *  checkout, not runtime state). */
+function holdActive(holdId: string): boolean {
+  try {
+    const root = resolve(
+      process.env.DEPLOYMENT_ROOT ?? join(PROJECT_ROOT, "..", ".nomofee-deployments")
+    );
+    const raw = readFileSync(join(root, "state", "service-holds.json"), "utf8");
+    const holds = JSON.parse(raw) as Record<string, { active?: unknown }>;
+    return holds?.[holdId]?.active === true;
+  } catch {
+    return false;
+  }
+}
+
 /** Durable detached healer: bun install (node_modules was wiped by the
  *  reboot) then `bun run dev` (bun --hot index.ts) in the service dir. */
 function launchHealer(dir: string): void {
@@ -117,6 +138,10 @@ async function main(): Promise<number> {
     }
     if (await portAnswering(svc.port)) {
       log(`:${svc.port} (${svc.dir}) answering — already running.`);
+      continue;
+    }
+    if (holdActive(svc.holdId)) {
+      log(`:${svc.port} (${svc.dir}) dark but HELD by the Update Center (deployment headroom) — standing down.`);
       continue;
     }
     if (!tryAcquireHealLock(svc.dir)) {

@@ -31,6 +31,7 @@ import {
 } from "./state";
 import { changelogSnapshot, UpdateValidationError, validateTargetSha } from "./github";
 import { linkHoldToJob } from "./dev-server";
+import { linkServiceHoldsToJob } from "./service-holds";
 
 const JOB_ID_RE = /^job-[a-z0-9-]+$/;
 
@@ -118,10 +119,16 @@ export function createDeploymentJob(inputSha: string, approvedBy: string): Creat
     throw new DeployError(500, "STATE_WRITE_FAILED", e instanceof Error ? e.message.slice(0, 200) : "could not persist deployment state");
   }
 
-  // Link this job onto an ACTIVE dev-server hold (if any) so the UI can
-  // show "held for job-…" and the runner's terminal outcome releases it.
+  // Link this job onto ACTIVE holds (dev server + pausable aux services) so
+  // the UI can show "held for job-…" and the runner's terminal outcome
+  // releases them.
   try {
     linkHoldToJob(jobId);
+  } catch {
+    /* best-effort — the runner re-links at outcome time */
+  }
+  try {
+    linkServiceHoldsToJob(jobId);
   } catch {
     /* best-effort — the runner re-links at outcome time */
   }

@@ -67,6 +67,10 @@ import {
 import { branchTip, fetchMirror } from "../src/lib/update-center/github";
 import { verificationSnapshot } from "../src/lib/update-center/health";
 import { noteDeploymentOutcomeOnHold } from "../src/lib/update-center/dev-server";
+import {
+  noteDeploymentOutcomeOnServiceHolds,
+  releaseServiceHoldsForRestart,
+} from "../src/lib/update-center/service-holds";
 import type { UpdateStageId } from "../src/lib/types/api-contract";
 
 /* ------------------------------------------------------------------ utils */
@@ -256,6 +260,18 @@ async function finish(status: DeploymentState["status"], reason: string | null):
   } catch {
     /* best-effort: a failed release just means the supervisor keeps :3002 down until a manual resume */
   }
+  // Pausable aux services (chat/scheduler) hold contract: same outcome-based
+  // release + immediate revival via ensure-mini-services. Covers failure
+  // paths that never reach the restart stage (e.g. a build OOM) — paused
+  // services must not stay down just because the deployment died early.
+  try {
+    const released = noteDeploymentOutcomeOnServiceHolds(JOB_ID, status, s.targetSha.slice(0, 7));
+    if (released.length > 0) {
+      log(`service holds released (${released.join(", ")}) — revival triggered (deployment outcome ${status})`);
+    }
+  } catch {
+    /* best-effort — the scheduler/dev boot chain remain independent revival paths */
+  }
   await audit(`system.update.${status}`, {
     jobId: JOB_ID,
     targetSha: s.targetSha,
@@ -297,6 +313,20 @@ async function restartServices(simulated: boolean, phase: "deploy" | "rollback")
     // SANDBOX real stack: preview supervisor owns :3000. The chat hub and
     // scheduler execute from the shared checkout in this environment — a
     // real VPS runs them from the release via systemd/pm2 instead.
+    //
+    // HEADROOM HOLDS (2026-12-09): if the admin paused chat/scheduler for
+    // the build, release those holds NOW — verification (the next stage)
+    // requires them healthy, and the restart is exactly the "deployment
+    // outcome" moment for them. The healer revives them in parallel with
+    // the preview restart (it is hold-aware, port-probed, single-flight).
+    try {
+      const released = releaseServiceHoldsForRestart();
+      if (released.length > 0) {
+        log(`[restart:${phase}] service holds released (${released.join(", ")}) — reviving chat/scheduler via ensure-mini-services`);
+      }
+    } catch (e) {
+      log(`[restart:${phase}] WARN: service-hold release failed (${e instanceof Error ? e.message : e}) — continuing`);
+    }
     const projectRoot = process.env.NMF_PROJECT_ROOT ?? process.cwd();
     log(`[restart:${phase}] preview stack restart (scripts/preview-supervisor.sh + preview:start)`);
     const stop = await run("bash", ["scripts/preview-supervisor.sh", "stop"], { cwd: projectRoot, timeoutMs: 60_000 });

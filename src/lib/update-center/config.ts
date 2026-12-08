@@ -206,6 +206,10 @@ export function deploymentPaths(cfg: UpdateCenterConfig) {
      *  deployment outcome released the hold (read by scripts/dev-supervisor.sh
      *  every probe cycle — keep the JSON flat and grep-friendly). */
     devServerHoldFile: join(root, "state", "dev-server-hold.json"),
+    /** Pausable auxiliary-service holds (chat :3003 / scheduler :3005) — the
+     *  same headroom contract, read by scripts/ensure-mini-services.ts and the
+     *  scheduler's chat-hub supervisor before any heal/respawn. */
+    serviceHoldsFile: join(root, "state", "service-holds.json"),
     activeReleaseFile: join(root, "state", "active-release.json"),
     lockDir: join(root, "state", "deployment.lock"),
     backups: join(root, "state", "deployment-backups"),

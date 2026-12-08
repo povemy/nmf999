@@ -9,8 +9,10 @@
 //
 // Surface (task §2):
 //   A Page header        — running version, branch, last check, deploy status
-//   B Service monitor    — app :3000 / dev :3002 (expected offline) /
-//                          chat :3003 / scheduler :3005, app-level probes
+//   B Service monitor    — app :3000 / dev :3002 / chat :3003 / scheduler
+//                          :3005, app-level probes + per-service pause/resume
+//                          (deployment-headroom holds) + a headroom strip
+//                          with live RSS and a master "pause all pausable"
 //   C Update review      — version comparison + expandable changelog
 //   D Deploy confirm     — exact reviewed SHA, services, rollback, downtime
 //   E Live progress      — 9-stage stepper + terminal log panel + reconnect
@@ -35,6 +37,7 @@ import {
   Clock,
   Copy,
   ExternalLink,
+  Gauge,
   History,
   Loader2,
   MinusCircle,
@@ -62,6 +65,8 @@ import { roleHasCap } from "@/lib/admin-caps";
 import { ConfirmDialog, ErrorState, PageHeader, StatusChip, fmtDT } from "./ui-bits";
 import type {
   DevServerHoldStatus,
+  PausableServiceSnapshot,
+  ServiceHoldStatus,
   UpdateCheckData,
   UpdateCommitInfo,
   UpdateHistoryData,
@@ -114,17 +119,20 @@ async function copyToClipboard(text: string, label: string): Promise<void> {
 
 const SERVICE_TONE: Record<UpdateServiceStatus["status"], string> = {
   online: "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-300",
-  expected_offline: "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-300",
+  held: "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-300",
   degraded: "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-300",
+  // Legacy value (no longer produced): a down dev server must read as DOWN.
+  expected_offline: "border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/50 dark:text-red-300",
   offline: "border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/50 dark:text-red-300",
   unknown: "border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-900/50 dark:text-slate-300",
 };
 
 const SERVICE_STATUS_LABEL: Record<UpdateServiceStatus["status"], string> = {
   online: "Online",
-  expected_offline: "Offline (expected)",
+  held: "Paused (held)",
   degraded: "Degraded",
   offline: "Offline",
+  expected_offline: "Offline",
   unknown: "Unknown",
 };
 
@@ -132,17 +140,20 @@ function fmtGB(mb: number): string {
   return `${(mb / 1024).toFixed(1)} GB`;
 }
 
+/** MB-aware formatter for the headroom strip (stays in MB below 1 GB). */
+function fmtMB(mb: number): string {
+  return mb >= 1024 ? fmtGB(mb) : `${Math.max(1, Math.round(mb))} MB`;
+}
+
 function ServiceTile({ svc, footer }: { svc: UpdateServiceStatus; footer?: ReactNode }) {
   const dot =
     svc.status === "online"
       ? "bg-emerald-500"
-      : svc.status === "expected_offline"
-        ? "bg-emerald-500"
-        : svc.status === "degraded"
-          ? "bg-amber-500"
-          : svc.status === "offline"
-            ? "bg-red-500"
-            : "bg-slate-400";
+      : svc.status === "held" || svc.status === "degraded"
+        ? "bg-amber-500"
+        : svc.status === "offline" || svc.status === "expected_offline"
+          ? "bg-red-500"
+          : "bg-slate-400";
   return (
     <div className="rounded-xl border p-3.5">
       <div className="flex items-start justify-between gap-2">
@@ -199,8 +210,15 @@ function DevServerFooter({
   onStopClick: () => void;
   onResumeClick: () => void;
 }) {
-  // Production posture (no hold, dev offline as expected) — nothing to do.
-  if (!hold && !devOnline) return null;
+  // Offline with NO hold — unexpected (the supervisor should be reviving
+  // it). The tile is red; give the operator the context inline.
+  if (!hold && !devOnline) {
+    return (
+      <p className="text-[11px] leading-snug text-muted-foreground">
+        Offline — no hold is active. The dev supervisor should bring it back within ~30 s; if it stays down, check supervisor.log.
+      </p>
+    );
+  }
 
   if (hold?.active) {
     return (
@@ -291,6 +309,111 @@ function DevServerFooter({
   }
 
   return null;
+}
+
+/* ------------------------------------------------- aux service hold footer */
+
+/** Chat-hub / scheduler tile footer: the "Pause for deployment" control
+ *  (headroom hold with a recorded reason — same contract as the dev-server
+ *  stop), the held state while paused, and resume/start. These services are
+ *  small (~30–40 MB each) but every megabyte counts near the release build's
+ *  ~2.6 GB peak, and pausing the scheduler also quietens its 30 s cron/DB
+ *  activity during the build window. */
+function AuxServiceFooter({
+  name,
+  hold,
+  running,
+  canDeploy,
+  now,
+  resuming,
+  onPauseClick,
+  onResumeClick,
+  impact,
+}: {
+  name: string;
+  hold: ServiceHoldStatus | null;
+  running: boolean;
+  canDeploy: boolean;
+  now: number;
+  resuming: boolean;
+  onPauseClick: () => void;
+  onResumeClick: () => void;
+  impact: string;
+}) {
+  if (hold?.active) {
+    return (
+      <>
+        <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-2 py-1.5 text-[11px] text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
+          <p className="flex items-center gap-1.5 font-medium">
+            <PauseCircle className="h-3 w-3 shrink-0" aria-hidden /> Paused — held for deployment headroom
+          </p>
+          {hold.reason ? <p className="mt-1 leading-snug">“{hold.reason}”</p> : null}
+          <p className="mt-1 text-amber-700/80 dark:text-amber-300/80">
+            {hold.requestedBy ? `by ${hold.requestedBy} · ` : ""}
+            {hold.requestedAt ? relativeAge(hold.requestedAt, now) : ""}
+          </p>
+          <p className="mt-1 leading-snug">
+            {hold.jobId ? (
+              <>
+                Linked to deployment <span className="font-mono">{hold.jobId}</span> — it resumes when that deployment’s
+                outcome is noted.
+              </>
+            ) : (
+              "It resumes automatically when a deployment outcome is noted — or you can resume it manually below."
+            )}
+          </p>
+        </div>
+        {canDeploy ? (
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-8 w-full gap-1.5 text-xs"
+            onClick={onResumeClick}
+            disabled={resuming}
+          >
+            {resuming ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> : <Play className="h-3 w-3" aria-hidden />}
+            {resuming ? "Resuming…" : `Resume ${name}`}
+          </Button>
+        ) : null}
+      </>
+    );
+  }
+
+  if (running) {
+    return (
+      <>
+        {canDeploy ? (
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-8 w-full gap-1.5 text-xs"
+            onClick={onPauseClick}
+          >
+            <PauseCircle className="h-3 w-3" aria-hidden /> Pause for deployment
+          </Button>
+        ) : null}
+        <p className="text-[11px] leading-snug text-muted-foreground">{impact}</p>
+      </>
+    );
+  }
+
+  // Down WITHOUT a hold (crashed / never started) — offer a start.
+  return canDeploy ? (
+    <Button
+      size="sm"
+      variant="outline"
+      className="h-8 w-full gap-1.5 text-xs"
+      onClick={onResumeClick}
+      disabled={resuming}
+    >
+      {resuming ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> : <Play className="h-3 w-3" aria-hidden />}
+      {resuming ? "Starting…" : `Start ${name}`}
+    </Button>
+  ) : (
+    <p className="text-[11px] leading-snug text-muted-foreground">
+      Not running — an administrator can start it from here.
+    </p>
+  );
 }
 
 /* ------------------------------------------------------------ changelog */
@@ -425,6 +548,17 @@ export function UpdateCenterView() {
   const [stopping, setStopping] = useState(false);
   const [resumeOpen, setResumeOpen] = useState(false);
   const [resuming, setResuming] = useState(false);
+
+  // Pausable-services headroom: pause (chat / scheduler / all incl. dev,
+  // with a recorded reason) + resume actions — same hold contract as the
+  // dev-server stop, extended to the auxiliary services.
+  const [pauseTarget, setPauseTarget] = useState<"chat" | "scheduler" | "all" | null>(null);
+  const [pauseReason, setPauseReason] = useState(
+    "Free memory for the deployment build — pausable services resume automatically once the deployment outcome is noted."
+  );
+  const [pausing, setPausing] = useState(false);
+  const [resumeTarget, setResumeTarget] = useState<"chat" | "scheduler" | "all" | null>(null);
+  const [resumingId, setResumingId] = useState<string | null>(null);
 
   // History.
   const [history, setHistory] = useState<UpdateHistoryData | null>(null);
@@ -634,6 +768,53 @@ export function UpdateCenterView() {
     }
   };
 
+  /** Pause pausable services (chat / scheduler / “all” incl. the dev server)
+   *  with a recorded reason. Holds are honored by every heal path; the
+   *  services resume automatically when a deployment outcome is noted. */
+  const pauseServices = async () => {
+    if (!pauseTarget || pausing) return;
+    if (pauseReason.trim().length < 8) {
+      toast.error("A reason is required", { description: "The system records why the services were paused — at least 8 characters." });
+      return;
+    }
+    setPausing(true);
+    try {
+      const res = await apiSend<{ paused: string[]; wasRunning: string[]; freedEstimateMb: number }>(
+        "/api/admin/updates/services/stop",
+        "POST",
+        { service: pauseTarget, reason: pauseReason.trim() }
+      );
+      toast.success(res.paused.length > 1 ? "Services paused" : "Service paused", {
+        description: `${res.paused.join(", ")} now held${res.freedEstimateMb > 0 ? ` — ≈${fmtMB(res.freedEstimateMb)} freed` : ""}. They resume automatically when a deployment outcome is noted (or on manual resume).`,
+      });
+      setPauseTarget(null);
+      await fetchServices();
+    } catch (e) {
+      toast.error("Could not pause the services", { description: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setPausing(false);
+    }
+  };
+
+  /** Resume paused services — releases the hold(s) and revives them
+   *  immediately (chat/scheduler: seconds; dev server: ~10–30 s). */
+  const resumeServices = async (target: "chat" | "scheduler" | "all") => {
+    if (resumingId) return;
+    setResumingId(target);
+    try {
+      const res = await apiSend<{ resumed: string[] }>("/api/admin/updates/services/resume", "POST", { service: target });
+      toast.success("Resume triggered", {
+        description: `${res.resumed.length > 0 ? res.resumed.join(", ") : target} — the chat hub and scheduler return within seconds; the dev server takes ~10–30 s (including warmup).`,
+      });
+      setResumeTarget(null);
+      await fetchServices();
+    } catch (e) {
+      toast.error("Could not resume", { description: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setResumingId(null);
+    }
+  };
+
   /* ------------------------------------------------------------ derived */
 
   const reviewedSha = check?.latestSha ?? null;
@@ -643,6 +824,19 @@ export function UpdateCenterView() {
   const devHold = services?.devServerHold ?? null;
   const memory = services?.memory ?? null;
   const devOnline = services?.services.find((s) => s.id === "dev")?.status === "online";
+
+  // Pausable-services context: holds + live snapshot for the headroom strip.
+  const auxHolds = services?.serviceHolds ?? null;
+  const pausable = services?.pausable ?? [];
+  const chatOnline = services?.services.find((s) => s.id === "chat")?.status === "online";
+  const schedulerOnline = services?.services.find((s) => s.id === "scheduler")?.status === "online";
+  const appHealthy = services?.services.find((s) => s.id === "app")?.healthy ?? false;
+  const anyPausableRunning = pausable.some((p) => p.running);
+  const anyHeld = pausable.some((p) => p.held);
+  const totalPausableMb = pausable.filter((p) => p.running).reduce((a, p) => a + (p.rssMb ?? 0), 0);
+  const pausableSummary = pausable
+    .map((p) => `${p.name} ${p.held ? "(already paused)" : p.running && p.rssMb ? `~${fmtMB(p.rssMb)}` : p.running ? "(running)" : "(down)"}`)
+    .join(" · ");
 
   /** Build-headroom advisory next to the Deploy action: the 2026-12-08
    *  deployment was OOM-killed (exit 137) with the whole stack resident. */
@@ -663,14 +857,14 @@ export function UpdateCenterView() {
           Only <span className="font-semibold">{fmtGB(memory.availableMb)} free</span> — the release build needs ~2.6 GB and can be
           OOM-killed without headroom.{" "}
           {devOnline
-            ? "Use “Stop Dev Server” on the Development Server tile below to free ~1 GB (it restarts automatically once the deployment outcome is noted)."
+            ? `Use “Pause all pausable” in the headroom strip below to free ≈${fmtMB(totalPausableMb > 0 ? totalPausableMb : 1100)} — services resume automatically once the deployment outcome is noted.`
             : devHold?.active
-              ? "The dev server is already held — consider freeing more memory if the build still fails."
-              : "Consider stopping non-essential services before deploying."}
+              ? "The dev server is already paused — pausing the chat hub and scheduler (headroom strip below) frees a little more and quietens cron activity during the build."
+              : "Consider pausing non-essential services before deploying (headroom strip below)."}
         </span>
       </p>
     );
-  }, [check?.updateAvailable, memory, devOnline, devHold]);
+  }, [check?.updateAvailable, memory, devOnline, devHold, totalPausableMb]);
 
   const terminalBanner = useMemo(() => {
     if (!job || jobActive) return null;
@@ -874,8 +1068,21 @@ export function UpdateCenterView() {
           <CardTitle className="flex flex-wrap items-center gap-2 text-base">
             <Server className="h-4 w-4 text-teal-600 dark:text-teal-400" aria-hidden /> System health monitor
             {services ? (
-              <Badge variant="outline" className={services.productionHealthy ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-300" : "border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/50 dark:text-red-300"}>
-                {services.productionHealthy ? "production healthy" : "production attention needed"}
+              <Badge
+                variant="outline"
+                className={
+                  services.productionHealthy
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-300"
+                    : services.productionPaused && appHealthy
+                      ? "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-300"
+                      : "border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/50 dark:text-red-300"
+                }
+              >
+                {services.productionHealthy
+                  ? "production healthy"
+                  : services.productionPaused && appHealthy
+                    ? "production paused for update"
+                    : "production attention needed"}
               </Badge>
             ) : null}
           </CardTitle>
@@ -909,12 +1116,90 @@ export function UpdateCenterView() {
                         onStopClick={() => setStopOpen(true)}
                         onResumeClick={() => setResumeOpen(true)}
                       />
+                    ) : svc.id === "chat" ? (
+                      <AuxServiceFooter
+                        name="Chat Hub"
+                        hold={auxHolds?.chat ?? null}
+                        running={chatOnline}
+                        canDeploy={canDeploy}
+                        now={now}
+                        resuming={resumingId === "chat"}
+                        onPauseClick={() => setPauseTarget("chat")}
+                        onResumeClick={() => setResumeTarget("chat")}
+                        impact="Chat goes offline for buyers & sellers while paused — it returns automatically after the deployment."
+                      />
+                    ) : svc.id === "scheduler" ? (
+                      <AuxServiceFooter
+                        name="Scheduler"
+                        hold={auxHolds?.scheduler ?? null}
+                        running={schedulerOnline}
+                        canDeploy={canDeploy}
+                        now={now}
+                        resuming={resumingId === "scheduler"}
+                        onPauseClick={() => setPauseTarget("scheduler")}
+                        onResumeClick={() => setResumeTarget("scheduler")}
+                        impact="Cron ticks (expiry sweeps, refunds, webhook retries) pause while held and catch up after resume."
+                      />
                     ) : undefined
                   }
                 />
               ))}
             </div>
           )}
+          {/* Headroom strip — live pausable-service inventory + the master
+              pause/resume controls (dev + chat + scheduler; the app on :3000
+              is never pausable: it is the product itself). */}
+          {services ? (
+            <div className="mt-3 rounded-xl border bg-muted/20 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="flex items-center gap-1.5 text-xs font-semibold">
+                  <Gauge className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" aria-hidden /> Deployment headroom
+                </p>
+                {canDeploy ? (
+                  <div className="flex flex-wrap gap-2">
+                    {anyPausableRunning ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 gap-1.5 text-xs"
+                        onClick={() => setPauseTarget("all")}
+                      >
+                        <PauseCircle className="h-3 w-3" aria-hidden /> Pause all pausable
+                      </Button>
+                    ) : null}
+                    {anyHeld ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 gap-1.5 text-xs"
+                        onClick={() => setResumeTarget("all")}
+                        disabled={resumingId === "all"}
+                      >
+                        {resumingId === "all" ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> : <Play className="h-3 w-3" aria-hidden />}
+                        Resume all paused
+                      </Button>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+              <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
+                {memory ? (
+                  <>
+                    {fmtGB(memory.availableMb)} of {fmtGB(memory.totalMb)} memory free — release builds need ~2.6 GB at
+                    peak.{" "}
+                  </>
+                ) : null}
+                {pausable.length > 0 ? (
+                  <>
+                    Pausable now: {pausableSummary}.
+                    {anyPausableRunning
+                      ? ` Pausing everything frees ≈${fmtMB(totalPausableMb)} — services resume automatically when a deployment outcome is noted.`
+                      : ""}
+                  </>
+                ) : null}
+              </p>
+            </div>
+          ) : null}
           <div className="mt-3 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
             <span>Last probe {relativeAge(services?.checkedAt ?? null, now)}</span>
             <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[11px]" onClick={() => void fetchServices()} disabled={servicesLoading}>
@@ -1155,6 +1440,96 @@ export function UpdateCenterView() {
         confirmLabel={resuming ? "Releasing…" : "Release hold & restart"}
         loading={resuming}
         onConfirm={() => void resumeDevServer()}
+      />
+
+      {/* Pause pausable services (chat / scheduler / “all” incl. the dev
+          server) — the reason is REQUIRED and recorded with the holds; every
+          heal path refuses to restart them until a deployment outcome is
+          noted (or they are resumed manually). */}
+      <ConfirmDialog
+        open={pauseTarget != null}
+        onOpenChange={(o) => {
+          if (!o && !pausing) setPauseTarget(null);
+        }}
+        title={
+          pauseTarget === "all"
+            ? "Pause all pausable services?"
+            : `Pause the ${pauseTarget === "chat" ? "chat hub" : "scheduler"} for the deployment?`
+        }
+        description="They are stopped forcibly (SIGTERM, then SIGKILL) with a hold that every heal path honors — nothing restarts them until a deployment's outcome is noted, or you resume manually. This frees memory headroom for the release build."
+        confirmLabel={pausing ? "Pausing…" : "Pause services"}
+        destructive
+        loading={pausing}
+        onConfirm={() => void pauseServices()}
+      >
+        <div className="space-y-2">
+          <div className="rounded-lg border bg-muted/40 px-3 py-2.5 text-xs">
+            {pauseTarget === "all" ? (
+              <>
+                <p className="font-medium">Scheduler first, then the chat hub, then the dev server:</p>
+                <p className="mt-1 text-muted-foreground">
+                  {pausableSummary} — ≈{fmtMB(totalPausableMb)} total.
+                </p>
+                <p className="mt-1.5 text-muted-foreground">
+                  Chat goes offline for buyers &amp; sellers while paused; cron ticks (expiry sweeps, refunds, webhook
+                  retries) pause and catch up after resume.
+                </p>
+              </>
+            ) : pauseTarget === "chat" ? (
+              <p>
+                Chat goes offline for buyers &amp; sellers while paused — it returns automatically once the deployment
+                outcome is noted (~40 MB freed).
+              </p>
+            ) : (
+              <p>
+                Cron ticks (expiry sweeps, refunds, webhook retries) pause while held and catch up after resume
+                (~30 MB freed).
+              </p>
+            )}
+          </div>
+          <div className="space-y-1.5">
+            <label htmlFor="svc-pause-reason" className="text-xs font-medium">
+              Reason <span className="text-red-600 dark:text-red-400">*</span> — recorded by the system
+            </label>
+            <Textarea
+              id="svc-pause-reason"
+              value={pauseReason}
+              onChange={(e) => setPauseReason(e.target.value)}
+              rows={3}
+              maxLength={500}
+              className="text-xs"
+              placeholder="Why are the services being paused?"
+              aria-describedby="svc-pause-reason-hint"
+            />
+            <p
+              id="svc-pause-reason-hint"
+              className={`text-[11px] ${pauseReason.trim().length < 8 ? "text-red-600 dark:text-red-400" : "text-muted-foreground"}`}
+            >
+              {pauseReason.trim().length < 8
+                ? "Provide a reason of at least 8 characters — the system acknowledges why the services were paused."
+                : `${pauseReason.trim().length}/500 characters`}
+            </p>
+          </div>
+        </div>
+      </ConfirmDialog>
+
+      {/* Resume paused services — releases the hold(s) and revives them. */}
+      <ConfirmDialog
+        open={resumeTarget != null}
+        onOpenChange={(o) => {
+          if (!o && !resumingId) setResumeTarget(null);
+        }}
+        title={
+          resumeTarget === "all"
+            ? "Resume all paused services?"
+            : `Resume the ${resumeTarget === "chat" ? "chat hub" : "scheduler"}?`
+        }
+        description="This releases the hold(s) and starts the services immediately — the chat hub and scheduler come back within seconds; the dev server takes ~10–30 seconds (including warmup). If a deployment is still running, restarting now reduces its build headroom."
+        confirmLabel={resumingId ? "Resuming…" : "Release hold & restart"}
+        loading={!!resumingId}
+        onConfirm={() => {
+          if (resumeTarget) void resumeServices(resumeTarget);
+        }}
       />
     </div>
   );

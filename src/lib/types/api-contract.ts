@@ -8297,8 +8297,10 @@ export interface UpdateServiceStatus {
   id: "app" | "dev" | "chat" | "scheduler";
   name: string;
   port: number;
-  /** online | offline | degraded | expected_offline (dev server in prod). */
-  status: "online" | "offline" | "degraded" | "expected_offline" | "unknown";
+  /** online | offline | degraded | held (deliberately paused for deployment
+   *  headroom) | expected_offline (legacy dev-server value, no longer
+   *  produced — the dev board now reports a plain red "offline"). */
+  status: "online" | "offline" | "degraded" | "held" | "expected_offline" | "unknown";
   /** True when the service answers its application-level health check (not
    *  just a TCP accept). False for offline/degraded/unknown. */
   healthy: boolean;
@@ -8351,6 +8353,59 @@ export interface UpdateServicesData {
   memory?: { availableMb: number; totalMb: number } | null;
   /** True when every PRODUCTION service (app, chat, scheduler) is healthy. */
   productionHealthy: boolean;
+  /** True when a production service (chat/scheduler) is deliberately paused
+   *  for deployment headroom (distinguished from an unexpected outage). */
+  productionPaused?: boolean;
+  /** Pause records for the pausable auxiliary services (chat/scheduler). */
+  serviceHolds?: { chat: ServiceHoldStatus | null; scheduler: ServiceHoldStatus | null } | null;
+  /** Live snapshot of every pausable service (running + resident memory) —
+   *  powers the headroom strip in the Update Center. */
+  pausable?: PausableServiceSnapshot[];
+}
+
+/** Why an auxiliary pausable service (chat hub / scheduler) is deliberately
+ *  PAUSED (Update Center "Pause for deployment headroom"). Same contract as
+ *  the dev-server hold: while `active` is true every heal path
+ *  (scripts/ensure-mini-services.ts, the scheduler's chat-hub supervisor)
+ *  refuses to restart the service. The hold is released when a deployment
+ *  job reaches its restart stage or a terminal outcome, or by a manual
+ *  resume — at which point the service is revived immediately. */
+export interface ServiceHoldStatus {
+  /** True while the service must stay down (heal-suppressed). */
+  active: boolean;
+  /** The operator's statement of WHY it was paused (required, 8–500 chars). */
+  reason: string | null;
+  /** Admin email that requested the pause. */
+  requestedBy: string | null;
+  requestedAt: string | null;
+  /** Deployment job the hold is linked to (released by its outcome). */
+  jobId: string | null;
+  /** Terminal outcome of the linked deployment (releases the hold). */
+  deploymentOutcome: {
+    jobId: string;
+    status: string;
+    targetShortSha: string;
+    notedAt: string;
+  } | null;
+  /** How the hold ended: "deployment-restart" (revived at the runner's
+   *  restart stage) | "deployment-outcome" | "manual-resume" | null. */
+  releaseKind: "deployment-restart" | "deployment-outcome" | "manual-resume" | null;
+  releasedAt: string | null;
+  releasedBy: string | null;
+}
+
+/** One row of the pausable-services headroom strip (live values). */
+export interface PausableServiceSnapshot {
+  /** dev | chat | scheduler (the app on :3000 is NEVER pausable — it is the
+   *  product itself and hosts this very admin UI). */
+  id: "dev" | "chat" | "scheduler";
+  name: string;
+  running: boolean;
+  /** Summed resident memory of the service's processes (MB), when measurable
+   *  — the realistic estimate of what pausing it frees. */
+  rssMb: number | null;
+  /** True while a headroom hold keeps it down. */
+  held: boolean;
 }
 
 /** Pending-commit row for the changelog (files summary is capped server-side). */
