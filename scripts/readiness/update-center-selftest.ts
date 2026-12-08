@@ -65,7 +65,7 @@ const { fetchMirror, changelogSnapshot, branchTip } = await import("../../src/li
 const { readJobLog } = await import("../../src/lib/update-center/deploy");
 
 import { spawnSync, execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 /* ------------------------------------------------------------------ types */
@@ -305,6 +305,16 @@ async function main(): Promise<number> {
   say(`isolated deployment root: ${ROOT}`);
   say(`fake GitHub remote:        ${FAKE_GH} (bare, heads/tags only — GitHub ref layout)`);
 
+  // Snapshot the DEFAULT deployment root BEFORE the drill. Its mere
+  // existence later is NOT leakage: /api/admin/updates/check legitimately
+  // creates it (mirror clone) whenever an admin opens the Update Center —
+  // observed 2026-12-08, when a browser session restored after a platform
+  // reboot raced the suite and produced a false isolation failure. The real
+  // invariants: the drill must not have CREATED it during the run, and no
+  // drill job may appear anywhere inside it.
+  const defaultRoot = join(PROJECT_ROOT, "..", ".nomofee-deployments");
+  const defaultRootExisted = existsSync(defaultRoot);
+
   await preflightLiveServices();
   const { targetSha, previousSha } = makeFakeRemote();
   say(`target commit:  ${targetSha.slice(0, 7)} (fake-remote main)`);
@@ -395,10 +405,39 @@ async function main(): Promise<number> {
   const failed = results.filter((r) => !r.pass).length;
   console.log(`${results.length - failed}/${results.length} scenarios passed${failed ? ` — ${failed} FAILED` : ""}`);
 
-  // The drill must never have touched the default deployment root.
-  const defaultRoot = join(PROJECT_ROOT, "..", ".nomofee-deployments");
-  if (existsSync(defaultRoot)) {
-    console.log(`FAIL: the default deployment root ${defaultRoot} exists — the drill was not isolated!`);
+  // The drill must never have touched the default deployment root (see the
+  // pre-run snapshot in main() for why its mere existence is NOT a violation
+  // — /api/admin/updates/check legitimately creates it on first admin use).
+  const drillLeak = ((): string | null => {
+    if (!defaultRootExisted && existsSync(defaultRoot)) {
+      return `the default deployment root ${defaultRoot} was created during the drill`;
+    }
+    if (!existsSync(defaultRoot)) return null;
+    // Any drill job id inside the default root = leakage.
+    try {
+      const stateFile = join(defaultRoot, "state", "update-state.json");
+      if (existsSync(stateFile) && readFileSync(stateFile, "utf8").includes("selftest")) {
+        return "default-root update-state.json references a selftest job";
+      }
+      const historyFile = join(defaultRoot, "state", "update-history.json");
+      if (existsSync(historyFile) && readFileSync(historyFile, "utf8").includes("selftest")) {
+        return "default-root update-history.json references a selftest job";
+      }
+      const logsDir = join(defaultRoot, "logs");
+      if (existsSync(logsDir) && (readdirSync(logsDir) as string[]).some((f) => f.includes("selftest"))) {
+        return "default-root logs/ contains a selftest job log";
+      }
+      const releasesDir = join(defaultRoot, "releases");
+      if (existsSync(releasesDir) && (readdirSync(releasesDir) as string[]).some((f) => f.includes("selftest"))) {
+        return "default-root releases/ contains a selftest artifact";
+      }
+    } catch {
+      /* unreadable = nothing provable — do not fail on it */
+    }
+    return null;
+  })();
+  if (drillLeak) {
+    console.log(`FAIL: drill isolation violated — ${drillLeak}!`);
     return 1;
   }
 

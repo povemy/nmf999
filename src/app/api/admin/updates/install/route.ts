@@ -4,6 +4,7 @@ import { requireCap } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
 import { readBody, reqStr } from "@/app/api/admin/_helpers";
 import { createDeploymentJob, DeployError } from "@/lib/update-center/deploy";
+import { updateCenterConfig } from "@/lib/update-center/config";
 import type { UpdateInstallBody, UpdateInstallData } from "@/lib/types/api-contract";
 
 export const dynamic = "force-dynamic";
@@ -42,7 +43,7 @@ export const POST = handle(async (req: NextRequest) => {
     action: "admin.update.install_approved",
     entityType: "deployment",
     entityId: job.jobId,
-    meta: { targetSha: job.targetSha, safeMode: true },
+    meta: { targetSha: job.targetSha, safeMode: updateCenterConfig().safeMode },
   }).catch(() => undefined);
 
   const payload: UpdateInstallData = { jobId: job.jobId, targetSha: job.targetSha, status: "started" };
