@@ -139,6 +139,12 @@ async function main(): Promise<number> {
       cwd: PROJECT_ROOT,
       encoding: "utf8",
       timeout: 5000,
+      // Piped stderr: without an explicit stdio, execFileSync forwards the
+      // child's stderr into OUR stderr — which the deployment runner tees
+      // into the job log. This probe is EXPECTED to fail silently in a
+      // release-dir deployment (no .git there); it must not print
+      // "fatal: not a git repository…" into the operator's log.
+      stdio: ["ignore", "pipe", "pipe"],
     }).trim();
   } catch {
     /* no git checkout (release-dir deployment) — the deployment runner

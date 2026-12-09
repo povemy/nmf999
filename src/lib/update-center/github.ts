@@ -31,7 +31,24 @@ const MAX_SAMPLE_FILES = 12;
 /** Run git in a directory; throws with a REDACTED message on failure. */
 function git(args: string[], cwd: string, timeoutMs = 60_000): string {
   try {
-    return execFileSync("git", args, { cwd, encoding: "utf8", timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 });
+    return execFileSync("git", args, {
+      cwd,
+      encoding: "utf8",
+      timeout: timeoutMs,
+      maxBuffer: 16 * 1024 * 1024,
+      // LOG HYGIENE (2026-12-10 — "fatal: Needed a single revision" in a
+      // deployment log): execFileSync's DEFAULT forwards the child's stderr
+      // into THIS process's stderr. The deployment runner's stderr is the
+      // operator-facing job log (system-update.sh appends 2>&1), so a
+      // HANDLED probe failure — branchTip resolving refs/remotes/origin/*
+      // before refs/heads/* in a --mirror clone, where the first probe
+      // ALWAYS misses — leaked git's "fatal:" noise into the log while the
+      // fallback silently succeeded and nothing was wrong. Explicitly
+      // piping stderr keeps the message on err.stderr (consumed by the
+      // redacted rethrow below) and OUT of the job log. stdin → /dev/null
+      // so a credential prompt can never hang the probe.
+      stdio: ["ignore", "pipe", "pipe"],
+    });
   } catch (e) {
     const err = e as { stderr?: string; message?: string };
     const raw = `${err.stderr?.toString() ?? ""} ${err.message ?? ""}`;
@@ -121,7 +138,15 @@ export function runningCommit(): { sha: string | null; source: UpdateCheckData["
   }
   // 3. Project checkout HEAD (dev sandbox: preview is built from the tree).
   try {
-    const out = execFileSync("git", ["rev-parse", "HEAD"], { cwd: PROJECT_ROOT, encoding: "utf8", timeout: 10_000 }).trim();
+    const out = execFileSync("git", ["rev-parse", "HEAD"], {
+      cwd: PROJECT_ROOT,
+      encoding: "utf8",
+      timeout: 10_000,
+      // Same log-hygiene rationale as git() above: a caught-and-handled
+      // probe failure must not print "fatal: not a git repository…" into
+      // the deployment job log via inherited stderr.
+      stdio: ["ignore", "pipe", "pipe"],
+    }).trim();
     if (/^[0-9a-f]{40}$/.test(out)) return { sha: out, source: "git-head" };
   } catch {
     /* no checkout */

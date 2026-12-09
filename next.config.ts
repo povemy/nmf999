@@ -141,6 +141,44 @@ const nextConfig: NextConfig = {
         pageExtensions: ["tsx", "jsx", "mdx"],
       }
     : { output: "standalone" as const }),
+  // TURBOPACK TRACE PRUNING (Update Center deployment audit, 2026-12-10):
+  // the server code legitimately performs DYNAMIC filesystem access a static
+  // tracer cannot resolve — the Update Center reads its runtime state/log
+  // files under the deployment root, the storage seam serves public/uploads
+  // per request — so Turbopack falls back to "tracing of the whole project"
+  // (the build warning about dynamic filesystem access is EXPECTED and
+  // stays; it is informational). The fallback's COST was ~106 MB of files
+  // provably never read at runtime copied into EVERY standalone bundle
+  // (skills 61 MB, upload evidence 15 MB, ios 9.6 MB, docs 8.8 MB,
+  // android 7.3 MB, …) — slowing each release build and eating disk under
+  // the release retention policy. These globs prune exactly those trees:
+  //   • verified (rg over src/) that the only references to them are
+  //     COMMENTS — no runtime fs access;
+  //   • media is served from public/uploads (never excluded);
+  //   • the database is remote Supabase PostgreSQL — no local db files.
+  // Patterns are dir-joined to the project root and matched with
+  // contains:true, so "upload/**" cannot touch "public/uploads/**" (the
+  // literal "/upload/" boundary differs). Static-export builds have no
+  // server tracing — the block is inert there.
+  outputFileTracingExcludes: {
+    "*": [
+      "skills/**",
+      "docs/**",
+      "upload/**",
+      "android/**",
+      "ios/**",
+      "examples/**",
+      "tests/**",
+      "performance/**",
+      "tool-results/**",
+      "agent-ctx/**",
+      "mini-services/**",
+      "native-assets/**",
+      "*.md",
+      "*.txt",
+      "*.log",
+    ],
+  },
   // Mobile homepage work order 2: the default Next.js dev-tools bubble floats
   // at bottom-left, ON TOP of the fixed mobile bottom navigation (Home tab).
   // It is dev-only chrome (never in production), but it makes the dev preview

@@ -1286,7 +1286,17 @@ export function UpdateCenterView() {
   const filteredLogLines = useMemo(() => {
     let lines = logData?.lines ?? [];
     if (logErrorsOnly) {
-      lines = lines.filter((l) => /error|fail|warn|rollback|fatal|denied|refused|timeout/i.test(l));
+      lines = lines.filter(
+        (l) =>
+          // Skip Next.js build-summary table rows (├ ƒ /api/…, └ ● /admin,
+          // ┌ Route …) — those are SUCCESS output, and a route NAME that
+          // happens to contain a keyword (e.g. /api/admin/payouts/[id]/fail)
+          // must not trip the errors-only filter. Box-drawing glyphs at line
+          // start only ever decorate tables; real error/warning lines never
+          // begin with one.
+          !/^\s*[\u2500-\u257F]/.test(l) &&
+          /error|fail|warn|rollback|fatal|denied|refused|timeout/i.test(l)
+      );
     }
     const q = logSearch.trim().toLowerCase();
     if (q) lines = lines.filter((l) => l.toLowerCase().includes(q));
