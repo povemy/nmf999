@@ -81,7 +81,7 @@ export const SETTING_GROUPS: SettingGroup[] = [
   {
     id: "payments",
     label: "Payments & PSP",
-    description: "Gateway rails — sandbox mock controls and payout mode.",
+    description: "Gateway rails — sandbox mock controls and payout mode. Managed in Finance → Payment Gateway → Rails & Settings.",
     icon: "credit-card",
     order: 4,
   },

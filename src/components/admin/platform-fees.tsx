@@ -43,7 +43,6 @@ import {
   Plus,
   RefreshCw,
   ShieldAlert,
-  ShieldCheck,
   Sliders,
   Sparkles,
   Webhook,
@@ -54,7 +53,6 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatMinor, toMinor, formatBps, percentStrToBps, formatPermille } from "@/lib/money";
 import {
@@ -79,8 +77,6 @@ import type {
   ExportCreateBody,
   ExportCreateData,
   ExportsData,
-  PspSettingsPutBody,
-  PspSettingsPutData,
   SimulateBody,
   SimulateData,
 } from "@/lib/types/api-contract";
@@ -1093,9 +1089,8 @@ function CampaignsTab() {
 /* TAB 3 — PSP FEES                                                     */
 /* =================================================================== */
 
-function PspTab() {
+function PspTab({ navigate }: { navigate: AdminNav["navigate"] }) {
   const api = useApi<PspScheduleData>("/api/admin/psp-fee-schedule");
-  const analytics = useApi<CommissionAnalyticsData>("/api/admin/commission/analytics?days=90");
   const [rows, setRows] = useState<Record<string, { percent: string; fixedMinor: string }>>({});
   const [defPercent, setDefPercent] = useState("");
   const [defFixed, setDefFixed] = useState("0.00");
@@ -1133,21 +1128,6 @@ function PspTab() {
       setBusy(false);
     }
   };
-
-  // Scaffold guard: enabling auto-settle is rejected server-side (409) until a
-  // production PSP adapter exists — the toast surfaces that honest message.
-  const tryEnableAutoSettle = async () => {
-    try {
-      const body: PspSettingsPutBody = { autoSettle: true };
-      await apiSend<PspSettingsPutData>("/api/admin/commission/psp-settings", "PUT", body);
-      toast.success("Auto-settle enabled");
-      void analytics.refetch();
-    } catch (e) {
-      toast.info("Auto-settle stays off", { description: e instanceof Error ? e.message : String(e) });
-    }
-  };
-
-  const psp = analytics.data?.psp;
 
   return (
     <div className="space-y-5">
@@ -1227,78 +1207,28 @@ function PspTab() {
         </p>
       </SectionCard>
 
-      <SectionCard icon={Webhook} iconCls="text-[#2388D8]" title="PSP split settlement"
-        actions={<StatusPill tone="amber">dormant scaffold</StatusPill>}>
-        <p className="mb-4 text-[12.5px] leading-relaxed text-[#41556F]">
-          Option B (licensed PSP): once a provider adapter is implemented, the gateway webhook mirrors each split into
-          the ledger and wallet caches refresh automatically — amounts self-update on release.
-        </p>
-        {psp ? (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E6EDF4] bg-[#F7FAFD] p-3.5">
-              <div className="min-w-0">
-                <p className="text-[14px] font-bold text-[#10234F]">Auto-update on payment release</p>
-                <p className="mt-0.5 text-[11.5px] text-[#8A94A6]">{psp.note}</p>
-              </div>
-              <div className="flex items-center gap-2">
-                <Switch checked={psp.autoSettle} onCheckedChange={() => void tryEnableAutoSettle()} aria-label="Toggle PSP split auto-settle" />
-                <StatusPill tone={psp.autoSettle ? "green" : "amber"}>{psp.autoSettle ? "on" : "off"}</StatusPill>
-              </div>
-            </div>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              <div className="rounded-2xl border border-[#E6EDF4] bg-white p-3.5">
-                <p className="text-[10.5px] font-bold uppercase tracking-wide text-[#8A94A6]">Webhook endpoint (per provider)</p>
-                <p className="mt-1 break-all font-mono text-[12px] text-[#0D9488]">{psp.webhookPath}</p>
-                <p className="mt-1 text-[11px] text-[#8A94A6]">Signature-verified in webhooks/payments/process.ts (mock conforms today).</p>
-              </div>
-              <div className="rounded-2xl border border-[#E6EDF4] bg-white p-3.5">
-                <p className="text-[10.5px] font-bold uppercase tracking-wide text-[#8A94A6]">Last gateway settlement</p>
-                {psp.lastSettlement ? (
-                  <>
-                    <p className="mt-1 truncate text-[13px] font-semibold text-[#10234F]">{psp.lastSettlement.description}</p>
-                    <p className="text-[11.5px] text-[#8A94A6]">{fmtDT(psp.lastSettlement.occurredAt)} · {rm2(psp.lastSettlement.amountMinor)}</p>
-                  </>
-                ) : (
-                  <p className="mt-1 text-[11.5px] text-[#8A94A6]">No gateway settlement posted yet.</p>
-                )}
-              </div>
-            </div>
-            <div className={cn("overflow-x-auto", SCROLL)}>
-              <table className="w-full min-w-[520px] text-left text-[13px]">
-                <thead>
-                  <tr className="bg-[#EEF3F8] text-[11px] font-bold uppercase tracking-wide text-[#5A6B84]">
-                    <th className="rounded-l-lg px-3 py-2.5">Provider</th>
-                    <th className="px-3 py-2.5">Split capability</th>
-                    <th className="rounded-r-lg px-3 py-2.5 text-center">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#EDF2F7]">
-                  {psp.candidates.map((c) => (
-                    <tr key={c.id} className="bg-white transition-colors hover:bg-[#F7FAFD]">
-                      <td className="px-3 py-2.5 text-[#3A4A6B]">
-                        <p className="font-semibold">{c.label}</p>
-                        <p className="font-mono text-[11px] text-[#8A94A6]">{c.id}</p>
-                      </td>
-                      <td className="px-3 py-2.5 text-[11.5px] text-[#5A6B84]">{c.note}</td>
-                      <td className="px-3 py-2.5 text-center">
-                        {c.awaitingAdapter ? <StatusPill tone="amber">awaiting adapter</StatusPill> : <StatusPill tone="green">sandbox active</StatusPill>}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <p className="flex items-start gap-1.5 text-[11px] text-[#8A94A6]">
-              <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#10B981]" aria-hidden />
-              Enabling auto-settle before a real adapter exists is blocked server-side (409 PSP_ADAPTER_REQUIRED) —
-              the toggle cannot fake a settlement.
+      {/* 2026-12-11 PSP consolidation: split settlement / provider adapter
+          statuses / gateway settings moved to the dedicated Payment Gateway
+          console (Finance → Payment Gateway). This tab keeps ONLY the
+          seller-facing cost estimates — the fee-side concern. */}
+      <SectionCard icon={Webhook} iconCls="text-[#2388D8]" title="PSP split settlement & gateway status">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E6EDF4] bg-[#F7FAFD] p-3.5">
+          <div className="min-w-0">
+            <p className="text-[13.5px] font-bold text-[#10234F]">Now managed in the Payment Gateway console</p>
+            <p className="mt-0.5 text-[11.5px] leading-relaxed text-[#5A6B84]">
+              Provider adapter statuses (“awaiting adapter”), the dormant auto-settle scaffold, gateway webhook
+              deliveries, payout rails and the Payments &amp; PSP settings all live on one page now —
+              <span className="font-semibold"> Finance → Payment Gateway</span>.
             </p>
           </div>
-        ) : analytics.error ? (
-          <ErrorBanner message={analytics.error} onRetry={() => void analytics.refetch()} />
-        ) : (
-          <Skeleton className="h-48" />
-        )}
+          <button
+            type="button"
+            onClick={() => navigate("payment-gateway")}
+            className="flex h-10 shrink-0 items-center gap-2 rounded-full bg-gradient-to-r from-[#00BFAE] to-[#0EA5E9] px-4 text-[12.5px] font-bold text-white shadow-[0_4px_12px_rgba(0,191,174,0.3)] transition-transform hover:scale-[1.02]"
+          >
+            <Webhook className="h-4 w-4" aria-hidden /> Open Payment Gateway
+          </button>
+        </div>
       </SectionCard>
     </div>
   );
@@ -1800,7 +1730,7 @@ function LegacyTab({ progressiveActive }: { progressiveActive: boolean }) {
 /* SHELL                                                                */
 /* =================================================================== */
 
-export function PlatformFeesView(_props: { nav: AdminNav }) {
+export function PlatformFeesView({ nav }: { nav: AdminNav }) {
   const [tab, setTab] = useState("structure");
   const configs = useApi<FeeConfigsData>("/api/admin/fee-configs");
   const revenue = useApi<RevenueSummaryData>("/api/admin/pricing/revenue-summary?days=90");
@@ -1989,7 +1919,7 @@ export function PlatformFeesView(_props: { nav: AdminNav }) {
           <CampaignsTab />
         </TabsContent>
         <TabsContent value="psp" className="mt-0">
-          <PspTab />
+          <PspTab navigate={nav.navigate} />
         </TabsContent>
         <TabsContent value="reports" className="mt-0">
           <ReportsTab />

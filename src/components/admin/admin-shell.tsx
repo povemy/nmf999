@@ -10,6 +10,7 @@ import {
   Bell,
   BookOpen,
   ChevronDown,
+  CreditCard,
   HeartPulse,
   Landmark,
   LayoutDashboard,
@@ -72,6 +73,7 @@ import { CategoriesView } from "./categories";
 import { OrdersView, RefundsView, DisputesView } from "./orders";
 import { ReturnsView, FraudReportsView, ProductReportsView } from "./after-sales";
 import { PlatformFeesView } from "./platform-fees";
+import { PaymentGatewayView } from "./payment-gateway";
 import { OrderDetailView } from "./order-detail";
 import {
   AffiliateAccountsView,
@@ -140,6 +142,12 @@ const NAV_GROUPS: NavGroup[] = [
       // PSP fees, reports & exports, and the preserved legacy/audit tooling
       // all live as tabs there. Same capability tier as before.
       { view: "platform-fees", label: "Platform Fees", icon: Percent, caps: ["commission.manage"] },
+      // 2026-12-11 PSP consolidation: every gateway/PSP surface (statuses that
+      // used to live under Platform Fees → PSP Fees, plus the Payments & PSP
+      // settings group) now has its own Payment Gateway console. Viewing is
+      // the requireAdmin surface (operational status only); writes stay behind
+      // their existing capped endpoints (settings.manage / commission.manage).
+      { view: "payment-gateway", label: "Payment Gateway", icon: CreditCard },
       { view: "wallets", label: "Wallets", icon: Wallet },
       { view: "ledger", label: "Ledger Explorer", icon: BookOpen },
       { view: "payouts", label: "Payout Batches", icon: Banknote },
@@ -215,6 +223,7 @@ const VIEW_MAP: Record<string, ComponentType<{ nav: AdminNav }>> = {
   "fraud-reports": FraudReportsView,
   "product-reports": ProductReportsView,
   "platform-fees": PlatformFeesView,
+  "payment-gateway": PaymentGatewayView,
   "affiliate-overview": AffiliateOverviewView,
   "affiliate-accounts": AffiliateAccountsView,
   "affiliate-commissions": AffiliateCommissionsView,

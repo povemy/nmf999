@@ -65,7 +65,7 @@ import {
   type SettingMeta,
 } from "@/lib/settings-registry";
 import { apiSend, apiGet, useApi } from "./use-api";
-import { qs } from "./nav";
+import { qs, type AdminNav } from "./nav";
 import { MfaCard } from "./mfa-card";
 import type {
   AdminActivityLogRow,
@@ -477,7 +477,7 @@ function UpdatedNote({ updatedAt }: { updatedAt?: string | null }) {
 
 /* -------------------------------------------------------------- SettingsView */
 
-export function SettingsView() {
+export function SettingsView({ nav }: { nav: AdminNav }) {
   const me = useApp((s) => s.me);
   const canEdit = Boolean(me.loaded && me.admin?.role === "superadmin");
 
@@ -848,7 +848,41 @@ export function SettingsView() {
           </TabsList>
           {groupsWithRows.map((group) => (
             <TabsContent key={group.id} value={group.id} className="mt-4">
-              {renderGroupCard(group)}
+              {group.id === "payments" ? (
+                /* 2026-12-11 PSP consolidation: the Payments & PSP keys moved to
+                 * the dedicated Payment Gateway console (Finance group) so every
+                 * gateway control sits on one page. The tab stays as a
+                 * signpost — the keys themselves render (and save) there. */
+                <Card className="py-0">
+                  <CardHeader className="px-4 pb-0 pt-4 sm:px-6 sm:pt-5">
+                    <CardTitle className="flex items-center gap-2 text-base">
+                      <CreditCard className="h-4 w-4 text-teal-600 dark:text-teal-400" /> {group.label}
+                    </CardTitle>
+                    <CardDescription>{group.description}</CardDescription>
+                  </CardHeader>
+                  <CardContent className="p-4 sm:p-6">
+                    <div className="flex flex-col items-start gap-3 rounded-xl border border-dashed p-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium">These settings now live in the Payment Gateway console</p>
+                        <p className="mt-1 max-w-prose text-xs leading-relaxed text-muted-foreground">
+                          Sandbox mock rails, mock refund behaviour, PSP payout mode and the provider list moved to
+                          Finance → Payment Gateway → Rails &amp; Settings — one page for every gateway control, next to
+                          the adapter statuses and split-settlement scaffold they belong to.
+                        </p>
+                      </div>
+                      <Button
+                        size="sm"
+                        className="min-h-[44px] shrink-0 rounded-full sm:min-h-0"
+                        onClick={() => nav.navigate("payment-gateway")}
+                      >
+                        <CreditCard className="h-3.5 w-3.5" aria-hidden /> Open Payment Gateway
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              ) : (
+                renderGroupCard(group)
+              )}
             </TabsContent>
           ))}
         </Tabs>

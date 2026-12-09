@@ -6631,6 +6631,74 @@ export interface PspSettingsPutData {
 export type PspSettingsPutResponse = ApiOk<PspSettingsPutData>;
 
 // ------------------------------------------------------------
+// §16-g — GET /api/admin/payment-gateway — Payment Gateway console
+// ------------------------------------------------------------
+
+/** GET /api/admin/payment-gateway — 200 payload (aggregated gateway console state:
+ *  environment + rails, checkout methods, provider adapters, payout rails,
+ *  split-settlement scaffold, inbound webhook deliveries, recent activity). */
+export interface PaymentGatewayData {
+  environment: {
+    nodeEnv: string;
+    /** Whether the sandbox mock PSP surface may run (mockPspAllowed()). */
+    mockRailsAllowed: boolean;
+    /** Raw Setting psp.mock.enabled (null when the row is absent). */
+    mockEnabledSetting: boolean | null;
+  };
+  /** Buyer-facing checkout methods (F-14 single source, payment-methods.ts). */
+  checkoutMethods: { id: string; label: string }[];
+  /** Split-settlement provider candidates enriched with adapter config state. */
+  providers: {
+    id: string;
+    label: string;
+    note: string;
+    awaitingAdapter: boolean;
+    /** null = no adapter scaffold to configure; otherwise env-keys-present. */
+    envConfigured: boolean | null;
+  }[];
+  payoutRails: {
+    mode: "manual" | "transfer" | "bank_payout";
+    /** Payout batch counts by status (the manual flow executing today). */
+    payoutCounts: { status: string; count: number }[];
+  };
+  split: {
+    autoSettle: boolean;
+    provider: string;
+    webhookPath: string;
+    lastSettlement: { description: string; occurredAt: string; amountMinor: number } | null;
+  };
+  webhooks: {
+    totalProcessed: number;
+    totalRejected: number;
+    totalPending: number;
+    lastEventAt: string | null;
+    recent: {
+      provider: string;
+      providerRef: string;
+      eventType: string;
+      signatureValid: boolean;
+      processed: boolean;
+      createdAt: string;
+    }[];
+  };
+  activity: {
+    groups: {
+      ref: string;
+      provider: string;
+      status: string;
+      totalMinor: number;
+      pspFeeMinor: number | null;
+      createdAt: string;
+      paidAt: string | null;
+    }[];
+    statusCounts: { status: string; count: number }[];
+  };
+}
+
+/** GET /api/admin/payment-gateway — 200 response envelope */
+export type PaymentGatewayResponse = ApiOk<PaymentGatewayData>;
+
+// ------------------------------------------------------------
 // §16 — GET /api/admin/commission/settings — commission settings
 // ------------------------------------------------------------
 
