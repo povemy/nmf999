@@ -8570,12 +8570,34 @@ export interface UpdateHistoryData {
   releaseRetention: number;
 }
 
-/** GET /api/admin/updates/logs — sanitized deployment log of a job. */
+/** GET /api/admin/updates/logs — sanitized deployment log of a job.
+ *  MFA-GATED: the route returns 403 MFA_REQUIRED unless the admin holds a
+ *  live unlock grant (POST /api/admin/updates/logs/unlock, 15-min TTL) —
+ *  enforcement lives on the SERVER, the UI lock is presentation only. */
 export interface UpdateLogsData {
   jobId: string;
   /** Log lines (sanitized server-side; newest-last, capped). */
   lines: string[];
   truncated: boolean;
+  /** ISO instant this admin's unlock grant expires (the log re-locks then). */
+  unlockedUntil: string;
+}
+
+/** POST /api/admin/updates/logs/unlock — body (MFA re-verification). */
+export interface UpdateLogsUnlockBody {
+  /** Current password of the signed-in admin (re-authentication). */
+  password: string;
+  /** Live TOTP code from the confirmed enrollment (recovery codes are NOT
+   *  accepted at this gate — replay-protected via consumeTotpCounter). */
+  code: string;
+}
+
+/** POST /api/admin/updates/logs/unlock — result. */
+export interface UpdateLogsUnlockData {
+  /** ISO instant the unlock grant expires (log re-locks automatically). */
+  unlockedUntil: string;
+  /** Grant lifetime in milliseconds (informational). */
+  ttlMs: number;
 }
 
 /** POST /api/admin/updates/acknowledge — body. */

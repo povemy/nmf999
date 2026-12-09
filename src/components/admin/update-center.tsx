@@ -1,83 +1,101 @@
 "use client";
 // ============================================================================
-// UpdateCenterView — the Admin "System Update Center" (production update
-// pipeline UI), rendered as the "SYSTEM HEALTH STATUS" HUD console.
+// UpdateCenterView — the Admin "System Update Center", rendered as a premium
+// NOMOFEE SaaS dashboard (design reference: "NOMOFEE System Health
+// Dashboard", 2026-12-11 revamp).
 //
-// Visual language (operator design reference, 2026-12-09): futuristic angled
-// segmented sci-fi/cyberpunk framing — dark navy console panel on the light
-// platform page, cyan circuit-trace trim, trapezoid title banner, chamfered
-// buttons (see src/components/admin/hud.tsx which owns the visual kit).
+// VISUAL LANGUAGE
+//   Clean white cards (rounded-[20px], thin #DCEAF3 borders, soft shadows) on
+//   a very light blue-aqua gradient canvas with soft decorative blobs; mint /
+//   cyan gradients reserved for highlighted status panels; dark navy
+//   typography; green = healthy, red = failed/offline, blue = informational.
 //
-// Console layout (2026-12-10 operator revamp — the Infrastructure and
-// Deployments views were merged INTO OVERVIEW; the console is two views):
-//   HudHeader  — trim strip: [OVERVIEW] SYSTEM HEALTH STATUS
-//                [METRICS ANALYSIS] — functional view switches
-//   OVERVIEW   — 6 live KPI cards · DEPLOYMENT HEADROOM strip (master
-//                pause/resume) · per-service control cards (dev :3002 /
-//                chat :3003 / scheduler :3005 stop-pause-resume) ·
-//                APPLICATION UPDATES STATUS (update review + deploy action +
-//                live 9-stage progress + terminal log/result) · DEPLOYMENT
-//                HISTORY table · COMMIT CHANGED LIST cards
-//   METRICS ANALYSIS — large live chart + gauges + probe details
+// LAYOUT (single page, no tabs — reference layout):
+//   Header (logo + title + Live/Last-updated/Refresh)
+//   System summary bar (uptime · branch · last checked · pipeline · prod pill)
+//   Services Overview (2×2) | Deployment Headroom (donut + bar + PAUSE ALL)
+//   Application Updates  | Deployment History (row-span-2, table + detail)
+//   Deployment Status    |
+//   Deployment Log — Admin MFA Required (server-enforced unlock, §9)
 //
-// Behaviour contracts preserved verbatim from the previous implementation:
+// BEHAVIOUR CONTRACTS preserved verbatim from the previous implementation:
 //   • Service probes are application-level (not just port availability);
-//     a DOWN dev server reads as red DOWN, a held chat/scheduler reads as
-//     amber "Paused (held)" with the auto-resume promise.
-//   • Reconnection (task §6): polls /api/admin/updates/status at 2 s while a
-//     job is active; on error doubles the interval (max 15 s) and shows the
-//     "SYSTEM RESTARTING" strip WITHOUT treating the failure as an auth
-//     error. The active job id persists in localStorage; a refresh resumes
-//     monitoring from server state.
+//     a DOWN dev server reads as red OFFLINE, a held chat/scheduler reads as
+//     amber PAUSED with the auto-resume promise.
+//   • Reconnection: polls /api/admin/updates/status at 2 s while a job is
+//     active; on error the interval doubles (max 15 s) and the "System
+//     restarting" banner shows WITHOUT treating the failure as an auth
+//     error. The active job id persists in localStorage.
 //   • RBAC: moderator = read-only; deploy/pause/resume/acknowledge require
 //     the system.update capability (enforced SERVER-side; the UI mirrors
 //     lib/admin-caps.ts so it never offers what the API would reject).
+//   • PRODUCTION SAFETY: the Production App Server (:3000) has NO toggle, is
+//     never included in pause operations (the backend only pauses dev/chat/
+//     scheduler), and its tile is explicitly read-only.
+//   • The Deployment Log is locked behind MFA — enforced by the SERVER
+//     (/api/admin/updates/logs returns 403 MFA_REQUIRED without a live
+//     unlock grant; the UI lock is presentation only).
 // ============================================================================
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
+  Activity,
   AlertTriangle,
+  ArrowDownToLine,
+  ArrowRight,
+  CalendarClock,
+  Check,
+  CheckCircle2,
   ChevronDown,
+  ChevronRight,
   Clock,
+  Code2,
   Copy,
   ExternalLink,
-  Gauge as GaugeIcon,
+  FileText,
+  GitBranch,
+  History as HistoryIcon,
+  Layers,
+  Leaf,
+  Lightbulb,
   Loader2,
+  LockKeyhole,
+  LockOpen,
+  MessageSquare,
   MinusCircle,
   Package,
-  PauseCircle,
+  Pause,
   Play,
-  PowerOff,
   RefreshCw,
   Rocket,
+  Search,
+  Server,
+  ServerCog,
   ShieldAlert,
   ShieldCheck,
   Terminal,
   XCircle,
-  CheckCircle2,
+  Zap,
 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { apiGet, apiSend } from "./use-api";
+import { apiGet, apiSend, ApiError } from "./use-api";
 import { useApp } from "@/lib/app-store";
 import { roleHasCap } from "@/lib/admin-caps";
-import { ConfirmDialog, PageHeader, fmtDT } from "./ui-bits";
-import {
-  F_HUD,
-  HUD,
-  HudBadge,
-  HudButton,
-  HudCard,
-  HudChart,
-  HudConsole,
-  HudDot,
-  HudGauge,
-  HudHeader,
-  HudKV,
-  HudPanel,
-  hudTable,
-  type HudSeries,
-} from "./hud";
+import { cn } from "@/lib/utils";
+import { ConfirmDialog, fmtDT } from "./ui-bits";
 import type {
   DevServerHoldStatus,
   PausableServiceSnapshot,
@@ -85,7 +103,10 @@ import type {
   UpdateCheckData,
   UpdateCommitInfo,
   UpdateHistoryData,
+  UpdateHistoryEntry,
   UpdateJobState,
+  UpdateLogsData,
+  UpdateLogsUnlockData,
   UpdateServiceStatus,
   UpdateServicesData,
   UpdateStageState,
@@ -93,7 +114,7 @@ import type {
 
 const JOB_LS_KEY = "nmf-uc-active-job";
 
-/* ------------------------------------------------------------ small bits */
+/* ------------------------------------------------------------- formatters */
 
 function useNow(intervalMs = 30_000): number {
   const [now, setNow] = useState(() => Date.now());
@@ -102,6 +123,17 @@ function useNow(intervalMs = 30_000): number {
     return () => clearInterval(t);
   }, [intervalMs]);
   return now;
+}
+
+/** "857d 15h" style uptime for the summary bar. */
+function fmtUptime(sec: number | null | undefined): string {
+  if (sec == null || !Number.isFinite(sec)) return "—";
+  const d = Math.floor(sec / 86400);
+  const h = Math.floor((sec % 86400) / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  if (d > 0) return `${d}d ${h}h`;
+  if (h > 0) return `${h}h ${m}m`;
+  return `${m}m ${Math.floor(sec % 60)}s`;
 }
 
 function fmtDuration(ms: number | null): string {
@@ -121,20 +153,6 @@ function relativeAge(iso: string | null, now: number): string {
   return `${Math.floor(s / 86400)}d ago`;
 }
 
-/** "2H 14M" / "14M 32S" compact uptime for the app KPI card. */
-function fmtUp(sec: number | null | undefined): string {
-  if (sec == null || !Number.isFinite(sec)) return "—";
-  const h = Math.floor(sec / 3600);
-  const m = Math.floor((sec % 3600) / 60);
-  if (h > 0) return `${h}H ${m}M`;
-  if (m > 0) return `${m}M ${Math.floor(sec % 60)}S`;
-  return `${Math.floor(sec)}S`;
-}
-
-function fmtClock(t: number): string {
-  return new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
-}
-
 async function copyToClipboard(text: string, label: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
@@ -148,371 +166,453 @@ function fmtGB(mb: number): string {
   return `${(mb / 1024).toFixed(1)} GB`;
 }
 
-/** MB-aware formatter for the headroom strip (stays in MB below 1 GB). */
+/** MB-aware formatter (stays in MB below 1 GB). */
 function fmtMB(mb: number): string {
   return mb >= 1024 ? fmtGB(mb) : `${Math.max(1, Math.round(mb))} MB`;
 }
 
-/** Live sample point for the response chart (one per services poll). */
-interface LatencyPoint {
-  t: number;
-  app: number | null;
-  dev: number | null;
-  chat: number | null;
-  scheduler: number | null;
+/** Non-breaking join — keeps compound meta tokens ("~71 MB RSS", "Lag 2.0 ms")
+ *  on one line inside narrow service tiles. */
+function nb(...parts: (string | number | null | undefined)[]): string {
+  return parts.filter((p) => p != null && p !== "").join("\u00A0");
 }
 
-const MAX_CHART_POINTS = 48; // ~12 minutes at the 15 s poll cadence
+function fmtCountdown(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+}
 
-/* ------------------------------------------------- service status mapping */
+/* ------------------------------------------------------------- brand bits */
+
+/** NOMOFEE logomark — abstract rounded "n" arcs with two dots (teal→green). */
+function NomofeeMark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 44 44" className={className} aria-hidden focusable="false">
+      <defs>
+        <linearGradient id="nmf-logo-g" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#14B8A6" />
+          <stop offset="100%" stopColor="#0D9488" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M11 34V19a11 11 0 0 1 22 0v15"
+        fill="none"
+        stroke="url(#nmf-logo-g)"
+        strokeWidth="6.5"
+        strokeLinecap="round"
+      />
+      <circle cx="17" cy="39.5" r="2.1" fill="#14B8A6" />
+      <circle cx="24" cy="39.5" r="2.1" fill="#84CC16" />
+    </svg>
+  );
+}
+
+/** Endless scrolling waveform (Deployment Status decoration). Uses the
+ *  `.nmf-wave` keyframes injected once in UpdateCenterView. */
+function WaveLine({ className }: { className?: string }) {
+  const wave =
+    "M0 20 Q 12.5 4, 25 20 T 50 20 T 75 20 T 100 20 T 125 20 T 150 20 T 175 20 T 200 20 T 225 20 T 250 20 T 275 20 T 300 20";
+  return (
+    <div className={cn("relative overflow-hidden", className)} aria-hidden>
+      <div className="nmf-wave flex w-max items-center">
+        {[0, 1].map((i) => (
+          <svg key={i} width="300" height="40" viewBox="0 0 300 40" className="shrink-0" focusable="false">
+            <defs>
+              <linearGradient id="nmf-wave-g" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stopColor="#5EEAD4" />
+                <stop offset="100%" stopColor="#38BDF8" />
+              </linearGradient>
+            </defs>
+            <path d={wave} fill="none" stroke="url(#nmf-wave-g)" strokeWidth="2.5" strokeLinecap="round" opacity="0.9" />
+          </svg>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* --------------------------------------------------------- status mapping */
 
 const SERVICE_STATUS_LABEL: Record<UpdateServiceStatus["status"], string> = {
   online: "Online",
-  held: "Paused (held)",
+  held: "Paused",
   degraded: "Degraded",
   offline: "Offline",
-  // Legacy value (no longer produced): a down dev server must read as DOWN.
   expected_offline: "Offline",
   unknown: "Unknown",
 };
 
-function statusTone(s: UpdateServiceStatus["status"]): "green" | "amber" | "red" | "dim" {
-  if (s === "online") return "green";
-  if (s === "held" || s === "degraded") return "amber";
-  if (s === "offline" || s === "expected_offline") return "red";
-  return "dim";
+/** The prominent response-time slot on a service tile. */
+function tileValue(svc: UpdateServiceStatus | null, held: boolean): { text: string; cls: string } {
+  if (!svc) return { text: "—", cls: "text-slate-400" };
+  if (svc.status === "online") {
+    return svc.latencyMs != null
+      ? { text: `${svc.latencyMs} MS`, cls: "text-[#10B981]" }
+      : { text: "ONLINE", cls: "text-[#10B981]" };
+  }
+  if (held || svc.status === "held") return { text: "PAUSED", cls: "text-[#F59E0B]" };
+  if (svc.status === "degraded") return { text: "DEGRADED", cls: "text-[#F59E0B]" };
+  if (svc.status === "offline" || svc.status === "expected_offline") return { text: "OFFLINE", cls: "text-[#EF4444]" };
+  return { text: "UNKNOWN", cls: "text-slate-400" };
 }
 
-function dotTone(s: UpdateServiceStatus["status"]): "green" | "amber" | "red" | "dim" {
-  return statusTone(s);
+function historyStatus(status: string): { tone: "green" | "amber" | "red" | "blue" | "slate"; label: string } {
+  if (status === "succeeded") return { tone: "green", label: "SUCCESS" };
+  if (status === "failed_rolled_back") return { tone: "amber", label: "ROLLED BACK" };
+  if (status === "rollback_failed") return { tone: "red", label: "ROLLBACK FAILED" };
+  if (status === "failed") return { tone: "red", label: "FAILED" };
+  if (status === "running" || status === "preparing" || status === "verifying") return { tone: "blue", label: "IN PROGRESS" };
+  if (status === "cancelled") return { tone: "slate", label: "CANCELLED" };
+  return { tone: "slate", label: status.replace(/_/g, " ").toUpperCase() };
 }
 
-/* -------------------------------------------------------- HUD callouts */
+/* ------------------------------------------------------------- primitives */
 
-/** Amber in-console callout (hold banners, advisories). */
-function HudNote({
-  tone = "amber",
+const CARD =
+  "rounded-[20px] border border-[#DCEAF3] bg-white shadow-[0_4px_18px_rgba(25,60,120,0.06)]";
+const SCROLL =
+  "[scrollbar-width:thin] [scrollbar-color:rgba(20,120,140,0.35)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#48D9D0]/50";
+
+/** White section card with the reference header row (icon + title + actions). */
+function SectionCard({
+  icon: Icon,
+  iconCls,
+  title,
+  actions,
+  children,
+  className,
+  bodyClassName,
+  id,
+}: {
+  icon: typeof Server;
+  iconCls?: string;
+  title: string;
+  actions?: ReactNode;
+  children: ReactNode;
+  className?: string;
+  bodyClassName?: string;
+  id?: string;
+}) {
+  return (
+    <section id={id} className={cn(CARD, "flex flex-col p-4 sm:p-5", className)}>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <Icon className={cn("h-[22px] w-[22px] shrink-0", iconCls ?? "text-[#00BFAE]")} aria-hidden />
+          <h2 className="truncate text-[17px] font-extrabold tracking-tight text-[#10234F]">{title}</h2>
+        </div>
+        {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+      </div>
+      <div className={cn("mt-4 flex-1", bodyClassName)}>{children}</div>
+    </section>
+  );
+}
+
+/** Compact ON/OFF pill toggle (reference style: green ON / red OFF, white
+ *  handle, white label). role=switch for assistive tech. */
+function PillToggle({
+  on,
+  busy,
+  disabled,
+  onToggle,
+  label,
+}: {
+  on: boolean;
+  busy?: boolean;
+  disabled?: boolean;
+  onToggle: () => void;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      title={disabled ? "Requires the system.update capability (superadmin / ops)" : on ? `Turn ${label} off` : `Turn ${label} on`}
+      disabled={disabled || busy}
+      onClick={onToggle}
+      className={cn(
+        "relative h-8 w-16 shrink-0 rounded-full transition-colors duration-300",
+        // Invisible hit-area extension (touch-target ≥44px without changing
+        // the reference visual proportions).
+        "before:absolute before:-inset-x-1 before:-inset-y-1.5 before:rounded-full before:content-['']",
+        "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#00BFAE]",
+        on ? "bg-[#22C55E]" : "bg-[#EF4444]",
+        disabled || busy ? "cursor-not-allowed opacity-50" : "cursor-pointer"
+      )}
+    >
+      {busy ? (
+        <Loader2 className="absolute left-1/2 top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 animate-spin text-white" aria-hidden />
+      ) : (
+        <>
+          <span
+            aria-hidden
+            className={cn(
+              "absolute top-1 h-6 w-6 rounded-full bg-white shadow-md transition-all duration-300",
+              on ? "left-[34px]" : "left-1"
+            )}
+          />
+          <span
+            aria-hidden
+            className={cn(
+              "absolute top-1/2 -translate-y-1/2 text-[10px] font-extrabold tracking-wider text-white",
+              on ? "left-2.5" : "right-2"
+            )}
+          >
+            {on ? "ON" : "OFF"}
+          </span>
+        </>
+      )}
+    </button>
+  );
+}
+
+/** Small uppercase status pill (deployment history). */
+function StatusPill({ tone, children }: { tone: "green" | "amber" | "red" | "blue" | "slate"; children: ReactNode }) {
+  const map = {
+    green: "bg-[#22C55E]",
+    amber: "bg-[#F59E0B]",
+    red: "bg-[#EF4444]",
+    blue: "bg-[#2388D8]",
+    slate: "bg-slate-400",
+  } as const;
+  return (
+    <span className={cn("inline-flex items-center rounded-md px-2 py-1 text-[10px] font-extrabold uppercase tracking-wide text-white", map[tone])}>
+      {children}
+    </span>
+  );
+}
+
+/** Soft status banner (mint success / blue info / amber warning / red alert). */
+function NoteBanner({
+  tone,
   icon,
   title,
   children,
+  action,
 }: {
-  tone?: "amber" | "green" | "red" | "cyan";
+  tone: "green" | "blue" | "amber" | "red";
   icon?: ReactNode;
   title?: ReactNode;
   children: ReactNode;
+  action?: ReactNode;
 }) {
-  const skins: Record<string, string> = {
-    amber: "border-[#f5a623]/45 bg-[#241a09]/60 text-[#ffd28a]",
-    green: "border-[#4ce87a]/40 bg-[#0c2318]/60 text-[#a9f2c1]",
-    red: "border-[#ff5d5d]/50 bg-[#281013]/60 text-[#ffadad]",
-    cyan: "border-[#3fc6f0]/40 bg-[#0c2338]/60 text-[#a8e2fa]",
-  };
+  const skins = {
+    green: "border-[#A7E8C4] bg-gradient-to-r from-[#E3F9EE] to-[#EAFBF4]",
+    blue: "border-[#BBDFF5] bg-gradient-to-r from-[#E6F4FC] to-[#EEF8FD]",
+    amber: "border-[#F3D9A4] bg-gradient-to-r from-[#FDF4E3] to-[#FEF9F0]",
+    red: "border-[#F5C6C6] bg-gradient-to-r from-[#FDEBEB] to-[#FEF2F2]",
+  } as const;
   return (
-    <div className={`border px-3 py-2.5 ${skins[tone]}`}>
-      {title ? (
-        <p className={`${F_HUD} flex items-center gap-1.5 text-[11.5px] font-semibold uppercase tracking-[0.12em]`}>
-          {icon}
-          {title}
-        </p>
-      ) : null}
-      <div className={`${F_HUD} mt-1 space-y-1 text-[11px] leading-relaxed tracking-[0.02em] text-[#d9c9a8]`}>{children}</div>
+    <div className={cn("flex flex-wrap items-start gap-3 rounded-2xl border p-4", skins[tone])}>
+      {icon ? <span className="mt-0.5 shrink-0">{icon}</span> : null}
+      <div className="min-w-0 flex-1">
+        {title ? <p className="text-[14.5px] font-bold text-[#10234F]">{title}</p> : null}
+        <div className={cn("text-[12.5px] leading-relaxed text-[#41556F]", title && "mt-1")}>{children}</div>
+      </div>
+      {action ? <div className="shrink-0">{action}</div> : null}
     </div>
   );
 }
 
-/** In-console error state with a retry action. */
-function HudError({ message, onRetry }: { message: string; onRetry: () => void }) {
+/** Light error banner with a retry action. */
+function ErrorBanner({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border border-[#ff5d5d]/50 bg-[#281013]/60 px-3.5 py-3">
-      <p className={`${F_HUD} flex items-start gap-2 text-[12px] text-[#ffadad]`}>
-        <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden /> {message}
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#F5C6C6] bg-[#FDEBEB] px-4 py-3">
+      <p className="flex items-start gap-2 text-[13px] font-medium text-[#7A2E2E]">
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> {message}
       </p>
-      <HudButton size="sm" onClick={onRetry}>
+      <Button
+        size="sm"
+        variant="outline"
+        className="h-8 rounded-full border-[#F5C6C6] bg-white text-[12px] text-[#7A2E2E] hover:bg-red-50"
+        onClick={onRetry}
+      >
         Retry
-      </HudButton>
+      </Button>
     </div>
   );
 }
 
-/* ------------------------------------------------ service control cards */
-
-/** Compact per-service control card (OVERVIEW). The 2026-12-10 revamp
- *  retired the Infrastructure service board — these cards carry just the
- *  stop / pause / resume controls (moved here verbatim) with a one-line
- *  context; live probe telemetry lives in the KPI row and the Metrics
- *  view. */
-function ServiceControlCard({
-  title,
-  port,
-  tone,
-  statusLabel,
-  context,
-  action,
-}: {
-  title: string;
-  port: number;
-  tone: "green" | "amber" | "red" | "dim";
-  statusLabel: string;
-  /** One-to-three compact context lines (held reason, impact, guidance). */
-  context: ReactNode;
-  /** The control button(s) — or the capability note for read-only roles. */
-  action: ReactNode;
-}) {
+/** Big green circular check (reference: 44px #22C55E, white check). */
+function BigCheck({ className }: { className?: string }) {
   return (
-    <div className="relative flex flex-col border border-[#1b4a66]/70 bg-[linear-gradient(180deg,#0d2135_0%,#0b1d2f_100%)] p-3.5">
-      <span aria-hidden className="absolute left-0 top-0 h-2 w-2 border-l border-t border-[#5bd6ff]/80" />
-      <span aria-hidden className="absolute right-0 top-0 h-2 w-2 border-r border-t border-[#5bd6ff]/80" />
-      <span aria-hidden className="absolute bottom-0 left-0 h-2 w-2 border-b border-l border-[#5bd6ff]/80" />
-      <span aria-hidden className="absolute bottom-0 right-0 h-2 w-2 border-b border-r border-[#5bd6ff]/80" />
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <HudDot tone={tone} pulse={tone === "green"} />
-          <div className="min-w-0">
-            <p className={`${F_HUD} truncate text-[13px] font-semibold tracking-[0.04em] text-[#eaf7ff]`}>{title}</p>
-            <p className={`${F_HUD} text-[10px] tracking-[0.14em] text-[#7a99ad]`}>PORT {port}</p>
-          </div>
-        </div>
-        <HudBadge tone={tone} className="shrink-0">
-          {statusLabel}
-        </HudBadge>
-      </div>
-      <div className={`${F_HUD} mt-2 min-h-[44px] space-y-1 text-[10.5px] leading-snug text-[#8fb0c5]`}>{context}</div>
-      <div className="mt-2.5 space-y-2 border-t border-[#1a3350]/80 pt-2.5">{action}</div>
-    </div>
-  );
-}
-
-/** Development Server control card: the "Stop Dev Server" control (with the
- *  recorded REASON), the hold state while stopped, and resume/start. Exists
- *  because release builds need ~2.6 GB free and are OOM-killed (exit 137)
- *  without the ~1 GB this frees. */
-function DevControlCard({
-  statusLabel,
-  hold,
-  devOnline,
-  canDeploy,
-  now,
-  stopping,
-  resuming,
-  onStopClick,
-  onResumeClick,
-}: {
-  statusLabel: string;
-  hold: DevServerHoldStatus | null;
-  devOnline: boolean;
-  canDeploy: boolean;
-  now: number;
-  stopping: boolean;
-  resuming: boolean;
-  onStopClick: () => void;
-  onResumeClick: () => void;
-}) {
-  const outcome = hold?.releaseKind === "deployment-outcome" && hold.deploymentOutcome ? hold.deploymentOutcome : null;
-  return (
-    <ServiceControlCard
-      title="Development Server"
-      port={3002}
-      tone={hold?.active ? "amber" : devOnline ? "green" : "red"}
-      statusLabel={statusLabel}
-      context={
-        hold?.active ? (
-          <>
-            <p className="line-clamp-1 text-[#ffd28a]" title={hold.reason ?? undefined}>
-              {hold.reason ? `“${hold.reason}”` : "Held for deployment headroom."}
-            </p>
-            <p className="text-[#d9c9a8]/80">
-              {hold.requestedBy ? `by ${hold.requestedBy} · ` : ""}
-              {hold.requestedAt ? relativeAge(hold.requestedAt, now) : ""}
-            </p>
-            <p>
-              {hold.jobId
-                ? `Linked to deployment ${hold.jobId} — stays down until its outcome is noted.`
-                : "Stays down until a deployment outcome is noted — or until resumed manually."}
-            </p>
-          </>
-        ) : devOnline ? (
-          <p>
-            {outcome
-              ? `Deployment outcome noted (${outcome.status}) — hold released, back online.`
-              : "Running — stopping it frees ~1 GB of headroom for the release build peak (~2.6 GB)."}
-          </p>
-        ) : (
-          <p>
-            {outcome
-              ? `Deployment outcome noted (${outcome.status}) — hold released, restarting automatically…`
-              : "Offline, no hold active — the supervisor normally revives it within ~30 s, or start it below."}
-          </p>
-        )
-      }
-      action={
-        canDeploy ? (
-          hold?.active || !devOnline ? (
-            <HudButton size="sm" className="w-full" onClick={onResumeClick} disabled={resuming}>
-              {resuming ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> : <Play className="h-3 w-3" aria-hidden />}
-              {resuming ? (hold?.active ? "Releasing hold…" : "Starting…") : hold?.active ? "Resume Dev Server" : "Start Dev Server"}
-            </HudButton>
-          ) : (
-            <HudButton size="sm" variant="danger" className="w-full" onClick={onStopClick} disabled={stopping}>
-              <PowerOff className="h-3 w-3" aria-hidden /> Stop Dev Server
-            </HudButton>
-          )
-        ) : (
-          <p className={`${F_HUD} text-[10px] leading-snug tracking-[0.06em] text-[#7a99ad]`}>
-            Controls require the system.update capability (superadmin / ops).
-          </p>
-        )
-      }
-    />
-  );
-}
-
-/** Chat-hub / scheduler control card: the "Pause for deployment" control
- *  (headroom hold with a recorded reason — same contract as the dev-server
- *  stop), the held state while paused, and resume/start. These services are
- *  small (~30–40 MB each) but every megabyte counts near the release build's
- *  ~2.6 GB peak, and pausing the scheduler also quietens its 30 s cron/DB
- *  activity during the build window. */
-function AuxControlCard({
-  title,
-  name,
-  port,
-  statusLabel,
-  hold,
-  running,
-  rssMb,
-  impact,
-  canDeploy,
-  now,
-  resuming,
-  onPauseClick,
-  onResumeClick,
-}: {
-  title: string;
-  name: string;
-  port: number;
-  statusLabel: string;
-  hold: ServiceHoldStatus | null;
-  running: boolean;
-  rssMb: number | null;
-  impact: string;
-  canDeploy: boolean;
-  now: number;
-  resuming: boolean;
-  onPauseClick: () => void;
-  onResumeClick: () => void;
-}) {
-  return (
-    <ServiceControlCard
-      title={title}
-      port={port}
-      tone={hold?.active ? "amber" : running ? "green" : "red"}
-      statusLabel={statusLabel}
-      context={
-        hold?.active ? (
-          <>
-            <p className="line-clamp-1 text-[#ffd28a]" title={hold.reason ?? undefined}>
-              {hold.reason ? `“${hold.reason}”` : "Paused for deployment headroom."}
-            </p>
-            <p className="text-[#d9c9a8]/80">
-              {hold.requestedBy ? `by ${hold.requestedBy} · ` : ""}
-              {hold.requestedAt ? relativeAge(hold.requestedAt, now) : ""}
-            </p>
-            <p>
-              {hold.jobId
-                ? `Linked to deployment ${hold.jobId} — resumes when its outcome is noted.`
-                : "Resumes automatically when a deployment outcome is noted — or manually below."}
-            </p>
-          </>
-        ) : running ? (
-          <p>
-            Running{rssMb ? ` · ~${fmtMB(rssMb)} resident` : ""} — {impact}
-          </p>
-        ) : (
-          <p>Not running, no hold active — an administrator can start it from here.</p>
-        )
-      }
-      action={
-        canDeploy ? (
-          hold?.active || !running ? (
-            <HudButton size="sm" className="w-full" onClick={onResumeClick} disabled={resuming}>
-              {resuming ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> : <Play className="h-3 w-3" aria-hidden />}
-              {resuming ? (hold?.active ? "Resuming…" : "Starting…") : hold?.active ? `Resume ${name}` : `Start ${name}`}
-            </HudButton>
-          ) : (
-            <HudButton size="sm" className="w-full" onClick={onPauseClick}>
-              <PauseCircle className="h-3 w-3" aria-hidden /> Pause for deployment
-            </HudButton>
-          )
-        ) : (
-          <p className={`${F_HUD} text-[10px] leading-snug tracking-[0.06em] text-[#7a99ad]`}>
-            Controls require the system.update capability (superadmin / ops).
-          </p>
-        )
-      }
-    />
-  );
-}
-
-/* ------------------------------------------------------------- changelog */
-
-/** Derives the photo-style component badge (FE-MAIN / BE-CORE / CHAT-HUB /
- *  CRON-RAIL) from the commit's touched files. */
-function commitBadge(c: UpdateCommitInfo): string {
-  const files = c.sampleFiles.join("\n").toLowerCase();
-  if (files.includes("chat-service") || files.includes("chat-hub") || files.includes("socket")) return "CHAT-HUB";
-  if (files.includes("expiry-scheduler") || files.includes("cron")) return "CRON-RAIL";
-  if (files.includes("src/components") || files.includes("src/app") || files.includes("css") || files.includes("homepage")) {
-    return "FE-MAIN";
-  }
-  return "BE-CORE";
-}
-
-/** Compact commit card (photo's COMMIT CHANGED LIST row). */
-function CommitCard({ commit }: { commit: UpdateCommitInfo }) {
-  const firstLine = commit.message.split("\n")[0];
-  return (
-    <a
-      href={commit.url}
-      target="_blank"
-      rel="noreferrer"
-      className="group relative block border border-[#1b4a66]/70 bg-[linear-gradient(180deg,#0d2135_0%,#0b1d2f_100%)] p-3 transition-colors hover:border-[#4fb3dd]"
-      aria-label={`View commit ${commit.shortSha} on GitHub`}
+    <span
+      className={cn(
+        "flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#22C55E] shadow-[0_4px_12px_rgba(34,197,94,0.35)]",
+        className
+      )}
     >
-      <span aria-hidden className="absolute left-0 top-0 h-2 w-2 border-l border-t border-[#5bd6ff]/80" />
-      <span aria-hidden className="absolute bottom-0 right-0 h-2 w-2 border-b border-r border-[#5bd6ff]/80" />
-      <div className="flex items-center justify-between gap-2">
-        <HudBadge tone="cyan">{commitBadge(commit)}</HudBadge>
-        <ExternalLink className="h-3 w-3 text-[#7a99ad] transition-colors group-hover:text-[#6fdcff]" aria-hidden />
-      </div>
-      <p className={`${F_HUD} mt-2 text-[11px] tracking-[0.08em] text-[#8fdcff]`}>SHA: {commit.shortSha}</p>
-      <p className={`${F_HUD} mt-1 line-clamp-2 min-h-[30px] text-[12px] font-medium leading-snug text-[#dfeaf2]`}>{firstLine}</p>
-      <p className={`${F_HUD} mt-1.5 text-[10px] tracking-[0.06em] text-[#7a99ad]`}>
-        Author: {commit.author} | {fmtDT(commit.committedAt)}
-      </p>
-    </a>
+      <Check className="h-6 w-6 text-white" strokeWidth={3} aria-hidden />
+    </span>
   );
 }
 
-/** Expandable commit row (DEPLOYMENTS tab review list). */
+/* --------------------------------------------------------- service tiles */
+
+function ServiceTile({
+  icon: Icon,
+  name,
+  value,
+  meta,
+  context,
+  contextTone = "amber",
+  right,
+}: {
+  icon: typeof Server;
+  name: string;
+  value: { text: string; cls: string };
+  meta: ReactNode;
+  context?: ReactNode;
+  contextTone?: "amber" | "red" | "slate";
+  right: ReactNode;
+}) {
+  const ctxCls =
+    contextTone === "amber" ? "text-[#9A6A15]" : contextTone === "red" ? "text-[#B3261E]" : "text-[#8A94A6]";
+  return (
+    <div className="flex flex-col rounded-2xl border border-[#E6EDF4] bg-white p-4 shadow-[0_1px_6px_rgba(25,60,120,0.04)] transition-shadow hover:shadow-[0_4px_14px_rgba(25,60,120,0.09)] sm:p-5">
+      <div className="flex items-start justify-between gap-3">
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#DDFBF4] to-[#E4FAFC] text-[#00BFAE]">
+          <Icon className="h-6 w-6" aria-hidden />
+        </span>
+        {right}
+      </div>
+      <p className="mt-3 text-[15px] font-bold text-[#10234F]">{name}</p>
+      <p className={cn("mt-1 text-[22px] font-extrabold leading-none", value.cls)}>{value.text}</p>
+      <p className="mt-2 flex items-start gap-1.5 text-[12px] leading-snug text-[#8A94A6]">
+        <ServerCog className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+        <span className="min-w-0 break-words">{meta}</span>
+      </p>
+      {context ? <p className={cn("mt-1.5 text-[11px] leading-snug", ctxCls)}>{context}</p> : null}
+    </div>
+  );
+}
+
+/** Read-only status badge (Production App Server — never a toggle). */
+function OnlineBadge({ tone, children }: { tone: "green" | "red" | "amber"; children: ReactNode }) {
+  const map = { green: "bg-[#22C55E]", red: "bg-[#EF4444]", amber: "bg-[#F59E0B]" } as const;
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-white",
+        map[tone]
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+/* ------------------------------------------------------ headroom & charts */
+
+/** Circular headroom gauge — teal→cyan arc from the bottom, big % center. */
+function HeadroomDonut({ pct }: { pct: number }) {
+  const r = 50;
+  const c = 2 * Math.PI * r;
+  const frac = Math.max(0, Math.min(100, pct)) / 100;
+  return (
+    <div className="relative h-40 w-40 shrink-0 sm:h-44 sm:w-44" role="img" aria-label={`Deployment headroom ${Math.round(pct)} percent`}>
+      <svg viewBox="0 0 120 120" className="h-full w-full" focusable="false">
+        <defs>
+          <linearGradient id="nmf-donut-g" x1="0%" y1="100%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#00BFAE" />
+            <stop offset="100%" stopColor="#38BDF8" />
+          </linearGradient>
+        </defs>
+        <circle cx="60" cy="60" r={r} fill="none" stroke="#E2EEF7" strokeWidth="13" />
+        <circle
+          cx="60"
+          cy="60"
+          r={r}
+          fill="none"
+          stroke="url(#nmf-donut-g)"
+          strokeWidth="13"
+          strokeLinecap="round"
+          strokeDasharray={`${(frac * c).toFixed(2)} ${c.toFixed(2)}`}
+          transform="rotate(90 60 60)"
+          className="transition-all duration-700"
+        />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <span className="text-[32px] font-extrabold leading-none text-[#10234F] sm:text-[34px]">{Math.round(pct)}%</span>
+        <span className="mt-1 text-[13px] text-[#8A94A6]">Headroom</span>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------ stage list */
+
+function StageIcon({ st }: { st: UpdateStageState }) {
+  if (st.status === "in_progress") return <Loader2 className="h-[18px] w-[18px] shrink-0 animate-spin text-[#2388D8]" aria-hidden />;
+  if (st.status === "completed") return <CheckCircle2 className="h-[18px] w-[18px] shrink-0 text-[#22C55E]" aria-hidden />;
+  if (st.status === "failed") return <XCircle className="h-[18px] w-[18px] shrink-0 text-[#EF4444]" aria-hidden />;
+  if (st.status === "skipped") return <MinusCircle className="h-[18px] w-[18px] shrink-0 text-slate-400" aria-hidden />;
+  return <Clock className="h-[18px] w-[18px] shrink-0 text-slate-300" aria-hidden />;
+}
+
+function StageList({ stages }: { stages: UpdateStageState[] }) {
+  return (
+    <ol className="space-y-0">
+      {stages.map((st, i) => (
+        <li key={st.id} className="relative flex gap-3 pb-4 last:pb-0">
+          {i < stages.length - 1 ? (
+            <span
+              aria-hidden
+              className={cn(
+                "absolute left-[9px] top-6 h-[calc(100%-1.1rem)] w-px",
+                st.status === "completed" ? "bg-[#22C55E]/50" : "bg-[#DCEAF3]"
+              )}
+            />
+          ) : null}
+          <StageIcon st={st} />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <p className={cn("text-[13px] font-semibold", st.status === "pending" ? "text-slate-400" : "text-[#10234F]")}>
+                {st.label}
+              </p>
+              {st.simulated ? (
+                <span className="rounded bg-[#FDF4E3] px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wide text-[#9A6A15]">
+                  simulated
+                </span>
+              ) : null}
+            </div>
+            {st.message ? <p className="mt-0.5 line-clamp-2 text-[11.5px] text-[#5A6B84]">{st.message}</p> : null}
+            {st.startedAt ? (
+              <p className="mt-0.5 text-[10.5px] text-[#8A94A6]">
+                {fmtDT(st.startedAt)}
+                {st.completedAt ? ` → ${new Date(st.completedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })}` : ""}
+              </p>
+            ) : null}
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/* --------------------------------------------------------------- commits */
+
+/** Expandable pending-commit row (light theme). */
 function CommitRow({ commit }: { commit: UpdateCommitInfo }) {
   const firstLine = commit.message.split("\n")[0];
   const rest = commit.message.split("\n").slice(1).join("\n").trim();
   const files = commit.files;
   return (
-    <Collapsible className="border border-[#1b4a66]/60 bg-[#0c1f33]/60">
-      <CollapsibleTrigger className="flex w-full items-start gap-2.5 px-3 py-2.5 text-left transition-colors hover:bg-[#123049]/50 disabled:opacity-60">
+    <Collapsible className="rounded-xl border border-[#E6EDF4] bg-white">
+      <CollapsibleTrigger className="flex w-full items-start gap-2.5 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-[#F7FAFD]">
         <ChevronDown
-          className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#7a99ad] transition-transform data-[state=open]:rotate-180"
+          className="mt-0.5 h-4 w-4 shrink-0 text-[#8A94A6] transition-transform data-[state=open]:rotate-180"
           aria-hidden
         />
         <div className="min-w-0 flex-1">
-          <p className={`${F_HUD} truncate text-[12.5px] font-medium text-[#dfeaf2]`}>{firstLine}</p>
-          <p className={`${F_HUD} mt-0.5 flex flex-wrap items-center gap-x-2 text-[10.5px] text-[#7a99ad]`}>
-            <span className="font-mono text-[#8fdcff]">{commit.shortSha}</span>
+          <p className="truncate text-[13px] font-semibold text-[#10234F]">{firstLine}</p>
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-[#8A94A6]">
+            <span className="font-mono font-semibold text-[#0D9488]">{commit.shortSha}</span>
             <span>{commit.author}</span>
             <span>{fmtDT(commit.committedAt)}</span>
             {files.added + files.modified + files.deleted > 0 ? (
-              <span className="text-[#5c7d94]">
+              <span className="text-slate-400">
                 +{files.added} ~{files.modified} −{files.deleted}
               </span>
             ) : null}
@@ -522,21 +622,21 @@ function CommitRow({ commit }: { commit: UpdateCommitInfo }) {
           href={commit.url}
           target="_blank"
           rel="noreferrer"
-          className="mt-0.5 shrink-0 text-[#7a99ad] transition-colors hover:text-[#6fdcff]"
+          className="mt-0.5 shrink-0 text-[#8A94A6] transition-colors hover:text-[#2388D8]"
           aria-label={`View commit ${commit.shortSha} on GitHub`}
           onClick={(e) => e.stopPropagation()}
         >
-          <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+          <ExternalLink className="h-4 w-4" aria-hidden />
         </a>
       </CollapsibleTrigger>
-      <CollapsibleContent className="border-t border-[#1a3350]/70 px-3 py-2.5">
+      <CollapsibleContent className="border-t border-[#EDF2F7] px-3 py-2.5">
         {rest ? (
-          <pre className="mb-2 max-h-32 overflow-y-auto whitespace-pre-wrap border border-[#1a3350]/70 bg-[#081522]/80 p-2 font-mono text-[10.5px] leading-relaxed text-[#9fc3d8]">
+          <pre className="mb-2 max-h-32 overflow-y-auto whitespace-pre-wrap rounded-lg bg-[#F7FAFD] p-2 font-mono text-[11px] leading-relaxed text-[#5A6B84]">
             {rest}
           </pre>
         ) : null}
         {commit.sampleFiles.length > 0 ? (
-          <ul className="max-h-32 space-y-0.5 overflow-y-auto font-mono text-[10.5px] text-[#7a99ad]">
+          <ul className={cn("max-h-32 space-y-0.5 overflow-y-auto font-mono text-[11px] text-[#8A94A6]", SCROLL)}>
             {commit.sampleFiles.map((f, i) => (
               <li key={i} className="truncate">
                 {f}
@@ -549,144 +649,103 @@ function CommitRow({ commit }: { commit: UpdateCommitInfo }) {
   );
 }
 
-/* ----------------------------------------------------------- stage stepper */
+/* -------------------------------------------------------- history table */
 
-function StageIcon({ st }: { st: UpdateStageState }) {
-  if (st.status === "in_progress") return <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#6fdcff]" aria-hidden />;
-  if (st.status === "completed") return <CheckCircle2 className="h-4 w-4 shrink-0 text-[#4ce87a]" aria-hidden />;
-  if (st.status === "failed") return <XCircle className="h-4 w-4 shrink-0 text-[#ff5d5d]" aria-hidden />;
-  if (st.status === "skipped") return <MinusCircle className="h-4 w-4 shrink-0 text-[#5c7d94]" aria-hidden />;
-  return <Clock className="h-4 w-4 shrink-0 text-[#4a6c84]" aria-hidden />;
-}
-
-function StageList({ stages }: { stages: UpdateStageState[] }) {
+function HistoryTable({
+  entries,
+  limit,
+  onOpen,
+}: {
+  entries: UpdateHistoryEntry[];
+  limit: number;
+  onOpen: (e: UpdateHistoryEntry) => void;
+}) {
+  const rows = entries.slice(0, limit);
   return (
-    <ol className="space-y-0">
-      {stages.map((st, i) => (
-        <li key={st.id} className="relative flex gap-3 pb-4 last:pb-0">
-          {i < stages.length - 1 ? (
-            <span
-              aria-hidden
-              className={`absolute left-2 top-5 h-[calc(100%-0.75rem)] w-px ${
-                st.status === "completed" ? "bg-[#2c7a52]" : "bg-[#1a3350]"
-              }`}
-            />
-          ) : null}
-          <StageIcon st={st} />
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-              <p className={`${F_HUD} text-[12.5px] font-semibold tracking-[0.04em] ${st.status === "pending" ? "text-[#7a99ad]/70" : "text-[#dfeaf2]"}`}>
-                {st.label}
-              </p>
-              {st.simulated ? <HudBadge tone="amber">simulated</HudBadge> : null}
-            </div>
-            {st.message ? <p className="mt-0.5 line-clamp-2 text-[11px] text-[#8fb0c5]">{st.message}</p> : null}
-            {st.startedAt ? (
-              <p className="mt-0.5 text-[10px] text-[#5c7d94]">
-                {fmtDT(st.startedAt)}
-                {st.completedAt ? ` → ${new Date(st.completedAt).toLocaleTimeString()}` : ""}
-              </p>
-            ) : null}
-          </div>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-/* --------------------------------------------------- deployment history row */
-
-function historyStatusTone(status: string): { tone: "green" | "amber" | "red" | "dim"; label: string } {
-  if (status === "succeeded") return { tone: "green", label: "SUCCESS" };
-  if (status === "failed_rolled_back") return { tone: "amber", label: "ROLLED BACK" };
-  if (status === "rollback_failed") return { tone: "red", label: "ROLLBACK FAILED" };
-  if (status === "failed") return { tone: "red", label: "FAILED" };
-  if (status === "running" || status === "queued" || status === "verifying") return { tone: "amber", label: "RUNNING" };
-  if (status === "cancelled") return { tone: "dim", label: "CANCELLED" };
-  return { tone: "dim", label: status.replace(/_/g, " ").toUpperCase() };
-}
-
-function HistoryTable({ entries, maxRows }: { entries: UpdateHistoryData["entries"]; maxRows?: number }) {
-  const rows = maxRows ? entries.slice(0, maxRows) : entries;
-  return (
-    <div className={`overflow-y-auto ${maxRows ? "max-h-[300px]" : "max-h-[420px]"} [scrollbar-width:thin] [scrollbar-color:rgba(63,198,240,0.4)_transparent]`}>
-      <table className={hudTable.table}>
-        <thead className="sticky top-0 z-10">
-          <tr>
-            <th className={hudTable.th}>Environment</th>
-            <th className={hudTable.th}>Commit / Revision</th>
-            <th className={hudTable.th}>Status / Timestamp</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((h) => {
-            const s = historyStatusTone(h.status);
-            return (
-              <tr key={h.jobId}>
-                <td className={hudTable.td}>
-                  Production
-                  {h.safeMode ? <span className="ml-1.5 text-[9.5px] text-[#7a99ad]">(drill)</span> : null}
-                </td>
-                <td className={hudTable.td}>
-                  <span className="font-mono text-[#8fdcff]">{h.targetShortSha}</span>
-                  <span className="ml-1.5 text-[10px] text-[#7a99ad]">
-                    {fmtDuration(h.durationMs)} · {h.safeMode ? "simulated restart" : "live restart"}
-                  </span>
-                </td>
-                <td className={hudTable.td}>
-                  <HudBadge tone={s.tone}>{s.label}</HudBadge>
-                  <span className="ml-2 text-[10.5px] text-[#7a99ad]">{h.startedAt ? fmtDT(h.startedAt) : "—"}</span>
+    <div className={cn("overflow-y-auto max-h-[400px]", SCROLL)}>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[440px] text-left text-[13px]">
+          <thead className="sticky top-0 z-10">
+            <tr className="bg-[#EEF3F8] text-[11px] font-bold uppercase tracking-wide text-[#5A6B84]">
+              <th className="rounded-l-lg px-3 py-2.5">Environment</th>
+              <th className="px-3 py-2.5">Commit / Revision</th>
+              <th className="px-3 py-2.5">Status</th>
+              <th className="rounded-r-lg px-3 py-2.5">Timestamp</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[#EDF2F7]">
+            {rows.map((h) => {
+              const s = historyStatus(h.status);
+              return (
+                <tr
+                  key={h.jobId}
+                  tabIndex={0}
+                  role="button"
+                  aria-label={`View deployment ${h.targetShortSha} details`}
+                  className="cursor-pointer bg-white transition-colors hover:bg-[#F7FAFD] focus-visible:bg-[#F7FAFD] focus-visible:outline-none"
+                  onClick={() => onOpen(h)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onOpen(h);
+                    }
+                  }}
+                >
+                  <td className="px-3 py-2.5 align-top text-[#3A4A6B]">
+                    Production
+                    {h.safeMode ? <span className="ml-1 text-[10px] text-[#8A94A6]">(drill)</span> : null}
+                  </td>
+                  <td className="px-3 py-2.5 align-top">
+                    <p className="font-mono font-semibold text-[#10234F]">{h.targetShortSha}</p>
+                    <p className="mt-0.5 text-[11px] text-[#8A94A6]">
+                      {fmtDuration(h.durationMs)} · {h.safeMode ? "simulated restart" : "live restart"}
+                    </p>
+                  </td>
+                  <td className="px-3 py-2.5 align-top">
+                    <StatusPill tone={s.tone}>{s.label}</StatusPill>
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2.5 align-top text-[12px] text-[#5A6B84]">
+                    {fmtDT(h.startedAt)}
+                  </td>
+                </tr>
+              );
+            })}
+            {rows.length === 0 ? (
+              <tr>
+                <td colSpan={4} className="p-2">
+                  <div className="rounded-xl border border-dashed border-[#C9DCEA] bg-[#F7FAFD] px-4 py-8 text-center">
+                    <p className="text-[12.5px] text-[#5A6B84]">No deployments recorded yet — the first deploy will be listed here.</p>
+                    <p className="mt-1 text-[10.5px] font-semibold uppercase tracking-widest text-[#8A94A6]">
+                      Environment · Commit · Status · Timestamp
+                    </p>
+                  </div>
                 </td>
               </tr>
-            );
-          })}
-          {rows.length === 0 ? (
-            <tr>
-              <td colSpan={3} className="p-3.5">
-                <div className="border border-dashed border-[#2a6488]/60 bg-[#0c1f33]/40 px-3.5 py-6 text-center">
-                  <p className={`${F_HUD} text-[11.5px] text-[#8fb0c5]`}>No deployments recorded yet — the first deploy will be listed here.</p>
-                  <p className={`${F_HUD} mt-1 text-[10px] tracking-[0.1em] text-[#5c7d94]`}>ENVIRONMENT · COMMIT · STATUS / TIMESTAMP</p>
-                </div>
-              </td>
-            </tr>
-          ) : null}
-        </tbody>
-      </table>
+            ) : null}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
 
-/* ------------------------------------------------------------- main view */
-
-type HudTabId = "overview" | "metrics";
+/* ------------------------------------------------------------ main view */
 
 export function UpdateCenterView() {
   const me = useApp((s) => s.me);
-  // MeState is a discriminated union — .admin only exists on loaded members.
   const role = me.loaded && me.admin ? me.admin.role : "";
   const canDeploy = roleHasCap(role, "system.update");
 
-  const now = useNow();
+  const now = useNow(30_000);
+  const nowSecond = useNow(1_000); // countdown clock for the log unlock
 
-  // HUD console tab (auto-switches to the live deployment view when a job
-  // starts, unless the operator has navigated manually since mount).
-  const [tab, setTab] = useState<HudTabId>("overview");
-  const manualTabRef = useRef(false);
-  const handleTab = useCallback((id: HudTabId) => {
-    manualTabRef.current = true;
-    setTab(id);
-  }, []);
+  /* ------------------------------------------------------ service board */
 
-  // Service board (light, polled).
   const [services, setServices] = useState<UpdateServicesData | null>(null);
   const [servicesLoading, setServicesLoading] = useState(false);
   const [servicesError, setServicesError] = useState<string | null>(null);
 
-  // Live response history for the console chart (one point per services poll).
-  const [latency, setLatency] = useState<LatencyPoint[]>([]);
-
-  // App process stats from the public liveness route (no DB) — powers the
-  // production KPI card's RSS / event-loop-lag / uptime sub-stats.
+  // App process stats from the public liveness route (no DB).
   const [liveStats, setLiveStats] = useState<{
     rssMb: number;
     heapUsedMb: number;
@@ -694,21 +753,25 @@ export function UpdateCenterView() {
     eventLoopLagP95Ms: number;
   } | null>(null);
 
-  // Update check (on demand + after deployments).
+  /* --------------------------------------------------------- update check */
+
   const [check, setCheck] = useState<UpdateCheckData | null>(null);
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState<string | null>(null);
 
-  // Deployment job (polled with backoff).
+  /* ------------------------------------------------------- deployment job */
+
   const [job, setJob] = useState<UpdateJobState | null>(null);
   const [reconnectErrCount, setReconnectErrCount] = useState(0);
   const [statusLoadError, setStatusLoadError] = useState<string | null>(null);
+  const jobActive =
+    job != null && !["succeeded", "failed", "failed_rolled_back", "rollback_failed", "cancelled"].includes(job.status);
 
-  // Deploy dialog.
+  /* ------------------------------------------------------------- dialogs */
+
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deploying, setDeploying] = useState(false);
 
-  // Dev-server hold: stop (with reason) + resume actions.
   const [stopOpen, setStopOpen] = useState(false);
   const [stopReason, setStopReason] = useState(
     "Free memory for the deployment build — release builds need ~2.6 GB free at peak."
@@ -717,9 +780,6 @@ export function UpdateCenterView() {
   const [resumeOpen, setResumeOpen] = useState(false);
   const [resuming, setResuming] = useState(false);
 
-  // Pausable-services headroom: pause (chat / scheduler / all incl. dev,
-  // with a recorded reason) + resume actions — same hold contract as the
-  // dev-server stop, extended to the auxiliary services.
   const [pauseTarget, setPauseTarget] = useState<"chat" | "scheduler" | "all" | null>(null);
   const [pauseReason, setPauseReason] = useState(
     "Free memory for the deployment build — pausable services resume automatically once the deployment outcome is noted."
@@ -728,14 +788,42 @@ export function UpdateCenterView() {
   const [resumeTarget, setResumeTarget] = useState<"chat" | "scheduler" | "all" | null>(null);
   const [resumingId, setResumingId] = useState<string | null>(null);
 
-  // History.
+  /* ------------------------------------------------------------- history */
+
   const [history, setHistory] = useState<UpdateHistoryData | null>(null);
+  const [historyLimit, setHistoryLimit] = useState<number>(6);
+  const [detailEntry, setDetailEntry] = useState<UpdateHistoryEntry | null>(null);
+
+  /* ------------------------------------------------- deployment log (MFA) */
+
+  const [logJobId, setLogJobId] = useState("latest");
+  const [logData, setLogData] = useState<UpdateLogsData | null>(null);
+  const [logLoading, setLogLoading] = useState(false);
+  const [logUnlocked, setLogUnlocked] = useState(false);
+  const [logUnlockedUntil, setLogUnlockedUntil] = useState<string | null>(null);
+  const [logSearch, setLogSearch] = useState("");
+  const [logErrorsOnly, setLogErrorsOnly] = useState(false);
+
+  // Sandbox viewing context: when this console is served BY the dev server
+  // (:3002), pausing it takes the operator's own page offline (the offline
+  // overlay recovers it on revival). In production the admin UI is served by
+  // the production app, which is never paused — so the note only shows when
+  // the current origin IS the dev server.
+  const [viaDevServer, setViaDevServer] = useState(false);
+  useEffect(() => {
+    setViaDevServer(window.location.port === "3002");
+  }, []);
+
+  const [unlockOpen, setUnlockOpen] = useState(false);
+  const [unlockPassword, setUnlockPassword] = useState("");
+  const [unlockCode, setUnlockCode] = useState("");
+  const [unlocking, setUnlocking] = useState(false);
+  const [unlockError, setUnlockError] = useState<string | null>(null);
 
   const logRef = useRef<HTMLPreElement | null>(null);
   const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const jobActive = job != null && !["succeeded", "failed", "failed_rolled_back", "rollback_failed", "cancelled"].includes(job.status);
 
-  /* ----------------------------------------------------------- fetchers */
+  /* ------------------------------------------------------------- fetchers */
 
   const fetchServices = useCallback(async () => {
     setServicesLoading(true);
@@ -743,20 +831,6 @@ export function UpdateCenterView() {
       const { data } = await apiGet<UpdateServicesData>("/api/admin/system/services");
       setServices(data);
       setServicesError(null);
-      // Append a chart sample (null for any service not answering).
-      const find = (id: string) => data.services.find((s) => s.id === id);
-      setLatency((prev) =>
-        [
-          ...prev,
-          {
-            t: Date.now(),
-            app: find("app")?.latencyMs ?? null,
-            dev: find("dev")?.latencyMs ?? null,
-            chat: find("chat")?.latencyMs ?? null,
-            scheduler: find("scheduler")?.latencyMs ?? null,
-          },
-        ].slice(-MAX_CHART_POINTS)
-      );
     } catch (e) {
       setServicesError(e instanceof Error ? e.message : "Service probe failed");
     } finally {
@@ -797,9 +871,9 @@ export function UpdateCenterView() {
     }
   }, []);
 
-  /** Status poll with reconnect/backoff semantics (task §6): any failure
-   *  while a job is ACTIVE = "restarting" banner + exponential backoff,
-   *  never an auth verdict. Idle failures retry quietly at 10 s. */
+  /** Status poll with reconnect/backoff semantics: any failure while a job
+   *  is ACTIVE = "restarting" banner + exponential backoff, never an auth
+   *  verdict. Idle failures retry quietly at 8 s. */
   const pollStatus = useCallback(async () => {
     try {
       const { data } = await apiGet<UpdateJobState | null>("/api/admin/updates/status");
@@ -809,11 +883,39 @@ export function UpdateCenterView() {
       if (data?.jobId) {
         try {
           window.localStorage.setItem(JOB_LS_KEY, data.jobId);
-        } catch { /* private mode */ }
+        } catch {
+          /* private mode */
+        }
       }
     } catch (e) {
       setReconnectErrCount((n) => n + 1);
       setStatusLoadError(e instanceof Error ? e.message : "status unavailable");
+    }
+  }, []);
+
+  /** Fetch the sanitized deployment log for a job. The SERVER decides whether
+   *  we may read it (403 MFA_REQUIRED without a live unlock grant) — the UI
+   *  merely reflects the verdict. */
+  const fetchLogs = useCallback(async (jobId: string) => {
+    setLogLoading(true);
+    try {
+      const { data } = await apiGet<UpdateLogsData>(`/api/admin/updates/logs?jobId=${encodeURIComponent(jobId)}`);
+      setLogData(data);
+      setLogUnlocked(true);
+      setLogUnlockedUntil(data.unlockedUntil ?? null);
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "MFA_REQUIRED") {
+        setLogUnlocked(false);
+        setLogUnlockedUntil(null);
+        setLogData(null);
+      } else if (e instanceof ApiError && (e.code === "NO_DEPLOYMENT" || e.code === "LOG_NOT_FOUND")) {
+        // Gate passed — just nothing logged yet for that job.
+        setLogUnlocked(true);
+        setLogData(null);
+      }
+      /* other errors: keep the current view; the refresh control retries */
+    } finally {
+      setLogLoading(false);
     }
   }, []);
 
@@ -826,7 +928,8 @@ export function UpdateCenterView() {
     void runCheck();
     void fetchHistory();
     void pollStatus();
-  }, [fetchServices, fetchLive, runCheck, fetchHistory, pollStatus]);
+    void fetchLogs("latest");
+  }, [fetchServices, fetchLive, runCheck, fetchHistory, pollStatus, fetchLogs]);
 
   // Service board refresh (15 s).
   useEffect(() => {
@@ -859,18 +962,7 @@ export function UpdateCenterView() {
     };
   }, [pollStatus, jobActive, reconnectErrCount]);
 
-  // Auto-switch to the overview (where the live deployment progress now
-  // renders inside APPLICATION UPDATES STATUS) when a job starts, unless the
-  // operator navigated manually. Resets when the job ends.
-  useEffect(() => {
-    if (jobActive) {
-      if (!manualTabRef.current) setTab("overview");
-    } else {
-      manualTabRef.current = false;
-    }
-  }, [jobActive]);
-
-  // When a job transitions to terminal → refresh check + history once.
+  // When a job transitions to terminal → refresh check + history + services.
   const prevActiveRef = useRef(false);
   useEffect(() => {
     const wasActive = prevActiveRef.current;
@@ -882,7 +974,7 @@ export function UpdateCenterView() {
     }
   }, [jobActive, job, runCheck, fetchHistory, fetchServices]);
 
-  // beforeunload guard ONLY while an update is running (task §6).
+  // beforeunload guard ONLY while an update is running.
   useEffect(() => {
     if (!jobActive) return;
     const handler = (e: BeforeUnloadEvent) => {
@@ -892,10 +984,19 @@ export function UpdateCenterView() {
     return () => window.removeEventListener("beforeunload", handler);
   }, [jobActive]);
 
-  // Terminal panel autoscroll.
+  // Live deployment log autoscroll.
   useEffect(() => {
     if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
   }, [job?.logTail?.length]);
+
+  // Log unlock expiry — re-lock the panel when the countdown reaches zero.
+  useEffect(() => {
+    if (logUnlocked && logUnlockedUntil && new Date(logUnlockedUntil).getTime() <= nowSecond) {
+      setLogUnlocked(false);
+      setLogUnlockedUntil(null);
+      setLogData(null);
+    }
+  }, [nowSecond, logUnlocked, logUnlockedUntil]);
 
   /* ------------------------------------------------------------- actions */
 
@@ -907,9 +1008,12 @@ export function UpdateCenterView() {
       setConfirmOpen(false);
       try {
         window.localStorage.setItem(JOB_LS_KEY, "pending");
-      } catch { /* private mode */ }
-      toast.success("Deployment started", { description: "The approved commit is being installed — progress updates live below." });
-      manualTabRef.current = false; // let the auto-switch surface the live view
+      } catch {
+        /* private mode */
+      }
+      toast.success("Deployment started", {
+        description: "The approved commit is being installed — live progress is shown in Application Updates.",
+      });
       await pollStatus();
     } catch (e) {
       toast.error("Could not start the deployment", { description: e instanceof Error ? e.message : String(e) });
@@ -930,13 +1034,14 @@ export function UpdateCenterView() {
     }
   };
 
-  /** Stop the dev server FORCIBLY with a recorded reason. The supervisor
-   *  honors the hold: :3002 stays down until a deployment outcome is noted
-   *  (or a manual resume) — freeing ~1 GB for the release build. */
+  /** Stop the dev server FORCIBLY with a recorded reason (hold honored by the
+   *  supervisor until a deployment outcome is noted, or a manual resume). */
   const stopDevServer = async () => {
     if (stopping) return;
     if (stopReason.trim().length < 8) {
-      toast.error("A reason is required", { description: "The system records why the dev server was stopped — at least 8 characters." });
+      toast.error("A reason is required", {
+        description: "The system records why the dev server was stopped — at least 8 characters.",
+      });
       return;
     }
     setStopping(true);
@@ -977,12 +1082,13 @@ export function UpdateCenterView() {
   };
 
   /** Pause pausable services (chat / scheduler / “all” incl. the dev server)
-   *  with a recorded reason. Holds are honored by every heal path; the
-   *  services resume automatically when a deployment outcome is noted. */
+   *  with a recorded reason. The PRODUCTION APP SERVER is never pausable. */
   const pauseServices = async () => {
     if (!pauseTarget || pausing) return;
     if (pauseReason.trim().length < 8) {
-      toast.error("A reason is required", { description: "The system records why the services were paused — at least 8 characters." });
+      toast.error("A reason is required", {
+        description: "The system records why the services were paused — at least 8 characters.",
+      });
       return;
     }
     setPausing(true);
@@ -1004,8 +1110,7 @@ export function UpdateCenterView() {
     }
   };
 
-  /** Resume paused services — releases the hold(s) and revives them
-   *  immediately (chat/scheduler: seconds; dev server: ~10–30 s). */
+  /** Resume paused services — releases the hold(s) and revives them. */
   const resumeServices = async (target: "chat" | "scheduler" | "all") => {
     if (resumingId) return;
     setResumingId(target);
@@ -1023,12 +1128,58 @@ export function UpdateCenterView() {
     }
   };
 
-  /* ------------------------------------------------------------ derived */
+  /** MFA unlock for the deployment log (password + live TOTP, server-gated). */
+  const unlockLog = async () => {
+    if (unlocking) return;
+    setUnlocking(true);
+    setUnlockError(null);
+    try {
+      const res = await apiSend<UpdateLogsUnlockData>("/api/admin/updates/logs/unlock", "POST", {
+        password: unlockPassword,
+        code: unlockCode.trim(),
+      });
+      setLogUnlocked(true);
+      setLogUnlockedUntil(res.unlockedUntil);
+      setUnlockOpen(false);
+      setUnlockPassword("");
+      setUnlockCode("");
+      toast.success("Deployment log unlocked", {
+        description: `Open for ${Math.round(res.ttlMs / 60000)} minutes — it re-locks automatically.`,
+      });
+      await fetchLogs(logJobId);
+    } catch (e) {
+      setUnlockError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setUnlocking(false);
+    }
+  };
+
+  /** Lock the deployment log immediately (drops the server-side grant). */
+  const lockLog = async () => {
+    try {
+      await apiSend("/api/admin/updates/logs/lock", "POST", {});
+      setLogUnlocked(false);
+      setLogUnlockedUntil(null);
+      setLogData(null);
+      toast.success("Deployment log locked");
+    } catch (e) {
+      toast.error("Could not lock", { description: e instanceof Error ? e.message : String(e) });
+    }
+  };
+
+  const refreshAll = useCallback(() => {
+    void fetchServices();
+    void fetchLive();
+    void runCheck();
+    void fetchHistory();
+    void pollStatus();
+  }, [fetchServices, fetchLive, runCheck, fetchHistory, pollStatus]);
+
+  /* -------------------------------------------------------------- derived */
 
   const reviewedSha = check?.latestSha ?? null;
   const pendingCount = check?.commitsAhead ?? 0;
 
-  // Dev-server tile context (hold + memory travel with the services poll).
   const devHold = services?.devServerHold ?? null;
   const memory = services?.memory ?? null;
   const app = services?.services.find((s) => s.id === "app") ?? null;
@@ -1037,7 +1188,6 @@ export function UpdateCenterView() {
   const scheduler = services?.services.find((s) => s.id === "scheduler") ?? null;
   const devOnline = dev?.status === "online";
 
-  // Pausable-services context: holds + live snapshot for the headroom strip.
   const auxHolds = services?.serviceHolds ?? null;
   const pausable: PausableServiceSnapshot[] = services?.pausable ?? [];
   const chatOnline = chat?.status === "online";
@@ -1049,174 +1199,91 @@ export function UpdateCenterView() {
   const pausableSummary = pausable
     .map((p) => `${p.name} ${p.held ? "(already paused)" : p.running && p.rssMb ? `~${fmtMB(p.rssMb)}` : p.running ? "(running)" : "(down)"}`)
     .join(" · ");
-  // Resident memory of the aux services — shown on their control cards.
+  const devRssMb = pausable.find((p) => p.id === "dev")?.rssMb ?? null;
   const chatRssMb = pausable.find((p) => p.id === "chat")?.rssMb ?? null;
   const schedRssMb = pausable.find((p) => p.id === "scheduler")?.rssMb ?? null;
 
-  // Node counts for the ACTIVE NODE COUNT KPI.
-  const totalNodes = services?.services.length ?? 0;
-  const onlineNodes = services?.services.filter((s) => s.status === "online").length ?? 0;
-  const heldNodes = services?.services.filter((s) => s.status === "held").length ?? 0;
-  const downNodes = services?.services.filter((s) => s.status === "offline" || s.status === "degraded" || s.status === "expected_offline").length ?? 0;
+  const roomPct = memory ? (memory.availableMb / memory.totalMb) * 100 : 0;
+  const usedPct = memory ? Math.min(100, ((memory.totalMb - memory.availableMb) / memory.totalMb) * 100) : 0;
+  const headroomSufficient = memory ? memory.availableMb >= 2600 : false;
 
-  // Chart series + labels (live probe history).
-  const chartSeries: HudSeries[] = useMemo(
-    () => [
-      { label: "App", color: HUD.teal, values: latency.map((p) => p.app) },
-      { label: "Chat", color: "#5fe08a", values: latency.map((p) => p.chat) },
-      { label: "Scheduler", color: HUD.orange, values: latency.map((p) => p.scheduler) },
-      { label: "Dev", color: HUD.yellow, values: latency.map((p) => p.dev) },
-    ],
-    [latency]
-  );
-  const chartLabels = useMemo(
-    () => latency.map((p, i) => (i % 4 === 0 || i === latency.length - 1 ? fmtClock(p.t) : "")),
-    [latency]
-  );
+  /** Production health for the summary pill + Deployment Status card. */
+  const prodUnhealthy = services
+    ? services.services.filter((s) => s.id !== "dev" && !s.healthy)
+    : [];
+  const prodHeld = services?.productionPaused ?? false;
+  const productionHealthy = services?.productionHealthy ?? false;
 
-  // Donut gauges (MEM used / NODES online / HEADROOM free).
-  const memPct = memory ? Math.round(((memory.totalMb - memory.availableMb) / memory.totalMb) * 1000) / 10 : 0;
-  const nodesPct = totalNodes > 0 ? Math.round((onlineNodes / totalNodes) * 1000) / 10 : 0;
-  const roomPct = memory ? Math.round((memory.availableMb / memory.totalMb) * 1000) / 10 : 0;
-
-  /** Build-headroom advisory next to the Deploy action: the 2026-12-08
-   *  deployment was OOM-killed (exit 137) with the whole stack resident. */
+  /** Build-headroom advisory next to the Deploy action. */
   const memoryHint = useMemo(() => {
     if (!check?.updateAvailable || !memory) return null;
-    const low = memory.availableMb < 2600;
-    if (!low) {
+    if (memory.availableMb >= 2600) {
       return (
-        <HudNote tone="green" icon={<ShieldCheck className="h-3 w-3 shrink-0" aria-hidden />}>
-          Build headroom: <span className="font-semibold text-[#a9f2c1]">{fmtGB(memory.availableMb)} free</span> — enough for the
+        <NoteBanner tone="green" icon={<ShieldCheck className="h-4 w-4 text-[#22C55E]" aria-hidden />}>
+          Build headroom: <span className="font-bold text-[#10234F]">{fmtGB(memory.availableMb)} free</span> — enough for the
           release build (~2.6 GB peak).
-        </HudNote>
+        </NoteBanner>
       );
     }
     return (
-      <HudNote tone="amber" icon={<AlertTriangle className="h-3 w-3 shrink-0" aria-hidden />}>
-        Only <span className="font-semibold text-[#ffd28a]">{fmtGB(memory.availableMb)} free</span> — the release build needs ~2.6 GB
-        and can be OOM-killed without headroom.{" "}
-        {devOnline
-          ? `Use “Pause all pausable” above to free ≈${fmtMB(totalPausableMb > 0 ? totalPausableMb : 1100)} — services resume automatically once the deployment outcome is noted.`
-          : devHold?.active
-            ? "The dev server is already paused — pausing the chat hub and scheduler (cards above) frees a little more and quietens cron activity during the build."
-            : "Consider pausing non-essential services before deploying (controls above)."}
-      </HudNote>
+      <NoteBanner tone="amber" icon={<AlertTriangle className="h-4 w-4 text-[#F59E0B]" aria-hidden />}>
+        Only <span className="font-bold text-[#10234F]">{fmtGB(memory.availableMb)} free</span> — the release build needs ~2.6
+        GB and can be OOM-killed without headroom.{" "}
+        {anyPausableRunning
+          ? `Use PAUSE ALL in Deployment Headroom to free ≈${fmtMB(totalPausableMb > 0 ? totalPausableMb : 1100)} — services resume automatically once the deployment outcome is noted.`
+          : "All pausable services are already paused."}
+      </NoteBanner>
     );
-  }, [check?.updateAvailable, memory, devOnline, devHold, totalPausableMb]);
+  }, [check?.updateAvailable, memory, anyPausableRunning, totalPausableMb]);
 
-  /* -------------------------------------------------- KPI cards (overview) */
+  /** Filtered log lines (search + errors-only). */
+  const filteredLogLines = useMemo(() => {
+    let lines = logData?.lines ?? [];
+    if (logErrorsOnly) {
+      lines = lines.filter((l) => /error|fail|warn|rollback|fatal|denied|refused|timeout/i.test(l));
+    }
+    const q = logSearch.trim().toLowerCase();
+    if (q) lines = lines.filter((l) => l.toLowerCase().includes(q));
+    return lines;
+  }, [logData, logErrorsOnly, logSearch]);
 
-  function kpiValue(svc: UpdateServiceStatus | null, held: boolean, heldLabel = "HELD"): { value: ReactNode; tone: "green" | "amber" | "red" | "dim" } {
-    if (!svc) return { value: "—", tone: "dim" };
-    if (svc.status === "online") return { value: `${svc.latencyMs ?? "—"} MS`, tone: "green" };
-    if (held || svc.status === "held") return { value: heldLabel, tone: "amber" };
-    if (svc.status === "degraded") return { value: "DEGRADED", tone: "amber" };
-    return { value: "OFFLINE", tone: "red" };
-  }
+  const logCountdownMs = logUnlockedUntil ? new Date(logUnlockedUntil).getTime() - nowSecond : null;
 
-  const kpiCards = useMemo(() => {
-    const appV = kpiValue(app, false);
-    const devV = kpiValue(dev, !!devHold?.active);
-    const chatV = kpiValue(chat, !!auxHolds?.chat?.active);
-    const schedV = kpiValue(scheduler, !!auxHolds?.scheduler?.active, "HELD");
-    return [
-      {
-        label: "Production App Server",
-        value: appV.value,
-        tone: appV.tone,
-        lines: [
-          liveStats ? `RSS ${Math.round(liveStats.rssMb)} MB · LAG ${liveStats.eventLoopLagP95Ms?.toFixed?.(1) ?? "—"} MS` : "PROBE /api/health/live",
-          `UPTIME ${fmtUp(liveStats?.uptimeSec)} · PORT 3000`,
-        ],
-      },
-      {
-        label: "Development Server",
-        value: devV.value,
-        tone: devV.tone,
-        lines: [
-          dev?.status === "online" ? "RUNNING — STOP FOR PROD POSTURE" : devHold?.active ? "HELD FOR HEADROOM · PORT 3002" : "PORT 3002",
-          "SUPERVISOR WATCHES :3002",
-        ],
-      },
-      {
-        label: "Chat Hub Server",
-        value: chatV.value,
-        tone: chatV.tone,
-        lines: [chat?.status === "online" ? "SOCKET.IO HANDSHAKE OK" : "BUYER/SELLER CHAT PAUSED", "PORT 3003"],
-      },
-      {
-        label: "Scheduler · Cron Rail",
-        value: schedV.value,
-        tone: schedV.tone,
-        lines: [scheduler?.status === "online" ? "HEARTBEAT FRESH · 12 RAILS" : "CRON TICKS PAUSED", "PORT 3005"],
-      },
-      {
-        label: "Deployment Head Room",
-        value: memory ? `${Math.round(roomPct)}%` : "—",
-        tone: "blue" as const,
-        lines: [memory ? `${fmtGB(memory.availableMb)} AVAILABLE` : "MEMORY SNAPSHOT N/A", memory ? `OF ${fmtGB(memory.totalMb)} TOTAL` : ""],
-      },
-      {
-        label: "Active Node Count",
-        value: `${onlineNodes} / ${totalNodes}`,
-        tone: "blue" as const,
-        lines: [
-          downNodes === 0 && heldNodes === 0 ? "ALL ONLINE" : `${heldNodes} HELD · ${downNodes} DOWN`,
-          "APP · DEV · CHAT · SCHED",
-        ],
-      },
-    ];
-  }, [app, dev, chat, scheduler, devHold, auxHolds, liveStats, memory, roomPct, onlineNodes, totalNodes, heldNodes, downNodes]);
+  /* --------------------------------------------------------- render bits */
 
-  /* --------------------------------------------- terminal result block */
-
-  /** The finished-run result — rendered inside APPLICATION UPDATES STATUS
-   *  (Overview) until acknowledged: success summary or failure/rollback
-   *  detail with the acknowledge control. */
+  /** The finished-run result — rendered in Application Updates until
+   *  acknowledged: success summary or failure/rollback detail. */
   const terminalResult = useMemo(() => {
     if (!job || jobActive) return null;
     if (job.acknowledgedAt) return null;
     if (job.status === "succeeded") {
       return (
-        <div className="space-y-3 border border-[#2c7a52]/60 bg-[#0c2318]/50 p-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className={`${F_HUD} flex items-center gap-1.5 text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[#a9f2c1]`}>
-              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden /> Update succeeded
+        <div className="space-y-3">
+          <NoteBanner
+            tone="green"
+            icon={<BigCheck />}
+            title="Update succeeded"
+            action={job.safeMode ? <StatusPill tone="amber">SAFE-MODE DRILL</StatusPill> : null}
+          >
+            <p>
+              Deployed <span className="font-mono font-semibold text-[#10234F]">{job.installedSha?.slice(0, 7) ?? job.targetShortSha}</span>{" "}
+              (was <span className="font-mono">{job.previousSha?.slice(0, 7) ?? "—"}</span>) in {fmtDuration(job.durationMs)} —
+              completed {job.completedAt ? fmtDT(job.completedAt) : "—"}.
             </p>
-            {job.safeMode ? <HudBadge tone="amber">safe-mode drill</HudBadge> : null}
-          </div>
-          <p className={`${F_HUD} flex flex-wrap items-center gap-2 text-[12px] text-[#a9f2c1]`}>
-            Deployed <span className="font-mono text-[#eaf7ff]">{job.installedSha?.slice(0, 7) ?? job.targetShortSha}</span> (was{" "}
-            <span className="font-mono">{job.previousSha?.slice(0, 7) ?? "—"}</span>) in {fmtDuration(job.durationMs)} — completed{" "}
-            {job.completedAt ? fmtDT(job.completedAt) : "—"}.
-          </p>
-          <div className="grid gap-2 text-[11px] sm:grid-cols-3">
-            <div className="border border-[#1b4a66]/70 bg-[#0c1f33]/60 p-2.5">
-              <p className="text-[#7a99ad]">Installed commit</p>
-              <p className="mt-0.5 font-mono text-[#8fdcff]">{job.installedSha?.slice(0, 7) ?? job.targetShortSha}</p>
-            </div>
-            <div className="border border-[#1b4a66]/70 bg-[#0c1f33]/60 p-2.5">
-              <p className="text-[#7a99ad]">Previous commit</p>
-              <p className="mt-0.5 font-mono text-[#8fdcff]">{job.previousSha?.slice(0, 7) ?? "—"}</p>
-            </div>
-            <div className="border border-[#1b4a66]/70 bg-[#0c1f33]/60 p-2.5">
-              <p className="text-[#7a99ad]">Commits installed</p>
-              <p className="mt-0.5 text-[#eaf7ff]">{job.commits.length}</p>
-            </div>
-          </div>
-          {services ? (
-            <p className={`${F_HUD} text-[10.5px] text-[#7a99ad]`}>
+            <p className="mt-1">
               Current services: app {appHealthy ? "healthy" : "unhealthy"} · chat {chat?.healthy ? "healthy" : "unhealthy"} ·
-              scheduler {scheduler?.healthy ? "healthy" : "unhealthy"}
+              scheduler {scheduler?.healthy ? "healthy" : "unhealthy"}.
             </p>
-          ) : null}
+          </NoteBanner>
           {canDeploy ? (
-            <HudButton variant="primary" onClick={() => void acknowledge()}>
+            <Button
+              className="h-10 rounded-full bg-gradient-to-r from-[#00BFAE] to-[#0EA5E9] px-6 text-[13px] font-bold text-white hover:opacity-90"
+              onClick={() => void acknowledge()}
+            >
               Acknowledge
-            </HudButton>
+            </Button>
           ) : (
-            <p className={`${F_HUD} text-[10.5px] text-[#7a99ad]`}>An administrator (superadmin/ops) can acknowledge this result.</p>
+            <p className="text-[12px] text-[#8A94A6]">An administrator (superadmin/ops) can acknowledge this result.</p>
           )}
         </div>
       );
@@ -1225,581 +1292,971 @@ export function UpdateCenterView() {
     const rollbackFailed = job.status === "rollback_failed";
     if (rolledBack || rollbackFailed || job.status === "failed") {
       return (
-        <div
-          className={`space-y-3 border p-3 ${
-            rollbackFailed ? "border-[#ff5d5d]/60 bg-[#281013]/50" : "border-[#f5a623]/50 bg-[#241a09]/40"
-          }`}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p
-              className={`${F_HUD} flex items-center gap-1.5 text-[11.5px] font-semibold uppercase tracking-[0.14em] ${
-                rollbackFailed ? "text-[#ffadad]" : "text-[#ffd28a]"
-              }`}
-            >
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden />
-              {rollbackFailed
+        <div className="space-y-3">
+          <NoteBanner
+            tone={rollbackFailed ? "red" : "amber"}
+            icon={
+              rollbackFailed ? (
+                <XCircle className="h-8 w-8 text-[#EF4444]" aria-hidden />
+              ) : (
+                <AlertTriangle className="h-8 w-8 text-[#F59E0B]" aria-hidden />
+              )
+            }
+            title={
+              rollbackFailed
                 ? "Update failed — rollback FAILED (manual intervention required)"
                 : rolledBack
                   ? "Update failed — previous version restored"
-                  : "Update failed — live application untouched"}
-            </p>
-            {job.safeMode ? <HudBadge tone="amber">safe-mode drill</HudBadge> : null}
-          </div>
-          <p className={`${F_HUD} text-[12px] ${rollbackFailed ? "text-[#ffadad]" : "text-[#ffd28a]"}`}>
-            {job.failureReason ?? "The deployment did not complete."}
-          </p>
-          <div className="grid gap-2 text-[11px] sm:grid-cols-2 xl:grid-cols-4">
-            <div className="border border-[#1b4a66]/70 bg-[#0c1f33]/60 p-2.5">
-              <p className="text-[#7a99ad]">Failed stage</p>
-              <p className="mt-0.5 capitalize text-[#eaf7ff]">{job.failureStage?.replace(/_/g, " ") ?? "—"}</p>
+                  : "Update failed — live application untouched"
+            }
+            action={job.safeMode ? <StatusPill tone="amber">SAFE-MODE DRILL</StatusPill> : null}
+          >
+            <p className="font-medium text-[#10234F]">{job.failureReason ?? "The deployment did not complete."}</p>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              <div className="rounded-lg border border-black/5 bg-white/70 px-3 py-2">
+                <p className="text-[10.5px] font-bold uppercase tracking-wide text-[#8A94A6]">Failed stage</p>
+                <p className="mt-0.5 text-[12.5px] font-semibold capitalize text-[#10234F]">
+                  {job.failureStage?.replace(/_/g, " ") ?? "—"}
+                </p>
+              </div>
+              <div className="rounded-lg border border-black/5 bg-white/70 px-3 py-2">
+                <p className="text-[10.5px] font-bold uppercase tracking-wide text-[#8A94A6]">Target commit</p>
+                <p className="mt-0.5 font-mono text-[12.5px] font-semibold text-[#10234F]">{job.targetShortSha}</p>
+              </div>
+              <div className="rounded-lg border border-black/5 bg-white/70 px-3 py-2">
+                <p className="text-[10.5px] font-bold uppercase tracking-wide text-[#8A94A6]">Previous commit</p>
+                <p className="mt-0.5 font-mono text-[12.5px] font-semibold text-[#10234F]">{job.previousSha?.slice(0, 7) ?? "—"}</p>
+              </div>
+              <div className="rounded-lg border border-black/5 bg-white/70 px-3 py-2">
+                <p className="text-[10.5px] font-bold uppercase tracking-wide text-[#8A94A6]">Rollback</p>
+                <p className="mt-0.5 text-[12.5px] font-semibold capitalize text-[#10234F]">
+                  {job.rollback.status}
+                  {job.rollback.completedAt ? ` · ${fmtDT(job.rollback.completedAt)}` : ""}
+                </p>
+              </div>
             </div>
-            <div className="border border-[#1b4a66]/70 bg-[#0c1f33]/60 p-2.5">
-              <p className="text-[#7a99ad]">Target commit</p>
-              <p className="mt-0.5 font-mono text-[#8fdcff]">{job.targetShortSha}</p>
-            </div>
-            <div className="border border-[#1b4a66]/70 bg-[#0c1f33]/60 p-2.5">
-              <p className="text-[#7a99ad]">Previous commit</p>
-              <p className="mt-0.5 font-mono text-[#8fdcff]">{job.previousSha?.slice(0, 7) ?? "—"}</p>
-            </div>
-            <div className="border border-[#1b4a66]/70 bg-[#0c1f33]/60 p-2.5">
-              <p className="text-[#7a99ad]">Rollback</p>
-              <p className="mt-0.5 capitalize text-[#eaf7ff]">
-                {job.rollback.status}
-                {job.rollback.completedAt ? ` · ${fmtDT(job.rollback.completedAt)}` : ""}
+            {rollbackFailed ? (
+              <p className="mt-2 rounded-lg bg-white/70 px-3 py-2 text-[12px] text-[#7A2E2E]">
+                Automatic rollback did NOT verify healthy. Last recovery step: {job.rollback.lastStep ?? "—"}. Do not assume the
+                previous version is serving — check the service tiles above and the deployment log, then follow the manual
+                recovery procedure in the documentation.
               </p>
-            </div>
-          </div>
-          {rollbackFailed ? (
-            <HudNote tone="red" icon={<AlertTriangle className="h-3 w-3 shrink-0" aria-hidden />}>
-              Automatic rollback did NOT verify healthy. Last recovery step: {job.rollback.lastStep ?? "—"}. Do not assume the
-              previous version is serving — check the service status cards above, the Metrics view, and the deployment log, then
-              follow the manual recovery procedure in the documentation.
-            </HudNote>
-          ) : rolledBack ? (
-            <HudNote tone="green" icon={<ShieldCheck className="h-3 w-3 shrink-0" aria-hidden />}>
-              Restored to {job.rollback.restoredSha?.slice(0, 7) ?? job.previousSha?.slice(0, 7) ?? "—"} and verified healthy at{" "}
-              {job.rollback.completedAt ? fmtDT(job.rollback.completedAt) : "—"}.
-            </HudNote>
-          ) : (
-            <p className={`${F_HUD} text-[10.5px] text-[#7a99ad]`}>
-              The failure happened before activation — the live application was never switched and services were not restarted.
-            </p>
-          )}
+            ) : rolledBack ? (
+              <p className="mt-2 rounded-lg bg-white/70 px-3 py-2 text-[12px] text-[#2F6B4F]">
+                Restored to {job.rollback.restoredSha?.slice(0, 7) ?? job.previousSha?.slice(0, 7) ?? "—"} and verified healthy at{" "}
+                {job.rollback.completedAt ? fmtDT(job.rollback.completedAt) : "—"}.
+              </p>
+            ) : (
+              <p className="mt-2 text-[12px]">
+                The failure happened before activation — the live application was never switched and services were not restarted.
+              </p>
+            )}
+          </NoteBanner>
           {canDeploy ? (
-            <HudButton onClick={() => void acknowledge()}>Acknowledge</HudButton>
+            <Button
+              variant="outline"
+              className="h-10 rounded-full border-[#DCEAF3] bg-white px-6 text-[13px] font-bold text-[#10234F] hover:bg-[#F7FAFD]"
+              onClick={() => void acknowledge()}
+            >
+              Acknowledge
+            </Button>
           ) : (
-            <p className={`${F_HUD} text-[10.5px] text-[#7a99ad]`}>An administrator (superadmin/ops) can acknowledge this result.</p>
+            <p className="text-[12px] text-[#8A94A6]">An administrator (superadmin/ops) can acknowledge this result.</p>
           )}
         </div>
       );
     }
     return null;
-  }, [job, jobActive, services, canDeploy, acknowledge, appHealthy, chat, scheduler]);
+  }, [job, jobActive, canDeploy, appHealthy, chat, scheduler]);
 
-  /* -------------------------------------------------------------- render */
+  /* ------------------------------------------------------------- render */
 
-  const statusStrip = (
-    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-y border-[#1a3350]/80 bg-[#0b1f33]/70 px-4 py-2 sm:px-6">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <HudKV k="Running" v={check?.runningShortSha ?? "unknown"} tone="text-[#8fdcff]" />
-        <HudKV k="Branch" v={check?.repo.branch ?? "—"} />
-        <HudKV k="Checked" v={check ? relativeAge(check.lastCheckAt, now) : "—"} />
-        <HudKV
-          k="Pipeline"
-          v={check?.safeMode === false ? "LIVE" : check ? "DRILL" : "—"}
-          tone={check?.safeMode === false ? "text-[#ffadad]" : "text-[#ffd28a]"}
-        />
-        {services ? (
-          <HudBadge tone={services.productionHealthy ? "green" : services.productionPaused && appHealthy ? "amber" : "red"}>
-            {services.productionHealthy
-              ? "production healthy"
-              : services.productionPaused && appHealthy
-                ? "production paused for update"
-                : "production attention needed"}
-          </HudBadge>
-        ) : null}
-      </div>
-      <div className="flex items-center gap-3">
-        <span className={`${F_HUD} text-[10px] tracking-[0.1em] text-[#5c7d94]`}>
-          LAST PROBE {relativeAge(services?.checkedAt ?? null, now)}
-        </span>
-        <HudButton size="sm" onClick={() => { void fetchServices(); void fetchLive(); }} disabled={servicesLoading}>
-          <RefreshCw className={servicesLoading ? "h-3 w-3 animate-spin" : "h-3 w-3"} aria-hidden />
-          Refresh
-        </HudButton>
+  // Summary-bar item.
+  const summaryItem = (
+    icon: ReactNode,
+    label: string,
+    value: ReactNode,
+    valueCls?: string
+  ): ReactNode => (
+    <div className="flex min-w-[140px] flex-1 items-center gap-3 px-4 py-1.5">
+      {icon}
+      <div className="min-w-0">
+        <p className="text-[11.5px] text-[#8A94A6]">{label}</p>
+        <p className={cn("truncate text-[15.5px] font-bold text-[#10234F]", valueCls)}>{value}</p>
       </div>
     </div>
   );
 
+  const prodPill = productionHealthy
+    ? { cls: "from-[#22C55E] to-[#16A34A]", icon: <Leaf className="h-[18px] w-[18px]" aria-hidden />, label: "Production Healthy", shadow: "shadow-[0_6px_16px_rgba(34,197,94,0.35)]" }
+    : prodHeld && appHealthy
+      ? { cls: "from-[#F59E0B] to-[#D97706]", icon: <Pause className="h-[18px] w-[18px]" aria-hidden />, label: "Production Paused", shadow: "shadow-[0_6px_16px_rgba(245,158,11,0.35)]" }
+      : { cls: "from-[#EF4444] to-[#DC2626]", icon: <AlertTriangle className="h-[18px] w-[18px]" aria-hidden />, label: "Needs Attention", shadow: "shadow-[0_6px_16px_rgba(239,68,68,0.35)]" };
+
   return (
-    <div className="space-y-4">
-      <PageHeader
-        title="System Update Center"
-        description="Monitor system health, review application updates and manage deployments — the HUD console below is the live operations view."
-      />
+    <div className="mx-auto w-full max-w-[1360px] space-y-5">
+      {/* Global keyframes for the decorative waveform (injected once). */}
+      <style>{`.nmf-wave{animation:nmf-wave-scroll 5s linear infinite}@keyframes nmf-wave-scroll{to{transform:translateX(-300px)}}`}</style>
 
-      <HudConsole>
-        <HudHeader
-          banner="SYSTEM HEALTH STATUS"
-          active={tab}
-          onTabChange={(id) => handleTab(id as HudTabId)}
-          tabs={[
-            { id: "overview", label: "OVERVIEW", alert: jobActive },
-            { id: "metrics", label: "METRICS ANALYSIS" },
-          ]}
-        />
+      {/* ============================== CANVAS ============================== */}
+      <div className="relative overflow-hidden rounded-[24px] border border-[#DCEAF3] bg-[#F7FAFD]">
+        {/* soft decorative gradient blobs */}
+        <div aria-hidden className="pointer-events-none absolute inset-0">
+          <div className="absolute -right-28 -top-36 h-[420px] w-[420px] rounded-full bg-gradient-to-br from-[#C9F2EC]/80 via-[#A8E8E0]/40 to-transparent blur-3xl" />
+          <div className="absolute -left-24 -top-20 h-[280px] w-[280px] rounded-full bg-[#DDFBF4]/70 blur-3xl" />
+          <div className="absolute -bottom-24 right-1/4 h-[240px] w-[380px] rounded-full bg-[#E4FAFC]/80 blur-3xl" />
+        </div>
 
-        {statusStrip}
+        <div className="relative space-y-5 p-4 sm:p-6 lg:p-7">
+          {/* ------------------------------ HEADER ------------------------------ */}
+          <header className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex min-w-0 items-center gap-3.5 sm:gap-4">
+              <div className="flex shrink-0 flex-col items-center gap-1 pl-1">
+                <NomofeeMark className="h-9 w-9" />
+                <span className="text-[10px] font-extrabold tracking-[0.22em] text-[#0D9488]">NOMOFEE</span>
+              </div>
+              <div aria-hidden className="hidden h-14 w-px bg-[#D7E1EC] sm:block" />
+              <div aria-hidden className="hidden h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[#D3F5EF] sm:flex">
+                <Activity className="h-7 w-7 text-[#14B8A6]" />
+              </div>
+              <div className="min-w-0">
+                <h1 className="text-[20px] font-extrabold leading-tight tracking-tight text-[#10234F] sm:text-[27px]">
+                  System Update Center
+                </h1>
+                <p className="mt-0.5 text-[12px] text-[#6B7A94] sm:text-[13px]">
+                  Monitor platform health, manage services and oversee system deployments.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="flex h-9 items-center gap-2 rounded-full bg-[#DCF5E3] px-3.5">
+                <span className="relative flex h-2.5 w-2.5">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#22C55E] opacity-60" />
+                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#22C55E]" />
+                </span>
+                <span className="text-[13px] font-semibold text-[#1E9E50]">Live</span>
+              </span>
+              <div aria-hidden className="hidden h-8 w-px bg-[#D7E1EC] sm:block" />
+              <div className="hidden text-right sm:block">
+                <p className="text-[11px] text-[#8A94A6]">Last Updated</p>
+                <p className="text-[13px] font-semibold text-[#2A3550]">
+                  {services?.checkedAt ? fmtDT(services.checkedAt) : "—"}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={refreshAll}
+                disabled={servicesLoading || checking}
+                className="flex h-11 items-center gap-2 rounded-full border border-[#E2E8F0] bg-white px-5 text-[13.5px] font-semibold text-[#10234F] shadow-[0_2px_8px_rgba(20,50,100,0.10)] transition-shadow hover:shadow-[0_4px_12px_rgba(20,50,100,0.16)] disabled:opacity-60"
+              >
+                <RefreshCw
+                  className={cn("h-4 w-4 text-[#2388D8]", (servicesLoading || checking) && "animate-spin")}
+                  aria-hidden
+                />
+                Refresh
+              </button>
+            </div>
+          </header>
 
-        {/* Reconnect strip — active job + failing polls (restart window).
-            Inside the console so it stays visible on every view. */}
-        {jobActive && reconnectErrCount > 0 ? (
-          <div className="mx-3 mt-3 flex flex-wrap items-center gap-2 border border-[#f5a623]/45 bg-[#241a09]/70 px-3.5 py-2.5 sm:mx-4">
-            <Loader2 className="h-4 w-4 animate-spin text-[#f5a623]" aria-hidden />
-            <p className={`${F_HUD} text-[11.5px] font-semibold uppercase tracking-[0.12em] text-[#ffd28a]`}>
-              System restarting — waiting for services to reconnect… (retrying every {Math.min(2 * 2 ** (reconnectErrCount - 1), 15)}s)
-            </p>
+          {/* -------------------------- SUMMARY BAR -------------------------- */}
+          <div className={cn(CARD, "flex flex-wrap items-center gap-y-2 px-2 py-3 sm:px-3")}>
+            {summaryItem(
+              <Layers className="h-[22px] w-[22px] shrink-0 text-[#3B82F6]" aria-hidden />,
+              "Running Time",
+              fmtUptime(liveStats?.uptimeSec)
+            )}
+            <div aria-hidden className="hidden h-10 w-px bg-[#E8EEF5] lg:block" />
+            {summaryItem(
+              <GitBranch className="h-[22px] w-[22px] shrink-0 text-[#2563EB]" aria-hidden />,
+              "Branch",
+              check?.repo.branch ?? "—"
+            )}
+            <div aria-hidden className="hidden h-10 w-px bg-[#E8EEF5] lg:block" />
+            {summaryItem(
+              <CheckCircle2 className="h-[22px] w-[22px] shrink-0 text-[#22C55E]" aria-hidden />,
+              "Last Checked",
+              check ? relativeAge(check.lastCheckAt, now) : "—"
+            )}
+            <div aria-hidden className="hidden h-10 w-px bg-[#E8EEF5] lg:block" />
+            {summaryItem(
+              <Zap className="h-[22px] w-[22px] shrink-0 text-[#FACC15]" aria-hidden />,
+              "Pipeline",
+              check ? (check.safeMode ? "Drill" : "Live") : "—",
+              check?.safeMode ? "text-[#B45309]" : "text-[#1E9E50]"
+            )}
+            <div className="flex min-w-[210px] flex-1 justify-end px-2">
+              <a
+                href="#nmf-services"
+                className={cn(
+                  "flex h-12 items-center gap-2.5 rounded-full bg-gradient-to-r pl-2.5 pr-4 text-white transition-transform hover:scale-[1.02]",
+                  prodPill.cls,
+                  prodPill.shadow
+                )}
+                aria-label="Production status — jump to service details"
+              >
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/25">
+                  {prodPill.icon}
+                </span>
+                <span className="text-[14.5px] font-bold">{prodPill.label}</span>
+                <ChevronRight className="h-4 w-4" aria-hidden />
+              </a>
+            </div>
           </div>
-        ) : null}
 
-        <div className="p-3 sm:p-4">
-          {/* ---------------------------------------------------- OVERVIEW */}
-          {tab === "overview" ? (
-            <div className="space-y-3">
-              {/* KPI row + deployment headroom + per-service controls */}
-              {servicesError && !services ? (
-                <HudError message={servicesError} onRetry={() => void fetchServices()} />
-              ) : !services ? (
-                <div className="space-y-3">
-                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">
-                    {Array.from({ length: 6 }, (_, i) => (
-                      <div key={i} className="h-[104px] animate-pulse border border-[#1b4a66]/50 bg-[#123049]/50" />
-                    ))}
+          {/* Reconnect banner — active job + failing polls (restart window). */}
+          {jobActive && reconnectErrCount > 0 ? (
+            <div
+              role="status"
+              className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3"
+            >
+              <Loader2 className="h-4 w-4 animate-spin text-amber-600" aria-hidden />
+              <p className="text-[13px] font-semibold text-amber-900">
+                System restarting — waiting for services to reconnect… (retrying every{" "}
+                {Math.min(2 * 2 ** (reconnectErrCount - 1), 15)}s)
+              </p>
+            </div>
+          ) : null}
+
+          {/* Service probe failure (initial load only). */}
+          {servicesError && !services ? (
+            <ErrorBanner message={servicesError} onRetry={() => void fetchServices()} />
+          ) : null}
+        </div>
+      </div>
+
+      {/* ============================ MAIN GRID ============================ */}
+      <div className="grid items-start gap-5 lg:grid-cols-[1.28fr_1fr]">
+        {/* ---------------------- SERVICES OVERVIEW ---------------------- */}
+        <SectionCard
+          id="nmf-services"
+          icon={Layers}
+          iconCls="text-[#10B981]"
+          title="Services Overview"
+          actions={
+            <span className="flex items-center gap-1.5 rounded-full bg-[#F0F9FB] px-3 py-1 text-[11px] font-semibold text-[#0D9488]">
+              <span className="relative flex h-1.5 w-1.5">
+                <span className="absolute h-full w-full animate-ping rounded-full bg-[#22C55E] opacity-60" />
+                <span className="relative h-1.5 w-1.5 rounded-full bg-[#22C55E]" />
+              </span>
+              Live · refreshes every 15 s
+            </span>
+          }
+        >
+          {!services ? (
+            <div className="grid gap-4 sm:grid-cols-2">
+              {Array.from({ length: 4 }, (_, i) => (
+                <div key={i} className="h-[168px] animate-pulse rounded-2xl bg-[#F0F6FA]" />
+              ))}
+            </div>
+          ) : (
+            <>
+              <div className="grid gap-4 sm:grid-cols-2">
+                {/* A. Production App Server — ALWAYS ON, read-only, NO toggle.
+                    It hosts this very admin UI and is never pausable. */}
+                <ServiceTile
+                  icon={Server}
+                  name="Production App Server"
+                  value={tileValue(app, false)}
+                  meta={
+                    liveStats
+                      ? nb(`RSS ${Math.round(liveStats.rssMb)} MB`, "·", `Lag ${liveStats.eventLoopLagP95Ms?.toFixed?.(1) ?? "—"} ms`, "· Port 3000")
+                      : "Port 3000 · probe /api/health/live"
+                  }
+                  context={`Protected production service — always on · uptime ${fmtUptime(liveStats?.uptimeSec)}.`}
+                  contextTone="slate"
+                  right={
+                    <OnlineBadge tone={app?.status === "online" ? "green" : app?.status === "degraded" ? "amber" : "red"}>
+                      {app?.status === "online" ? "Online" : SERVICE_STATUS_LABEL[app?.status ?? "unknown"]}
+                    </OnlineBadge>
+                  }
+                />
+
+                {/* B. Development Server — toggle (stop w/ reason / resume). */}
+                <ServiceTile
+                  icon={Code2}
+                  name="Development Server"
+                  value={tileValue(dev, !!devHold?.active)}
+                  meta={nb("Port 3002", "·", devOnline ? "Running" : devHold?.active ? "Held" : "Down", devRssMb ? `· ~${fmtMB(devRssMb)} RSS` : null)}
+                  context={
+                    devHold?.active ? (
+                      <>
+                        “{devHold.reason ?? "Held for deployment headroom"}” — {devHold.requestedBy ?? "system"} ·{" "}
+                        {devHold.requestedAt ? relativeAge(devHold.requestedAt, now) : ""}. Stays down until a deployment
+                        outcome is noted (or a manual resume).
+                      </>
+                    ) : devOnline ? (
+                      "Stopping it frees ~1 GB of headroom for the release build peak (~2.6 GB)."
+                    ) : (
+                      "Offline, no hold active — the supervisor normally revives it within ~30 s."
+                    )
+                  }
+                  contextTone={devHold?.active ? "amber" : devOnline ? "slate" : "red"}
+                  right={
+                    <PillToggle
+                      label="Development server"
+                      on={devOnline && !devHold?.active}
+                      busy={stopping || resuming}
+                      disabled={!canDeploy}
+                      onToggle={() => (devOnline && !devHold?.active ? setStopOpen(true) : setResumeOpen(true))}
+                    />
+                  }
+                />
+
+                {/* C. Chat Hub Server — toggle (pause w/ reason / resume). */}
+                <ServiceTile
+                  icon={MessageSquare}
+                  name="Chat Hub Server"
+                  value={tileValue(chat, !!auxHolds?.chat?.active)}
+                  meta={nb("Port 3003", "·", chatOnline ? "Handshake OK" : auxHolds?.chat?.active ? "Held" : "Down", chatRssMb ? `· ~${fmtMB(chatRssMb)} RSS` : null)}
+                  context={
+                    auxHolds?.chat?.active ? (
+                      <>
+                        “{auxHolds.chat.reason ?? "Paused for deployment headroom"}” — {auxHolds.chat.requestedBy ?? "system"} ·{" "}
+                        {auxHolds.chat.requestedAt ? relativeAge(auxHolds.chat.requestedAt, now) : ""}. Resumes automatically
+                        when a deployment outcome is noted.
+                      </>
+                    ) : chatOnline ? (
+                      "Buyer & seller chat is live. Pausing takes chat offline until the deployment outcome is noted."
+                    ) : (
+                      "Not running, no hold active — an administrator can start it from here."
+                    )
+                  }
+                  contextTone={auxHolds?.chat?.active ? "amber" : chatOnline ? "slate" : "red"}
+                  right={
+                    <PillToggle
+                      label="Chat hub server"
+                      on={chatOnline && !auxHolds?.chat?.active}
+                      busy={pausing || resumingId === "chat"}
+                      disabled={!canDeploy}
+                      onToggle={() =>
+                        chatOnline && !auxHolds?.chat?.active ? setPauseTarget("chat") : setResumeTarget("chat")
+                      }
+                    />
+                  }
+                />
+
+                {/* D. Scheduler / Cron Rail — toggle (pause w/ reason / resume). */}
+                <ServiceTile
+                  icon={CalendarClock}
+                  name="Scheduler / Cron Rail"
+                  value={tileValue(scheduler, !!auxHolds?.scheduler?.active)}
+                  meta={nb("Port 3005", "·", schedulerOnline ? "Active" : auxHolds?.scheduler?.active ? "Held" : "Down", schedRssMb ? `· ~${fmtMB(schedRssMb)} RSS` : null)}
+                  context={
+                    auxHolds?.scheduler?.active ? (
+                      <>
+                        “{auxHolds.scheduler.reason ?? "Paused for deployment headroom"}” —{" "}
+                        {auxHolds.scheduler.requestedBy ?? "system"} ·{" "}
+                        {auxHolds.scheduler.requestedAt ? relativeAge(auxHolds.scheduler.requestedAt, now) : ""}. Cron ticks
+                        resume when the deployment outcome is noted.
+                      </>
+                    ) : schedulerOnline ? (
+                      "Cron ticks (expiry sweeps, refunds, webhook retries) are running."
+                    ) : (
+                      "Not running, no hold active — an administrator can start it from here."
+                    )
+                  }
+                  contextTone={auxHolds?.scheduler?.active ? "amber" : schedulerOnline ? "slate" : "red"}
+                  right={
+                    <PillToggle
+                      label="Scheduler / cron rail"
+                      on={schedulerOnline && !auxHolds?.scheduler?.active}
+                      busy={pausing || resumingId === "scheduler"}
+                      disabled={!canDeploy}
+                      onToggle={() =>
+                        schedulerOnline && !auxHolds?.scheduler?.active
+                          ? setPauseTarget("scheduler")
+                          : setResumeTarget("scheduler")
+                      }
+                    />
+                  }
+                />
+              </div>
+              {!canDeploy ? (
+                <p className="mt-3 text-[11.5px] text-[#8A94A6]">
+                  Service controls require the system.update capability (superadmin / operations). The Production App Server is
+                  always on and never pausable.
+                </p>
+              ) : (
+                <p className="mt-3 text-[11.5px] text-[#8A94A6]">
+                  The Production App Server is permanently protected — it has no shutdown control and is never included in
+                  pause operations.
+                </p>
+              )}
+            </>
+          )}
+        </SectionCard>
+
+        {/* -------------------- DEPLOYMENT HEADROOM -------------------- */}
+        <SectionCard
+          icon={Rocket}
+          iconCls="text-[#3B82F6]"
+          title="Deployment Headroom"
+          actions={
+            <span className="text-[11px] text-[#8A94A6]">
+              Checked {services?.checkedAt ? relativeAge(services.checkedAt, now) : "—"}
+            </span>
+          }
+        >
+          {!memory ? (
+            <div className="h-[300px] animate-pulse rounded-2xl bg-[#F0F6FA]" />
+          ) : (
+            <>
+              <div className="flex flex-col items-center gap-5 sm:flex-row sm:gap-6">
+                <HeadroomDonut pct={roomPct} />
+                <div className="min-w-0 flex-1">
+                  <p className="text-[26px] font-extrabold leading-none text-[#10234F]">
+                    {fmtGB(memory.availableMb)} <span className="text-[16px] font-bold">FREE</span>
+                  </p>
+                  <p className="mt-1 text-[13px] text-[#8A94A6]">of {fmtGB(memory.totalMb)} total</p>
+                  <div className="mt-4">
+                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#E6EEF6]">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-[#00BFAE] to-[#38BDF8] transition-all duration-700"
+                        style={{ width: `${usedPct}%` }}
+                      />
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-[12px]">
+                      <span className="flex items-center gap-1.5">
+                        <span aria-hidden className="h-2.5 w-2.5 rounded-full bg-gradient-to-r from-[#00BFAE] to-[#38BDF8]" />
+                        <span className="font-bold text-[#10234F]">In Use</span>{" "}
+                        <span className="text-[#8A94A6]">{fmtGB(memory.totalMb - memory.availableMb)}</span>
+                      </span>
+                      <span className="flex items-center gap-1.5">
+                        <span aria-hidden className="h-2.5 w-2.5 rounded-full bg-[#A5E6DE]" />
+                        <span className="font-bold text-[#10234F]">Free</span>{" "}
+                        <span className="text-[#8A94A6]">{fmtGB(memory.availableMb)}</span>
+                      </span>
+                    </div>
                   </div>
-                  <div className="h-24 animate-pulse border border-[#1b4a66]/50 bg-[#123049]/50" />
-                  <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
-                    {Array.from({ length: 3 }, (_, i) => (
-                      <div key={i} className="h-36 animate-pulse border border-[#1b4a66]/50 bg-[#123049]/50" />
-                    ))}
+                </div>
+              </div>
+
+              {/* PAUSE ALL — pauses ONLY eligible non-production services
+                  (dev + chat + scheduler). The app on :3000 is never touched. */}
+              <div className="mt-5 rounded-2xl bg-gradient-to-r from-[#DDFBF4] to-[#E4FAFC] p-2.5">
+                <button
+                  type="button"
+                  disabled={!canDeploy || !anyPausableRunning || pausing}
+                  onClick={() => setPauseTarget("all")}
+                  title={
+                    !canDeploy
+                      ? "Requires the system.update capability (superadmin / ops)"
+                      : !anyPausableRunning
+                        ? "All pausable services are already paused or down"
+                        : "Pause dev server, chat hub and scheduler (production is never paused)"
+                  }
+                  className="mx-auto flex h-11 w-full max-w-[320px] items-center justify-center gap-2.5 rounded-full bg-white text-[13px] font-extrabold tracking-[0.08em] text-[#0D9488] shadow-[0_2px_8px_rgba(20,50,100,0.10)] transition-shadow hover:shadow-[0_4px_14px_rgba(20,50,100,0.18)] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {pausing ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                  ) : (
+                    <Pause className="h-4 w-4" aria-hidden />
+                  )}
+                  PAUSE ALL
+                </button>
+                {anyHeld ? (
+                  <button
+                    type="button"
+                    disabled={!canDeploy || resumingId === "all"}
+                    onClick={() => setResumeTarget("all")}
+                    className="mx-auto mt-2 flex items-center gap-1.5 text-[11.5px] font-semibold text-[#0D9488] hover:underline disabled:opacity-50"
+                  >
+                    {resumingId === "all" ? (
+                      <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
+                    ) : (
+                      <Play className="h-3 w-3" aria-hidden />
+                    )}
+                    Resume all paused services
+                  </button>
+                ) : null}
+              </div>
+
+              {/* Sufficiency info panel (soft mint→cyan + lightbulb). */}
+              <div className="mt-3 flex items-start gap-3 rounded-2xl bg-gradient-to-r from-[#DDFBF4] to-[#E4FAFC] p-4">
+                <Lightbulb className="mt-0.5 h-6 w-6 shrink-0 text-[#FACC15]" aria-hidden />
+                <p className="text-[12.5px] leading-relaxed text-[#2F5F4D]">
+                  <span className="font-bold text-[#10234F]">Release builds need ~2.6 GB at peak.</span>{" "}
+                  {headroomSufficient ? (
+                    <>Current headroom is sufficient — you can deploy right away.</>
+                  ) : (
+                    <>
+                      Only {fmtGB(memory.availableMb)} free. Possible now: {pausableSummary}. Pausing everything frees ≈
+                      {fmtMB(totalPausableMb)} — services resume automatically once a deployment outcome is noted.
+                    </>
+                  )}
+                </p>
+              </div>
+            </>
+          )}
+        </SectionCard>
+
+        {/* --------------------- APPLICATION UPDATES --------------------- */}
+        <SectionCard
+          icon={RefreshCw}
+          iconCls="text-[#10B981]"
+          title="Application Updates"
+          actions={
+            <button
+              type="button"
+              onClick={() => void runCheck()}
+              disabled={checking}
+              className="flex h-9 items-center gap-2 rounded-full border border-[#E2E8F0] bg-white px-4 text-[12.5px] font-semibold text-[#10234F] shadow-[0_2px_6px_rgba(20,50,100,0.08)] transition-shadow hover:shadow-[0_4px_10px_rgba(20,50,100,0.14)] disabled:opacity-60"
+            >
+              <RefreshCw className={cn("h-3.5 w-3.5 text-[#00BFAE]", checking && "animate-spin")} aria-hidden />
+              {checking ? "Checking…" : "Check for Updates"}
+            </button>
+          }
+        >
+          <div className="space-y-4">
+            {/* Live deployment progress (9-stage stepper + terminal log). */}
+            {jobActive && job ? (
+              <>
+                <NoteBanner
+                  tone="blue"
+                  icon={<Rocket className="h-8 w-8 text-[#2388D8]" aria-hidden />}
+                  title={`Deployment in progress — ${job.status.replace(/_/g, " ")}`}
+                  action={job.safeMode ? <StatusPill tone="amber">SAFE-MODE DRILL</StatusPill> : null}
+                >
+                  Installing approved commit{" "}
+                  <span className="font-mono font-semibold text-[#10234F]">{job.targetShortSha}</span> — started{" "}
+                  {job.startedAt ? fmtDT(job.startedAt) : "—"}. Production services may briefly become unavailable while they
+                  restart.
+                </NoteBanner>
+                <div className="grid gap-4 xl:grid-cols-[1fr_1.1fr]">
+                  <StageList stages={job.stages} />
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="flex items-center gap-1.5 text-[12px] font-bold uppercase tracking-wide text-[#5A6B84]">
+                        <Terminal className="h-3.5 w-3.5" aria-hidden /> Deployment log
+                      </p>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 rounded-full border-[#DCEAF3] bg-white px-3 text-[11px] text-[#5A6B84] hover:bg-[#F7FAFD]"
+                        disabled={!job.logTail?.length}
+                        onClick={() => void copyToClipboard(job.logTail.join("\n"), "Deployment log")}
+                      >
+                        <Copy className="h-3 w-3" aria-hidden /> Copy
+                      </Button>
+                    </div>
+                    <pre
+                      ref={logRef}
+                      className={cn(
+                        "max-h-64 overflow-y-auto whitespace-pre-wrap break-all rounded-2xl bg-[#0F2440] p-3.5 font-mono text-[11px] leading-relaxed text-[#BFE7FA]",
+                        SCROLL
+                      )}
+                      aria-label="Live deployment log tail"
+                    >
+                      {job.logTail?.length ? job.logTail.join("\n") : "Waiting for runner output…"}
+                    </pre>
+                  </div>
+                </div>
+              </>
+            ) : null}
+
+            {/* Terminal result — until acknowledged. */}
+            {terminalResult}
+
+            {/* Update review (idle states). */}
+            {!jobActive && !terminalResult ? (
+              checkError && !check ? (
+                <ErrorBanner message={checkError} onRetry={() => void runCheck()} />
+              ) : !check ? (
+                <div className="h-24 animate-pulse rounded-2xl bg-[#F0F6FA]" />
+              ) : check.degraded ? (
+                <NoteBanner tone="amber" icon={<AlertTriangle className="h-8 w-8 text-[#F59E0B]" aria-hidden />} title="Update check unavailable">
+                  <p>
+                    Repository {check.repo.owner}/{check.repo.name} · branch {check.repo.branch} · last checked{" "}
+                    {relativeAge(check.lastCheckAt, now)} —{" "}
+                    {(check.degradedReason ?? "GitHub comparison failed").replace(/\.$/, "")}. No update will be offered
+                    while the check cannot complete reliably.
+                  </p>
+                </NoteBanner>
+              ) : !check.updateAvailable ? (
+                <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#E3F9EE] to-[#E9FBF5] p-4 sm:p-5">
+                  <div
+                    aria-hidden
+                    className="pointer-events-none absolute inset-0 rounded-2xl opacity-50"
+                    style={{
+                      backgroundImage:
+                        "repeating-linear-gradient(115deg, rgba(255,255,255,0.55) 0 14px, transparent 14px 34px)",
+                    }}
+                  />
+                  <div className="relative flex items-start gap-3.5">
+                    <BigCheck />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[15.5px] font-bold text-[#10234F]">You are up to date</p>
+                      <p className="mt-1 text-[12.5px] leading-relaxed text-[#41556F]">
+                        Repository {check.repo.owner}/{check.repo.name} · branch {check.repo.branch} · last checked{" "}
+                        {relativeAge(check.lastCheckAt, now)}.
+                      </p>
+                      <p className="mt-0.5 text-[12.5px] leading-relaxed text-[#41556F]">
+                        Production is running{" "}
+                        <span className="font-mono font-semibold text-[#0D9488]">{check.runningShortSha}</span> — the latest
+                        commit on {check.repo.branch}
+                        {check.commitsBehind > 0
+                          ? ` (the branch is ${check.commitsBehind} commit(s) BEHIND the running build — history rewrite? investigate before deploying)`
+                          : ""}
+                        .
+                      </p>
+                    </div>
                   </div>
                 </div>
               ) : (
-                <>
-                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">
-                    {kpiCards.map((c) => (
-                      <HudCard key={c.label} label={c.label} value={c.value} tone={c.tone as "green"} lines={c.lines} />
-                    ))}
-                  </div>
-
-                  {/* Deployment Headroom — moved from the retired Infrastructure
-                      view (2026-12-10 revamp): live pausable-service inventory
-                      + the master pause/resume (dev + chat + scheduler; the
-                      app on :3000 is never pausable: it is the product). */}
-                  <HudPanel
-                    label="Deployment Headroom"
-                    actions={
-                      canDeploy ? (
-                        <div className="flex flex-wrap gap-2">
-                          {anyPausableRunning ? (
-                            <HudButton size="sm" onClick={() => setPauseTarget("all")}>
-                              <PauseCircle className="h-3 w-3" aria-hidden /> Pause all pausable
-                            </HudButton>
-                          ) : null}
-                          {anyHeld ? (
-                            <HudButton size="sm" onClick={() => setResumeTarget("all")} disabled={resumingId === "all"}>
-                              {resumingId === "all" ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> : <Play className="h-3 w-3" aria-hidden />}
-                              Resume all paused
-                            </HudButton>
-                          ) : null}
-                        </div>
-                      ) : null
-                    }
+                <div className="space-y-4">
+                  <NoteBanner
+                    tone="blue"
+                    icon={<ArrowDownToLine className="h-8 w-8 text-[#2388D8]" aria-hidden />}
+                    title={`Update available — ${pendingCount} commit${pendingCount === 1 ? "" : "s"} ahead`}
                   >
-                    <div className="space-y-3">
-                      {memory ? (
-                        <div>
-                          {/* free-memory bar with the ~2.6 GB build-peak marker */}
-                          <div className="relative h-3.5 border border-[#1b4a66] bg-[#0b1d2f]">
-                            <div
-                              className="absolute inset-y-0 left-0 bg-[linear-gradient(90deg,#1d7ab0,#3fc6f0)]"
-                              style={{ width: `${Math.min(100, roomPct)}%` }}
-                            />
-                            {[25, 50, 75].map((p) => (
-                              <span key={p} aria-hidden className="absolute inset-y-0 w-px bg-[#0a1b2e]/80" style={{ left: `${p}%` }} />
-                            ))}
-                            <span
-                              aria-hidden
-                              className="absolute -inset-y-1 w-0.5 bg-[#f5a623] shadow-[0_0_8px_rgba(245,166,35,0.8)]"
-                              style={{ left: `${Math.min(100, (2600 / memory.totalMb) * 100)}%` }}
-                              title="Release-build peak (~2.6 GB)"
-                            />
-                          </div>
-                          <div className={`${F_HUD} mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[10px] tracking-[0.08em] text-[#7a99ad]`}>
-                            <span>
-                              <span className="font-semibold text-[#8fdcff]">{fmtGB(memory.availableMb)} FREE</span> OF{" "}
-                              {fmtGB(memory.totalMb)}
-                            </span>
-                            <span className="flex items-center gap-1.5">
-                              <span aria-hidden className="inline-block h-2.5 w-0.5 bg-[#f5a623]" /> BUILD PEAK ≈2.6 GB
-                            </span>
-                          </div>
-                        </div>
-                      ) : null}
-                      <p className={`${F_HUD} text-[11px] leading-relaxed text-[#8fb0c5]`}>
-                        {memory ? <>Release builds need ~2.6 GB at peak. </> : null}
-                        {pausable.length > 0 ? (
-                          <>
-                            Pausable now: {pausableSummary}.
-                            {anyPausableRunning
-                              ? ` Pausing everything frees ≈${fmtMB(totalPausableMb)} — services resume automatically when a deployment outcome is noted.`
-                              : ""}
-                          </>
-                        ) : null}
-                      </p>
-                    </div>
-                  </HudPanel>
-
-                  {/* per-service controls — the stop/pause/resume buttons from
-                      the retired Infrastructure board, one compact card per
-                      pausable service (telemetry lives in the KPI row and
-                      the Metrics view) */}
-                  <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
-                    <DevControlCard
-                      statusLabel={dev ? SERVICE_STATUS_LABEL[dev.status] : "Unknown"}
-                      hold={devHold}
-                      devOnline={devOnline}
-                      canDeploy={canDeploy}
-                      now={now}
-                      stopping={stopping}
-                      resuming={resuming}
-                      onStopClick={() => setStopOpen(true)}
-                      onResumeClick={() => setResumeOpen(true)}
-                    />
-                    <AuxControlCard
-                      title="Chat Hub Server"
-                      name="Chat Hub"
-                      port={3003}
-                      statusLabel={chat ? SERVICE_STATUS_LABEL[chat.status] : "Unknown"}
-                      hold={auxHolds?.chat ?? null}
-                      running={chatOnline}
-                      rssMb={chatRssMb}
-                      impact="chat goes offline for buyers & sellers while paused and returns automatically after the deployment."
-                      canDeploy={canDeploy}
-                      now={now}
-                      resuming={resumingId === "chat"}
-                      onPauseClick={() => setPauseTarget("chat")}
-                      onResumeClick={() => setResumeTarget("chat")}
-                    />
-                    <AuxControlCard
-                      title="Scheduler · Cron Rail"
-                      name="Scheduler"
-                      port={3005}
-                      statusLabel={scheduler ? SERVICE_STATUS_LABEL[scheduler.status] : "Unknown"}
-                      hold={auxHolds?.scheduler ?? null}
-                      running={schedulerOnline}
-                      rssMb={schedRssMb}
-                      impact="cron ticks (expiry sweeps, refunds, webhook retries) pause while held and catch up after resume."
-                      canDeploy={canDeploy}
-                      now={now}
-                      resuming={resumingId === "scheduler"}
-                      onPauseClick={() => setPauseTarget("scheduler")}
-                      onResumeClick={() => setResumeTarget("scheduler")}
-                    />
-                  </div>
-                </>
-              )}
-
-              {/* middle band: application updates status (the deployments
-                  workflow) | deployment history */}
-              <div className="grid items-start gap-3 lg:grid-cols-[1.15fr_1fr]">
-                <HudPanel
-                  label="Application Updates Status"
-                  actions={
-                    <HudButton size="sm" onClick={() => void runCheck()} disabled={checking}>
-                      <RefreshCw className={checking ? "h-3 w-3 animate-spin" : "h-3 w-3"} aria-hidden />
-                      {checking ? "Checking…" : "Check"}
-                    </HudButton>
-                  }
-                >
-                  <div className="space-y-3">
-                    {/* live deployment progress (from the retired Deployments
-                        view) — 9-stage stepper + terminal log */}
-                    {jobActive && job ? (
-                      <div className="space-y-3 border border-[#3fc6f0]/45 bg-[#0c2338]/60 p-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <p className={`${F_HUD} flex items-center gap-1.5 text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[#a8e2fa]`}>
-                            <Rocket className="h-3.5 w-3.5" aria-hidden /> Deployment in progress
-                          </p>
-                          <div className="flex flex-wrap gap-2">
-                            <HudBadge tone="cyan">{job.status.replace(/_/g, " ")}</HudBadge>
-                            {job.safeMode ? <HudBadge tone="amber">safe-mode drill</HudBadge> : null}
-                          </div>
-                        </div>
-                        <p className={`${F_HUD} text-[11.5px] leading-relaxed text-[#8fb0c5]`}>
-                          Installing approved commit <span className="font-mono text-[#8fdcff]">{job.targetShortSha}</span> — started{" "}
-                          {job.startedAt ? fmtDT(job.startedAt) : "—"}. Production services may briefly become unavailable while
-                          they restart.
-                        </p>
-                        <div className="grid gap-4 lg:grid-cols-2">
-                          <StageList stages={job.stages} />
-                          <div className="space-y-2">
-                            <div className="flex items-center justify-between gap-2">
-                              <p className={`${F_HUD} flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#9fc3d8]`}>
-                                <Terminal className="h-3.5 w-3.5" aria-hidden /> Deployment log
-                              </p>
-                              <HudButton
-                                size="sm"
-                                variant="ghost"
-                                disabled={!job.logTail?.length}
-                                onClick={() => void copyToClipboard(job.logTail.join("\n"), "Deployment log")}
-                              >
-                                <Copy className="h-3 w-3" aria-hidden /> Copy log
-                              </HudButton>
-                            </div>
-                            <pre
-                              ref={logRef}
-                              className="max-h-72 overflow-y-auto whitespace-pre-wrap break-all rounded-[3px] border border-[#123a54] bg-[#04101c] p-3 font-mono text-[11px] leading-relaxed text-[#bfe7fa] [scrollbar-width:thin] [scrollbar-color:rgba(63,198,240,0.4)_transparent]"
-                              aria-label="Live deployment log tail"
-                            >
-                              {job.logTail?.length ? job.logTail.join("\n") : "Waiting for runner output…"}
-                            </pre>
-                          </div>
-                        </div>
-                      </div>
-                    ) : null}
-
-                    {/* terminal result — until acknowledged (from the retired
-                        Deployments view) */}
-                    {terminalResult}
-
-                    {/* update review — check status, pending changelog, and the
-                        deploy action (from the retired Deployments view) */}
-                    {checkError && !check ? (
-                      <HudError message={checkError} onRetry={() => void runCheck()} />
-                    ) : !check ? (
-                      <div className="h-16 animate-pulse border border-[#1b4a66]/50 bg-[#123049]/50" />
-                    ) : check.degraded ? (
-                      <HudNote tone="amber" icon={<AlertTriangle className="h-3 w-3 shrink-0" aria-hidden />} title="Update check unavailable">
-                        <p>
-                          Repository {check.repo.owner}/{check.repo.name} · branch {check.repo.branch} · last checked{" "}
-                          {relativeAge(check.lastCheckAt, now)} — {check.degradedReason ?? "GitHub comparison failed."} No update
-                          will be offered while the check cannot complete reliably.
-                        </p>
-                      </HudNote>
-                    ) : !check.updateAvailable ? (
-                      <HudNote tone="green" icon={<ShieldCheck className="h-3 w-3 shrink-0" aria-hidden />} title="You are up to date">
-                        <p>
-                          Repository {check.repo.owner}/{check.repo.name} · branch {check.repo.branch} · last checked{" "}
-                          {relativeAge(check.lastCheckAt, now)}. Production is running{" "}
-                          <span className="font-mono text-[#a9f2c1]">{check.runningShortSha}</span> — the latest commit on{" "}
-                          {check.repo.branch}
-                          {check.commitsBehind > 0
-                            ? ` (the branch is ${check.commitsBehind} commit(s) BEHIND the running build — history rewrite? investigate before deploying)`
-                            : ""}
-                          .
-                        </p>
-                      </HudNote>
-                    ) : (
-                      <div className="space-y-3">
-                        <div className="grid gap-2 text-[11px] sm:grid-cols-2 xl:grid-cols-4">
-                          <div className="border border-[#1b4a66]/70 bg-[#0c1f33]/60 p-2.5">
-                            <p className="text-[#7a99ad]">Installed version</p>
-                            <p className="mt-0.5 font-mono text-[#8fdcff]">{check.runningShortSha ?? "unknown"}</p>
-                          </div>
-                          <div className="border border-[#1b4a66]/70 bg-[#0c1f33]/60 p-2.5">
-                            <p className="text-[#7a99ad]">Latest available</p>
-                            <p className="mt-0.5 font-mono text-[#8fdcff]">{check.latestShortSha}</p>
-                          </div>
-                          <div className="border border-[#1b4a66]/70 bg-[#0c1f33]/60 p-2.5">
-                            <p className="text-[#7a99ad]">Commits ahead</p>
-                            <p className="mt-0.5 font-semibold text-[#a9f2c1]">{pendingCount}</p>
-                          </div>
-                          <div className="border border-[#1b4a66]/70 bg-[#0c1f33]/60 p-2.5">
-                            <p className="text-[#7a99ad]">Branch</p>
-                            <p className="mt-0.5 font-mono text-[#8fdcff]">{check.repo.branch}</p>
-                          </div>
-                        </div>
-                        <div>
-                          <p className={`${F_HUD} mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#9fc3d8]`}>
-                            <Package className="h-3.5 w-3.5" aria-hidden /> Pending changes ({check.commits.length} shown, newest first)
-                          </p>
-                          <div className="max-h-96 space-y-2 overflow-y-auto pr-1 [scrollbar-width:thin] [scrollbar-color:rgba(63,198,240,0.4)_transparent]">
-                            {check.commits.map((c) => (
-                              <CommitRow key={c.sha} commit={c} />
-                            ))}
-                          </div>
-                        </div>
-                        {canDeploy ? (
-                          <div className="space-y-2.5">
-                            <div className="flex flex-wrap items-center gap-3">
-                              <HudButton variant="primary" onClick={() => setConfirmOpen(true)} disabled={jobActive || !reviewedSha}>
-                                <Rocket className="h-3.5 w-3.5" aria-hidden /> Deploy Update &amp; Restart Services
-                              </HudButton>
-                              <p className={`${F_HUD} text-[10.5px] text-[#7a99ad]`}>
-                                Deploys exactly <span className="font-mono text-[#8fdcff]">{reviewedSha?.slice(0, 7)}</span> — the
-                                version you reviewed above.
-                              </p>
-                            </div>
-                            {memoryHint}
-                          </div>
-                        ) : (
-                          <HudNote tone="cyan" icon={<ShieldAlert className="h-3 w-3 shrink-0" aria-hidden />}>
-                            Reviewing updates is available to all administrators. Deploying requires the{" "}
-                            <span className="font-mono">system.update</span> capability (superadmin / operations).
-                          </HudNote>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </HudPanel>
-
-                <HudPanel
-                  label="Deployment History"
-                  bodyClassName="p-3.5"
-                  actions={history?.entries.length ? <HudBadge tone="dim">{history.entries.length} recorded</HudBadge> : null}
-                >
-                  {history && history.entries.length > 0 ? (
-                    <HistoryTable entries={history.entries} />
-                  ) : (
-                    <div className="flex h-full min-h-[180px] items-center justify-center border border-dashed border-[#2a6488]/60 bg-[#0c1f33]/40 px-3.5 py-8 text-center">
-                      <div>
-                        <p className={`${F_HUD} text-[11.5px] text-[#8fb0c5]`}>
-                          No deployments recorded yet — the first deploy will be listed here.
-                        </p>
-                        <p className={`${F_HUD} mt-1 text-[10px] tracking-[0.1em] text-[#5c7d94]`}>
-                          ENVIRONMENT · COMMIT / REVISION · STATUS / TIMESTAMP
+                    Repository {check.repo.owner}/{check.repo.name} · branch {check.repo.branch} · last checked{" "}
+                    {relativeAge(check.lastCheckAt, now)}. Installed {check.runningShortSha ?? "unknown"} → latest{" "}
+                    {check.latestShortSha}.
+                  </NoteBanner>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    {[
+                      { label: "Installed version", value: check.runningShortSha ?? "unknown", mono: true },
+                      { label: "Latest available", value: check.latestShortSha ?? "—", mono: true },
+                      { label: "Commits ahead", value: String(pendingCount) },
+                      { label: "Branch", value: check.repo.branch, mono: true },
+                    ].map((s) => (
+                      <div key={s.label} className="rounded-xl border border-[#E6EDF4] bg-white px-3 py-2.5">
+                        <p className="text-[10.5px] font-bold uppercase tracking-wide text-[#8A94A6]">{s.label}</p>
+                        <p className={cn("mt-0.5 truncate text-[13px] font-bold text-[#10234F]", s.mono && "font-mono")}>
+                          {s.value}
                         </p>
                       </div>
-                    </div>
-                  )}
-                </HudPanel>
-              </div>
-
-              {/* commit changed list */}
-              <HudPanel
-                label="Commit Changed List"
-                actions={
-                  check?.updateAvailable ? (
-                    <span className={`${F_HUD} text-[10px] tracking-[0.12em] text-[#7a99ad]`}>
-                      {check.commits.length} PENDING · NEWEST FIRST
-                    </span>
-                  ) : null
-                }
-              >
-                {check?.updateAvailable && check.commits.length > 0 ? (
-                  <div className="grid gap-2.5 sm:grid-cols-3">
-                    {check.commits.slice(0, 3).map((c) => (
-                      <CommitCard key={c.sha} commit={c} />
                     ))}
                   </div>
-                ) : (
-                  <div className="border border-dashed border-[#2a6488]/60 bg-[#0c1f33]/40 px-3.5 py-5 text-center">
-                    <p className={`${F_HUD} text-[11.5px] text-[#8fb0c5]`}>
-                      {check?.degraded
-                        ? "Pending changes are unavailable while the update check is degraded."
-                        : `No pending changes — production (${check?.runningShortSha ?? "—"}) is the newest commit on ${check?.repo.branch ?? "main"}.`}
+                  <div>
+                    <p className="mb-2 flex items-center gap-1.5 text-[12px] font-bold uppercase tracking-wide text-[#5A6B84]">
+                      <Package className="h-3.5 w-3.5" aria-hidden /> Pending changes ({check.commits.length} shown, newest
+                      first)
                     </p>
-                    <p className={`${F_HUD} mt-1 text-[10px] tracking-[0.1em] text-[#5c7d94]`}>
-                      {check?.updateAvailable ? "FULL CHANGELOG: APPLICATION UPDATES STATUS ABOVE" : "NEW COMMITS APPEAR HERE AFTER A CHECK"}
-                    </p>
-                  </div>
-                )}
-              </HudPanel>
-            </div>
-          ) : null}
-
-          {/* -------------------------------------------- METRICS ANALYSIS */}
-          {tab === "metrics" ? (
-            <div className="space-y-3">
-              <HudPanel
-                label="Service Response · Live"
-                actions={<HudBadge tone="dim">15 s probe cadence · last {latency.length} samples</HudBadge>}
-              >
-                <HudChart
-                  series={chartSeries}
-                  xLabels={chartLabels}
-                  unit="ms"
-                  height={240}
-                  collectHint="Collecting live samples — each service's probe latency lands here every 15 seconds (gaps = offline)."
-                />
-              </HudPanel>
-
-              <div className="grid gap-3 lg:grid-cols-[1fr_1.2fr]">
-                <HudPanel label="Capacity Gauges">
-                  <div className="flex flex-col gap-4 py-1">
-                    <HudGauge label="MEM" value={memPct} color={HUD.teal} />
-                    <HudGauge label="NODES" value={nodesPct} color="#5fe08a" />
-                    <HudGauge label="ROOM" value={roomPct} color={HUD.orange} />
-                    <p className={`${F_HUD} border-t border-[#1a3350]/70 pt-3 text-[10.5px] leading-relaxed text-[#7a99ad]`}>
-                      MEM = resident share of total memory · NODES = services online · ROOM = memory available for the release build
-                      (peak ≈2.6 GB).
-                    </p>
-                  </div>
-                </HudPanel>
-
-                <HudPanel label="Probe Details">
-                  {services ? (
-                    <div className="space-y-2.5">
-                      {services.services.map((svc) => (
-                        <div key={svc.id} className="border-b border-[#1a3350]/60 pb-2.5 last:border-0 last:pb-0">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <p className={`${F_HUD} flex items-center gap-2 text-[12px] font-semibold text-[#eaf7ff]`}>
-                              <HudDot tone={dotTone(svc.status)} /> {svc.name}
-                            </p>
-                            <span className={`${F_HUD} text-[10px] tracking-[0.1em] text-[#7a99ad]`}>
-                              :{svc.port} · {svc.latencyMs != null ? `${svc.latencyMs} MS` : "NO ANSWER"} ·{" "}
-                              {svc.checkedAt ? fmtDT(svc.checkedAt) : "—"}
-                            </span>
-                          </div>
-                          <p className={`${F_HUD} mt-1 text-[10.5px] leading-snug text-[#8fb0c5]`}>{svc.detail}</p>
-                        </div>
+                    <div className={cn("max-h-72 space-y-2 overflow-y-auto pr-1", SCROLL)}>
+                      {check.commits.map((c) => (
+                        <CommitRow key={c.sha} commit={c} />
                       ))}
-                      {liveStats ? (
-                        <div className="flex flex-wrap gap-x-4 gap-y-1.5 border-t border-[#1a3350]/70 pt-2.5">
-                          <HudKV k="App RSS" v={`${Math.round(liveStats.rssMb)} MB`} />
-                          <HudKV k="Heap" v={`${Math.round(liveStats.heapUsedMb)} MB`} />
-                          <HudKV k="ELag p95" v={`${liveStats.eventLoopLagP95Ms?.toFixed?.(1) ?? "—"} MS`} />
-                          <HudKV k="Uptime" v={fmtUp(liveStats.uptimeSec)} />
-                        </div>
-                      ) : null}
+                    </div>
+                  </div>
+                  {canDeploy ? (
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => setConfirmOpen(true)}
+                          disabled={jobActive || !reviewedSha}
+                          className="flex h-11 items-center gap-2 rounded-full bg-gradient-to-r from-[#00BFAE] to-[#0EA5E9] px-6 text-[13.5px] font-bold text-white shadow-[0_6px_16px_rgba(0,191,174,0.35)] transition-all hover:shadow-[0_8px_20px_rgba(0,191,174,0.45)] disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          <Rocket className="h-4 w-4" aria-hidden /> Deploy Update &amp; Restart Services
+                        </button>
+                        <p className="text-[11.5px] text-[#8A94A6]">
+                          Deploys exactly <span className="font-mono font-semibold text-[#0D9488]">{reviewedSha?.slice(0, 7)}</span>{" "}
+                          — the version you reviewed above.
+                        </p>
+                      </div>
+                      {memoryHint}
                     </div>
                   ) : (
-                    <div className="h-32 animate-pulse border border-[#1b4a66]/50 bg-[#123049]/50" />
+                    <NoteBanner tone="blue" icon={<ShieldAlert className="h-8 w-8 text-[#2388D8]" aria-hidden />}>
+                      Reviewing updates is available to all administrators. Deploying requires the{" "}
+                      <span className="font-mono">system.update</span> capability (superadmin / operations).
+                    </NoteBanner>
                   )}
-                </HudPanel>
-              </div>
+                </div>
+              )
+            ) : null}
+          </div>
+        </SectionCard>
 
-              {memory ? (
-                <HudPanel label="Memory Headroom" actions={<GaugeIcon className="h-3.5 w-3.5 text-[#7a99ad]" aria-hidden />}>
-                  <div className="relative h-4 border border-[#1b4a66] bg-[#0b1d2f]">
-                    <div className="absolute inset-y-0 left-0 bg-[linear-gradient(90deg,#1d7ab0,#3fc6f0)]" style={{ width: `${Math.min(100, roomPct)}%` }} />
-                    <span
-                      aria-hidden
-                      className="absolute -inset-y-1 w-0.5 bg-[#f5a623] shadow-[0_0_8px_rgba(245,166,35,0.8)]"
-                      style={{ left: `${Math.min(100, (2600 / memory.totalMb) * 100)}%` }}
-                      title="Release-build peak (~2.6 GB)"
-                    />
-                  </div>
-                  <div className={`${F_HUD} mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[10.5px] tracking-[0.08em] text-[#7a99ad]`}>
-                    <span>
-                      <span className="font-semibold text-[#8fdcff]">{fmtGB(memory.availableMb)} FREE</span> · {fmtGB(memory.totalMb - memory.availableMb)} USED ·{" "}
-                      {fmtGB(memory.totalMb)} TOTAL
-                    </span>
-                    <span className="flex items-center gap-1.5">
-                      <span aria-hidden className="inline-block h-3 w-0.5 bg-[#f5a623]" /> BUILD PEAK ≈2.6 GB
-                      {memory.availableMb < 2600 ? <span className="font-semibold text-[#ffd28a]"> — BELOW PEAK, PAUSE SERVICES BEFORE DEPLOYING</span> : null}
-                    </span>
-                  </div>
-                </HudPanel>
+        {/* -------------------- DEPLOYMENT HISTORY -------------------- */}
+        <SectionCard
+          icon={HistoryIcon}
+          iconCls="text-[#3B82F6]"
+          title="Deployment History"
+          className="lg:row-span-2"
+          actions={
+            <Select
+              value={historyLimit >= 9999 ? "all" : String(historyLimit)}
+              onValueChange={(v) => setHistoryLimit(v === "all" ? 9999 : Number(v))}
+            >
+              <SelectTrigger
+                className="h-9 w-[150px] rounded-full border-[#E2E8F0] bg-white text-[12px] font-semibold text-[#10234F] shadow-[0_2px_6px_rgba(20,50,100,0.08)]"
+                aria-label="Number of records to display"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="6">Last 6 records</SelectItem>
+                <SelectItem value="10">Last 10 records</SelectItem>
+                <SelectItem value="25">Last 25 records</SelectItem>
+                <SelectItem value="all">All records</SelectItem>
+              </SelectContent>
+            </Select>
+          }
+        >
+          {history && history.entries.length > 0 ? (
+            <HistoryTable entries={history.entries} limit={historyLimit} onOpen={setDetailEntry} />
+          ) : (
+            <div className="flex h-full min-h-[200px] items-center justify-center rounded-2xl border border-dashed border-[#C9DCEA] bg-[#F7FAFD] px-4 py-10 text-center">
+              <div>
+                <p className="text-[12.5px] text-[#5A6B84]">No deployments recorded yet — the first deploy will be listed here.</p>
+                <p className="mt-1 text-[10.5px] font-semibold uppercase tracking-widest text-[#8A94A6]">
+                  Environment · Commit · Status · Timestamp
+                </p>
+              </div>
+            </div>
+          )}
+        </SectionCard>
+
+        {/* --------------------- DEPLOYMENT STATUS --------------------- */}
+        <SectionCard
+          icon={Package}
+          iconCls="text-[#10B981]"
+          title="Deployment Status"
+          actions={<ChevronRight className="h-4 w-4 text-[#8A94A6]" aria-hidden />}
+        >
+          {!services ? (
+            <div className="h-[104px] animate-pulse rounded-2xl bg-[#F0F6FA]" />
+          ) : productionHealthy && prodUnhealthy.length === 0 ? (
+            <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#E3F9EE] to-[#EAFBF4] p-5">
+              <WaveLine className="absolute right-6 top-1/2 hidden h-10 w-44 -translate-y-1/2 opacity-70 sm:block" />
+              <div className="relative flex items-center gap-3.5">
+                <BigCheck />
+                <div className="min-w-0">
+                  <p className="text-[16px] font-bold text-[#10234F]">All Systems Operational</p>
+                  <p className="mt-0.5 text-[12.5px] text-[#41556F]">Your platform is healthy and ready to serve.</p>
+                </div>
+                <span
+                  className="ml-auto flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#22C55E]"
+                  title="Verified healthy"
+                >
+                  <Check className="h-4 w-4 text-white" strokeWidth={3} aria-hidden />
+                </span>
+              </div>
+            </div>
+          ) : prodUnhealthy.length > 0 ? (
+            <NoteBanner
+              tone="red"
+              icon={<XCircle className="h-8 w-8 text-[#EF4444]" aria-hidden />}
+              title="Attention needed — a production service is unhealthy"
+              action={
+                <a
+                  href="#nmf-services"
+                  className="flex h-9 items-center gap-1.5 rounded-full border border-[#F5C6C6] bg-white px-4 text-[12px] font-semibold text-[#7A2E2E] hover:bg-red-50"
+                >
+                  View service details <ChevronRight className="h-3.5 w-3.5" aria-hidden />
+                </a>
+              }
+            >
+              <p>
+                Affected: <span className="font-bold text-[#10234F]">{prodUnhealthy.map((s) => s.name).join(", ")}</span>.
+              </p>
+              <ul className="mt-1.5 space-y-1">
+                {prodUnhealthy.map((s) => (
+                  <li key={s.id} className="rounded-lg bg-white/70 px-3 py-1.5 text-[12px] text-[#5A6B84]">
+                    <span className="font-semibold text-[#10234F]">{s.name}</span> · port {s.port} — {s.detail}
+                  </li>
+                ))}
+              </ul>
+            </NoteBanner>
+          ) : (
+            <NoteBanner
+              tone="amber"
+              icon={<Pause className="h-8 w-8 text-[#F59E0B]" aria-hidden />}
+              title="Production paused — update preparation"
+              action={
+                <a
+                  href="#nmf-services"
+                  className="flex h-9 items-center gap-1.5 rounded-full border border-[#F3D9A4] bg-white px-4 text-[12px] font-semibold text-[#9A6A15] hover:bg-amber-50"
+                >
+                  View service details <ChevronRight className="h-3.5 w-3.5" aria-hidden />
+                </a>
+              }
+            >
+              Auxiliary services are deliberately paused for deployment headroom — they resume automatically when the
+              deployment outcome is noted. The app on :3000 keeps serving.
+            </NoteBanner>
+          )}
+        </SectionCard>
+      </div>
+
+      {/* ========================= DEPLOYMENT LOG ========================= */}
+      {/* MFA-gated: the SERVER refuses to serve log lines without a live
+          unlock grant (POST /api/admin/updates/logs/unlock). */}
+      {logUnlocked ? (
+        <section className={cn(CARD, "p-4 sm:p-5")}>
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <LockOpen className="h-5 w-5 shrink-0 text-[#0D9488]" aria-hidden />
+              <h2 className="truncate text-[17px] font-extrabold tracking-tight text-[#10234F]">Deployment Log</h2>
+              {logCountdownMs != null && logCountdownMs > 0 ? (
+                <span className="rounded-full bg-[#DDFBF4] px-2.5 py-1 text-[11px] font-bold text-[#0D9488]">
+                  Locks in {fmtCountdown(logCountdownMs)}
+                </span>
               ) : null}
             </div>
-          ) : null}
-        </div>
-      </HudConsole>
+            <div className="flex flex-wrap items-center gap-2">
+              <Select
+                value={logJobId}
+                onValueChange={(v) => {
+                  setLogJobId(v);
+                  void fetchLogs(v);
+                }}
+              >
+                <SelectTrigger
+                  className="h-9 w-[190px] rounded-full border-[#E2E8F0] bg-white text-[12px] font-semibold text-[#10234F] shadow-[0_2px_6px_rgba(20,50,100,0.08)]"
+                  aria-label="Deployment to inspect"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="latest">Latest deployment</SelectItem>
+                  {job && !history?.entries.some((h) => h.jobId === job.jobId) ? (
+                    <SelectItem value={job.jobId}>
+                      Active · {job.targetShortSha}
+                    </SelectItem>
+                  ) : null}
+                  {history?.entries.map((h) => (
+                    <SelectItem key={h.jobId} value={h.jobId}>
+                      {h.targetShortSha} · {historyStatus(h.status).label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" aria-hidden />
+                <Input
+                  value={logSearch}
+                  onChange={(e) => setLogSearch(e.target.value)}
+                  placeholder="Search log lines…"
+                  className="h-9 w-[170px] rounded-full pl-9 text-[12px]"
+                  aria-label="Search deployment log lines"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => setLogErrorsOnly((v) => !v)}
+                className={cn(
+                  "flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-[11.5px] font-semibold transition-colors",
+                  logErrorsOnly
+                    ? "border-[#F5C6C6] bg-[#FDEBEB] text-[#7A2E2E]"
+                    : "border-[#E2E8F0] bg-white text-[#5A6B84] hover:bg-[#F7FAFD]"
+                )}
+                aria-pressed={logErrorsOnly}
+              >
+                <AlertTriangle className="h-3.5 w-3.5" aria-hidden />
+                Errors only
+              </button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-9 rounded-full border-[#DCEAF3] bg-white px-3.5 text-[11.5px] text-[#5A6B84] hover:bg-[#F7FAFD]"
+                disabled={!logData?.lines?.length}
+                onClick={() => void copyToClipboard((logData?.lines ?? []).join("\n"), "Deployment log")}
+              >
+                <Copy className="h-3.5 w-3.5" aria-hidden /> Copy
+              </Button>
+              <button
+                type="button"
+                onClick={() => void fetchLogs(logJobId)}
+                disabled={logLoading}
+                className="flex h-9 items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-3.5 text-[11.5px] font-semibold text-[#5A6B84] transition-colors hover:bg-[#F7FAFD] disabled:opacity-50"
+              >
+                <RefreshCw className={cn("h-3.5 w-3.5", logLoading && "animate-spin")} aria-hidden /> Refresh
+              </button>
+              <button
+                type="button"
+                onClick={() => void lockLog()}
+                className="flex h-9 items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-3.5 text-[11.5px] font-semibold text-[#5A6B84] transition-colors hover:bg-[#F7FAFD]"
+              >
+                <LockKeyhole className="h-3.5 w-3.5" aria-hidden /> Lock
+              </button>
+            </div>
+          </div>
 
-      {/* D. Deployment confirmation (task §2-D): the admin consents to an
-          EXACT plan — reviewed SHA pinned, services listed, downtime window,
-          rollback promise, and the safe-mode posture spelled out. */}
+          <div className="mt-4">
+            {logLoading && !logData ? (
+              <div className="h-48 animate-pulse rounded-2xl bg-[#F0F6FA]" />
+            ) : logData && logData.lines.length > 0 ? (
+              <>
+                <pre
+                  className={cn(
+                    "max-h-80 overflow-y-auto whitespace-pre-wrap break-all rounded-2xl bg-[#0F2440] p-4 font-mono text-[11.5px] leading-relaxed text-[#BFE7FA]",
+                    SCROLL
+                  )}
+                  aria-label="Sanitized deployment log"
+                >
+                  {filteredLogLines.length > 0 ? filteredLogLines.join("\n") : "No lines match the current filter."}
+                </pre>
+                <p className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#8A94A6]">
+                  <span>
+                    Job <span className="font-mono">{logData.jobId}</span> · {filteredLogLines.length}/{logData.lines.length} lines
+                  </span>
+                  {logData.truncated ? <span>Log truncated — newest 1000 lines shown.</span> : null}
+                </p>
+              </>
+            ) : (
+              <div className="flex h-48 items-center justify-center rounded-2xl border border-dashed border-[#C9DCEA] bg-[#F7FAFD] px-4 text-center">
+                <p className="text-[12.5px] text-[#5A6B84]">
+                  No deployment log for this job yet — run a deployment to populate this section.
+                </p>
+              </div>
+            )}
+          </div>
+        </section>
+      ) : (
+        <section className="relative overflow-hidden rounded-[20px] border border-[#E2EEF5] bg-gradient-to-r from-[#E6F6FB] via-[#D3ECF7] to-[#BFE4F2] p-5 sm:p-7">
+          {/* decorative translucent waves */}
+          <svg
+            aria-hidden
+            className="pointer-events-none absolute inset-0 h-full w-full"
+            preserveAspectRatio="none"
+            viewBox="0 0 800 200"
+            focusable="false"
+          >
+            <path d="M0 130 C 150 90, 300 170, 450 120 S 750 70, 800 110 V 200 H 0 Z" fill="rgba(255,255,255,0.30)" />
+            <path d="M0 160 C 180 120, 360 190, 540 140 S 780 100, 800 140 V 200 H 0 Z" fill="rgba(255,255,255,0.22)" />
+            <circle cx="700" cy="36" r="90" fill="rgba(255,255,255,0.18)" />
+            <circle cx="90" cy="180" r="70" fill="rgba(255,255,255,0.14)" />
+          </svg>
+          <div className="relative flex flex-wrap items-center justify-between gap-5">
+            <div className="flex min-w-0 items-center gap-4">
+              <div className="relative shrink-0">
+                <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white/75 shadow-[0_2px_10px_rgba(20,50,100,0.10)] backdrop-blur">
+                  <FileText className="h-7 w-7 text-[#2388D8]" aria-hidden />
+                </div>
+                <span className="absolute -bottom-1.5 -right-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-[#00BFAE] shadow">
+                  <Clock className="h-3.5 w-3.5 text-white" aria-hidden />
+                </span>
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-[18px] font-extrabold tracking-tight text-[#10234F]">Deployment Log</h2>
+                <p className="mt-0.5 text-[13px] text-[#5A6B84]">
+                  View detailed deployment events, logs and system activities.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-col items-start gap-2 sm:items-end">
+              <p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[#10234F]">
+                <ShieldCheck className="h-4 w-4 text-[#2388D8]" aria-hidden /> Admin MFA Required
+              </p>
+              <button
+                type="button"
+                onClick={() => setUnlockOpen(true)}
+                className="flex h-10 items-center gap-2 rounded-full bg-white pl-5 pr-4 text-[13px] font-bold text-[#10234F] shadow-[0_2px_8px_rgba(20,50,100,0.12)] transition-shadow hover:shadow-[0_4px_12px_rgba(20,50,100,0.18)]"
+              >
+                Unlock with MFA
+                <ArrowRight className="h-4 w-4 text-[#2388D8]" aria-hidden />
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* ============================ DIALOGS ============================ */}
+
+      {/* Deploy confirmation — exact reviewed SHA, services, downtime, rollback. */}
       <ConfirmDialog
         open={confirmOpen}
         onOpenChange={(o) => !deploying && setConfirmOpen(o)}
@@ -1829,25 +2286,23 @@ export function UpdateCenterView() {
         </div>
         <p className="flex items-start gap-2 rounded-lg border bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground">
           <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-          If health checks fail after the switch, the previous release is restored automatically and re-verified — you will see the
-          result either way.
+          If health checks fail after the switch, the previous release is restored automatically and re-verified — you will see
+          the result either way.
         </p>
         {check?.safeMode ? (
-          <p className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2.5 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
+          <p className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2.5 text-xs text-amber-800">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-            SAFE-MODE DRILL: the release is built for real, but activation and service restarts are simulated — the currently running
-            services are not touched.
+            SAFE-MODE DRILL: the release is built for real, but activation and service restarts are simulated — the currently
+            running services are not touched.
           </p>
         ) : null}
       </ConfirmDialog>
 
-      {/* Stop dev server — the reason is REQUIRED and recorded with the hold;
-          the supervisor will not restart :3002 until a deployment outcome is
-          noted (or this is resumed manually). */}
+      {/* Stop dev server — reason REQUIRED and recorded with the hold. */}
       <ConfirmDialog
         open={stopOpen}
         onOpenChange={(o) => !stopping && setStopOpen(o)}
-        title="Stop the development server?"
+        title="Turn OFF the development server?"
         description="It is stopped forcibly (SIGTERM, then SIGKILL) and the supervisor will NOT restart it until a deployment's outcome is noted — or you resume it. This frees ~1 GB of memory for the release build."
         confirmLabel={stopping ? "Stopping…" : "Stop dev server"}
         destructive
@@ -1868,7 +2323,10 @@ export function UpdateCenterView() {
             placeholder="Why is the dev server being stopped?"
             aria-describedby="dev-stop-reason-hint"
           />
-          <p id="dev-stop-reason-hint" className={`text-[11px] ${stopReason.trim().length < 8 ? "text-red-600 dark:text-red-400" : "text-muted-foreground"}`}>
+          <p
+            id="dev-stop-reason-hint"
+            className={`text-[11px] ${stopReason.trim().length < 8 ? "text-red-600 dark:text-red-400" : "text-muted-foreground"}`}
+          >
             {stopReason.trim().length < 8
               ? "Provide a reason of at least 8 characters — the system acknowledges why the dev server was stopped."
               : `${stopReason.trim().length}/500 characters`}
@@ -1876,21 +2334,18 @@ export function UpdateCenterView() {
         </div>
       </ConfirmDialog>
 
-      {/* Resume dev server — releases the hold; the supervisor restarts :3002. */}
+      {/* Resume dev server — releases the hold; supervisor restarts :3002. */}
       <ConfirmDialog
         open={resumeOpen}
         onOpenChange={(o) => !resuming && setResumeOpen(o)}
-        title="Resume the development server?"
+        title="Turn ON the development server?"
         description="This releases the hold. The supervisor restarts the dev server on :3002 within ~10–30 seconds (including warmup). Note: if a deployment is still running, restarting now reduces its build headroom."
         confirmLabel={resuming ? "Releasing…" : "Release hold & restart"}
         loading={resuming}
         onConfirm={() => void resumeDevServer()}
       />
 
-      {/* Pause pausable services (chat / scheduler / “all” incl. the dev
-          server) — the reason is REQUIRED and recorded with the holds; every
-          heal path refuses to restart them until a deployment outcome is
-          noted (or they are resumed manually). */}
+      {/* Pause pausable services — reason REQUIRED, recorded with the holds. */}
       <ConfirmDialog
         open={pauseTarget != null}
         onOpenChange={(o) => {
@@ -1899,9 +2354,9 @@ export function UpdateCenterView() {
         title={
           pauseTarget === "all"
             ? "Pause all pausable services?"
-            : `Pause the ${pauseTarget === "chat" ? "chat hub" : "scheduler"} for the deployment?`
+            : `Turn OFF the ${pauseTarget === "chat" ? "chat hub" : "scheduler"}?`
         }
-        description="They are stopped forcibly (SIGTERM, then SIGKILL) with a hold that every heal path honors — nothing restarts them until a deployment's outcome is noted, or you resume manually. This frees memory headroom for the release build."
+        description="They are stopped forcibly (SIGTERM, then SIGKILL) with a hold that every heal path honors — nothing restarts them until a deployment's outcome is noted, or you resume manually. This frees memory headroom for the release build. The Production App Server is never paused."
         confirmLabel={pausing ? "Pausing…" : "Pause services"}
         destructive
         loading={pausing}
@@ -1927,8 +2382,8 @@ export function UpdateCenterView() {
               </p>
             ) : (
               <p>
-                Cron ticks (expiry sweeps, refunds, webhook retries) pause while held and catch up after resume
-                (~30 MB freed).
+                Cron ticks (expiry sweeps, refunds, webhook retries) pause while held and catch up after resume (~30 MB
+                freed).
               </p>
             )}
           </div>
@@ -1955,6 +2410,13 @@ export function UpdateCenterView() {
                 : `${pauseReason.trim().length}/500 characters`}
             </p>
           </div>
+          {viaDevServer && pauseTarget === "all" ? (
+            <p className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2.5 text-xs text-amber-800">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+              You are viewing this console through the dev server (:3002) — this page will go offline while it is paused and
+              return when the services resume. The production app (:3000) keeps serving customers throughout.
+            </p>
+          ) : null}
         </div>
       </ConfirmDialog>
 
@@ -1967,7 +2429,7 @@ export function UpdateCenterView() {
         title={
           resumeTarget === "all"
             ? "Resume all paused services?"
-            : `Resume the ${resumeTarget === "chat" ? "chat hub" : "scheduler"}?`
+            : `Turn ON the ${resumeTarget === "chat" ? "chat hub" : "scheduler"}?`
         }
         description="This releases the hold(s) and starts the services immediately — the chat hub and scheduler come back within seconds; the dev server takes ~10–30 seconds (including warmup). If a deployment is still running, restarting now reduces its build headroom."
         confirmLabel={resumingId ? "Resuming…" : "Release hold & restart"}
@@ -1976,6 +2438,128 @@ export function UpdateCenterView() {
           if (resumeTarget) void resumeServices(resumeTarget);
         }}
       />
+
+      {/* Deployment history — record detail. */}
+      <Dialog open={!!detailEntry} onOpenChange={(o) => !o && setDetailEntry(null)}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Deployment details</DialogTitle>
+            <DialogDescription>
+              Recorded deployment {detailEntry?.targetShortSha} — click a history row anytime to reopen this view.
+            </DialogDescription>
+          </DialogHeader>
+          {detailEntry ? (
+            <div className="grid grid-cols-1 gap-2.5 text-[12.5px] sm:grid-cols-2">
+              {[
+                { label: "Environment", value: `Production${detailEntry.safeMode ? " (drill)" : ""}` },
+                { label: "Duration", value: fmtDuration(detailEntry.durationMs) },
+                { label: "Started", value: fmtDT(detailEntry.startedAt) },
+                { label: "Completed", value: fmtDT(detailEntry.completedAt) },
+                { label: "Target commit", value: detailEntry.targetSha, mono: true },
+                { label: "Previous commit", value: detailEntry.previousSha ?? "—", mono: true },
+                { label: "Installed commit", value: detailEntry.installedSha ?? "—", mono: true },
+                { label: "Commits included", value: String(detailEntry.commitCount) },
+                { label: "Rollback", value: detailEntry.rollbackStatus + (detailEntry.restoredSha ? ` → ${detailEntry.restoredSha.slice(0, 7)}` : "") },
+                { label: "Acknowledged", value: detailEntry.acknowledgedAt ? fmtDT(detailEntry.acknowledgedAt) : "No" },
+              ].map((f) => (
+                <div key={f.label} className="rounded-xl border border-[#E6EDF4] bg-white px-3 py-2">
+                  <p className="text-[10.5px] font-bold uppercase tracking-wide text-[#8A94A6]">{f.label}</p>
+                  <p className={cn("mt-0.5 break-all font-semibold text-[#10234F]", f.mono && "font-mono text-[11.5px]")}>
+                    {f.value}
+                  </p>
+                </div>
+              ))}
+              <div className="rounded-xl border border-[#E6EDF4] bg-white px-3 py-2 sm:col-span-2">
+                <p className="text-[10.5px] font-bold uppercase tracking-wide text-[#8A94A6]">Status</p>
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <StatusPill tone={historyStatus(detailEntry.status).tone}>{historyStatus(detailEntry.status).label}</StatusPill>
+                  {detailEntry.safeMode ? <StatusPill tone="amber">SAFE-MODE DRILL</StatusPill> : null}
+                </div>
+                {detailEntry.failureStage || detailEntry.failureReason ? (
+                  <p className="mt-2 rounded-lg bg-[#FDF4E3] px-3 py-2 text-[12px] text-[#9A6A15]">
+                    Failed at <span className="font-semibold capitalize">{detailEntry.failureStage?.replace(/_/g, " ") ?? "—"}</span>
+                    {detailEntry.failureReason ? ` — ${detailEntry.failureReason}` : ""}
+                  </p>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+          <DialogFooter>
+            <Button variant="outline" className="rounded-full" onClick={() => setDetailEntry(null)}>
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* MFA unlock — deployment log. */}
+      <Dialog
+        open={unlockOpen}
+        onOpenChange={(o) => {
+          if (!unlocking) setUnlockOpen(o);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ShieldCheck className="h-5 w-5 text-[#2388D8]" aria-hidden /> Verify with MFA
+            </DialogTitle>
+            <DialogDescription>
+              Enter your current password and an authenticator code to unlock the deployment log for 15 minutes. The same
+              code cannot be reused.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="uc-log-password" className="text-xs text-muted-foreground">
+                Current password
+              </Label>
+              <Input
+                id="uc-log-password"
+                type="password"
+                autoComplete="current-password"
+                value={unlockPassword}
+                onChange={(e) => setUnlockPassword(e.target.value)}
+                disabled={unlocking}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="uc-log-code" className="text-xs text-muted-foreground">
+                Authenticator code
+              </Label>
+              <Input
+                id="uc-log-code"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                placeholder="123 456"
+                value={unlockCode}
+                onChange={(e) => setUnlockCode(e.target.value.replace(/[^\d]/g, ""))}
+                disabled={unlocking}
+                className="font-mono tracking-[0.25em]"
+              />
+            </div>
+            {unlockError ? (
+              <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-950/40 dark:text-red-300" role="alert">
+                {unlockError}
+              </p>
+            ) : null}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" className="rounded-full" onClick={() => setUnlockOpen(false)} disabled={unlocking}>
+              Cancel
+            </Button>
+            <Button
+              className="rounded-full bg-[#00BFAE] font-bold text-white hover:bg-[#0D9488]"
+              onClick={() => void unlockLog()}
+              disabled={unlocking || !unlockPassword || unlockCode.trim().length < 6}
+            >
+              {unlocking ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <LockKeyhole className="h-4 w-4" aria-hidden />}
+              Unlock
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

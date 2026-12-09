@@ -1,0 +1,482 @@
+
+TASK: DESIGN AND IMPLEMENT THE NOMOFEE SYSTEM UPDATE CENTER UI
+
+Use the attached System Health Dashboard screenshot as the primary visual reference. I want the new System Update Center to reproduce the same visual quality, layout, spacing, proportions, typography, icon treatments, colours, gradients, card styling and overall design language as closely as possible.
+
+This is a full UI design task. You are allowed to restructure existing components where necessary, but do not compromise the visual direction described below.
+
+==================================================
+1. OVERALL DESIGN DIRECTION
+==================================================
+
+Create a premium, modern SaaS administration dashboard.
+
+Design characteristics:
+- Clean white background with very subtle aqua and light-blue gradient illumination.
+- Modern NOMOFEE turquoise/aqua branding.
+- Soft rounded corners on every major card.
+- Very subtle shadows and thin light-grey borders.
+- White card backgrounds with delicate blue-grey outlines.
+- Soft turquoise, mint and cyan gradient backgrounds for highlighted cards.
+- Dark navy typography for titles and important information.
+- Green for healthy, online and successful states.
+- Red for failed, offline and disabled states.
+- Blue for secondary actions and informational elements.
+- Generous spacing without wasting too much screen space.
+- Consistent icon sizing, stroke weight and visual treatment.
+- Professional, polished and easy-to-understand administration interface.
+
+IMPORTANT:
+Do not create a generic Bootstrap-style admin dashboard.
+Do not use excessive dark backgrounds.
+Do not use excessive gradients that make the interface look childish.
+Follow the exact visual direction of the supplied reference.
+
+==================================================
+2. HEADER
+==================================================
+
+Create a full-width header without a left sidebar.
+
+Left section:
+- NOMOFEE logo.
+- Main heading: System Update Center
+- Subtitle: Monitor platform health, manage services and oversee system deployments.
+
+Right section:
+- Green LIVE indicator.
+- Last Updated timestamp.
+- Refresh button with refresh icon.
+
+The header should have a subtle aqua gradient background treatment.
+
+==================================================
+3. SYSTEM SUMMARY BAR
+==================================================
+
+Directly below the header, create a long horizontal summary card containing:
+
+1. Running Time
+   - Display server uptime.
+
+2. Branch
+   - Display the active Git branch.
+
+3. Last Checked
+   - Display the latest health-check time.
+
+4. Pipeline
+   - Display current pipeline status.
+   - Green LIVE when operational.
+
+5. Production Status
+   - Prominent green pill with a small leaf/check icon.
+   - Display Production Healthy when all production health checks pass.
+
+Use small vertical separators between the summary items.
+
+==================================================
+4. SERVICES OVERVIEW
+==================================================
+
+Create a large Services Overview card.
+
+Use a 2-column by 2-row grid.
+
+Each service must have:
+- Service icon inside a soft turquoise gradient icon container.
+- Service name.
+- Response time displayed prominently in green.
+- Technical information underneath.
+- Online/Offline status where applicable.
+
+Services:
+
+A. Production App Server
+- Always ON.
+- Always display a green ONLINE status.
+- DO NOT display an ON/OFF toggle.
+- DO NOT provide any button, switch or control that allows an administrator to disable it.
+- It must remain operational at all times through the UI.
+- Its status must be read-only.
+
+B. Development Server
+- Include an ON/OFF toggle.
+- ON = green.
+- OFF = red.
+
+C. Chat Hub Server
+- Include an ON/OFF toggle.
+- ON = green.
+- OFF = red.
+
+D. Scheduler / Cron Rail
+- Include an ON/OFF toggle.
+- ON = green.
+- OFF = red.
+
+TOGGLE DESIGN:
+Use a compact, modern pill-shaped toggle positioned at the upper-right corner of each applicable service card.
+
+When ON:
+- Green background.
+- White ON label.
+- White circular toggle handle.
+
+When OFF:
+- Red background.
+- White OFF label.
+- White circular toggle handle.
+
+Make the transition smooth and visually clear.
+
+IMPORTANT:
+All four service cards must use exactly the same icon colour treatment.
+Use consistent turquoise/teal icons with matching soft mint gradient backgrounds.
+
+Do not give individual services different icon colours.
+
+FUNCTIONAL REQUIREMENT:
+Connect toggles to the actual service-management functionality where available.
+
+Before disabling a service, check its dependencies and whether the operation is safe. Do not simulate a successful operation when the backend does not confirm it.
+
+Production App Server must never be included in any service shutdown operation.
+
+==================================================
+5. DEPLOYMENT HEADROOM
+==================================================
+
+Position this card on the right side of Services Overview.
+
+Include:
+
+- Circular capacity/headroom indicator.
+- Large percentage in the middle.
+- Available memory in GB.
+- Total memory.
+- Horizontal memory usage progress bar.
+- In Use and Free legend.
+
+Example visual:
+56% Headroom
+2.2 GB FREE
+of 3.9 GB
+
+Add a prominent PAUSE ALL button underneath the memory indicator.
+
+PAUSE ALL BUTTON:
+- White pill-shaped button.
+- Subtle shadow.
+- Pause icon.
+- Dark navy text.
+- Positioned inside a soft mint/aqua gradient horizontal container.
+
+FUNCTIONAL REQUIREMENTS:
+
+PAUSE ALL must pause only eligible, non-production services.
+
+It must NEVER:
+- Stop the Production App Server.
+- Interrupt active customer checkouts.
+- Interrupt payment processing.
+- Interrupt critical background jobs that are currently processing transactions.
+- Disable essential production infrastructure.
+
+Before executing, show a confirmation dialog explaining which services will be paused.
+
+Display the actual result after execution.
+
+Add a small information panel underneath explaining whether there is sufficient memory for a deployment.
+
+Use a soft mint-to-cyan gradient background with a lightbulb icon.
+
+==================================================
+6. APPLICATION UPDATES
+==================================================
+
+Create a dedicated Application Updates card.
+
+Include:
+- Section title and refresh/update icon.
+- Check for Updates button.
+- Status panel with a large green success icon.
+- Clear update status message.
+- Repository information.
+- Active branch.
+- Current production commit.
+- Latest available commit.
+- Last checked timestamp.
+
+Possible states:
+
+UP TO DATE:
+Green success treatment with soft mint gradient background.
+
+UPDATE AVAILABLE:
+Blue informational treatment.
+
+UPDATE IN PROGRESS:
+Blue progress treatment with progress indicator.
+
+UPDATE FAILED:
+Red warning treatment with an explanation and recovery action.
+
+Make the different states visually consistent with the rest of the dashboard.
+
+Do not hardcode repository details or commit hashes. Fetch actual application information.
+
+==================================================
+7. DEPLOYMENT STATUS
+==================================================
+
+Create a separate Deployment Status card underneath Application Updates.
+
+When everything is operational:
+- Large green circular check icon.
+- Heading: All Systems Operational.
+- Subtitle explaining that the platform is healthy and ready to serve.
+- Subtle decorative animated waveform on the right.
+- Small green confirmation icon.
+
+When issues occur:
+- Replace the green status treatment with an appropriate warning or failure state.
+- Display the actual affected service.
+- Provide a link to relevant diagnostic information.
+
+Use a soft mint/aqua gradient background for the status panel.
+
+==================================================
+8. DEPLOYMENT HISTORY
+==================================================
+
+Position this card on the right side, aligned with Application Updates and Deployment Status.
+
+Include:
+- Deployment History title.
+- History icon.
+- Dropdown to select how many records to display.
+- Clean table layout.
+
+Columns:
+
+1. Environment
+2. Commit / Revision
+3. Deployment Duration / Type
+4. Status
+5. Timestamp
+
+Status treatments:
+
+SUCCESS:
+Green pill with white text.
+
+FAILED:
+Red pill with white text.
+
+IN PROGRESS:
+Blue pill with white text.
+
+Keep the table compact, clean and readable.
+
+Include:
+- Production deployments.
+- Simulated/drill deployments.
+- Deployment duration.
+- Commit revision.
+- Accurate date and time.
+
+Allow administrators to click a deployment record to view its details.
+
+Use actual deployment history from the existing system.
+
+==================================================
+9. DEPLOYMENT LOG — ADMIN MFA REQUIRED
+==================================================
+
+Create a wide Deployment Log card at the bottom of the dashboard.
+
+This is an important section.
+
+The card should span almost the entire screen width.
+
+DESIGN:
+- Soft turquoise-to-cyan gradient background.
+- Subtle decorative gradient shapes or flowing abstract wave patterns.
+- Large document/log icon inside a translucent icon container on the left.
+- Section title: Deployment Log.
+- Subtitle: View detailed deployment events, logs and system activities.
+- On the right, display a small security shield icon.
+- Label: Admin MFA Required.
+- Prominent Unlock with MFA button with a right-arrow icon.
+
+The gradient must look premium and elegant, similar to the reference screenshot.
+
+SECURITY REQUIREMENT:
+
+Deployment Log must remain locked until an administrator successfully completes MFA verification.
+
+After successful MFA:
+- Reveal the deployment log interface.
+- Display detailed deployment events.
+- Display system update activity.
+- Display deployment success/failure records.
+- Display rollback activities.
+- Display relevant timestamps and administrator activity.
+- Provide appropriate filtering and search.
+
+Do not simply hide the log visually while leaving its contents accessible in the frontend.
+
+Enforce authorization on the backend as well.
+
+==================================================
+10. LAYOUT AND RESPONSIVENESS
+==================================================
+
+DESKTOP:
+
+Follow this layout:
+
+HEADER
+--------------------------------------------------
+
+SYSTEM SUMMARY BAR
+--------------------------------------------------
+
+SERVICES OVERVIEW       | DEPLOYMENT HEADROOM
+
+APPLICATION UPDATES     | DEPLOYMENT HISTORY
+
+DEPLOYMENT STATUS       | DEPLOYMENT HISTORY
+                        | (continues vertically)
+
+--------------------------------------------------
+
+DEPLOYMENT LOG
+--------------------------------------------------
+
+No left sidebar.
+
+Use the full available viewport width.
+
+Maintain the card proportions, spacing and visual hierarchy of the reference.
+
+TABLET:
+- Adapt the two-column layout where necessary.
+- Preserve card spacing and readability.
+
+MOBILE:
+- Use a single-column layout.
+- Stack cards in a sensible order.
+- Make buttons and controls touch-friendly.
+- Prevent horizontal overflow.
+- Ensure deployment tables can be accessed comfortably.
+
+==================================================
+11. DESIGN SYSTEM AND GRADIENT DETAILS
+==================================================
+
+Establish consistent reusable styling.
+
+Suggested palette:
+
+Primary turquoise: #00BFAE
+Secondary aqua: #48D9D0
+Light mint: #DDFBF4
+Soft cyan: #E4FAFC
+Dark navy: #10234F
+Success green: #10B981
+Danger red: #EF4444
+Information blue: #2388D8
+Card border: #DCEAF3
+Page background: #F7FAFD
+
+Use subtle gradients such as:
+
+Page background:
+Very light blue to white to subtle aqua.
+
+Highlighted status cards:
+Soft mint to pale cyan.
+
+Deployment Log:
+Turquoise to light aqua with translucent decorative gradient shapes.
+
+Service icon containers:
+Soft mint gradient with consistent turquoise icons.
+
+Do not apply strong gradients to every card. Standard information cards should remain predominantly white.
+
+Use the same design language throughout the entire interface.
+
+==================================================
+12. FUNCTIONAL AND IMPLEMENTATION REQUIREMENTS
+==================================================
+
+Before implementation:
+
+1. Inspect the existing project structure.
+2. Identify the existing System Update Center and System Health components.
+3. Reuse existing components and APIs wherever appropriate.
+4. Identify the current service-management mechanisms.
+5. Identify existing deployment history, health-check and update-status sources.
+6. Identify existing MFA authentication functionality.
+
+Do not invent API endpoints, database tables, service names or deployment capabilities.
+
+Do not create fake functionality just to make the dashboard look interactive.
+
+All displayed system metrics must come from actual available data.
+
+If an existing backend capability is missing, implement the UI with a clear unavailable state and document the missing integration rather than pretending it works.
+
+Preserve all existing update and deployment functionality unless a change is explicitly required.
+
+IMPORTANT PRODUCTION SAFETY RULE:
+
+The Production App Server is permanently protected from shutdown controls.
+
+This means:
+- No ON/OFF toggle.
+- No pause action.
+- No inclusion in PAUSE ALL.
+- No accidental inclusion in bulk service-management requests.
+
+Enforce this restriction at both the frontend and backend levels.
+
+==================================================
+13. FINAL EXPECTATION
+==================================================
+
+I want the finished System Update Center to look extremely close to the supplied NOMOFEE System Health Dashboard reference.
+
+Pay special attention to:
+- Card positioning and proportions.
+- Rounded card borders.
+- Typography sizes and weights.
+- Icon positioning and consistency.
+- White-space distribution.
+- Soft shadows.
+- Mint and aqua gradient backgrounds.
+- Status indicators.
+- Toggle design.
+- The Deployment Log security card.
+
+Do not simply produce a wireframe.
+
+Implement the complete polished UI inside the existing application, using the project's current framework and conventions.
+
+After implementation:
+1. Run the application.
+2. Check the desktop layout.
+3. Check tablet and mobile layouts.
+4. Verify that all service controls behave correctly.
+5. Verify that Production App Server has no shutdown control.
+6. Verify that PAUSE ALL cannot stop protected production services.
+7. Verify the MFA-protected Deployment Log.
+8. Check for console errors and broken UI states.
+9. Report which functionality is connected to real backend services and which still requires integration.
+
+FINAL GOAL:
+
+A premium, modern, professional NOMOFEE System Update Center that visually matches the supplied reference while remaining safe, functional and genuinely connected to the existing platform.
