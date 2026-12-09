@@ -7,15 +7,19 @@
 //    the seller owns first-line resolution; money moves only via refunds.
 //  • SellerComplaintsPanel — buyer complaints routed to this store (seller
 //    first-line responsibility; escalation hands over to platform mediation).
+//  • SellerFraudReportsPanel — seller-requested fraud investigations
+//    (GET/POST /api/store/fraud-reports) on top of the platform's baseline
+//    payment-security monitoring (Phase 4-D).
 // ============================================================================
 
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { LifeBuoy, RotateCcw } from "lucide-react";
+import { LifeBuoy, RotateCcw, ShieldAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -374,6 +378,218 @@ export function SellerComplaintsPanel() {
           ) : null}
           <DialogFooter>
             <Button variant="outline" onClick={() => setActive(null)}>Close</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+/* --------------------------------------------------------- fraud reports */
+
+// GET /api/store/fraud-reports row (server validates + fills order context).
+type FraudReportRow = {
+  id: string; orderNumber: string | null; category: string; description: string;
+  status: string; findings: string | null; assignedEmail: string | null;
+  resolvedAt: string | null; createdAt: string;
+};
+
+const FRAUD_CATEGORIES = [
+  { value: "suspicious_order", label: "Suspicious order" },
+  { value: "payment_fraud", label: "Payment fraud" },
+  { value: "platform_abuse", label: "Platform abuse" },
+  { value: "buyer_behaviour", label: "Buyer behaviour" },
+  { value: "other", label: "Other" },
+];
+
+const fraudCategoryLabel = (v: string) => FRAUD_CATEGORIES.find((c) => c.value === v)?.label ?? v.replace(/_/g, " ");
+
+// Same tone vocabulary as the returns STATUS_TONE above (amber = with us,
+// teal = good outcome, slate = closed-no-action).
+const FRAUD_STATUS_TONE: Record<string, string> = {
+  submitted: "bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300",
+  investigating: "bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300",
+  resolved: "bg-teal-50 text-teal-800 dark:bg-teal-950/40 dark:text-teal-300",
+  dismissed: "bg-slate-100 text-slate-600 dark:bg-zinc-900 dark:text-zinc-400",
+};
+
+export function SellerFraudReportsPanel() {
+  const [rows, setRows] = useState<FraudReportRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [category, setCategory] = useState("suspicious_order");
+  const [orderNumber, setOrderNumber] = useState("");
+  const [description, setDescription] = useState("");
+  const [evidence, setEvidence] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(() => {
+    setLoading(true);
+    setError(null);
+    apiGet<{ reports: FraudReportRow[] }>("/api/store/fraud-reports")
+      .then((d) => setRows(d.reports))
+      .catch((e) => {
+        setRows([]);
+        setError(e instanceof Error ? e.message : "Could not load your fraud reports");
+      })
+      .finally(() => setLoading(false));
+  }, []);
+  useEffect(load, [load]);
+
+  const submit = async () => {
+    if (description.trim().length < 10) return;
+    setBusy(true);
+    try {
+      // one evidence note per non-empty line (≤ 20 — same cap as the API)
+      const evidenceLines = evidence
+        .split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .slice(0, 20);
+      await apiSend("POST", "/api/store/fraud-reports", {
+        category,
+        description: description.trim(),
+        orderNumber: orderNumber.trim() || undefined,
+        evidence: evidenceLines.length ? evidenceLines : undefined,
+      });
+      toast.success("Investigation requested", { description: "The NOMOFEE trust & safety team will review your report." });
+      setFormOpen(false);
+      setCategory("suspicious_order");
+      setOrderNumber("");
+      setDescription("");
+      setEvidence("");
+      load();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not submit request");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h2 className="text-lg font-semibold">Fraud Reports</h2>
+          <p className="text-sm text-muted-foreground">
+            Request a NOMOFEE investigation into suspicious orders, payments or buyer behaviour. Reports are handled by the platform&rsquo;s trust &amp; safety team on top of the baseline payment-security monitoring.
+          </p>
+        </div>
+        <Button className="min-h-[44px] gap-1.5" onClick={() => setFormOpen(true)}>
+          <ShieldAlert className="h-4 w-4" /> Request investigation
+        </Button>
+      </div>
+      <Card className="py-0">
+        <CardHeader className="px-4 pt-4 sm:px-6 sm:pt-5">
+          <CardTitle className="flex items-center gap-2 text-base"><ShieldAlert className="h-4 w-4" /> Your cases</CardTitle>
+          <CardDescription>Submitted, investigating, resolved and dismissed reports — with the team&rsquo;s findings when a case closes.</CardDescription>
+        </CardHeader>
+        <CardContent className="p-4 pt-0 sm:p-6 sm:pt-0">
+          {error ? (
+            <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed p-8 text-center">
+              <p className="text-sm font-medium">{error}</p>
+              <Button size="sm" variant="outline" className="min-h-[44px]" onClick={load}>Retry</Button>
+            </div>
+          ) : loading ? (
+            <p className="py-8 text-center text-sm text-muted-foreground">Loading…</p>
+          ) : rows.length === 0 ? (
+            <EmptyState title="No fraud reports" hint="Request an investigation whenever something about an order or buyer feels off." />
+          ) : (
+            <div className="space-y-2">
+              {rows.map((r) => (
+                <div key={r.id} className="rounded-xl border p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium">
+                        {fraudCategoryLabel(r.category)}
+                        {r.orderNumber ? <span className="font-mono text-muted-foreground"> · {r.orderNumber}</span> : null}
+                      </p>
+                      <p className="truncate text-xs text-muted-foreground" title={r.description}>{r.description}</p>
+                      <p className="text-[11px] text-muted-foreground">
+                        {fmtDateTime(r.createdAt)}
+                        {r.assignedEmail ? ` · handled by ${r.assignedEmail}` : ""}
+                        {r.resolvedAt ? ` · closed ${fmtDateTime(r.resolvedAt)}` : ""}
+                      </p>
+                      {r.findings ? (
+                        <p className="mt-1 line-clamp-2 text-xs" title={r.findings}>
+                          <span className="font-medium">Findings:</span> {r.findings}
+                        </p>
+                      ) : null}
+                    </div>
+                    <Badge
+                      className={FRAUD_STATUS_TONE[r.status] ?? ""}
+                      variant={r.status === "dismissed" ? "outline" : "default"}
+                    >
+                      {r.status}
+                    </Badge>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Dialog open={formOpen} onOpenChange={(o) => !o && setFormOpen(false)}>
+        <DialogContent className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Request a fraud investigation</DialogTitle>
+            <DialogDescription>
+              Describe what you observed — the trust &amp; safety team reviews every request and reports findings back here.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1">
+              <Label>Category</Label>
+              <Select value={category} onValueChange={setCategory}>
+                <SelectTrigger className="min-h-[44px]" aria-label="Report category"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {FRAUD_CATEGORIES.map((c) => (
+                    <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="fraud-order-number">Order number (optional)</Label>
+              <Input
+                id="fraud-order-number"
+                value={orderNumber}
+                onChange={(e) => setOrderNumber(e.target.value)}
+                placeholder="An order from YOUR store, e.g. NM-2X4Y6"
+                autoComplete="off"
+              />
+              <p className="text-[11px] text-muted-foreground">Only needed when the case relates to a specific order.</p>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="fraud-description">What happened? (required)</Label>
+              <Textarea
+                id="fraud-description"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                rows={4}
+                placeholder="Describe the suspicious activity — behaviours, amounts, patterns… (10–4000 characters)"
+                className="resize-none"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="fraud-evidence">Evidence notes (optional — one per line, max 20)</Label>
+              <Textarea
+                id="fraud-evidence"
+                value={evidence}
+                onChange={(e) => setEvidence(e.target.value)}
+                rows={3}
+                placeholder={"e.g. Buyer asked to redirect to a different address after payment\nCard name does not match the shipping name"}
+                className="resize-none"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setFormOpen(false)} className="min-h-[44px] sm:min-h-0">Cancel</Button>
+            <Button onClick={submit} disabled={busy || description.trim().length < 10} className="min-h-[44px] sm:min-h-0">
+              {busy ? "Submitting…" : "Submit request"}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

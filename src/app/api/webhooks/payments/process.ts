@@ -34,6 +34,7 @@ import { ApiError } from "@/lib/api";
 import { safeEqual } from "@/lib/secretbox";
 import { hmacSha256Hex } from "@/lib/password";
 import { transitionOrder, dispatchStoreWebhooks, notify, logActivity } from "@/lib/api";
+import { evaluateOrderRisk } from "@/lib/fraud-baseline";
 import { getCommissionSettings } from "@/lib/commission";
 import { divHalfUp } from "@/lib/money";
 import { postOrderPaid, postGatewaySettlement, postPayoutConfirmed, postPayoutFailed, refreshWalletCache, AUTO_SETTLE_SETTING_KEY } from "@/lib/ledger";
@@ -557,6 +558,17 @@ export async function processPaymentWebhook(input: {
         await notify({ event: "order.receipt", channel: "email", recipient: order.customerEmail, subject: `Your order ${order.orderNumber} is confirmed`, dedupKey: `order.receipt.email:${order.id}` });
         await notifyShopperOrderConfirmed({ orderNumber: order.orderNumber, shopperId: order.shopperId, storeId: order.storeId, store: order.store });
         await logActivity({ actorType: "system", action: "payment.succeeded", entityType: "order", entityId: order.id, meta: { providerRef, provider: group.provider, totalMinor: order.totalMinor, paymentGroup: true } });
+        // AUTOMATED BASELINE FRAUD PROTECTION (2026-12-11 audit §2.4) —
+        // record-only risk indicators on every confirmed payment. Runs in the
+        // post-commit fan-out (never inside the money tx) and swallows its own
+        // errors: a broken indicator can never break a payment confirmation.
+        await evaluateOrderRisk({
+          id: order.id,
+          orderNumber: order.orderNumber,
+          customerEmail: order.customerEmail,
+          shopperId: order.shopperId,
+          totalMinor: order.totalMinor,
+        });
         // AD-RETARGETING — canonical order_completed (workplan D2 six-event
         // contract). Fire-and-forget; dispatch never throws. Stable event_id
         // (`oc:<orderId>`) makes webhook redeliveries converge platform-side.
@@ -880,6 +892,15 @@ export async function processPaymentWebhook(input: {
       await notify({ event: "order.receipt", channel: "email", recipient: order.customerEmail, subject: `Your order ${order.orderNumber} is confirmed`, dedupKey: `order.receipt.email:${order.id}` });
       await notifyShopperOrderConfirmed({ orderNumber: order.orderNumber, shopperId: order.shopperId, storeId: order.storeId, store: order.store });
       await logActivity({ actorType: "system", action: "payment.succeeded", entityType: "order", entityId: order.id, meta: { providerRef, provider: intent.provider, totalMinor: intent.amountMinor } });
+      // AUTOMATED BASELINE FRAUD PROTECTION — same contract as the group path
+      // (record-only, post-commit, never throws).
+      await evaluateOrderRisk({
+        id: order.id,
+        orderNumber: order.orderNumber,
+        customerEmail: order.customerEmail,
+        shopperId: order.shopperId,
+        totalMinor: order.totalMinor,
+      });
       // AD-RETARGETING — canonical order_completed (legacy single-order path;
       // same contract as the group path above).
       void dispatchCanonicalEvent({

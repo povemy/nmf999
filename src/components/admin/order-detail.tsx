@@ -66,6 +66,32 @@ export function OrderDetailView({ nav, orderId }: { nav: AdminNav; orderId: stri
         actions={<StatusChip status={order.status} className="text-sm" />}
       />
 
+      {(() => {
+        // AUTOMATED BASELINE FRAUD INDICATORS (2026-12-11 audit §2.4) —
+        // recorded on payment confirmation by lib/fraud-baseline (record-only;
+        // no order state or money is ever touched by the flags themselves).
+        const riskFlags = parseJsonSafe<{ flag: string; detail: string; at: string }[]>(order.riskFlagsJson, []);
+        if (riskFlags.length === 0) return null;
+        return (
+          <div className="flex flex-wrap items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
+            <Badge variant="outline" className="mt-0.5 border-amber-300 bg-white text-amber-700 dark:border-amber-800 dark:bg-transparent dark:text-amber-300">risk flags</Badge>
+            <div className="min-w-0 flex-1 space-y-1.5">
+              {riskFlags.map((f, i) => (
+                <p key={i} className="font-medium">
+                  <span className="font-mono text-xs uppercase">{f.flag.replace(/_/g, " ")}</span>
+                  <span className="mx-1.5 text-amber-700/60 dark:text-amber-400/60">·</span>
+                  {f.detail}
+                </p>
+              ))}
+              <p className="text-xs text-amber-700/80 dark:text-amber-400/80">
+                Automated baseline indicators recorded at payment confirmation — informational only. Review the order
+                in context before acting (Fraud queue → investigate if warranted).
+              </p>
+            </div>
+          </div>
+        );
+      })()}
+
       {order.disputedFlag || dispute ? (
         <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
           <Badge variant="outline" className="mt-0.5 border-red-300 bg-white text-red-700 dark:border-red-800 dark:bg-transparent dark:text-red-300">disputed</Badge>

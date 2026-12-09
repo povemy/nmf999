@@ -19,6 +19,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { apiSend, useApi } from "./use-api";
 import { qs } from "./nav";
+import { cn } from "@/lib/utils";
 import type {
   AdminTicketDetailData,
   AdminTicketPatchBody,
@@ -34,17 +35,24 @@ import {
   Pager,
   StatusChip,
   TableSkeleton,
+  TONE_CLASS,
   fmtDT,
   timeAgo,
 } from "./ui-bits";
 
-const TICKET_STATUSES = ["open", "pending", "closed"];
+// "escalated" is a live status (set by buyer complaint escalation) — it is a
+// filter option AND patchable from the thread dialog.
+const TICKET_STATUSES = ["open", "pending", "escalated", "closed"];
 const TICKET_PRIORITIES = ["low", "normal", "high", "urgent"];
 
 export function SupportView() {
   const [status, setStatus] = useState("all");
+  const [source, setSource] = useState("all");
   const [page, setPage] = useState(1);
-  const url = useMemo(() => `/api/admin/tickets${qs({ status: status === "all" ? "" : status, page, size: 15 })}`, [status, page]);
+  const url = useMemo(
+    () => `/api/admin/tickets${qs({ status: status === "all" ? "" : status, source: source === "all" ? "" : source, page, size: 15 })}`,
+    [status, source, page]
+  );
   const { data, meta, error, loading, refetch } = useApi<AdminTicketRow[]>(url);
   const rows = data ?? [];
 
@@ -87,25 +95,43 @@ export function SupportView() {
     <div className="space-y-4">
       <PageHeader
         title="Tickets"
-        description="Seller support conversations — reply, re-prioritise, close."
+        description="Support conversations — seller tickets and buyer complaints routed to sellers."
         actions={
-          <Select
-            value={status}
-            onValueChange={(v) => {
-              setStatus(v);
-              setPage(1);
-            }}
-          >
-            <SelectTrigger className="min-h-[44px] w-44" aria-label="Ticket status filter">
-              <SelectValue placeholder="Status" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All statuses</SelectItem>
-              {TICKET_STATUSES.map((s) => (
-                <SelectItem key={s} value={s} className="capitalize">{s}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <>
+            <Select
+              value={source}
+              onValueChange={(v) => {
+                setSource(v);
+                setPage(1);
+              }}
+            >
+              <SelectTrigger className="min-h-[44px] w-44" aria-label="Ticket source filter">
+                <SelectValue placeholder="Source" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All sources</SelectItem>
+                <SelectItem value="buyer">Buyer complaints</SelectItem>
+                <SelectItem value="seller">Seller tickets</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select
+              value={status}
+              onValueChange={(v) => {
+                setStatus(v);
+                setPage(1);
+              }}
+            >
+              <SelectTrigger className="min-h-[44px] w-44" aria-label="Ticket status filter">
+                <SelectValue placeholder="Status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All statuses</SelectItem>
+                {TICKET_STATUSES.map((s) => (
+                  <SelectItem key={s} value={s} className="capitalize">{s}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </>
         }
       />
 
@@ -117,7 +143,7 @@ export function SupportView() {
             ) : loading ? (
               <TableSkeleton rows={5} cols={6} />
             ) : rows.length === 0 ? (
-              <EmptyState title="No tickets" hint="Seller questions will queue here." />
+              <EmptyState title="No tickets" hint="Seller tickets and buyer complaints will queue here." />
             ) : (
               <>
                 <Table>
@@ -137,9 +163,19 @@ export function SupportView() {
                       <TableRow key={t.id} className="cursor-pointer" onClick={() => setOpenId(t.id)}>
                         <TableCell>
                           <p className="max-w-[260px] truncate font-medium">{t.subject}</p>
-                          {t.contextType ? (
-                            <Badge variant="outline" className="mt-1 text-[10px]">re: {t.contextType}</Badge>
-                          ) : null}
+                          <div className="mt-1 flex flex-wrap items-center gap-1">
+                            {t.openedByType === "buyer" ? (
+                              <Badge variant="outline" className={cn(TONE_CLASS.teal, "text-[10px]")}>Buyer</Badge>
+                            ) : t.openedByType ? (
+                              <Badge variant="outline" className={cn(TONE_CLASS.gray, "text-[10px]")}>Seller</Badge>
+                            ) : null}
+                            {t.escalatedAt ? (
+                              <Badge variant="outline" className={cn(TONE_CLASS.red, "text-[10px]")}>Escalated</Badge>
+                            ) : null}
+                            {t.contextType ? (
+                              <Badge variant="outline" className="text-[10px]">re: {t.contextType}</Badge>
+                            ) : null}
+                          </div>
                         </TableCell>
                         <TableCell className="hidden md:table-cell">
                           <p className="text-sm font-medium">{t.store?.name ?? "—"}</p>

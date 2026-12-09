@@ -17,8 +17,10 @@ export const PATCH = handle(async (req: NextRequest, ctx: Ctx) => {
   if (!dispute) throw new ApiError(404, "NOT_FOUND", "Dispute not found");
 
   const status = reqStr(body, "status", "status");
-  if (!["open", "under_review", "resolved", "rejected"].includes(status)) {
-    throw new ApiError(400, "VALIDATION", "status must be open | under_review | resolved | rejected");
+  // "escalated" is a first-class status: buyer escalation (POST /api/me/returns/[id]/escalate)
+  // creates disputes in it — admins must be able to acknowledge / re-assign those.
+  if (!["open", "under_review", "escalated", "resolved", "rejected"].includes(status)) {
+    throw new ApiError(400, "VALIDATION", "status must be open | under_review | escalated | resolved | rejected");
   }
   const resolution = str(body, "resolution") ?? null;
   if ((status === "resolved" || status === "rejected") && !resolution && !dispute.resolution) {

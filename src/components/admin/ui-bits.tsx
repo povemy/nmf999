@@ -62,6 +62,8 @@ const AMBER_STATUSES = new Set([
 const RED_STATUSES = new Set([
   "suspended", "rejected", "banned", "failed", "dead", "terminated", "urgent", "high",
   "mismatch", "drift",
+  // buyer-escalated disputes/complaints — platform mediation, needs attention
+  "escalated",
 ]);
 const TEAL_STATUSES = new Set(["shipped", "medium"]);
 

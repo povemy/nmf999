@@ -9,9 +9,7 @@ import {
   BarChart3,
   Bell,
   BookOpen,
-  CalendarClock,
   ChevronDown,
-  FlaskConical,
   HeartPulse,
   Landmark,
   LayoutDashboard,
@@ -34,7 +32,6 @@ import {
   Settings,
   ShieldCheck,
   ShoppingCart,
-  SlidersHorizontal,
   Star,
   Store,
   Tags,
@@ -74,10 +71,8 @@ import { ReviewsModerationView } from "./reviews";
 import { CategoriesView } from "./categories";
 import { OrdersView, RefundsView, DisputesView } from "./orders";
 import { ReturnsView, FraudReportsView, ProductReportsView } from "./after-sales";
-import { PricingView } from "./pricing";
+import { PlatformFeesView } from "./platform-fees";
 import { OrderDetailView } from "./order-detail";
-import { CommissionView, SimulatorView } from "./commission";
-import { OverridesView, FeeHolidaysView } from "./finance";
 import {
   AffiliateAccountsView,
   AffiliateCommissionsView,
@@ -139,11 +134,12 @@ const NAV_GROUPS: NavGroup[] = [
   {
     label: "Finance",
     items: [
-      { view: "pricing", label: "Platform Pricing", icon: Percent, caps: ["commission.manage"] },
-      { view: "commission", label: "Commission (Legacy)", icon: Percent, caps: ["commission.manage"] },
-      { view: "overrides", label: "Overrides", icon: SlidersHorizontal, caps: ["commission.manage"] },
-      { view: "holidays", label: "Fee Holidays", icon: CalendarClock, caps: ["commission.manage"] },
-      { view: "simulator", label: "Simulator", icon: FlaskConical },
+      // 2026-12-11 fee consolidation: the former five fee surfaces (Platform
+      // Pricing, Commission (Legacy), Overrides, Fee Holidays, Simulator) are
+      // now ONE unified "Platform Fees" console — structure, campaigns,
+      // PSP fees, reports & exports, and the preserved legacy/audit tooling
+      // all live as tabs there. Same capability tier as before.
+      { view: "platform-fees", label: "Platform Fees", icon: Percent, caps: ["commission.manage"] },
       { view: "wallets", label: "Wallets", icon: Wallet },
       { view: "ledger", label: "Ledger Explorer", icon: BookOpen },
       { view: "payouts", label: "Payout Batches", icon: Banknote },
@@ -218,11 +214,7 @@ const VIEW_MAP: Record<string, ComponentType<{ nav: AdminNav }>> = {
   disputes: DisputesView,
   "fraud-reports": FraudReportsView,
   "product-reports": ProductReportsView,
-  pricing: PricingView,
-  commission: CommissionView,
-  overrides: OverridesView,
-  holidays: FeeHolidaysView,
-  simulator: SimulatorView,
+  "platform-fees": PlatformFeesView,
   "affiliate-overview": AffiliateOverviewView,
   "affiliate-accounts": AffiliateAccountsView,
   "affiliate-commissions": AffiliateCommissionsView,

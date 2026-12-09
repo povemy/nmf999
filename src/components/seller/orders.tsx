@@ -35,7 +35,7 @@ import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { SellerReturnsPanel } from "./after-sales";
+import { SellerComplaintsPanel, SellerFraudReportsPanel, SellerReturnsPanel } from "./after-sales";
 import { Textarea } from "@/components/ui/textarea";
 import OrderStatusTracker from "@/components/order-status-tracker";
 import type { FulfillData, RefundRequestData, SellerOrderDetailData, SellerOrderRow, SellerShippingQuoteData } from "@/lib/types/api-contract";
@@ -82,6 +82,8 @@ const TABS = [
   { key: "shipped", label: "Shipped" },
   { key: "done", label: "Completed" },
   { key: "returns", label: "Returns" },
+  { key: "complaints", label: "Complaints" },
+  { key: "fraud", label: "Fraud reports" },
   { key: "refunds", label: "Refunds" },
   { key: "all", label: "All" },
 ];
@@ -104,7 +106,8 @@ export default function SellerOrders({ focusOrderId, onNavigate }: { focusOrderI
   }, [focusOrderId]);
 
   useEffect(() => {
-    if (tab === "returns") return; // returns tab renders its own panel (no order fetch)
+    // after-sales tabs render their own panels (no order list fetch)
+    if (tab === "returns" || tab === "complaints" || tab === "fraud") return;
     let alive = true;
      
     setLoading(true);
@@ -150,9 +153,17 @@ export default function SellerOrders({ focusOrderId, onNavigate }: { focusOrderI
   const totalPages = Math.max(1, Math.ceil(total / 12));
 
   // RETURNS TAB (2026-12-05 refactor) — seller-managed returns & exchanges
-  // panel replaces the order list on this tab.
+  // panel replaces the order list on this tab. Same for the COMPLAINTS tab
+  // (buyer complaints routed to this store) and the FRAUD tab (seller-requested
+  // investigations) — each panel fetches its own data.
   if (tab === "returns") {
     return <SellerReturnsPanel />;
+  }
+  if (tab === "complaints") {
+    return <SellerComplaintsPanel />;
+  }
+  if (tab === "fraud") {
+    return <SellerFraudReportsPanel />;
   }
 
   return (

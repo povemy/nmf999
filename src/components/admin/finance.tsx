@@ -61,7 +61,7 @@ function useTargetMaps() {
 
 const SCOPE_ICON = { category: Tags, seller: StoreIcon, product: Package };
 
-export function OverridesView() {
+export function OverridesView({ embedded = false }: { embedded?: boolean }) {
   const { data, error, loading, refetch } = useApi<OverridesData[]>("/api/admin/commission/overrides");
   const maps = useTargetMaps();
   const rows = data ?? [];
@@ -89,15 +89,26 @@ export function OverridesView() {
 
   return (
     <div className="space-y-4">
-      <PageHeader
-        title="Commission Overrides"
-        description="Per category, seller or product rates that outrank the global default (below fee holidays)."
-        actions={
+      {/* `embedded` — mounted inside the unified Platform Fees console's
+          Legacy tab (2026-12-11 consolidation): skip the page header so the
+          SectionCard above it carries the title. */}
+      {!embedded ? (
+        <PageHeader
+          title="Commission Overrides"
+          description="Per category, seller or product rates that outrank the global default (below fee holidays)."
+          actions={
+            <Button size="sm" className="min-h-[44px]" onClick={() => setCreateOpen(true)}>
+              <Plus className="h-4 w-4" /> New override
+            </Button>
+          }
+        />
+      ) : (
+        <div className="flex justify-end">
           <Button size="sm" className="min-h-[44px]" onClick={() => setCreateOpen(true)}>
             <Plus className="h-4 w-4" /> New override
           </Button>
-        }
-      />
+        </div>
+      )}
 
       <Card className="py-0">
         <CardContent className="p-4">
@@ -326,7 +337,7 @@ function OverrideCreateDialog({ open, onOpenChange, onCreated }: { open: boolean
 
 /* ---------------------------------------------------------------- FIN-03 */
 
-export function FeeHolidaysView() {
+export function FeeHolidaysView({ embedded = false }: { embedded?: boolean }) {
   const { data, error, loading, refetch } = useApi<HolidaysData[]>("/api/admin/commission/holidays");
   const maps = useTargetMaps();
   const rows = data ?? [];
@@ -358,15 +369,25 @@ export function FeeHolidaysView() {
 
   return (
     <div className="space-y-4">
-      <PageHeader
-        title="Fee Holidays"
-        description="Zero-commission windows — the highest priority rule in the M09 engine."
-        actions={
+      {/* `embedded` — mounted inside the unified Platform Fees console's
+          Campaigns tab: the SectionCard above carries the title. */}
+      {!embedded ? (
+        <PageHeader
+          title="Fee Holidays"
+          description="Zero-commission windows — the highest priority rule in the M09 engine."
+          actions={
+            <Button size="sm" className="min-h-[44px]" onClick={() => setCreateOpen(true)}>
+              <CalendarClock className="h-4 w-4" /> New holiday
+            </Button>
+          }
+        />
+      ) : (
+        <div className="flex justify-end">
           <Button size="sm" className="min-h-[44px]" onClick={() => setCreateOpen(true)}>
             <CalendarClock className="h-4 w-4" /> New holiday
           </Button>
-        }
-      />
+        </div>
+      )}
 
       <Card className="py-0">
         <CardContent className="p-4">

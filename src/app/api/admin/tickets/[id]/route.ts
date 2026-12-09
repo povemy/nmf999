@@ -59,7 +59,9 @@ export const PATCH = handle(async (req: NextRequest, ctx: Ctx) => {
   const data: { status?: string; priority?: string } = {};
   const status = str(body, "status");
   if (status != null) {
-    if (!["open", "pending", "closed"].includes(status)) throw new ApiError(400, "VALIDATION", "status must be open | pending | closed");
+    // "escalated" is a first-class status (buyer complaint escalation sets it) —
+    // admins must be able to set / restore it like any other status.
+    if (!["open", "pending", "escalated", "closed"].includes(status)) throw new ApiError(400, "VALIDATION", "status must be open | pending | escalated | closed");
     data.status = status;
   }
   const priority = str(body, "priority");

@@ -38,7 +38,9 @@ export const GET = handle(async (req: NextRequest) => {
     db.seller.count({ where: { status: "pending_review" } }),
     db.product.count({ where: { status: "pending_review" } }),
     db.refund.count({ where: { status: "requested" } }),
-    db.dispute.count({ where: { status: { in: ["open", "under_review"] } } }),
+    // "escalated" counts as open work: buyer-escalated disputes still need admin
+    // resolution (they are invisible to this KPI otherwise).
+    db.dispute.count({ where: { status: { in: ["open", "under_review", "escalated"] } } }),
     // payouts-due truth: raw SELLER:*:PAYABLE ledger lines — the dashboard
     // derives available balances with the SAME math as refreshWalletCache
     // (matured credits − debits), so a stale cache or a just-expired hold can

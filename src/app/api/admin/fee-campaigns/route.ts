@@ -32,10 +32,14 @@ export const GET = handle(async (req: NextRequest) => {
       const report = includeReport
         ? {
             qualifyingOrders: await db.order.count({ where: { feeCampaignId: r.id } }),
-            platformFeesChargedMinor: await db.order.aggregate({
-              where: { feeCampaignId: r.id },
-              _sum: { subtotalMinor: true },
-            }).then((a) => a._sum.subtotalMinor ?? 0),
+            // 2026-12-11 audit fix: this used to sum Order.subtotalMinor (order
+            // VOLUME) under a field named "platformFeesChargedMinor" — a
+            // mislabel. The actual platform fees charged live on the frozen
+            // per-item snapshots (OrderItem.commissionMinor), summed here.
+            platformFeesChargedMinor: await db.orderItem.aggregate({
+              where: { order: { feeCampaignId: r.id } },
+              _sum: { commissionMinor: true },
+            }).then((a) => a._sum.commissionMinor ?? 0),
             totalSavingsMinor: await db.order.aggregate({
               where: { feeCampaignId: r.id },
               _sum: { campaignSavingsMinor: true },

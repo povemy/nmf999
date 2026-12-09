@@ -3,7 +3,6 @@ import { handle, ok, ApiError } from "@/lib/api";
 import { getSession } from "@/lib/auth";
 import { rateLimit, rateLimitKey, clientIp } from "@/lib/rate-limit";
 import { computePricing, computeGroupPricing } from "../pricing";
-import { computeOrderCommissions } from "@/lib/commission";
 import { buildVoucherOutcomes, applyVoucherOutcomesToGroups, type VoucherEntryInput } from "@/lib/vouchers";
 import type { QuoteBody, QuoteData } from "@/lib/types/api-contract";
 
@@ -85,26 +84,11 @@ export const POST = handle(async (req: Request) => {
     const g = applied.groups[0];
     const voucherOutcome = outcomes[0] ?? null;
 
-    const seller = store.sellerId
-      ? await db.seller.findUnique({ where: { id: store.sellerId }, select: { id: true } })
-      : null;
-    let commissionPreviewMinor = 0;
-    if (seller) {
-      const comm = await computeOrderCommissions({
-        sellerId: seller.id,
-        items: pricing.lines.map((l) => ({
-          productId: l.productId,
-          categoryId: l.categoryId,
-          title: l.title,
-          variantLabel: l.variantLabel,
-          unitPriceMinor: l.unitPriceMinor,
-          qty: l.qty,
-        })),
-        orderDiscountMinor: g.discountMinor,
-        shippingMinorTotal: g.shippingMinor,
-      });
-      commissionPreviewMinor = comm.items.reduce((s, i) => s + i.percentPartMinor, 0);
-    }
+    // (2026-12-11 fee consolidation) the legacy `commissionPreviewMinor` field
+    // was removed: it ran the full commission resolver on EVERY quote for a
+    // payload value no client ever consumed (audit: dead field). Platform fees
+    // are seller-borne, computed once at /api/checkout/create and frozen onto
+    // the order rows — the buyer quote needs none of it.
 
     const payload: QuoteData = {
       subtotalMinor: pricing.subtotalMinor,
@@ -126,7 +110,6 @@ export const POST = handle(async (req: Request) => {
         moq: l.moq,
       })),
       shippingOptions: pricing.shippingOptions,
-      commissionPreviewMinor,
     };
     return ok(payload);
   }

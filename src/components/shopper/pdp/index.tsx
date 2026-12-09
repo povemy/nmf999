@@ -46,6 +46,7 @@ import { pdpTrack, setPdpAnalyticsContext } from "./analytics";
 import { PdpGallery } from "./gallery";
 import { PdpCtaBar } from "./cta-bar";
 import { PdpStickyBar } from "./sticky-bar";
+import { PdpReportListing } from "./report-listing";
 import { PDP_SHIPPING_DISPLAY } from "@/lib/shipping-display";
 import {
   PdpDescriptionBlock,
@@ -603,6 +604,9 @@ export default function PdpView({ ctx, slug, pSlug }: { ctx: ShopperCtx; slug: s
           <PdpShippingBlock lineTotalMinor={lineTotalMinor} />
 
           <PdpSellerBlock store={store} productTitle={product.title} onMessageSeller={onMessageSeller} chatBusy={chatBusy} ctx={ctx} />
+
+          {/* report listing (Phase 4-E enforcement) — subtle, bottom of the buy column */}
+          <PdpReportListing productId={product.id} productTitle={product.title} />
         </div>
       </div>
 

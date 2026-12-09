@@ -1136,7 +1136,10 @@ export interface ShippingOption {
   available: boolean;
   reason: string | null;
 }
-/** POST /api/checkout/quote — server-recomputed totals payload (legacy branch: +voucher/commissionPreviewMinor, no groups; multi branch: +groups) */
+/** POST /api/checkout/quote — server-recomputed totals payload (legacy branch: +voucher, no groups; multi branch: +groups).
+ *  The dead `commissionPreviewMinor` field was removed in the 2026-12-11 fee
+ *  consolidation audit — platform fees are seller-borne and frozen at order
+ *  creation, never previewed on the buyer quote. */
 export interface QuoteData {
   subtotalMinor: number;
   discountMinor: number;
@@ -1148,7 +1151,6 @@ export interface QuoteData {
   items: QuoteItem[];
   groups?: QuoteGroup[];
   shippingOptions: ShippingOption[];
-  commissionPreviewMinor?: number;
 }
 /** POST /api/checkout/quote — quote */
 export type QuoteResponse = ApiOk<QuoteData>;
@@ -5754,9 +5756,11 @@ export type AdminDisputesResponse = ApiPage<AdminDisputesData[]>;
 // §15 — PATCH /api/admin/disputes/[id] — update dispute
 // ------------------------------------------------------------
 
-/** PATCH /api/admin/disputes/[id] — request body (status/resolution update) */
+/** PATCH /api/admin/disputes/[id] — request body (status/resolution update).
+ *  "escalated" included: buyer-escalated disputes land in it and admins can
+ *  acknowledge / re-assign them. */
 export interface AdminDisputePatchBody {
-  status: "open" | "under_review" | "resolved" | "rejected";
+  status: "open" | "under_review" | "escalated" | "resolved" | "rejected";
   resolution?: string;
 }
 
@@ -7452,9 +7456,11 @@ export interface AdminTicketDetailData {
 /** GET /api/admin/tickets/[id] — ticket thread */
 export type AdminTicketDetailResponse = ApiOk<AdminTicketDetailData>;
 
-/** PATCH /api/admin/tickets/[id] — update ticket status/priority body */
+/** PATCH /api/admin/tickets/[id] — update ticket status/priority body.
+ *  "escalated" included: buyer complaint escalation sets it and admins can
+ *  set / restore it. */
 export interface AdminTicketPatchBody {
-  status?: "open" | "pending" | "closed";
+  status?: "open" | "pending" | "escalated" | "closed";
   priority?: "low" | "normal" | "high" | "urgent";
 }
 
