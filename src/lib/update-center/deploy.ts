@@ -30,6 +30,7 @@ import {
   writeDeploymentState,
 } from "./state";
 import { changelogSnapshot, UpdateValidationError, validateTargetSha } from "./github";
+import { effectiveSafeMode } from "./mode";
 import { linkHoldToJob } from "./dev-server";
 import { linkServiceHoldsToJob } from "./service-holds";
 
@@ -60,7 +61,6 @@ export interface CreatedJob {
  * Throws DeployError on every refusal path (never spawns anything then).
  */
 export function createDeploymentJob(inputSha: string, approvedBy: string): CreatedJob {
-  const cfg = updateCenterConfig();
 
   // 1. Shape + repo + branch validation (fetches on demand — read-only).
   let resolved: { fullSha: string; latestSha: string; runningSha: string | null };
@@ -89,6 +89,12 @@ export function createDeploymentJob(inputSha: string, approvedBy: string): Creat
     throw new DeployError(409, "DEPLOYMENT_LOCK_HELD", "Could not acquire the deployment lock — another deployment may have just started");
   }
 
+  // The pipeline mode is FROZEN per job at creation time: recorded in the
+  // job state AND injected into the runner's spawn env (UPDATE_CENTER_SAFE_MODE)
+  // so a UI toggle mid-flight can never change what this job does. The runner
+  // reads its own config from the injected env — no runtime re-read.
+  const safeMode = effectiveSafeMode();
+
   // 3. Persist initial state with the FROZEN changelog snapshot.
   const commits = changelogSnapshot(resolved.runningSha, resolved.fullSha);
   const state: DeploymentState = {
@@ -106,7 +112,7 @@ export function createDeploymentJob(inputSha: string, approvedBy: string): Creat
     failureReason: null,
     rollback: { status: "none", startedAt: null, completedAt: null, restoredSha: null, lastStep: null },
     verification: null,
-    safeMode: cfg.safeMode,
+    safeMode,
     acknowledgedAt: null,
     releaseDir: null,
     previousReleaseDir: null,
@@ -144,7 +150,13 @@ export function createDeploymentJob(inputSha: string, approvedBy: string): Creat
       cwd: PROJECT_ROOT,
       detached: true,
       stdio: "ignore",
-      env: { ...process.env, NMF_PROJECT_ROOT: PROJECT_ROOT },
+      env: {
+        ...process.env,
+        NMF_PROJECT_ROOT: PROJECT_ROOT,
+        // Frozen-at-approval pipeline posture (explicit "0"/"1" — beats any
+        // value the Next server process happened to inherit from .env).
+        UPDATE_CENTER_SAFE_MODE: safeMode ? "1" : "0",
+      },
     });
     child.unref();
   } catch (e) {

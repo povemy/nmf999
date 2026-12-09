@@ -22,6 +22,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { deploymentPaths, ensureDeploymentRoot, PROJECT_ROOT, redactUrl, updateCenterConfig } from "./config";
 import { readActiveRelease } from "./state";
+import { effectiveSafeMode, readDeployModeOverride } from "./mode";
 import type { UpdateCheckData, UpdateCommitInfo } from "../types/api-contract";
 
 const MAX_COMMITS = 50;
@@ -192,6 +193,7 @@ function changelogBetween(mirror: string, fromSha: string, toSha: string): Updat
 /** Full read-only update check. NEVER throws — degraded result on failure. */
 export function checkForUpdates(): UpdateCheckData {
   const cfg = updateCenterConfig();
+  const modeOverride = readDeployModeOverride();
   const now = new Date().toISOString();
   const base: UpdateCheckData = {
     repo: { owner: cfg.repoOwner, name: cfg.repoName, branch: cfg.branch },
@@ -205,7 +207,10 @@ export function checkForUpdates(): UpdateCheckData {
     updateAvailable: false,
     commits: [],
     lastCheckAt: now,
-    safeMode: cfg.safeMode,
+    // Effective pipeline posture: UI toggle override first, then env default.
+    safeMode: effectiveSafeMode(),
+    modeChangedAt: modeOverride?.changedAt ?? null,
+    modeChangedBy: modeOverride?.changedBy ?? null,
     degraded: false,
   };
 

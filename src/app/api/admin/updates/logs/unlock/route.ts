@@ -52,7 +52,11 @@ export const POST = handle(async (req: NextRequest) => {
   }
 
   // Burn the step immediately — the same code must never unlock twice.
-  const burned = consumeTotpCounter(admin.id, verdict.counter!);
+  // FIX 2026-12-09: the missing `await` made this a fire-and-forget Promise
+  // (always truthy) — the single-use enforcement silently never fired and a
+  // code could be replayed within its 30 s window. Found while replay-testing
+  // the new pipeline LIVE toggle (same pattern, same fix).
+  const burned = await consumeTotpCounter(admin.id, verdict.counter!);
   if (!burned) {
     throw new ApiError(401, "INVALID_CODE", "That code didn't match — check your authenticator app and try again");
   }

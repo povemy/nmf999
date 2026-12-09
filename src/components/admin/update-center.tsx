@@ -107,6 +107,7 @@ import type {
   UpdateJobState,
   UpdateLogsData,
   UpdateLogsUnlockData,
+  UpdateModeData,
   UpdateServiceStatus,
   UpdateServicesData,
   UpdateStageState,
@@ -820,6 +821,16 @@ export function UpdateCenterView() {
   const [unlocking, setUnlocking] = useState(false);
   const [unlockError, setUnlockError] = useState<string | null>(null);
 
+  // Pipeline Drill ⇄ LIVE toggle (Summary Bar → Pipeline pill). Going LIVE
+  // is the privileged direction: password + live TOTP re-auth, enforced
+  // SERVER-SIDE at /api/admin/updates/mode — the dialog only collects them.
+  const [modeOpen, setModeOpen] = useState(false);
+  const [modePassword, setModePassword] = useState("");
+  const [modeCode, setModeCode] = useState("");
+  const [modeBusy, setModeBusy] = useState(false);
+  const [modeError, setModeError] = useState<string | null>(null);
+  const [drillOpen, setDrillOpen] = useState(false);
+
   const logRef = useRef<HTMLPreElement | null>(null);
   const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -1154,6 +1165,41 @@ export function UpdateCenterView() {
     }
   };
 
+  /** Switch the pipeline Drill ⇄ LIVE. LIVE sends the password + TOTP from
+   *  the dialog (server re-authenticates + burns the step); drill is a safe
+   *  de-escalation (session + cap only). Refreshes the check afterwards so
+   *  the Pipeline pill, deploy dialog warnings and PAUSE ALL advisory all
+   *  reflect the new posture. */
+  const applyPipelineMode = async (mode: "live" | "drill") => {
+    if (modeBusy) return;
+    setModeBusy(true);
+    setModeError(null);
+    try {
+      const res = await apiSend<UpdateModeData>("/api/admin/updates/mode", "POST", {
+        mode,
+        ...(mode === "live" ? { password: modePassword, code: modeCode.trim() } : {}),
+      });
+      setModeOpen(false);
+      setDrillOpen(false);
+      setModePassword("");
+      setModeCode("");
+      toast.success(
+        mode === "live" ? "Pipeline is now LIVE" : "Pipeline returned to drill mode",
+        {
+          description:
+            mode === "live"
+              ? `Enabled by ${res.changedBy ?? "admin"} — deployments now activate the release and restart production services for real.`
+              : "Deployments will simulate activation and restarts again — currently running services are untouched.",
+        }
+      );
+      void runCheck();
+    } catch (e) {
+      setModeError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setModeBusy(false);
+    }
+  };
+
   /** Lock the deployment log immediately (drops the server-side grant). */
   const lockLog = async () => {
     try {
@@ -1478,12 +1524,54 @@ export function UpdateCenterView() {
               check ? relativeAge(check.lastCheckAt, now) : "—"
             )}
             <div aria-hidden className="hidden h-10 w-px bg-[#E8EEF5] lg:block" />
-            {summaryItem(
-              <Zap className="h-[22px] w-[22px] shrink-0 text-[#FACC15]" aria-hidden />,
-              "Pipeline",
-              check ? (check.safeMode ? "Drill" : "Live") : "—",
-              check?.safeMode ? "text-[#B45309]" : "text-[#1E9E50]"
-            )}
+            {/* Pipeline mode — Drill ⇄ Live toggle. Clicking DRILL (with the
+                system.update cap) opens the password + MFA re-auth dialog;
+                clicking LIVE confirms the safe return to drill. Enforcement
+                is server-side at /api/admin/updates/mode. */}
+            <div className="flex min-w-[140px] flex-1 items-center gap-3 px-4 py-1.5">
+              <Zap className="h-[22px] w-[22px] shrink-0 text-[#FACC15]" aria-hidden />
+              <div className="min-w-0">
+                <p className="text-[11.5px] text-[#8A94A6]">Pipeline</p>
+                {canDeploy && check ? (
+                  <button
+                    type="button"
+                    onClick={() => (check.safeMode ? setModeOpen(true) : setDrillOpen(true))}
+                    disabled={modeBusy || jobActive}
+                    title={
+                      (check.modeChangedAt ? `Last switched ${fmtDT(check.modeChangedAt)} by ${check.modeChangedBy}` : "Default posture (environment)") +
+                      (jobActive ? " — disabled while a deployment is running" : check.safeMode ? " — click to go LIVE (password + MFA)" : " — click to return to drill")
+                    }
+                    aria-label={check.safeMode ? "Pipeline is in drill mode — switch to LIVE (requires password and MFA)" : "Pipeline is LIVE — return to drill mode"}
+                    className={cn(
+                      "mt-0.5 flex items-center gap-1.5 rounded-full border px-2.5 py-[3px] text-[11px] font-extrabold tracking-wide transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00BFAE]/40 disabled:cursor-not-allowed disabled:opacity-50",
+                      check.safeMode
+                        ? "border-[#FDE68A] bg-[#FEF3C7] text-[#B45309]"
+                        : "border-[#A7F3D0] bg-[#D1FAE5] text-[#047857]"
+                    )}
+                  >
+                    {check.safeMode ? (
+                      <>
+                        <span className="h-1.5 w-1.5 rounded-full bg-[#F59E0B]" aria-hidden />
+                        DRILL
+                        <LockKeyhole className="h-3 w-3" aria-hidden />
+                      </>
+                    ) : (
+                      <>
+                        <span className="relative flex h-1.5 w-1.5" aria-hidden>
+                          <span className="absolute h-full w-full animate-ping rounded-full bg-[#10B981] opacity-60" />
+                          <span className="relative h-1.5 w-1.5 rounded-full bg-[#10B981]" />
+                        </span>
+                        LIVE
+                      </>
+                    )}
+                  </button>
+                ) : (
+                  <p className={cn("truncate text-[15.5px] font-bold", check ? (check.safeMode ? "text-[#B45309]" : "text-[#1E9E50]") : "text-[#10234F]")}>
+                    {check ? (check.safeMode ? "Drill" : "Live") : "—"}
+                  </p>
+                )}
+              </div>
+            </div>
             <div className="flex min-w-[210px] flex-1 justify-end px-2">
               <a
                 href="#nmf-services"
@@ -2304,7 +2392,13 @@ export function UpdateCenterView() {
             SAFE-MODE DRILL: the release is built for real, but activation and service restarts are simulated — the currently
             running services are not touched.
           </p>
-        ) : null}
+        ) : (
+          <p className="flex items-start gap-2 rounded-lg border border-[#A7F3D0] bg-[#D1FAE5]/70 px-3 py-2.5 text-xs text-[#047857]">
+            <Zap className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+            LIVE PIPELINE: activating this commit will switch the production release and RESTART production services for
+            real. If health checks fail, the previous release is restored automatically.
+          </p>
+        )}
       </ConfirmDialog>
 
       {/* Stop dev server — reason REQUIRED and recorded with the hold. */}
@@ -2500,6 +2594,98 @@ export function UpdateCenterView() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Pipeline LIVE — password + MFA re-auth (server-enforced at
+          /api/admin/updates/mode). Mirrors the log-unlock gate: uniform
+          password failure, live TOTP step burned on success. */}
+      <Dialog
+        open={modeOpen}
+        onOpenChange={(o) => {
+          if (!modeBusy) setModeOpen(o);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ShieldAlert className="h-5 w-5 text-[#F59E0B]" aria-hidden /> Switch pipeline to LIVE
+            </DialogTitle>
+            <DialogDescription>
+              Enter your current password and an authenticator code to authorize live deployments. The same code cannot be
+              reused.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-3 text-[12px] leading-relaxed text-amber-800">
+            <p className="font-bold">What changes in LIVE mode:</p>
+            <ul className="mt-1 list-disc space-y-1 pl-4">
+              <li>Deployments activate the new release and <span className="font-semibold">restart production services for real</span>.</li>
+              <li>The production preview (:3000) will briefly go down and come back on the new release.</li>
+              <li>If health checks fail afterwards, the previous release is restored automatically (rollback).</li>
+            </ul>
+          </div>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="uc-mode-password" className="text-xs text-muted-foreground">
+                Current password
+              </Label>
+              <Input
+                id="uc-mode-password"
+                type="password"
+                autoComplete="current-password"
+                value={modePassword}
+                onChange={(e) => setModePassword(e.target.value)}
+                disabled={modeBusy}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="uc-mode-code" className="text-xs text-muted-foreground">
+                Authenticator code
+              </Label>
+              <Input
+                id="uc-mode-code"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                placeholder="123 456"
+                value={modeCode}
+                onChange={(e) => setModeCode(e.target.value.replace(/[^\d]/g, ""))}
+                disabled={modeBusy}
+                className="font-mono tracking-[0.25em]"
+              />
+            </div>
+            {modeError ? (
+              <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-950/40 dark:text-red-300" role="alert">
+                {modeError}
+              </p>
+            ) : null}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" className="rounded-full" onClick={() => setModeOpen(false)} disabled={modeBusy}>
+              Cancel
+            </Button>
+            <Button
+              className="rounded-full bg-[#00BFAE] font-bold text-white hover:bg-[#0D9488]"
+              onClick={() => void applyPipelineMode("live")}
+              disabled={modeBusy || !modePassword || modeCode.trim().length < 6}
+            >
+              {modeBusy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Zap className="h-4 w-4" aria-hidden />}
+              Go Live
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Back to drill — safe de-escalation (session + cap, no re-auth). */}
+      <ConfirmDialog
+        open={drillOpen}
+        onOpenChange={(o) => {
+          if (!modeBusy) setDrillOpen(o);
+        }}
+        title="Return to drill mode?"
+        description="New deployments will build for real but simulate activation and service restarts again. Currently running services are not touched by this switch."
+        confirmLabel={modeBusy ? "Switching…" : "Back to drill"}
+        loading={modeBusy}
+        onConfirm={() => void applyPipelineMode("drill")}
+      />
 
       {/* MFA unlock — deployment log. */}
       <Dialog

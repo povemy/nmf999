@@ -8449,6 +8449,11 @@ export interface UpdateCheckData {
    *  simulated — drill posture). The confirm dialog surfaces this so the
    *  admin knows exactly what "Deploy" will and will not do. */
   safeMode: boolean;
+  /** When the Drill⇄LIVE toggle was last flipped via the UI (null when never
+   *  toggled — the env/default posture applies). */
+  modeChangedAt?: string | null;
+  /** Email of the admin who flipped the toggle ("re-auth actor" for LIVE). */
+  modeChangedBy?: string | null;
   /** True when the comparison could not be completed reliably (network,
    *  auth, missing commit). When true, updateAvailable is ALWAYS false. */
   degraded: boolean;
@@ -8459,6 +8464,29 @@ export interface UpdateCheckData {
 /** POST /api/admin/updates/install — body (the EXACT reviewed commit SHA). */
 export interface UpdateInstallBody {
   targetSha: string;
+}
+
+/** POST /api/admin/updates/mode — body. Switch the deployment pipeline
+ *  between DRILL (activation + restarts simulated) and LIVE (real activation
+ *  + service restarts with automatic rollback on failed health checks).
+ *
+ *  LIVE is the privileged direction and requires password + a live TOTP
+ *  code (re-auth, single-use step — same contract as the log unlock).
+ *  DRILL is a safe de-escalation: admin session + system.update cap only. */
+export interface UpdateModeBody {
+  mode: "live" | "drill";
+  /** Required when mode = "live" (current-account re-authentication). */
+  password?: string;
+  /** Required when mode = "live" (6-digit authenticator code, single-use). */
+  code?: string;
+}
+
+/** POST /api/admin/updates/mode — response (the persisted override). */
+export interface UpdateModeData {
+  mode: "live" | "drill";
+  safeMode: boolean;
+  changedAt: string | null;
+  changedBy: string | null;
 }
 
 /** POST /api/admin/updates/install — 202 Accepted response. */
