@@ -1,0 +1,488 @@
+# AI IDE PROMPT — NOMOFEE PLATFORM FEE CONSOLIDATION & BUSINESS MODULE AUDIT
+
+I want you to perform a thorough audit of the existing NOMOFEE codebase before making any changes.
+
+There are two important areas I want to review and potentially restructure:
+
+1. Commission (Legacy) and Platform Fee modules.
+2. Refunds, Returns, Fraud, Disputes and Buyer Complaints.
+
+My objective is to simplify the platform, eliminate duplicated or conflicting business logic, and ensure that the system follows the latest NOMOFEE business model.
+
+**IMPORTANT: Do not immediately modify or delete anything. First inspect the existing implementation, identify what is actually being used in production, and report your findings. Do not assume that a module is unused simply because it is labelled Legacy.**
+
+---
+
+## PART 1 — COMMISSION (LEGACY) & PLATFORM FEE CONSOLIDATION
+
+### 1.1 Current situation
+
+The Admin currently has two separate tabs:
+
+- Commission (Legacy)
+- Platform Fee
+
+The Platform Fee tab contains the latest progressive platform fee structure, while Commission (Legacy) appears to contain the previous commission system.
+
+I am unsure which module currently acts as the actual source of truth for calculating fees across the platform.
+
+I want you to investigate:
+
+- Which module is currently responsible for calculating seller fees?
+- Which module is used during checkout?
+- Which module is used when creating orders?
+- Which module determines seller settlement and payout deductions?
+- Which module is referenced by payment processing and financial ledger records?
+- Are both modules active?
+- Is one module merely displaying settings while another actually calculates fees?
+- Are there duplicated fee calculations, database tables, APIs, background jobs or configuration settings?
+- Could changing one tab affect the calculations performed by the other?
+- Are historical orders still dependent on the legacy commission structure?
+
+Trace the complete fee calculation lifecycle, from checkout through payment confirmation, order completion, seller settlement and reporting.
+
+### 1.2 Desired outcome
+
+I want to consolidate both tabs into ONE unified function.
+
+The new unified module should be called:
+
+**Platform Fees**
+
+The progressive platform fee must become the single authoritative fee calculation system throughout NOMOFEE.
+
+The Commission (Legacy) tab should no longer operate as a separate fee engine.
+
+However, do not blindly delete legacy database records, historical configurations or old transaction data. Preserve historical records for financial reporting, reconciliation and auditing.
+
+If the legacy module is still referenced by any active workflow, identify and migrate those dependencies safely.
+
+### 1.3 Official NOMOFEE progressive fee structure
+
+Implement and use the following pricing structure as the single source of truth:
+
+- First RM100: 2%
+- Next RM400 (RM100.01–RM500): 1%
+- Above RM500: 0.75%
+- Minimum platform fee: RM1.00 per successful seller order.
+
+Calculation:
+
+Platform Fee =
+
+(First RM100 × 2%)
++ (Next RM400 × 1%)
++ (Amount above RM500 × 0.75%)
+
+The final platform fee must never be lower than RM1.00.
+
+The RM1.00 is a minimum total fee, NOT an additional fixed fee on top of the progressive calculation.
+
+Examples:
+
+- RM20 order = RM1.00 platform fee
+- RM50 order = RM1.00 platform fee
+- RM100 order = RM2.00 platform fee
+- RM200 order = RM3.00 platform fee
+- RM350 order = RM4.50 platform fee
+- RM500 order = RM6.00 platform fee
+- RM600 order = RM6.75 platform fee
+
+Apply the calculation once per seller order, not separately for every product line.
+
+For multi-vendor checkout, each seller's individual order must have its own fee calculation.
+
+Each new seller order starts from the first pricing tier.
+
+Use consistent currency precision and rounding rules. Avoid floating-point inaccuracies in financial calculations.
+
+### 1.4 Payment-provider fees must remain separate
+
+NOMOFEE platform fees and payment-provider processing fees must never be combined into one fee.
+
+Payment-provider charges must remain separate and be calculated according to the actual payment provider and payment method.
+
+The seller should be able to see:
+
+- Order subtotal
+- NOMOFEE platform fee
+- Payment-provider processing fee
+- Estimated seller proceeds
+- Actual seller settlement amount
+
+Do not treat payment-provider fees as NOMOFEE revenue.
+
+### 1.5 Admin UI redesign
+
+Redesign the existing fee management interface into one modern, clean and easy-to-understand Platform Fees section.
+
+The interface should include:
+
+- Current progressive fee structure.
+- Visual pricing stages showing 2%, 1% and 0.75%.
+- RM1.00 minimum fee explanation.
+- Fee calculation examples.
+- Current configuration status.
+- Effective date and configuration history, if supported.
+- Clear distinction between platform fees and payment-provider charges.
+
+Remove unnecessary duplicated settings.
+
+If historical commission information is still needed, make it accessible through historical records or an audit section rather than maintaining a separate active Commission tab.
+
+Do not introduce unnecessary complexity.
+
+---
+
+## PART 2 — REFUNDS, RETURNS, FRAUD & BUYER COMPLAINTS AUDIT
+
+I previously proposed restructuring these areas into independent services with clearly defined responsibilities.
+
+I am not sure whether this has already been implemented.
+
+Please inspect the existing codebase and determine what is currently implemented, partially implemented, missing or incorrectly connected.
+
+Do not assume that the existence of an Admin tab or database table means the actual functionality is working.
+
+Trace the real workflows, APIs, database operations, permissions, payment-provider integrations and frontend interfaces.
+
+### 2.1 Returns & Exchanges — Seller-managed
+
+Business responsibility:
+
+- Sellers manage their own return and exchange requests.
+- Sellers communicate with buyers regarding product returns and exchanges.
+- Sellers are responsible for their product quality, fulfilment and return arrangements.
+- NOMOFEE provides the necessary platform interface and records.
+
+Audit whether the current system supports this workflow.
+
+Identify whether sellers can:
+
+- Receive return or exchange requests.
+- Review the buyer's reason and supporting evidence.
+- Approve or reject requests.
+- Communicate with buyers.
+- Update return and exchange statuses.
+- Record the final resolution.
+
+NOMOFEE should provide platform infrastructure without unnecessarily taking over the seller's operational responsibilities.
+
+Applicable consumer protection laws and mandatory platform obligations must still be respected.
+
+### 2.2 Refund Processing — Seller-requested
+
+Business responsibility:
+
+- Refunds should generally be initiated or requested by the seller.
+- Actual refund execution must follow the payment provider's rules and applicable law.
+- NOMOFEE should provide the necessary processing infrastructure and transaction records.
+- Refunds must be properly reflected in the order, payment and financial ledger.
+
+Audit:
+
+- Can sellers request refunds?
+- Is there an approval or validation workflow?
+- Does the system actually communicate with the payment provider to execute refunds?
+- Are partial and full refunds supported where applicable?
+- Are duplicate refund requests prevented?
+- Is refund status synchronized correctly?
+- Are failed refunds handled safely?
+- Are financial ledger entries consistent?
+- Can Admin inspect refund history?
+
+Do not implement a refund workflow that simply changes an order status without performing or verifying the actual payment-provider operation.
+
+### 2.3 Dispute Mediation — Optional NOMOFEE intervention
+
+Business responsibility:
+
+NOMOFEE may provide optional mediation when a buyer and seller cannot resolve a dispute independently.
+
+The platform should not automatically become the primary operator of every seller-buyer dispute.
+
+Audit whether the system supports:
+
+- Buyer dispute submission.
+- Seller response.
+- Supporting evidence and attachments.
+- Dispute status tracking.
+- Admin review and intervention.
+- Mediation notes and resolution records.
+- Clear separation between mediation and actual refund execution.
+
+NOMOFEE must still comply with applicable legal obligations and mandatory consumer protection requirements.
+
+### 2.4 Fraud Investigation — Automated baseline + seller-requested investigation
+
+Business responsibility:
+
+NOMOFEE should maintain automated baseline fraud protection.
+
+Sellers should also have a way to request an investigation when they encounter suspicious transactions or buyer behaviour.
+
+Audit the existing fraud protection system:
+
+- Are suspicious transactions detected automatically?
+- Are risk indicators recorded?
+- Are suspicious activities logged?
+- Can sellers submit fraud investigation requests?
+- Can Admin review and investigate submitted cases?
+- Are investigation outcomes recorded?
+- Are fraud-related actions properly audited?
+
+Avoid creating unnecessary manual investigation processes for every transaction.
+
+Automated protection should handle baseline monitoring, while manual investigation should be used when justified.
+
+### 2.5 Counterfeit & Prohibited Products — Mandatory platform enforcement
+
+Business responsibility:
+
+NOMOFEE must enforce marketplace rules against counterfeit, prohibited and illegal products.
+
+This is not optional.
+
+Audit whether the platform currently supports:
+
+- Product reporting.
+- Automated or rule-based detection where available.
+- Admin investigation.
+- Product removal or suspension.
+- Seller warnings and account restrictions.
+- Evidence and enforcement history.
+- Repeat-offender handling.
+
+Ensure that enforcement actions are auditable and that sellers cannot bypass restrictions through alternative product listings.
+
+### 2.6 Buyer Complaints — Platform channel, routed to seller first
+
+Business responsibility:
+
+NOMOFEE provides the buyer complaint channel.
+
+However, the initial complaint should generally be routed to the responsible seller for resolution.
+
+NOMOFEE can intervene when necessary.
+
+Audit whether the existing platform supports:
+
+- Buyer complaint submission.
+- Complaint categorisation.
+- Automatic identification of the responsible seller and order.
+- Seller notification.
+- Seller response and resolution.
+- Escalation to NOMOFEE Admin.
+- Complaint status tracking.
+- Evidence and communication history.
+
+Ensure that complaints are not confused with refund requests, return requests, payment disputes or fraud investigations. These processes may be related, but they should remain logically distinct.
+
+---
+
+## PART 3 — SERVICE ARCHITECTURE & SYSTEM RESPONSIBILITY
+
+After completing the audit, propose a clean architecture with independent responsibilities.
+
+The intended business structure is:
+
+1. Returns & Exchanges — Seller-managed.
+2. Refund Processing — Seller-requested, subject to provider rules and applicable law.
+3. Dispute Mediation — Optional NOMOFEE intervention.
+4. Fraud Protection & Investigation — Automated baseline protection + seller-requested investigation.
+5. Counterfeit & Prohibited Product Enforcement — Mandatory NOMOFEE responsibility.
+6. Buyer Complaints — Platform channel, routed to seller first.
+
+These services may share common infrastructure, such as:
+
+- Notifications.
+- Evidence and attachment storage.
+- Audit logs.
+- Case references.
+- Order and seller references.
+- Admin permissions.
+- Status history.
+
+However, do not combine their business logic into one confusing mega-service.
+
+Use clear service boundaries and avoid unnecessary duplication.
+
+---
+
+## PART 4 — ADMIN UI & SELLER EXPERIENCE
+
+Review the existing Admin and Seller interfaces.
+
+I want the interface to make responsibilities immediately understandable.
+
+Admin should have appropriate visibility and control over:
+
+- Platform fee configuration.
+- Fee history and financial reporting.
+- Buyer complaints and escalations.
+- Dispute mediation.
+- Fraud investigations.
+- Counterfeit and prohibited product enforcement.
+- Refund oversight and payment-provider status.
+
+Sellers should have access to:
+
+- Their platform fee information.
+- Return and exchange management.
+- Refund requests.
+- Buyer complaint responses.
+- Fraud investigation requests.
+- Relevant order and case histories.
+
+Do not expose unnecessary internal risk information or sensitive investigation details to sellers or buyers.
+
+Keep the UI modern, straightforward and consistent with NOMOFEE's existing design system.
+
+Do not create duplicate tabs or overlapping workflows.
+
+---
+
+## PART 5 — IMPLEMENTATION SAFETY & FINANCIAL INTEGRITY
+
+Before implementing anything, provide an audit report.
+
+Classify every requested function as:
+
+- IMPLEMENTED — Working end-to-end.
+- PARTIALLY IMPLEMENTED — Some functionality exists, but important parts are missing.
+- NOT IMPLEMENTED — No meaningful implementation exists.
+- CONFLICTING — Existing modules or logic contradict each other.
+- LEGACY — Historical or obsolete implementation that should not remain an active source of truth.
+
+For every finding, provide:
+
+- Relevant frontend pages and components.
+- API routes and backend services.
+- Database tables and relationships.
+- Background jobs or event handlers.
+- Payment-provider dependencies.
+- Actual workflow and current behaviour.
+- Missing functionality and risks.
+- Recommended changes.
+
+### Non-negotiable safeguards
+
+1. Do not delete historical financial records.
+2. Do not silently change existing completed order calculations.
+3. Do not recalculate historical seller fees using the new progressive structure.
+4. Preserve existing financial ledger integrity.
+5. Prevent duplicate platform fee deductions.
+6. Prevent duplicate refund execution.
+7. Maintain idempotency for payment, refund and settlement operations.
+8. Ensure fee calculations are consistent across checkout, order creation, payment confirmation and settlement.
+9. Do not introduce breaking changes to existing orders or active transactions.
+10. Use database migrations safely and preserve rollback capability.
+11. Ensure Admin and Seller permissions are correctly enforced.
+12. Do not invent functionality or report a feature as complete simply because a UI element exists.
+
+---
+
+## PART 6 — TESTING REQUIREMENTS
+
+Before declaring the work complete, provide automated tests for the relevant workflows.
+
+At minimum, test:
+
+**Platform Fees**
+- Every progressive pricing tier.
+- RM1 minimum fee.
+- Boundary values around RM100 and RM500.
+- Multiple products within one seller order.
+- Multiple sellers within one checkout.
+- Repeated payment notifications.
+- Duplicate fee deduction prevention.
+- Seller settlement calculations.
+- Historical order compatibility.
+- Separation of PSP charges from platform revenue.
+
+**Returns, Refunds & Disputes**
+- Seller return approval and rejection.
+- Exchange workflow.
+- Seller-requested full and partial refunds, where supported.
+- Refund failure and retry handling.
+- Duplicate refund prevention.
+- Dispute escalation.
+- Admin mediation.
+- Evidence storage and audit history.
+
+**Fraud & Marketplace Enforcement**
+- Automated risk detection.
+- Seller investigation requests.
+- Admin investigation workflow.
+- Product reporting.
+- Counterfeit enforcement.
+- Seller restriction and enforcement history.
+
+**Buyer Complaints**
+- Complaint submission.
+- Seller notification.
+- Seller response.
+- Admin escalation.
+- Complaint resolution and audit history.
+
+Use the existing test infrastructure and avoid unnecessary dependencies.
+
+---
+
+## PART 7 — EXECUTION PLAN
+
+Please work in the following order:
+
+**PHASE 1 — READ-ONLY AUDIT**
+
+Inspect the existing implementation and produce a detailed findings report.
+
+Do not modify the code or database during this phase.
+
+Clearly identify which fee engine is currently authoritative and whether the Commission (Legacy) module is still used anywhere.
+
+**PHASE 2 — PROPOSED RESTRUCTURE**
+
+Present the recommended architecture, migration strategy, affected files, database changes and potential risks.
+
+Identify exactly what should be consolidated, retained, migrated or retired.
+
+**PHASE 3 — IMPLEMENTATION**
+
+Only after the audit and proposed restructure are complete, proceed with the necessary implementation.
+
+Consolidate the fee system into one authoritative Platform Fees module and restructure the other business services according to the agreed responsibilities.
+
+**PHASE 4 — TESTING & VERIFICATION**
+
+Run relevant automated tests, integration tests and regression tests.
+
+Verify that checkout, payments, refunds, settlements, historical orders and Admin/Seller interfaces continue working correctly.
+
+**PHASE 5 — FINAL REPORT**
+
+Provide a concise implementation report covering:
+
+- What was already implemented.
+- What was missing.
+- What was conflicting.
+- What was changed.
+- Which legacy components were retired.
+- Which historical records were preserved.
+- Database migrations performed.
+- Tests executed and their results.
+- Remaining risks or incomplete work.
+
+**FINAL INSTRUCTION**
+
+My objective is to make NOMOFEE a lean, seller-friendly marketplace platform.
+
+I do not want to recreate Shopee's entire operational structure or make NOMOFEE responsible for every seller activity.
+
+NOMOFEE should provide the marketplace infrastructure, payment facilities, platform fee calculation, baseline safety mechanisms and necessary complaint/enforcement channels.
+
+Sellers should remain responsible for their products, fulfilment, returns, exchanges and first-line customer service, subject to applicable laws.
+
+Keep the architecture simple, financially accurate, secure and maintainable.
+
+Most importantly, audit first. Do not assume, do not duplicate, and do not make destructive changes just to simplify the interface.
