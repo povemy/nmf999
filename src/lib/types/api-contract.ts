@@ -6655,6 +6655,8 @@ export interface PaymentGatewayData {
     awaitingAdapter: boolean;
     /** null = no adapter scaffold to configure; otherwise env-keys-present. */
     envConfigured: boolean | null;
+    /** Operator-staged credential sets for this provider (vault, masked). */
+    credentials: { environment: "sandbox" | "live"; status: "staged" | "disabled" }[];
   }[];
   payoutRails: {
     mode: "manual" | "transfer" | "bank_payout";
@@ -6693,10 +6695,63 @@ export interface PaymentGatewayData {
     }[];
     statusCounts: { status: string; count: number }[];
   };
+  /** Staged PSP credentials (vault) — masked status only, never values. */
+  credentials: {
+    vaultConfigured: boolean;
+    rows: PspCredentialRowDto[];
+  };
 }
 
 /** GET /api/admin/payment-gateway — 200 response envelope */
 export type PaymentGatewayResponse = ApiOk<PaymentGatewayData>;
+
+// ------------------------------------------------------------
+// §16-h — /api/admin/psp-credentials — PSP adapter credential vault
+// ------------------------------------------------------------
+
+/** One staged credential set — MASKED (per-field display hints, never values). */
+export interface PspCredentialRowDto {
+  provider: string;
+  providerLabel: string;
+  environment: "sandbox" | "live";
+  label: string | null;
+  status: "staged" | "disabled";
+  /** fieldKey → masked hint (e.g. "sk_l••••1234"). */
+  masks: Record<string, string>;
+  /** Field keys staged (order = registry order). */
+  fieldKeys: string[];
+  updatedByEmail: string | null;
+  updatedAt: string;
+}
+
+/** GET /api/admin/psp-credentials — 200 payload. */
+export interface PspCredentialsData {
+  vaultConfigured: boolean;
+  rows: PspCredentialRowDto[];
+}
+
+/** PUT /api/admin/psp-credentials — request body. Values are the field keys
+ *  of lib/psp-credential-fields.ts for the chosen provider. */
+export interface PspCredentialsPutBody {
+  provider: string;
+  environment: "sandbox" | "live";
+  /** Optional operator note ("iPay88 MY merchant 00123 sandbox"). */
+  label?: string | null;
+  credentials: Record<string, string>;
+  /** Superadmin password — re-verified server-side on every write. */
+  password: string;
+}
+
+/** PUT /api/admin/psp-credentials — 200 payload (the saved row, masked). */
+export interface PspCredentialsPutData {
+  row: PspCredentialRowDto;
+}
+
+/** DELETE /api/admin/psp-credentials?provider=…&environment=… — 200 payload. */
+export interface PspCredentialsDeleteData {
+  deleted: boolean;
+  row: PspCredentialRowDto | null;
+}
 
 // ------------------------------------------------------------
 // §16 — GET /api/admin/commission/settings — commission settings

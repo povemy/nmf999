@@ -7,16 +7,20 @@
 //   • "Awaiting adapter" statuses lived in Platform Fees → PSP Fees tab
 //   • The Payments & PSP settings group lived in Settings (mostly read-only)
 //
-// Now, in the Update Center design language, four tabs:
+// Now, in the Update Center design language, five tabs:
 //   1. Gateway Status    — Option B model, checkout methods (F-14 single
 //                          source), provider adapter registry, environment &
 //                          rails, recent gateway activity, webhook deliveries
-//   2. Split Settlement  — dormant scaffold state (moved from Platform Fees):
+//   2. Adapter Credentials — the PSP onboarding vault: per-provider staged
+//                          key sets (AES-256-GCM at rest, masked display),
+//                          the connection workflow explainer. Superadmin-only
+//                          writes with password re-auth (psp-credentials API)
+//   3. Split Settlement  — dormant scaffold state (moved from Platform Fees):
 //                          auto-settle gate, webhook endpoint, last gateway
 //                          settlement, provider candidates
-//   3. Payout Rails      — payout execution mode (manual today), payout batch
+//   4. Payout Rails      — payout execution mode (manual today), payout batch
 //                          counts, the payout lifecycle reference
-//   4. Rails & Settings  — the gateway rail Setting keys (psp.mock.enabled,
+//   5. Rails & Settings  — the gateway rail Setting keys (psp.mock.enabled,
 //                          psp.mock.refund.behavior, psp.payouts.mode,
 //                          payments.providers) — moved here from Settings →
 //                          Payments & PSP; superadmin-only editing
@@ -40,6 +44,9 @@ import {
   ChevronRight,
   CircleCheck,
   CreditCard,
+  Eye,
+  EyeOff,
+  FileKey2,
   KeyRound,
   Landmark,
   LockKeyhole,
@@ -49,10 +56,13 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sliders,
+  Trash2,
   Webhook,
   Zap,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
@@ -61,13 +71,16 @@ import { cn } from "@/lib/utils";
 import { useApp } from "@/lib/app-store";
 import { roleHasCap } from "@/lib/admin-caps";
 import { validateSettingValue, type SettingMeta } from "@/lib/settings-registry";
+import { PSP_CREDENTIAL_PROVIDERS, type PspCredentialProviderMeta } from "@/lib/psp-credential-fields";
 import { apiSend, useApi } from "./use-api";
-import { EmptyState, fmtDT, timeAgo } from "./ui-bits";
+import { ConfirmDialog, EmptyState, fmtDT, timeAgo } from "./ui-bits";
 import type { AdminNav } from "./nav";
 import type {
   AdminSettingsPutRow,
   AdminSettingsRow,
   PaymentGatewayData,
+  PspCredentialRowDto,
+  PspCredentialsPutData,
   PspSettingsPutData,
   SettingsPutBody,
 } from "@/lib/types/api-contract";
@@ -376,42 +389,64 @@ function GatewayStatusTab({ data, navigate }: { data: PaymentGatewayData; naviga
           platform knows which provider executes a payment. &quot;Env keys&quot; reflects key PRESENCE only; values never leave the server.
         </p>
         <div className={cn("overflow-x-auto", SCROLL)}>
-          <table className="w-full min-w-[560px] text-left text-[13px]">
+          <table className="w-full min-w-[620px] text-left text-[13px]">
             <thead>
               <tr className="bg-[#EEF3F8] text-[11px] font-bold uppercase tracking-wide text-[#5A6B84]">
                 <th className="rounded-l-lg px-3 py-2.5">Provider</th>
                 <th className="px-3 py-2.5">Split capability</th>
                 <th className="px-3 py-2.5 text-center">Env keys</th>
+                <th className="px-3 py-2.5 text-center">Staged keys</th>
                 <th className="rounded-r-lg px-3 py-2.5 text-center">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#EDF2F7]">
-              {data.providers.map((p) => (
-                <tr key={p.id} className="bg-white transition-colors hover:bg-[#F7FAFD]">
-                  <td className="px-3 py-2.5 text-[#3A4A6B]">
-                    <p className="font-semibold">{p.label}</p>
-                    <p className="font-mono text-[11px] text-[#8A94A6]">{p.id}</p>
-                  </td>
-                  <td className="px-3 py-2.5 text-[11.5px] text-[#5A6B84]">{p.note}</td>
-                  <td className="px-3 py-2.5 text-center text-[11.5px]">
-                    {p.envConfigured == null ? <span className="text-[#8A94A6]">—</span>
-                      : p.envConfigured ? <span className="font-semibold text-[#0D9488]">present</span>
-                      : <span className="text-[#B45309]">not set</span>}
-                  </td>
-                  <td className="px-3 py-2.5 text-center">
-                    {p.awaitingAdapter ? <StatusPill tone="amber">awaiting adapter</StatusPill>
-                      : p.envConfigured ? <StatusPill tone="green">sandbox active</StatusPill>
-                      : <StatusPill tone="amber">awaiting adapter</StatusPill>}
-                  </td>
-                </tr>
-              ))}
+              {data.providers.map((p) => {
+                const staged = p.credentials.filter((c) => c.status === "staged");
+                return (
+                  <tr key={p.id} className="bg-white transition-colors hover:bg-[#F7FAFD]">
+                    <td className="px-3 py-2.5 text-[#3A4A6B]">
+                      <p className="font-semibold">{p.label}</p>
+                      <p className="font-mono text-[11px] text-[#8A94A6]">{p.id}</p>
+                    </td>
+                    <td className="px-3 py-2.5 text-[11.5px] text-[#5A6B84]">{p.note}</td>
+                    <td className="px-3 py-2.5 text-center text-[11.5px]">
+                      {p.envConfigured == null ? <span className="text-[#8A94A6]">—</span>
+                        : p.envConfigured ? <span className="font-semibold text-[#0D9488]">present</span>
+                        : <span className="text-[#B45309]">not set</span>}
+                    </td>
+                    <td className="px-3 py-2.5 text-center">
+                      {staged.length === 0 ? <span className="text-[11.5px] text-[#8A94A6]">—</span> : (
+                        <div className="flex flex-wrap items-center justify-center gap-1">
+                          {staged.map((c) => (
+                            <span key={c.environment} className="rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-bold text-[#B45309]">
+                              {c.environment} staged
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-3 py-2.5 text-center">
+                      {p.awaitingAdapter ? (
+                        <div className="flex flex-col items-center gap-1">
+                          <StatusPill tone="amber">awaiting adapter</StatusPill>
+                          {staged.length > 0 ? (
+                            <span className="text-[10px] font-semibold text-[#0D9488]">creds staged — ready for adapter</span>
+                          ) : null}
+                        </div>
+                      ) : p.envConfigured ? <StatusPill tone="green">sandbox active</StatusPill>
+                        : <StatusPill tone="amber">awaiting adapter</StatusPill>}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
-        <p className="mt-3 flex items-start gap-1.5 text-[11px] text-[#8A94A6]">
+        <p className="mt-3 flex items-start gap-1.5 text-[11px] leading-relaxed text-[#8A94A6]">
           <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#10B981]" aria-hidden />
-          When a real adapter ships, this page becomes its setup surface: provider selection, key configuration and settlement wiring —
-          tracked in <span className="font-mono">docs/psp-readiness/</span>.
+          Key staging lives in the <span className="font-semibold">Adapter Credentials</span> tab (encrypted at rest, superadmin + password
+          re-auth). Adapter implementation remains the code half of onboarding — the plug-in contract lives in
+          <span className="font-mono"> docs/psp-readiness/11-provider-integration-contract.md</span>.
         </p>
       </SectionCard>
 
@@ -429,7 +464,395 @@ function GatewayStatusTab({ data, navigate }: { data: PaymentGatewayData; naviga
 }
 
 /* =================================================================== */
-/* TAB 2 — SPLIT SETTLEMENT                                             */
+/* TAB 2 — ADAPTER CREDENTIALS (the PSP onboarding vault)               */
+/* =================================================================== */
+
+/** Which (provider, environment) a dialog is operating on. */
+type CredentialTarget = { provider: string; environment: "sandbox" | "live" };
+
+/** The "stage / update credentials" dialog: registry-driven fields, secret
+ *  inputs with reveal, admin password re-auth. Values are never prefilled —
+ *  the server only stores and returns MASKS, so an update re-enters the full
+ *  set (stated in the dialog). */
+function StageCredentialDialog({
+  target,
+  providerMeta,
+  existing,
+  onOpenChange,
+  onChanged,
+}: {
+  target: CredentialTarget | null;
+  providerMeta: PspCredentialProviderMeta | null;
+  /** Existing staged row for the target (may be null — first staging). */
+  existing: PspCredentialRowDto | null;
+  onOpenChange: (open: boolean) => void;
+  onChanged: () => void;
+}) {
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [label, setLabel] = useState("");
+  const [password, setPassword] = useState("");
+  const [revealed, setRevealed] = useState<Record<string, boolean>>({});
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  // Reset the form whenever a NEW target opens (dialog remount semantics).
+  useEffect(() => {
+    if (target) {
+      setValues({});
+      setLabel(existing?.label ?? "");
+      setPassword("");
+      setRevealed({});
+      setErr(null);
+      setSaving(false);
+    }
+  }, [target, existing]);
+
+  if (!target || !providerMeta) return null;
+
+  const submit = async () => {
+    setErr(null);
+    for (const f of providerMeta.fields) {
+      if (f.required && !(values[f.key] ?? "").trim()) {
+        setErr(`'${f.label}' is required.`);
+        return;
+      }
+    }
+    if (!password) {
+      setErr("Confirm with your admin password to save.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await apiSend<PspCredentialsPutData>("/api/admin/psp-credentials", "PUT", {
+        provider: target.provider,
+        environment: target.environment,
+        label: label.trim() === "" ? null : label.trim(),
+        credentials: values,
+        password,
+      });
+      toast.success(`${providerMeta.label} ${target.environment} credentials staged`, {
+        description: `${res.row.fieldKeys.length} field${res.row.fieldKeys.length === 1 ? "" : "s"} encrypted at rest (AES-256-GCM).`,
+      });
+      onOpenChange(false);
+      onChanged();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Save failed");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open={!!target} onOpenChange={(o) => { if (!saving) onOpenChange(o); }}>
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <FileKey2 className="h-5 w-5 text-[#B45309]" aria-hidden />
+            {existing ? "Update" : "Stage"} — {providerMeta.label}
+          </DialogTitle>
+          <DialogDescription>
+            {target.environment === "sandbox" ? "Sandbox" : "Live"} key set for <span className="font-mono">{target.provider}</span>.
+            Fields come from the credential registry; secrets are encrypted (AES-256-GCM) and only ever shown masked afterwards.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          {existing ? (
+            <div className="rounded-xl border border-[#F3D9A4] bg-gradient-to-r from-[#FDF4E3] to-[#FEF9F0] px-3.5 py-2.5 text-[12px] leading-relaxed text-[#7A5A17]">
+              A set is already staged (updated {timeAgo(existing.updatedAt)} by {existing.updatedByEmail ?? "unknown"}). Saving
+              <span className="font-semibold"> replaces the whole set</span> — re-enter every field you want kept. For security the
+              stored values are never displayed.
+            </div>
+          ) : null}
+
+          <div className="space-y-1.5">
+            <Label htmlFor="psp-cred-label" className="text-[12.5px] font-semibold text-[#3A4A6B]">Note (optional)</Label>
+            <Input
+              id="psp-cred-label"
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              placeholder="e.g. iPay88 MY merchant 00123 — sandbox"
+              className="min-h-[44px] rounded-xl"
+              maxLength={120}
+            />
+          </div>
+
+          {providerMeta.fields.map((f) => (
+            <div key={f.key} className="space-y-1.5">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <Label htmlFor={`psp-cred-${f.key}`} className="text-[12.5px] font-semibold text-[#3A4A6B]">
+                  {f.label}
+                  {f.required ? <span className="ml-1 text-red-600" aria-hidden>*</span> : <span className="ml-1.5 text-[10.5px] font-normal text-[#8A94A6]">optional</span>}
+                </Label>
+                {existing?.masks[f.key] ? (
+                  <span className="font-mono text-[10.5px] text-[#8A94A6]">saved: {existing.masks[f.key]}</span>
+                ) : null}
+              </div>
+              <div className="relative">
+                <Input
+                  id={`psp-cred-${f.key}`}
+                  type={f.kind === "secret" && !revealed[f.key] ? "password" : "text"}
+                  value={values[f.key] ?? ""}
+                  onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
+                  placeholder={f.placeholder}
+                  autoComplete="off"
+                  className="min-h-[44px] rounded-xl pr-11"
+                />
+                {f.kind === "secret" ? (
+                  <button
+                    type="button"
+                    aria-label={revealed[f.key] ? `Hide ${f.label}` : `Reveal ${f.label}`}
+                    onClick={() => setRevealed((r) => ({ ...r, [f.key]: !r[f.key] }))}
+                    className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-[#8A94A6] transition-colors hover:bg-[#F0F6FA] hover:text-[#3A4A6B]"
+                  >
+                    {revealed[f.key] ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />}
+                  </button>
+                ) : null}
+              </div>
+              <p className="text-[11px] leading-relaxed text-[#8A94A6]">{f.help}</p>
+            </div>
+          ))}
+
+          <div className="space-y-1.5 rounded-xl border border-[#F5C6C6] bg-[#FEF7F7] p-3">
+            <Label htmlFor="psp-cred-password" className="text-[12.5px] font-semibold text-[#7A2E2E]">Confirm with your admin password</Label>
+            <Input
+              id="psp-cred-password"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Your superadmin password"
+              autoComplete="current-password"
+              className="min-h-[44px] rounded-xl"
+            />
+            <p className="text-[11px] leading-relaxed text-[#8A94A6]">
+              Payment secrets are write-protected: the server re-verifies your password (audited) on every save, and the audit
+              trail records field names and masks only — never values.
+            </p>
+          </div>
+
+          {err ? <p className="text-xs font-medium text-red-600" role="alert">{err}</p> : null}
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" className="rounded-full" disabled={saving} onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button className="rounded-full bg-[#00BFAE] font-bold text-white hover:bg-[#0D9488]" disabled={saving} onClick={() => void submit()}>
+            {saving ? "Encrypting & saving…" : existing ? "Replace key set" : "Stage key set"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function AdapterCredentialsTab({ data, canEdit, onChanged }: { data: PaymentGatewayData; canEdit: boolean; onChanged: () => void }) {
+  const [stageTarget, setStageTarget] = useState<CredentialTarget | null>(null);
+  const [removeTarget, setRemoveTarget] = useState<CredentialTarget | null>(null);
+  const [removePassword, setRemovePassword] = useState("");
+  const [removing, setRemoving] = useState(false);
+  const [removeErr, setRemoveErr] = useState<string | null>(null);
+
+  const rowsFor = (provider: string) => data.credentials.rows.filter((r) => r.provider === provider);
+  const rowFor = (provider: string, environment: "sandbox" | "live") =>
+    data.credentials.rows.find((r) => r.provider === provider && r.environment === environment) ?? null;
+  const stagedCount = data.credentials.rows.filter((r) => r.status === "staged").length;
+
+  const openStage = (provider: string, environment: "sandbox" | "live") => setStageTarget({ provider, environment });
+  const stageMeta = stageTarget ? PSP_CREDENTIAL_PROVIDERS.find((p) => p.id === stageTarget.provider) ?? null : null;
+
+  const submitRemove = async () => {
+    if (!removeTarget) return;
+    setRemoveErr(null);
+    setRemoving(true);
+    try {
+      const qs = new URLSearchParams({ provider: removeTarget.provider, environment: removeTarget.environment, password: removePassword });
+      await apiSend(`/api/admin/psp-credentials?${qs.toString()}`, "DELETE");
+      toast.success("Credential set removed", { description: `${removeTarget.provider} (${removeTarget.environment}) — the encrypted row was deleted.` });
+      setRemoveTarget(null);
+      onChanged();
+    } catch (e) {
+      setRemoveErr(e instanceof Error ? e.message : "Remove failed");
+    } finally {
+      setRemoving(false);
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <SoftBanner tone="blue" icon={FileKey2} title="Connecting a PSP — how onboarding works">
+        <ol className="mt-1 list-decimal space-y-1 pl-4">
+          <li><span className="font-semibold">Sign the contract.</span> Pick the licensed PSP (Stripe MY / Curlec / iPay88) and complete their merchant onboarding — they issue you sandbox and live credentials.</li>
+          <li><span className="font-semibold">Stage the keys here.</span> Key them in yourself on this tab — never paste secrets into chat, tickets or env files by hand. They are encrypted (AES-256-GCM) the moment you save.</li>
+          <li><span className="font-semibold">Adapter implementation.</span> Tell the platform team which PSP you signed with — the adapter (checkout, webhook signatures, refunds, split settlement) is a code deliverable that reads its secrets from this vault.</li>
+          <li><span className="font-semibold">Sandbox test, then go live.</span> The adapter ships pointing at your staged sandbox set; after end-to-end tests you stage the live set and it goes live.</li>
+        </ol>
+        <p className="mt-2 text-[11.5px] text-[#41556F]">
+          Staging keys does <span className="font-semibold">not</span> connect a provider by itself — the adapter is the other half. This
+          page keeps both halves visible: <span className="font-semibold">{stagedCount} key set{stagedCount === 1 ? "" : "s"} staged</span> in the vault right now.
+        </p>
+      </SoftBanner>
+
+      {!data.credentials.vaultConfigured ? (
+        <SoftBanner tone="red" icon={ShieldAlert} title="Vault disabled on this deployment">
+          <span className="font-mono text-[11.5px]">PSP_VAULT_KEY</span> is not set, so writing credentials is refused (fail-closed). Set
+          the encryption key at deploy time (and rotate it periodically) — staging then unlocks automatically.
+        </SoftBanner>
+      ) : null}
+
+      {!canEdit ? (
+        <div className="flex items-center gap-2.5 rounded-2xl border border-[#F3D9A4] bg-gradient-to-r from-[#FDF4E3] to-[#FEF9F0] px-4 py-3">
+          <LockKeyhole className="h-4.5 w-4.5 shrink-0 text-[#B45309]" aria-hidden />
+          <p className="text-[12.5px] font-semibold text-[#7A5A17]">
+            Read-only for your role — staging and removing credential sets need a superadmin session (settings.manage + password re-auth).
+          </p>
+        </div>
+      ) : null}
+
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        {PSP_CREDENTIAL_PROVIDERS.map((meta) => {
+          const rows = rowsFor(meta.id);
+          return (
+            <SectionCard
+              key={meta.id}
+              icon={KeyRound}
+              iconCls="text-[#B45309]"
+              title={meta.label}
+              actions={
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {rowFor(meta.id, "sandbox")?.status === "staged" ? <StatusPill tone="green">sandbox staged</StatusPill> : null}
+                  {rowFor(meta.id, "live")?.status === "staged" ? <StatusPill tone="amber">live staged</StatusPill> : null}
+                  {rows.length === 0 ? <StatusPill tone="slate">no keys staged</StatusPill> : null}
+                </div>
+              }
+              className={meta.id === "stripe_my" ? "xl:col-span-2" : undefined}
+            >
+              <p className="text-[12px] leading-relaxed text-[#5A6B84]">{meta.note}.</p>
+              <p className="mt-1.5 rounded-xl bg-[#F7FAFD] px-3 py-2 text-[11.5px] leading-relaxed text-[#5A6B84]">
+                <span className="font-semibold text-[#10234F]">Where the keys come from:</span> {meta.onboarding}
+              </p>
+
+              {rows.length > 0 ? (
+                <div className="mt-3 space-y-2">
+                  {rows.map((r) => (
+                    <div key={r.environment} className="rounded-xl border border-[#E6EDF4] bg-white p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className={cn(
+                            "rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide",
+                            r.environment === "live" ? "bg-[#FEF3C7] text-[#B45309]" : "bg-[#DDFBF4] text-[#0D9488]"
+                          )}>{r.environment}</span>
+                          {r.status === "disabled" ? <StatusPill tone="slate">disabled</StatusPill> : null}
+                          {r.label ? <span className="text-[11.5px] italic text-[#5A6B84]">“{r.label}”</span> : null}
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          {canEdit ? (
+                            <>
+                              <Button size="sm" variant="outline" className="h-8 rounded-full px-3 text-[11.5px]" onClick={() => openStage(meta.id, r.environment)}>Update</Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-8 rounded-full px-3 text-[11.5px] text-red-600 hover:bg-red-50 hover:text-red-700"
+                                onClick={() => { setRemovePassword(""); setRemoveErr(null); setRemoveTarget({ provider: meta.id, environment: r.environment }); }}
+                              >
+                                <Trash2 className="mr-1 h-3.5 w-3.5" aria-hidden /> Remove
+                              </Button>
+                            </>
+                          ) : null}
+                        </div>
+                      </div>
+                      <ul className="mt-2 space-y-1">
+                        {r.fieldKeys.map((k) => (
+                          <li key={k} className="flex items-center justify-between gap-3 rounded-lg bg-[#F7FAFD] px-2.5 py-1.5">
+                            <span className="min-w-0 truncate font-mono text-[11px] text-[#5A6B84]">{k}</span>
+                            <span className="shrink-0 font-mono text-[11px] font-semibold text-[#10234F]">{r.masks[k] ?? "••••"}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      <p className="mt-2 text-[10.5px] text-[#8A94A6]">
+                        Updated {fmtDT(r.updatedAt)} · by {r.updatedByEmail ?? "unknown"}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="mt-3 rounded-xl border border-dashed border-[#C9D8E6] bg-[#F7FAFD] px-3.5 py-3 text-[12px] text-[#5A6B84]">
+                  Nothing staged for this provider yet. Fields you&apos;ll be asked for:{" "}
+                  <span className="font-mono text-[11px] text-[#8A94A6]">{meta.fields.map((f) => f.key).join(", ")}</span>
+                </div>
+              )}
+
+              {canEdit ? (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button size="sm" className="rounded-full bg-[#00BFAE] font-bold text-white hover:bg-[#0D9488]" onClick={() => openStage(meta.id, "sandbox")}>
+                    Stage sandbox keys
+                  </Button>
+                  <Button size="sm" variant="outline" className="rounded-full" onClick={() => openStage(meta.id, "live")}>
+                    Stage live keys
+                  </Button>
+                </div>
+              ) : null}
+            </SectionCard>
+          );
+        })}
+
+        {/* Vault posture card — full width under the provider cards */}
+        <SectionCard icon={ShieldCheck} iconCls="text-[#10B981]" title="Vault posture — how secrets are protected" className="xl:col-span-2">
+          <ul className="space-y-2.5 text-[12px] leading-relaxed text-[#5A6B84]">
+            <li className="flex gap-2"><CircleCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#10B981]" aria-hidden />
+              <span><span className="font-semibold text-[#10234F]">Encrypted at rest.</span> AES-256-GCM envelope per key set, versioned (<span className="font-mono text-[11px]">v1</span>) so keys can rotate.</span></li>
+            <li className="flex gap-2"><CircleCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#10B981]" aria-hidden />
+              <span><span className="font-semibold text-[#10234F]">Write-protected.</span> Superadmin + your password re-verified on every save or removal; failed attempts are audited with a delay.</span></li>
+            <li className="flex gap-2"><CircleCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#10B981]" aria-hidden />
+              <span><span className="font-semibold text-[#10234F]">Never displayed again.</span> The API returns masks only (<span className="font-mono text-[11px]">sk_l••••1234</span>); even the audit trail stores keys + masks, not values.</span></li>
+            <li className="flex gap-2"><CircleCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#10B981]" aria-hidden />
+              <span><span className="font-semibold text-[#10234F]">Registry-validated.</span> Only known field keys for the chosen provider are stored — no free-form secret blobs.</span></li>
+            <li className="flex gap-2"><CircleCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#10B981]" aria-hidden />
+              <span><span className="font-semibold text-[#10234F]">Single read point.</span> Future adapters fetch secrets via <span className="font-mono text-[11px]">readStagedPspCredentials()</span> — nothing else touches the vault.</span></li>
+          </ul>
+          <p className="mt-3 rounded-xl bg-[#F7FAFD] px-3 py-2 text-[11px] leading-relaxed text-[#8A94A6]">
+            Production posture: if <span className="font-mono">PSP_VAULT_KEY</span> is missing on a deployment, staging is refused
+            outright (503) rather than degrading to plaintext.
+          </p>
+        </SectionCard>
+      </div>
+
+      <StageCredentialDialog
+        target={stageTarget}
+        providerMeta={stageMeta}
+        existing={stageTarget ? rowFor(stageTarget.provider, stageTarget.environment) : null}
+        onOpenChange={(o) => { if (!o) setStageTarget(null); }}
+        onChanged={onChanged}
+      />
+
+      <ConfirmDialog
+        open={!!removeTarget}
+        onOpenChange={(o) => { if (!o) setRemoveTarget(null); }}
+        title={`Remove ${removeTarget?.provider ?? ""} ${removeTarget?.environment ?? ""} credentials?`}
+        description="The encrypted row is deleted for good. You can re-stage the set any time."
+        confirmLabel={removing ? "Removing…" : "Delete key set"}
+        destructive
+        loading={removing}
+        onConfirm={() => void submitRemove()}
+      >
+        <div className="space-y-1.5">
+          <Label htmlFor="psp-cred-del-password" className="text-[12.5px] font-semibold text-[#3A4A6B]">Confirm with your admin password</Label>
+          <Input
+            id="psp-cred-del-password"
+            type="password"
+            value={removePassword}
+            onChange={(e) => setRemovePassword(e.target.value)}
+            placeholder="Your superadmin password"
+            autoComplete="current-password"
+            className="min-h-[44px] rounded-xl"
+          />
+          {removeErr ? <p className="text-xs font-medium text-red-600" role="alert">{removeErr}</p> : null}
+        </div>
+      </ConfirmDialog>
+    </div>
+  );
+}
+
+/* =================================================================== */
+/* TAB 3 — SPLIT SETTLEMENT                                             */
 /* =================================================================== */
 
 function SplitSettlementTab({ data, canManage, onChanged }: { data: PaymentGatewayData; canManage: boolean; onChanged: () => void }) {
@@ -568,7 +991,7 @@ function SplitSettlementTab({ data, canManage, onChanged }: { data: PaymentGatew
 }
 
 /* =================================================================== */
-/* TAB 3 — PAYOUT RAILS                                                 */
+/* TAB 4 — PAYOUT RAILS                                                 */
 /* =================================================================== */
 
 function PayoutRailsTab({ data, navigate }: { data: PaymentGatewayData; navigate: AdminNav["navigate"] }) {
@@ -678,7 +1101,7 @@ function PayoutRailsTab({ data, navigate }: { data: PaymentGatewayData; navigate
 }
 
 /* =================================================================== */
-/* TAB 4 — RAILS & SETTINGS                                             */
+/* TAB 5 — RAILS & SETTINGS                                             */
 /* =================================================================== */
 
 function RailsSettingsTab({ canEdit, onChanged }: { canEdit: boolean; onChanged: () => void }) {
@@ -887,14 +1310,13 @@ export function PaymentGatewayView({ nav }: { nav: AdminNav }) {
   const refreshAll = () => void gateway.refetch();
 
   const sandbox = data ? data.environment.nodeEnv !== "production" : true;
-  const webhookTotal = data ? data.webhooks.totalProcessed + data.webhooks.totalPending + data.webhooks.totalRejected : 0;
 
   const summaryItem = (icon: React.ReactNode, label: string, value: React.ReactNode, valueCls?: string) => (
-    <div className="flex min-w-[150px] flex-1 items-center gap-3 px-4 py-1.5">
+    <div className="flex min-w-[150px] flex-auto items-center gap-3 px-4 py-1.5">
       {icon}
       <div className="min-w-0">
         <p className="text-[11.5px] text-[#8A94A6]">{label}</p>
-        <p className={cn("truncate text-[15.5px] font-bold text-[#10234F]", valueCls)}>{value}</p>
+        <p className={cn("whitespace-nowrap text-[15px] font-bold text-[#10234F] lg:text-[15.5px]", valueCls)}>{value}</p>
       </div>
     </div>
   );
@@ -976,7 +1398,9 @@ export function PaymentGatewayView({ nav }: { nav: AdminNav }) {
             {summaryItem(
               <KeyRound className="h-[22px] w-[22px] shrink-0 text-[#B45309]" aria-hidden />,
               "Provider adapters",
-              data ? `${data.providers.filter((p) => !p.awaitingAdapter).length} active · ${data.providers.filter((p) => p.awaitingAdapter).length} awaiting` : "…"
+              data
+                ? `${data.providers.filter((p) => !p.awaitingAdapter).length} active · ${data.providers.filter((p) => p.awaitingAdapter).length} awaiting${data.credentials.rows.filter((r) => r.status === "staged").length > 0 ? ` · ${data.credentials.rows.filter((r) => r.status === "staged").length} staged` : ""}`
+                : "…"
             )}
             <div aria-hidden className="hidden h-10 w-px bg-[#E8EEF5] lg:block" />
             {summaryItem(
@@ -989,7 +1413,7 @@ export function PaymentGatewayView({ nav }: { nav: AdminNav }) {
             {summaryItem(
               <Webhook className="h-[22px] w-[22px] shrink-0 text-[#0D9488]" aria-hidden />,
               "Gateway events",
-              data ? `${data.webhooks.totalProcessed} processed${data.webhooks.totalRejected > 0 ? ` · ${data.webhooks.totalRejected} rejected` : ""}` : "…",
+              data ? data.webhooks.totalRejected > 0 ? `${data.webhooks.totalProcessed} ok · ${data.webhooks.totalRejected} rejected` : `${data.webhooks.totalProcessed} processed` : "…",
               data && data.webhooks.totalRejected > 0 ? "text-[#DC2626]" : undefined
             )}
             <div className="flex min-w-[210px] flex-1 justify-end px-2">
@@ -1019,6 +1443,9 @@ export function PaymentGatewayView({ nav }: { nav: AdminNav }) {
           <TabsTrigger value="status" className="min-h-[44px] gap-1.5 rounded-full px-4 text-[12.5px] font-bold text-[#5A6B84] data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#00BFAE] data-[state=active]:to-[#0EA5E9] data-[state=active]:text-white data-[state=active]:shadow-[0_4px_12px_rgba(0,191,174,0.3)]">
             <Activity className="h-4 w-4" aria-hidden /> Gateway Status
           </TabsTrigger>
+          <TabsTrigger value="credentials" className="min-h-[44px] gap-1.5 rounded-full px-4 text-[12.5px] font-bold text-[#5A6B84] data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#00BFAE] data-[state=active]:to-[#0EA5E9] data-[state=active]:text-white data-[state=active]:shadow-[0_4px_12px_rgba(0,191,174,0.3)]">
+            <LockKeyhole className="h-4 w-4" aria-hidden /> Adapter Credentials
+          </TabsTrigger>
           <TabsTrigger value="split" className="min-h-[44px] gap-1.5 rounded-full px-4 text-[12.5px] font-bold text-[#5A6B84] data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#00BFAE] data-[state=active]:to-[#0EA5E9] data-[state=active]:text-white data-[state=active]:shadow-[0_4px_12px_rgba(0,191,174,0.3)]">
             <Webhook className="h-4 w-4" aria-hidden /> Split Settlement
           </TabsTrigger>
@@ -1037,6 +1464,15 @@ export function PaymentGatewayView({ nav }: { nav: AdminNav }) {
             <Skeleton className="h-96" />
           ) : (
             <GatewayStatusTab data={data} navigate={nav.navigate} />
+          )}
+        </TabsContent>
+        <TabsContent value="credentials" className="mt-0">
+          {gateway.error ? (
+            <ErrorBanner message={gateway.error} onRetry={refreshAll} />
+          ) : !data ? (
+            <Skeleton className="h-96" />
+          ) : (
+            <AdapterCredentialsTab data={data} canEdit={canEditSettings} onChanged={refreshAll} />
           )}
         </TabsContent>
         <TabsContent value="split" className="mt-0">

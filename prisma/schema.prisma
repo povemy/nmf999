@@ -1072,6 +1072,46 @@ model PaymentWebhookLog {
   @@index([processed, createdAt])
 }
 
+// PSP ADAPTER CREDENTIAL VAULT (Payment Gateway console, 2026-12-12).
+// One row per (provider, environment) holding the OPERATOR-STAGED secrets for
+// a production PSP candidate — keyed in by the superadmin in the Payment
+// Gateway page (never pasted into chat/deploy envs by hand). This is the
+// CREDENTIALS half of PSP onboarding; the ADAPTER half is code (the
+// PspProvider plug-in points in src/lib/psp.ts). Staging credentials does NOT
+// connect a provider — it is the readiness step so that when the adapter
+// implementation ships it reads its secrets from here instead of raw env.
+//
+// SECURITY MODEL:
+//   • credentialsEnc is an AES-256-GCM envelope (v1.iv.tag.ct, base64) — the
+//     plaintext NEVER leaves the server process (decrypt is only called by
+//     future adapter code); the admin API only returns per-field MASKS.
+//   • fieldMaskJson stores display hints (first/last chars) so the UI can
+//     show what is staged WITHOUT another decrypt round-trip.
+//   • every write is audited in AdminAuditLog (field KEYS only, never values).
+model PspCredential {
+  id             String   @id @default(cuid())
+  // PSP_PROVIDERS production candidate id: stripe_my | curlec | ipay88.
+  provider       String
+  // Which key set this is — PSPs issue separate sandbox & live credentials.
+  environment    String
+  // Optional operator note (e.g. "iPay88 MY merchant 00123 sandbox").
+  label          String?
+  // AES-256-GCM envelope of the JSON {fieldKey: value} map.
+  credentialsEnc String
+  // JSON {fieldKey: mask} for masked display (no secrets, decrypt-free).
+  fieldMaskJson  String
+  // staged = saved & ready for the adapter; disabled = operator withdrew it.
+  status         String   @default("staged")
+  createdById    String?
+  createdByEmail String?
+  updatedById    String?
+  updatedByEmail String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([provider, environment])
+}
+
 model Refund {
   id                      String    @id @default(cuid())
   orderId                 String

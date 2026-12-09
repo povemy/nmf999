@@ -8,6 +8,7 @@ import {
   mockPspAllowed,
 } from "@/lib/psp";
 import { resolvePayoutMode } from "@/lib/psp-adapter";
+import { listPspCredentialRows, pspVaultConfigured } from "@/lib/psp-credential-vault";
 import { CHECKOUT_PAYMENT_METHODS } from "@/lib/payment-methods";
 import { parseMaybeJson } from "@/app/api/admin/_helpers";
 import type { PaymentGatewayData } from "@/lib/types/api-contract";
@@ -57,6 +58,7 @@ export const GET = handle(async () => {
     recentGroups,
     groupCounts,
     payoutCounts,
+    credentialRows,
   ] = await Promise.all([
     mockPspAllowed(),
     resolvePayoutMode(),
@@ -81,6 +83,9 @@ export const GET = handle(async () => {
     }),
     db.paymentGroup.groupBy({ by: ["status"], _count: { _all: true } }),
     db.payout.groupBy({ by: ["status"], _count: { _all: true } }),
+    // Masked vault rows (no decrypt, no secrets) — the staged-credential
+    // status surfaced on the console and the adapter registry badges.
+    listPspCredentialRows(),
   ]);
 
   // Webhook delivery health — three buckets over the same table:
@@ -110,6 +115,9 @@ export const GET = handle(async () => {
       note: c.note,
       awaitingAdapter: c.awaitingAdapter,
       envConfigured: adapterEnvConfigured(c.id),
+      credentials: credentialRows
+        .filter((r) => r.provider === c.id)
+        .map((r) => ({ environment: r.environment, status: r.status })),
     })),
     payoutRails: {
       mode: payoutMode,
@@ -152,6 +160,10 @@ export const GET = handle(async () => {
         paidAt: g.paidAt?.toISOString() ?? null,
       })),
       statusCounts: groupCounts.map((g) => ({ status: g.status, count: g._count._all })),
+    },
+    credentials: {
+      vaultConfigured: pspVaultConfigured(),
+      rows: credentialRows,
     },
   };
   return ok(payload);

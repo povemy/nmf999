@@ -142,6 +142,10 @@ The platform keeps five concerns strictly separate; an adapter must never confla
 - Registration: adapter registered in `PSP_PROVIDERS` + `REFUND_ADAPTERS`
   (+ payout adapter registry) with `sandboxOnly` correctly set so production
   enforcement (403 / mock gate) keeps working (`src/lib/psp.ts`).
-- Secrets via hosting secret manager; echo-free error surfaces (`09-environments-secrets.md`).
+- Secrets: the operator stages them in the **PSP credential vault**
+  (Payment Gateway → Adapter Credentials; `src/lib/psp-credential-vault.ts`,
+  AES-256-GCM at rest, `readStagedPspCredentials(provider, environment)` is the
+  single read point). Deploy-time keys may still be used where a PSP requires
+  them; echo-free error surfaces throughout (`09-environments-secrets.md`).
 - Every status transition must keep the state machines and ledger invariants
   intact (`03`, `07`) — adapters propose events; the claim-first processors dispose.
