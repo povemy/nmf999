@@ -1525,7 +1525,16 @@ export function UpdateCenterView() {
       </div>
 
       {/* ============================ MAIN GRID ============================ */}
-      <div className="grid items-start gap-5 lg:grid-cols-[1.28fr_1fr]">
+      {/* grid-cols-1 base = minmax(0,1fr) — without it the implicit auto track
+          pins to the widest card's min-content (the history table) and breaks
+          mobile with a page-wide horizontal scroll. Two columns ≥1280px only.
+          minmax(0,…) lets BOTH tracks shrink below their content's min-width —
+          bare `fr` tracks pin to min-content and pushed the right column
+          (Headroom/History) past the viewport edge (2026-12-09 fix).
+          1024–1279 stacks single-column instead of squeezing two columns.
+          1.18fr keeps the left column slightly narrower so Headroom + History
+          get more room. */}
+      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1.18fr)_minmax(0,1fr)]">
         {/* ---------------------- SERVICES OVERVIEW ---------------------- */}
         <SectionCard
           id="nmf-services"
@@ -1822,7 +1831,7 @@ export function UpdateCenterView() {
                   {job.startedAt ? fmtDT(job.startedAt) : "—"}. Production services may briefly become unavailable while they
                   restart.
                 </NoteBanner>
-                <div className="grid gap-4 xl:grid-cols-[1fr_1.1fr]">
+                <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
                   <StageList stages={job.stages} />
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
