@@ -498,6 +498,45 @@ export function CheckoutView({ ctx }: { ctx: ShopperCtx }) {
   const [draft, setDraft] = useState<DraftT>(loadDraft);
   useEffect(() => persistDraft(draft), [draft]);
 
+  // --------------------------------------------- payment methods (runtime)
+  // F-14 + runtime availability (2026-12-12): the buyer-selectable methods come
+  // from GET /api/checkout/methods — the admin Payment Gateway console switches
+  // per-PSP availability and this list reflects it on the next checkout view.
+  // The static catalog stays as the fetch-failure fallback; an EMPTY list
+  // (every PSP off) is honored as "checkout closed".
+  const [payMethods, setPayMethods] = useState<{ id: string; label: string }[]>(
+    CHECKOUT_PAYMENT_METHODS.map((m) => ({ id: m.id, label: m.label }))
+  );
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const res = await fetch(apiUrl("/api/checkout/methods"));
+        if (!res.ok) return; // envelope failure — keep the fallback list
+        const body = (await res.json()) as { data?: { methods?: { id: string; label: string }[] } };
+        const methods = body?.data?.methods;
+        if (alive && Array.isArray(methods)) setPayMethods(methods);
+      } catch {
+        /* offline / API unreachable — keep the fallback list */
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
+  // A persisted draft provider whose PSP has since been switched off is
+  // corrected to the first available method — the create route would reject
+  // the stale pick with PROVIDER_DISABLED anyway.
+  useEffect(() => {
+    if (payMethods.length === 0) return;
+    if (payMethods.some((m) => m.id === draft.provider)) return;
+    setDraft((d) => (d.provider === payMethods[0].id ? d : { ...d, provider: payMethods[0].id }));
+  }, [payMethods, draft]);
+  const availableProviders = useMemo(
+    () => payMethods.map((m) => ({ id: m.id, label: m.label, icon: PROVIDER_ICON[m.id] ?? CreditCard })),
+    [payMethods]
+  );
+
   // --------------------------------------------- Phase 2.4 (C2.x): browser back
   // Mobile shoppers pressing Back mid-checkout should step back through the
   // phases (Review → Delivery → Information), not exit the site. Forward
@@ -1554,22 +1593,29 @@ export function CheckoutView({ ctx }: { ctx: ShopperCtx }) {
                 <h2 id="checkout-payment" className="flex items-center gap-2 text-base font-bold">
                   <CreditCard className="h-4 w-4 text-teal-700" /> Payment method
                 </h2>
-                <RadioGroup value={draft.provider} onValueChange={(v) => setDraft((d) => ({ ...d, provider: v }))} className="gap-2">
-                  {PROVIDERS.map((p) => (
-                    <Label
-                      key={p.id}
-                      htmlFor={`pay-${p.id}`}
-                      className={cn(
-                        "flex min-h-[44px] cursor-pointer items-center gap-3 rounded-lg border p-3.5 transition-colors",
-                        draft.provider === p.id ? "border-teal-600 bg-teal-50/60" : "hover:bg-muted/50"
-                      )}
-                    >
-                      <RadioGroupItem value={p.id} id={`pay-${p.id}`} />
-                      <p.icon className="h-5 w-5 text-teal-700" />
-                      <span className="text-sm font-semibold">{p.label}</span>
-                    </Label>
-                  ))}
-                </RadioGroup>
+                {availableProviders.length === 0 ? (
+                  <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+                    No payment methods are available right now — the platform currently has its payment rails switched off. Please check back
+                    shortly.
+                  </p>
+                ) : (
+                  <RadioGroup value={draft.provider} onValueChange={(v) => setDraft((d) => ({ ...d, provider: v }))} className="gap-2">
+                    {availableProviders.map((p) => (
+                      <Label
+                        key={p.id}
+                        htmlFor={`pay-${p.id}`}
+                        className={cn(
+                          "flex min-h-[44px] cursor-pointer items-center gap-3 rounded-lg border p-3.5 transition-colors",
+                          draft.provider === p.id ? "border-teal-600 bg-teal-50/60" : "hover:bg-muted/50"
+                        )}
+                      >
+                        <RadioGroupItem value={p.id} id={`pay-${p.id}`} />
+                        <p.icon className="h-5 w-5 text-teal-700" />
+                        <span className="text-sm font-semibold">{p.label}</span>
+                      </Label>
+                    ))}
+                  </RadioGroup>
+                )}
                 <p className="text-xs text-muted-foreground">
                   You&apos;ll confirm the payment on the secure NOMOFEE sandbox gateway — no real money moves.
                 </p>
@@ -1599,7 +1645,7 @@ export function CheckoutView({ ctx }: { ctx: ShopperCtx }) {
                 <Button
                   size="lg"
                   onClick={placeOrder}
-                  disabled={submitting || quoting || !quote || stockIssues.length > 0 || moqIssues.length > 0}
+                  disabled={submitting || quoting || !quote || stockIssues.length > 0 || moqIssues.length > 0 || availableProviders.length === 0}
                   className="min-h-[48px] flex-1 bg-brand-gradient-deep text-white hover:brightness-110"
                 >
                   {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}

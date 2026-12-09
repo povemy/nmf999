@@ -1192,6 +1192,18 @@ export interface CreateCheckoutData {
 /** POST /api/checkout/create — create-checkout */
 export type CreateCheckoutResponse = ApiOk<CreateCheckoutData>;
 
+/** GET /api/checkout/methods — 200 payload. The buyer-selectable payment
+ *  methods RIGHT NOW: the F-14 catalog (lib/payment-methods.ts) filtered by
+ *  the per-PSP availability switches (Setting payments.providers.availability,
+ *  operated on the admin Payment Gateway console). Methods whose mapped PSP
+ *  is switched off are absent here AND rejected by checkout create. */
+export interface CheckoutMethodsData {
+  methods: { id: string; label: string }[];
+}
+
+/** GET /api/checkout/methods — 200 response envelope */
+export type CheckoutMethodsResponse = ApiOk<CheckoutMethodsData>;
+
 /** Checkout address endpoints — saved shopper address */
 export interface CheckoutAddress {
   id: string;
@@ -6645,9 +6657,20 @@ export interface PaymentGatewayData {
     /** Raw Setting psp.mock.enabled (null when the row is absent). */
     mockEnabledSetting: boolean | null;
   };
-  /** Buyer-facing checkout methods (F-14 single source, payment-methods.ts). */
-  checkoutMethods: { id: string; label: string }[];
-  /** Split-settlement provider candidates enriched with adapter config state. */
+  /** Buyer-facing checkout methods (F-14 single source, payment-methods.ts)
+ *  enriched with the runtime routing state: the PSP each method is mapped
+ *  to and whether buyers can select it right now. */
+  checkoutMethods: {
+    id: string;
+    label: string;
+    /** PSP id from the routing map (CHECKOUT_METHOD_PSP). */
+    psp: string;
+    /** false while the mapped PSP is switched off (hidden from buyers,
+     *  rejected server-side with PROVIDER_DISABLED). */
+    buyerVisible: boolean;
+  }[];
+  /** Split-settlement provider candidates enriched with adapter config state
+ *  and the runtime availability switch (Setting payments.providers.availability). */
   providers: {
     id: string;
     label: string;
@@ -6657,7 +6680,12 @@ export interface PaymentGatewayData {
     envConfigured: boolean | null;
     /** Operator-staged credential sets for this provider (vault, masked). */
     credentials: { environment: "sandbox" | "live"; status: "staged" | "disabled" }[];
+    /** Runtime availability switch — controls checkout method exposure.
+     *  Separate from connection status (adapter still needed to EXECUTE). */
+    enabled: boolean;
   }[];
+  /** The exact list /api/checkout/methods serves buyers right now. */
+  buyerVisibleMethods: { id: string; label: string }[];
   payoutRails: {
     mode: "manual" | "transfer" | "bank_payout";
     /** Payout batch counts by status (the manual flow executing today). */
@@ -8383,7 +8411,7 @@ export interface AdminSettingsRow {
     group: string;
     label: string;
     description: string;
-    field: { kind: "boolean" | "integer" | "enum" | "string" | "weights" | "string_list" | "readonly" | "json" } & Record<string, unknown>;
+    field: { kind: "boolean" | "integer" | "enum" | "string" | "weights" | "string_list" | "provider_map" | "readonly" | "json" } & Record<string, unknown>;
     wired: boolean;
     wiredNote?: string;
     danger?: boolean;

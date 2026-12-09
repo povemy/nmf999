@@ -250,9 +250,69 @@ function parseVal<T>(raw: string | undefined, fallback: T): T {
 /* TAB 1 — GATEWAY STATUS                                               */
 /* =================================================================== */
 
-function GatewayStatusTab({ data, navigate }: { data: PaymentGatewayData; navigate: AdminNav["navigate"] }) {
+function GatewayStatusTab({
+  data,
+  navigate,
+  canEdit,
+  onChanged,
+}: {
+  data: PaymentGatewayData;
+  navigate: AdminNav["navigate"];
+  canEdit: boolean;
+  onChanged: () => void;
+}) {
   const sandbox = data.environment.nodeEnv !== "production";
   const ev = data.environment;
+
+  // ---- PSP availability (runtime checkout routing) ----------------------
+  // One switch per PSP (Setting payments.providers.availability). Switching
+  // a PSP off hides its checkout methods from buyers instantly — the buyer
+  // list (/api/checkout/methods) and the create route (400 PROVIDER_DISABLED)
+  // read the same setting, so the two can never drift. Availability is
+  // EXPOSURE, not connection: execution still needs the adapter (in this
+  // sandbox every enabled method rides the NomoPay mock rails).
+  const [busyPsp, setBusyPsp] = useState<string | null>(null);
+  const [pendingOff, setPendingOff] = useState<{ pspId: string; label: string; methodLabels: string[] } | null>(null);
+
+  const methodsOf = (pspId: string) => data.checkoutMethods.filter((m) => m.psp === pspId);
+
+  const applySwitch = async (pspId: string, next: boolean) => {
+    const target = data.providers.find((p) => p.id === pspId);
+    if (!target) return;
+    setBusyPsp(pspId);
+    try {
+      const map: Record<string, boolean> = {};
+      for (const p of data.providers) map[p.id] = p.enabled;
+      map[pspId] = next;
+      await apiSend<AdminSettingsPutRow[]>("/api/admin/settings", "PUT", {
+        settings: [{ key: "payments.providers.availability", valueJson: JSON.stringify(map) }],
+      } satisfies SettingsPutBody);
+      const n = methodsOf(pspId).length;
+      toast.success(`${target.label} switched ${next ? "on" : "off"}`, {
+        description: next
+          ? n === 0
+            ? "No checkout methods ride it yet — they appear when its adapter ships."
+            : `${n} checkout method${n === 1 ? "" : "s"} buyer-selectable again.`
+          : n === 0
+            ? "No checkout methods were affected."
+            : `${n} checkout method${n === 1 ? "" : "s"} hidden from buyers — the create route now rejects them (PROVIDER_DISABLED).`,
+      });
+      onChanged();
+    } catch (e) {
+      toast.error("Switch failed", { description: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusyPsp(null);
+    }
+  };
+
+  const onSwitch = (pspId: string, next: boolean) => {
+    if (next || methodsOf(pspId).length === 0) {
+      void applySwitch(pspId, next);
+      return;
+    }
+    const target = data.providers.find((p) => p.id === pspId);
+    if (target) setPendingOff({ pspId, label: target.label, methodLabels: methodsOf(pspId).map((m) => m.label) });
+  };
 
   return (
     <div className="space-y-5">
@@ -267,27 +327,36 @@ function GatewayStatusTab({ data, navigate }: { data: PaymentGatewayData; naviga
         {/* ---------------- left column ---------------- */}
         <div className="space-y-5">
           <SectionCard icon={CreditCard} iconCls="text-[#2388D8]" title="Checkout methods — what buyers see"
-            actions={<StatusPill tone="green">{data.checkoutMethods.length} live</StatusPill>}>
+            actions={
+              <StatusPill tone={data.buyerVisibleMethods.length === 0 ? "red" : "green"}>
+                {data.buyerVisibleMethods.length} of {data.checkoutMethods.length} live
+              </StatusPill>
+            }>
             <p className="mb-4 text-[12.5px] leading-relaxed text-[#41556F]">
-              The F-14 single source (<span className="font-mono text-[11.5px]">lib/payment-methods.ts</span>): one list both the checkout
-              UI and the server validate against — the two can never drift. Runtime provider enable/disable is deliberately not offered;
-              the list ships with the codebase.
+              The F-14 single source (<span className="font-mono text-[11.5px]">lib/payment-methods.ts</span>): one catalog both the checkout
+              UI and the server validate against — the two can never drift. Runtime exposure is switched per PSP in the availability card
+              below: a switched-off PSP hides its methods from buyer checkout and the create route rejects them
+              (<span className="font-mono text-[11.5px]">PROVIDER_DISABLED</span>).
             </p>
             <div className={cn("overflow-x-auto", SCROLL)}>
-              <table className="w-full min-w-[420px] text-left text-[13px]">
+              <table className="w-full min-w-[560px] text-left text-[13px]">
                 <thead>
                   <tr className="bg-[#EEF3F8] text-[11px] font-bold uppercase tracking-wide text-[#5A6B84]">
                     <th className="rounded-l-lg px-3 py-2.5">Method (buyer-facing label)</th>
                     <th className="px-3 py-2.5">Provider id</th>
+                    <th className="px-3 py-2.5">Routed PSP</th>
                     <th className="rounded-r-lg px-3 py-2.5 text-center">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#EDF2F7]">
                   {data.checkoutMethods.map((m) => (
-                    <tr key={m.id} className="bg-white transition-colors hover:bg-[#F7FAFD]">
+                    <tr key={m.id} className={cn("bg-white transition-colors hover:bg-[#F7FAFD]", !m.buyerVisible && "opacity-70")}>
                       <td className="px-3 py-2.5 font-semibold text-[#3A4A6B]">{m.label}</td>
                       <td className="px-3 py-2.5 font-mono text-[11.5px] text-[#8A94A6]">{m.id}</td>
-                      <td className="px-3 py-2.5 text-center"><StatusPill tone="green">live</StatusPill></td>
+                      <td className="px-3 py-2.5 font-mono text-[11.5px] text-[#0D9488]">{m.psp}</td>
+                      <td className="px-3 py-2.5 text-center">
+                        {m.buyerVisible ? <StatusPill tone="green">live</StatusPill> : <StatusPill tone="amber">hidden</StatusPill>}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -380,6 +449,113 @@ function GatewayStatusTab({ data, navigate }: { data: PaymentGatewayData; naviga
           </SectionCard>
         </div>
       </div>
+
+      {/* ---------------- full width: PSP availability ---------------- */}
+      <SectionCard
+        icon={Zap}
+        iconCls="text-[#0D9488]"
+        title="PSP availability — runtime checkout routing"
+        actions={
+          <StatusPill tone={data.buyerVisibleMethods.length === 0 ? "red" : "green"}>
+            {data.buyerVisibleMethods.length} of {data.checkoutMethods.length} methods live
+          </StatusPill>
+        }
+      >
+        <p className="mb-4 text-[12.5px] leading-relaxed text-[#41556F]">
+          One switch per PSP (<span className="font-mono text-[11.5px]">payments.providers.availability</span>): switching a PSP off hides
+          its checkout methods from buyers instantly — the buyer method list and the server gate read the same setting, so they can never
+          drift. Availability is <span className="font-semibold">exposure, not connection</span>: a PSP still needs its adapter before it
+          executes anything in production (in this sandbox every enabled method rides the NomoPay mock rails).
+        </p>
+        {data.buyerVisibleMethods.length === 0 ? (
+          <div className="mb-4">
+            <SoftBanner tone="red" icon={ShieldAlert} title="Checkout is effectively closed">
+              Every PSP is switched off — buyers currently have no selectable payment method. Turn a PSP back on to reopen checkout.
+            </SoftBanner>
+          </div>
+        ) : null}
+        <div className="space-y-3">
+          {data.providers.map((p) => {
+            const methods = methodsOf(p.id);
+            return (
+              <div
+                key={p.id}
+                className={cn(
+                  "flex flex-col gap-3 rounded-2xl border p-3.5 sm:flex-row sm:items-center",
+                  p.enabled ? "border-[#5EEAD4]/60 bg-[#F0FBF8]" : "border-[#E6EDF4] bg-white"
+                )}
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-[13.5px] font-bold text-[#10234F]">{p.label}</p>
+                    {p.enabled ? <StatusPill tone="green">on</StatusPill> : <StatusPill tone="slate">off</StatusPill>}
+                    {p.awaitingAdapter ? <StatusPill tone="amber">awaiting adapter</StatusPill> : <StatusPill tone="blue">sandbox rails</StatusPill>}
+                  </div>
+                  <p className="mt-0.5 font-mono text-[11px] text-[#8A94A6]">{p.id}</p>
+                  {methods.length === 0 ? (
+                    <p className="mt-1.5 text-[11.5px] italic text-[#8A94A6]">
+                      No checkout methods ride this PSP yet — they appear when its adapter ships.
+                    </p>
+                  ) : (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {methods.map((m) => (
+                        <span
+                          key={m.id}
+                          className={cn(
+                            "rounded-full border px-2.5 py-1 text-[11px] font-semibold",
+                            p.enabled ? "border-[#5EEAD4] bg-white text-[#0F766E]" : "border-[#E6EDF4] bg-[#F7FAFD] text-[#8A94A6]"
+                          )}
+                        >
+                          {m.label}
+                          {!p.enabled ? <span className="ml-1 font-normal">· hidden</span> : null}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <div className="flex shrink-0 flex-col items-start gap-1 sm:items-end">
+                  <Switch
+                    checked={p.enabled}
+                    disabled={!canEdit || busyPsp === p.id}
+                    onCheckedChange={(v) => onSwitch(p.id, v)}
+                    aria-label={`Availability switch for ${p.label}`}
+                  />
+                  {canEdit ? (
+                    <span className="text-[10.5px] text-[#8A94A6]">{p.enabled ? "buyer-selectable" : "hidden from buyers"}</span>
+                  ) : (
+                    <span className="text-[10.5px] text-[#8A94A6]">superadmin only</span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <ConfirmDialog
+          open={pendingOff != null}
+          onOpenChange={(open) => {
+            if (!open) setPendingOff(null);
+          }}
+          title={`Switch ${pendingOff?.label ?? ""} off?`}
+          description={
+            pendingOff
+              ? `This hides ${pendingOff.methodLabels.join(", ")} from buyer checkout immediately. Buyers will no longer be able to select ${
+                  pendingOff.methodLabels.length === 1 ? "it" : "them"
+                }, and the create route rejects them (400 PROVIDER_DISABLED). In-flight payment groups and webhooks are unaffected.`
+              : ""
+          }
+          confirmLabel="Switch off"
+          destructive
+          loading={busyPsp != null}
+          onConfirm={() => {
+            if (pendingOff) void applySwitch(pendingOff.pspId, false).finally(() => setPendingOff(null));
+          }}
+        />
+        <p className="mt-3 flex items-start gap-1.5 text-[11px] leading-relaxed text-[#8A94A6]">
+          <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#10B981]" aria-hidden />
+          Writes go through the audited settings endpoint (settings.manage, superadmin). The switches gate NEW checkout method selection only —
+          in-flight payment groups, the simulate rails and webhooks are never affected.
+        </p>
+      </SectionCard>
 
       {/* ---------------- full width: adapter registry ---------------- */}
       <SectionCard icon={KeyRound} iconCls="text-[#B45309]" title="Provider adapters — split settlement registry">
@@ -1205,6 +1381,37 @@ function RailsSettingsTab({ canEdit, onChanged }: { canEdit: boolean; onChanged:
           </div>
         );
       }
+      case "provider_map": {
+        // payments.providers.availability — the raw per-PSP switches. The
+        // guided surface (confirm dialog, effect preview) lives on the
+        // Gateway Status tab; this is the direct settings view of the same
+        // key, writing through the same audited PUT.
+        const map = parseVal<Record<string, boolean>>(valueJson, field.default);
+        return (
+          <div className="flex w-full flex-wrap gap-2">
+            {Object.keys(field.default).map((id) => (
+              <span
+                key={id}
+                className={cn(
+                  "inline-flex min-h-[36px] items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-bold",
+                  map[id] === true
+                    ? "border-[#0D9488] bg-[#DDFBF4] text-[#0F766E]"
+                    : "border-border bg-background text-muted-foreground"
+                )}
+              >
+                <Switch
+                  checked={map[id] === true}
+                  disabled={disabled}
+                  onCheckedChange={(v) => setValue(r, JSON.stringify({ ...map, [id]: v }))}
+                  className="scale-90"
+                  aria-label={`${id} availability switch`}
+                />
+                {id}
+              </span>
+            ))}
+          </div>
+        );
+      }
       default:
         return <span className="font-mono text-[11.5px] text-[#8A94A6]">{valueJson}</span>;
     }
@@ -1257,7 +1464,7 @@ function RailsSettingsTab({ canEdit, onChanged }: { canEdit: boolean; onChanged:
                 return res.ok ? null : res.error;
               })();
               return (
-                <div key={r.key} className={cn("flex flex-col gap-3 px-1 py-4", ["string_list"].includes(r.meta.field.kind) ? "sm:flex-col" : "sm:flex-row sm:items-center")}>
+                <div key={r.key} className={cn("flex flex-col gap-3 px-1 py-4", ["string_list", "provider_map"].includes(r.meta.field.kind) ? "sm:flex-col" : "sm:flex-row sm:items-center")}>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="text-[13.5px] font-semibold text-[#10234F]">{r.meta.label}</p>
@@ -1268,7 +1475,7 @@ function RailsSettingsTab({ canEdit, onChanged }: { canEdit: boolean; onChanged:
                     {r.meta.wiredNote ? <p className="mt-1 text-[11px] italic text-[#8A94A6]">{r.meta.wiredNote}</p> : null}
                     <p className="mt-1 font-mono text-[10px] text-[#8A94A6]/70">{r.meta.key}</p>
                   </div>
-                  <div className={cn("flex items-center gap-2", r.meta.field.kind === "string_list" ? "w-full" : "shrink-0")}>
+                  <div className={cn("flex items-center gap-2", ["string_list", "provider_map"].includes(r.meta.field.kind) ? "w-full" : "shrink-0")}>
                     {renderControl(r)}
                     {isDirty(r) ? (
                       <Button variant="ghost" size="sm" className="rounded-full text-[#5A6B84]" disabled={saving} onClick={() => setDrafts((d) => { const n = { ...d }; delete n[r.key]; return n; })}>
@@ -1392,7 +1599,7 @@ export function PaymentGatewayView({ nav }: { nav: AdminNav }) {
             {summaryItem(
               <CreditCard className="h-[22px] w-[22px] shrink-0 text-[#10B981]" aria-hidden />,
               "Checkout methods",
-              data ? `${data.checkoutMethods.length} live` : "…"
+              data ? `${data.buyerVisibleMethods.length}/${data.checkoutMethods.length} live` : "…"
             )}
             <div aria-hidden className="hidden h-10 w-px bg-[#E8EEF5] lg:block" />
             {summaryItem(
@@ -1463,7 +1670,7 @@ export function PaymentGatewayView({ nav }: { nav: AdminNav }) {
           ) : !data ? (
             <Skeleton className="h-96" />
           ) : (
-            <GatewayStatusTab data={data} navigate={nav.navigate} />
+            <GatewayStatusTab data={data} navigate={nav.navigate} canEdit={canEditSettings} onChanged={refreshAll} />
           )}
         </TabsContent>
         <TabsContent value="credentials" className="mt-0">

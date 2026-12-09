@@ -48,3 +48,52 @@ export const KNOWN_PAYMENT_METHODS: string[] = CHECKOUT_PAYMENT_METHODS.map((m) 
 export function paymentMethodLabel(id: string): string | undefined {
   return CHECKOUT_PAYMENT_METHODS.find((m) => m.id === id)?.label;
 }
+
+// ---------------------------------------------------------------------------
+// PSP ROUTING MAP + RUNTIME AVAILABILITY (2026-12-12) — which PSP executes
+// each checkout method, and the pure filter that applies the per-PSP
+// enable/disable switches (Setting `payments.providers.availability`,
+// operated from the admin Payment Gateway console).
+// ----------------------------------------------------------------------------
+// MODEL (three layers, deliberately separate):
+//   • catalog    — CHECKOUT_PAYMENT_METHODS above: every method the codebase
+//                  knows. Ships with the code (F-14).
+//   • routing    — CHECKOUT_METHOD_PSP below: which PSP a method is mapped to.
+//                  The map is data; production remaps happen here.
+//   • availability — the runtime switches. A method is BUYER-SELECTABLE iff
+//                  its mapped PSP is switched ON. Switching a PSP off hides
+//                  its methods from the checkout UI and the create route
+//                  rejects them (400 PROVIDER_DISABLED). In-flight payment
+//                  groups and webhooks are NEVER affected — the gate applies
+//                  to NEW checkout method selection only.
+//
+// Sandbox honesty: every enabled method rides the NomoPay mock rails in the
+// sandbox regardless of which PSP it is mapped to; the map records which PSP
+// EXECUTES the method in production once that adapter is connected.
+// ----------------------------------------------------------------------------
+
+/** Method id → the PSP that executes it (PSP_SPLIT_CANDIDATES ids). */
+export const CHECKOUT_METHOD_PSP: Record<CheckoutPaymentMethodId, string> = {
+  // The three unnamed sandbox rails ride the default rail — in production
+  // they remap to whichever signed PSP takes the default FPX / e-wallet rail.
+  fpx_toyyibpay: "mock",
+  tng: "mock",
+  grabpay: "mock",
+  // Provider-branded rails.
+  fpx_curlec: "curlec",
+  card_stripe: "stripe_my",
+};
+
+/** The PSP a method id is routed to (undefined = not in the catalog). */
+export function pspForMethod(id: string): string | undefined {
+  return (CHECKOUT_METHOD_PSP as Record<string, string>)[id];
+}
+
+/** Pure availability filter — the catalog restricted to methods whose mapped
+ *  PSP is switched on. Shared by /api/checkout/methods (buyer list),
+ *  /api/checkout/create (server gate) and the admin console feed. */
+export function filterMethodsByAvailability(
+  availability: Record<string, boolean>
+): CheckoutPaymentMethod[] {
+  return CHECKOUT_PAYMENT_METHODS.filter((m) => availability[CHECKOUT_METHOD_PSP[m.id]] === true);
+}

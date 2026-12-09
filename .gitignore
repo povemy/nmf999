@@ -121,3 +121,4 @@ ENV-CREDENTIALS.md
 dev.log*
 *.db-journal
 *.sqlite3
+.agent-state/

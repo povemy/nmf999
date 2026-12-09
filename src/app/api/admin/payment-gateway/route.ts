@@ -9,7 +9,8 @@ import {
 } from "@/lib/psp";
 import { resolvePayoutMode } from "@/lib/psp-adapter";
 import { listPspCredentialRows, pspVaultConfigured } from "@/lib/psp-credential-vault";
-import { CHECKOUT_PAYMENT_METHODS } from "@/lib/payment-methods";
+import { getPspAvailability } from "@/lib/psp-availability";
+import { CHECKOUT_PAYMENT_METHODS, CHECKOUT_METHOD_PSP, filterMethodsByAvailability } from "@/lib/payment-methods";
 import { parseMaybeJson } from "@/app/api/admin/_helpers";
 import type { PaymentGatewayData } from "@/lib/types/api-contract";
 
@@ -59,6 +60,7 @@ export const GET = handle(async () => {
     groupCounts,
     payoutCounts,
     credentialRows,
+    availability,
   ] = await Promise.all([
     mockPspAllowed(),
     resolvePayoutMode(),
@@ -86,6 +88,8 @@ export const GET = handle(async () => {
     // Masked vault rows (no decrypt, no secrets) — the staged-credential
     // status surfaced on the console and the adapter registry badges.
     listPspCredentialRows(),
+    // Runtime per-PSP switches (Setting payments.providers.availability).
+    getPspAvailability(),
   ]);
 
   // Webhook delivery health — three buckets over the same table:
@@ -108,7 +112,12 @@ export const GET = handle(async () => {
       mockRailsAllowed: mockAllowed,
       mockEnabledSetting: mockRow ? parseMaybeJson<boolean>(mockRow.valueJson, false) === true : null,
     },
-    checkoutMethods: CHECKOUT_PAYMENT_METHODS.map((m) => ({ id: m.id, label: m.label })),
+    checkoutMethods: CHECKOUT_PAYMENT_METHODS.map((m) => ({
+      id: m.id,
+      label: m.label,
+      psp: CHECKOUT_METHOD_PSP[m.id],
+      buyerVisible: availability[CHECKOUT_METHOD_PSP[m.id]] === true,
+    })),
     providers: PSP_SPLIT_CANDIDATES.map((c) => ({
       id: c.id,
       label: c.label,
@@ -118,7 +127,10 @@ export const GET = handle(async () => {
       credentials: credentialRows
         .filter((r) => r.provider === c.id)
         .map((r) => ({ environment: r.environment, status: r.status })),
+      enabled: availability[c.id] === true,
     })),
+    /** The exact list /api/checkout/methods serves buyers right now. */
+    buyerVisibleMethods: filterMethodsByAvailability(availability).map((m) => ({ id: m.id, label: m.label })),
     payoutRails: {
       mode: payoutMode,
       payoutCounts: payoutCounts.map((p) => ({ status: p.status, count: p._count._all })),

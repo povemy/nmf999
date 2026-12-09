@@ -12,7 +12,8 @@ import { toJson } from "@/lib/json";
 import { buildVoucherOutcomes, applyVoucherOutcomesToGroups, type VoucherEntryInput } from "@/lib/vouchers";
 import { withCheckoutAdmission, checkoutGateStats } from "@/lib/checkout-gate";
 import { startCheckoutTiming, type CheckoutTimingRecord } from "@/lib/checkout-timing";
-import { KNOWN_PAYMENT_METHODS } from "@/lib/payment-methods";
+import { KNOWN_PAYMENT_METHODS, pspForMethod } from "@/lib/payment-methods";
+import { getPspAvailability } from "@/lib/psp-availability";
 import { resolveAttribution } from "@/lib/analytics/attribution";
 import { resolveAffiliateAttributionForCart } from "@/lib/affiliate-attribution";
 import { getAffiliateSettings } from "@/lib/affiliate";
@@ -258,6 +259,21 @@ export const POST = handle(async (req: Request) => {
       const provider = String(body.provider ?? "fpx_toyyibpay");
       if (!KNOWN_PAYMENT_METHODS.includes(provider)) {
         throw new ApiError(400, "INVALID_PROVIDER", `provider must be one of: ${KNOWN_PAYMENT_METHODS.join(", ")}`);
+      }
+      // PSP availability gate (2026-12-12): the method's mapped PSP must be
+      // switched ON (Setting payments.providers.availability — the Payment
+      // Gateway console). Gates NEW checkout method selection only; the
+      // create transaction has not started, so an off-switch mid-checkout
+      // simply tells the buyer to pick another method. Fail closed when the
+      // routing map has no entry for the method.
+      const availability = await getPspAvailability();
+      const mappedPsp = pspForMethod(provider);
+      if (mappedPsp == null || availability[mappedPsp] !== true) {
+        throw new ApiError(
+          400,
+          "PROVIDER_DISABLED",
+          "That payment method is currently switched off on the platform — choose another payment method."
+        );
       }
 
       // Shipping address — full destination is REQUIRED (drives delivery eligibility).

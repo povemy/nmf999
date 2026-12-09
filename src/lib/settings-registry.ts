@@ -1,11 +1,14 @@
 // Settings registry — single source of truth for every Setting key the admin
-// Settings page knows how to render. PURE DATA (no server imports) so both the
+// Settings page knows how to render. PURE DATA (no server imports — the one
+// import below is @/lib/psp, itself import-clean and client-safe) so both the
 // API route and the client Settings UI can import it without pulling Prisma
 // into the browser bundle.
 //
 // Honesty rule (RX-CHECKLIST addendum #6): a key may only ship `wired: true`
 // when running code actually reads it. Unwired keys render with a "Not wired"
 // badge instead of pretending to work.
+
+import { PSP_SPLIT_CANDIDATES } from "@/lib/psp";
 
 export type SettingField =
   | { kind: "boolean"; default: boolean }
@@ -21,6 +24,7 @@ export type SettingField =
   | { kind: "string"; default: string }
   | { kind: "weights"; default: Record<string, number>; keys: { key: string; label: string }[] }
   | { kind: "string_list"; default: string[]; options: { value: string; label: string }[] }
+  | { kind: "provider_map"; default: Record<string, boolean> }
   | { kind: "readonly" }
   | { kind: "json" };
 
@@ -280,7 +284,7 @@ export const SETTINGS_REGISTRY: SettingMeta[] = [
     group: "payments",
     label: "Enabled payment providers (informational)",
     description:
-      "Legacy list from the original seed — informational only. The checkout method list buyers actually see and the server accepts comes from the single source in src/lib/payment-methods.ts (F-14), not this key and not the PSP adapter registry.",
+      "Legacy list from the original seed — informational only. The checkout method list buyers actually see and the server accepts comes from the single source in src/lib/payment-methods.ts (F-14), and the runtime per-PSP switches live in payments.providers.availability (operated on the Payment Gateway console).",
     field: {
       kind: "string_list",
       default: ["fpx_toyyibpay", "tng", "grabpay", "card_stripe"],
@@ -294,7 +298,26 @@ export const SETTINGS_REGISTRY: SettingMeta[] = [
       ],
     },
     wired: false,
-    wiredNote: "Not wired — informational only in the current version.",
+    wiredNote: "Not wired — informational only. Superseded by payments.providers.availability (wired).",
+  },
+  {
+    key: "payments.providers.availability",
+    group: "payments",
+    label: "PSP availability (checkout routing)",
+    description:
+      "Runtime enable/disable per PSP — one switch each for mock, stripe_my, curlec and ipay88. A checkout method is buyer-selectable only while its mapped PSP (lib/payment-methods.ts routing map) is switched ON: hidden methods disappear from buyer checkout and the create route rejects them. Operated from the Payment Gateway console (Gateway Status).",
+    field: {
+      kind: "provider_map",
+      // Default preserves today's buyer-facing list exactly (all five
+      // catalog methods visible) — the rollout changes nothing until an
+      // operator acts. ipay88 defaults OFF because it powers zero checkout
+      // methods today (its methods ship with its adapter).
+      default: { mock: true, stripe_my: true, curlec: true, ipay88: false },
+    },
+    wired: true,
+    wiredNote:
+      "Wired 2026-12-12: read by /api/checkout/methods (the buyer method list) and /api/checkout/create (400 PROVIDER_DISABLED). The gate applies to NEW checkout method selection only — in-flight payment groups and webhooks are never affected.",
+    help: "Think of each switch as a checkout-exposure control for one PSP. Switch Curlec off and the Curlec-routed methods instantly disappear from buyer checkout (the server rejects them too). Availability is separate from connection status: a PSP still needs its adapter before it EXECUTES anything in production — in the sandbox every enabled method rides the NomoPay mock rails.",
   },
 
   // ------------------------------------------------------------- Ranking
@@ -613,6 +636,8 @@ export function defaultJsonValue(field: SettingField): string {
       return JSON.stringify(field.default);
     case "string_list":
       return JSON.stringify(field.default);
+    case "provider_map":
+      return JSON.stringify(field.default);
     default:
       return "null";
   }
@@ -669,6 +694,21 @@ export function validateSettingValue(key: string, draft: string): { ok: true; va
     case "string_list": {
       if (!Array.isArray(parsed) || parsed.some((v) => typeof v !== "string")) return { ok: false, error: "Expected a list of provider ids." };
       return { ok: true, valueJson: JSON.stringify(parsed) };
+    }
+    case "provider_map": {
+      // payments.providers.availability — per-PSP enable/disable switches.
+      // Strict shape: keys must be known PSP ids (PSP_SPLIT_CANDIDATES — no
+      // new PSP ids can be planted from the settings surface), values must
+      // be booleans. Partial maps are fine: readers merge with the registry
+      // default, so a row written before a new PSP ships degrades safely.
+      if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return { ok: false, error: "Expected an object of PSP switches." };
+      const obj = parsed as Record<string, unknown>;
+      const known = new Set(PSP_SPLIT_CANDIDATES.map((c) => c.id));
+      for (const [k, v] of Object.entries(obj)) {
+        if (!known.has(k)) return { ok: false, error: `Unknown PSP id '${k}'.` };
+        if (typeof v !== "boolean") return { ok: false, error: `'${k}' must be true or false.` };
+      }
+      return { ok: true, valueJson: JSON.stringify(obj) };
     }
     case "readonly":
       return { ok: false, error: "This setting is written by the system and cannot be edited." };
