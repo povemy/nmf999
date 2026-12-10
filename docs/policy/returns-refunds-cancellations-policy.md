@@ -201,9 +201,25 @@ Money movement stays exclusively in the two-track design: inspection approval **
 - **C4 — Post-fulfilment (processing/shipped). No new model (DECIDED: reuse `ReturnRequest`).** When the C1 gate fails on a post-fulfilment status, the same `/cancel` endpoint creates `ReturnRequest { type: "cancel" }` and the existing seller respond machinery takes over (approve = trigger the C3 chain with seller actor; reject requires reason; request-info supported; escalation supported). Why reuse: the seller inbox + SLA chip, message thread, reject-with-required-reason, buyer escalation → `Dispute` → admin mediation, and the duplicate-open guard all exist; a dedicated `CancellationRequest` model would duplicate ~80% of that and create a second inbox sellers can ignore (real SLA risk for a time-sensitive request). The shared duplicate guard also automatically blocks contradictory requests (a return AND a cancel open on the same order).
 - **C5 — Post-delivery.** Cancellation N/A — returns only (§5.2–5.4).
 
-### 5.2 Return reasons (post-delivery only)
+### 5.2 Request types, reason codes & fault attribution (post-delivery)
 
-- Self-serve reason codes: `defective`, `wrong_item`, `missing_item`, `transit_damaged`. `change_of_mind` only when `returns.allow_change_of_mind` is true AND the product's `allowChangeOfMind` flag is true (both default false).
+Three orthogonal dimensions, all server-enforced:
+
+1. **Outcome** — `ReturnRequest.type`: `return` (money back) | `exchange` (replacement goods) | `cancel` (pre-delivery only, §5.1).
+2. **Reason code** — the fault taxonomy below. `faultParty` (`buyer | seller`) is derived from the code at creation and stored for finance queries.
+3. **Cost bearing** — who pays which shipping leg (§5.6).
+
+| reasonCode | Fault | Buyer-facing label | Allowed when | type(s) |
+|---|---|---|---|---|
+| `defective` | seller | "Damaged / faulty" | always (in window, evidence) | return, exchange |
+| `wrong_item` | seller | "Wrong item sent" | always (in window, evidence) | return, exchange |
+| `missing_item` | seller | "Missing item" | always (in window, evidence) | return, exchange (redelivery-only — see note) |
+| `transit_damaged` | seller | "Damaged in transit" | always (in window, evidence) | return, exchange |
+| `wrong_variant_ordered` | buyer | "Ordered the wrong size, colour or variant" | per-product `allowBuyerFaultExchange` opt-in (default false) | exchange |
+| `change_of_mind` | buyer | "I don't want it anymore" | platform setting `returns.allow_change_of_mind` AND product `allowChangeOfMind` (both default false) | return |
+
+- **"Return to cancel because I don't need it" is lifecycle-dependent** — one buyer intent, three treatments: pre-packing → free instant cancel (C1); post-packing pre-delivery → seller-reviewed cancellation request (C4); post-delivery → `change_of_mind`, blocked by default. The strict policy is exactly this split.
+- **`missing_item` + exchange is redelivery-only**: there is nothing to send back — the seller ships the missing item; the request skips `awaiting_return`/`inspecting` (approve → dispatch → resolve).
 - Free-text description (≥ 10 chars) stays mandatory as supporting detail.
 - Any other/unknown code → 400 `REASON_NOT_ALLOWED`.
 
@@ -215,8 +231,8 @@ Money movement stays exclusively in the two-track design: inspection approval **
 
 ### 5.4 Evidence gate
 
-- `evidenceJson`: array of `{ kind: "fault_item" | "outer_parcel" | "inner_packaging" | "batch_serial", media: <data-url> }`.
-- Required at creation: `fault_item` (≥ 1), `outer_parcel`, `inner_packaging`; `batch_serial` only when `Product.requiresSerialEvidence` (default false).
+- `evidenceJson`: array of `{ kind: "fault_item" | "outer_parcel" | "inner_packaging" | "batch_serial" | "shipping_receipt", media: <data-url> }`.
+- Required at creation: `fault_item` (≥ 1), `outer_parcel`, `inner_packaging`; `batch_serial` only when `Product.requiresSerialEvidence` (default false). `shipping_receipt` is appended later — by the buyer's "return shipped" action in `awaiting_return` (or at creation if already shipped) — and is required before a shipping reimbursement can be confirmed (§5.6).
 - Validation: kind presence, image data-URL prefix sniff, per-image cap 1.2 MB (matches POD precedent), total payload cap per route handler. Reject 400 with per-field error codes — never accept a truthy string.
 - UI: the return dialog gains a photo section with one uploader per required kind; submit disabled until all required kinds present (client convenience only — server is the gate).
 
@@ -236,20 +252,55 @@ requested/info_requested/approved ──(buyer: escalate)──► escalated ─
 
 - **Invariant (frozen):** no cron, no timeout, and no code path other than the admin process route may move refund money; no auto-approve of returns exists or may be added. (The C3 instant-cancel chain is the single sanctioned exception — it rides the same process internals as a system actor, and only for unpacked `paid` orders.)
 - `type: "cancel"` requests ride the same machine minus `awaiting_return`/`inspecting` (nothing to ship back): respond actions for cancel-type are restricted to `approve` / `reject` / `request_info`; on approve the system completes the C3 chain and marks the request `resolved` with the refund reference in `resolutionNote`. UI labels cancel-type requests distinctly ("Cancellation — awaiting seller response") in My Returns and the seller queue.
+- `type: "exchange"` requests: inspection pass (or missing_item approve) → `approved` → seller dispatches the replacement (tracking in-thread; Phase 2 platform-booked) → `resolve` ("exchange completed"). **No Refund row is filed for exchanges** — refund filing is the `type: "return"` path only. Fee handling per §5.6, set at approval.
 
-### 5.6 Cost responsibility
+### 5.6 Fault attribution, cost bearing & fee settlement
 
-- `ReturnRequest.returnShippingBearer` ∈ `seller | buyer`, default `buyer`.
-- On verified fault or mismatch (reasons `defective`, `wrong_item`, `missing_item`, `transit_damaged` confirmed by inspection), the seller sets `seller` — platform rule, adopted regardless of the pending statute verification (§8).
-- Rejection and inspection-failure already require a ≥ 4-char note (existing rule) — keep, and surface `inspectionNote` to the buyer.
-- Store credit: not implemented; goodwill = cash via the existing refund chain.
+*(Supersedes the earlier `returnShippingBearer` draft field — renamed `feeBearer` with per-leg amounts.)*
+
+**Bearer defaults by fault (policy floor):**
+
+| Fault party | Return leg (buyer → seller) | Redelivery leg (exchanges) | Rationale |
+|---|---|---|---|
+| Seller (`defective`, `wrong_item`, `missing_item`, `transit_damaged`) | seller | seller | verified fault or mismatch — platform rule (statute verification pending, §8) |
+| Buyer (`wrong_variant_ordered`, `change_of_mind` — where opted in) | buyer | buyer | buyer's selection mistake |
+
+- `ReturnRequest.feeBearer` (`seller | buyer`) defaults from the reason code's fault party at creation. The **seller may volunteer to bear MORE** at approval (flip buyer → seller — a service gesture) but **NEVER less** on seller-fault codes: the server rejects a seller → buyer flip on seller-fault reasons. One generosity direction only.
+- Fee amounts: `returnFeeMinor`, `redeliveryFeeMinor` (exchanges only) — set by the seller at approval, capped by setting `returns.max_fee_minor` (default 2500 = RM 25, clamp 0–10000).
+
+**Fee settlement methods (recorded on `ReturnRequest.feeSettlement`):**
+
+| Context | Bearer | Method | Money movement |
+|---|---|---|---|
+| return (refund) | seller | `refund_topup` | Refund amount = item refund + receipted shipping; rides the existing **T5**. Buyer uploads `shipping_receipt` evidence; seller confirms the reimbursable amount at inspection (≤ cap). Commission/affiliate reversal computed from the **item portion only** — shipping money never reverses commission. |
+| return (refund) | buyer | `refund_deduction` | Refund amount = item refund − fee; rides the existing **T5**. The buyer pays their own courier directly — no buyer → seller platform payment exists in this context at all. |
+| exchange | seller | Phase 1 `off_platform_recorded` → Phase 2 `platform_booked` | Phase 1: the seller arranges and pays the courier out-of-pocket exactly as outbound shipping works today; the platform records fee, bearer and settlement status. Phase 2: the platform books the leg and auto-posts **T9**. |
+| exchange | buyer | `off_platform_recorded` (hybrid) | See decision below. |
+
+**DECIDED — buyer-borne exchange fee (the "deal outside the platform" question): platform-recorded, party-settled hybrid.**
+
+- The **agreement is on-platform**: the seller states the fee (+ payment channel) in the exchange approval — recorded on the ReturnRequest (`returnFeeMinor`/`redeliveryFeeMinor`, `feeBearer`, `feeSettlement: "off_platform_recorded"`) and visible in the thread. The seller marks `feeSettledAt` ("fee received") before dispatching the replacement.
+- The **small money movement settles directly** between buyer and seller (RM 8–15 class).
+- Why not pure off-platform: it contradicts the platform's own safe-shopping guidance ("keep payments on-platform"), strips mediation of its evidence base when a replacement never ships, and invites both-direction scams ("transfer RM 10 to my DuitNow first").
+- Why not a fee PaymentIntent now: buyers have no wallets, and hanging fee payments off the checkout rails (webhooks, reconciliation, fee refunds) is disproportionate for the amount. **Upgrade path** if volumes justify it: a mini payment intent on the return request, or seller-issued wallet credits.
+- Note: buyer-borne **return** (refund) costs never need buyer → seller money at all — the buyer simply pays their own courier; the platform only records the bearer.
+
+**Ledger & wallet acknowledgement (the financing requirement):**
+
+- Refund-context fees flow through the **existing T5** via the shared refund helper: `amountMinor` = item refund ± fee; commission reversal + affiliate reversal derive from the **item portion ONLY** (no commission reversal on shipping money); per-item `refundedMinor` allocation uses the item portion. The breakdown (`itemMinor`, `feeMinor`, `feeBearer`, `feeSettlement`) is stored on the ReturnRequest for finance reporting.
+- Exchange-context seller-borne fees: Phase 1 = record-only (fields + seller queue + finance visibility; no wallet movement — consistent with outbound shipping today, where labels also do not debit wallets). Phase 2 **T9 — return/replacement logistics**: `DR SELLER:{walletId}:PAYABLE | CR PLATFORM:LOGISTICS_CLEARING`, exactly-once per (returnRequest, leg) via dedup key — the T8 PSP-fee pattern — posted when the platform books the leg, with a wallet-shortfall guard falling back to seller-arranged.
+- Commission, payout statements and affiliate math **never touch fee money**: fees are logistics pass-through, not revenue.
+- Replacement shipment tracking: `Shipment.orderId` is `@unique` today; Phase 2 relaxes it (or adds a `ReturnShipment`) when platform-booked replacement legs exist.
+
+**Rejection/inspection notes:** rejection and inspection-failure already require a ≥ 4-char note (existing rule) — keep, and surface `inspectionNote` to the buyer. Store credit: not implemented; goodwill = cash via the existing refund chain.
 
 ### 5.7 Guards (server-side, all of them)
 
 1. Cancel: C1 gate (CAS on `status = "paid"` + no fulfilment artefacts).
-2. Return creation: status ∈ post-delivery set + window check + reason code check + evidence check + open-request guard (any type, existing guard extended) + terminal states (existing).
-3. Refund: existing approve-before-process ordering, cumulative cap, wallet sufficiency — untouched.
-4. Frozen-untouched list: unpaid expiry sweep, 14d auto-receipt, 30d rating window, 48h seller SLA (display), 48h review moderation cron, review update flow, late-payment reconciliation.
+2. Return creation: status ∈ post-delivery set + window check + reason code check (incl. product opt-in gates for buyer-fault codes) + evidence check + open-request guard (any type, existing guard extended) + terminal states (existing).
+3. Fees: bearer defaults by fault; seller override only toward generosity; amounts ≤ `returns.max_fee_minor`; commission/affiliate reversal excludes fee money; reimbursement requires `shipping_receipt` evidence.
+4. Refund: existing approve-before-process ordering, cumulative cap, wallet sufficiency — untouched.
+5. Frozen-untouched list: unpaid expiry sweep, 14d auto-receipt, 30d rating window, 48h seller SLA (display), 48h review moderation cron, review update flow, late-payment reconciliation.
 
 ### 5.8 Buyer-facing copy (exact strings — only after the code enforces them)
 
@@ -283,8 +334,8 @@ requested/info_requested/approved ──(buyer: escalate)──► escalated ─
 
 | Change | File(s) |
 |---|---|
-| Prisma: `ReturnRequest` + `reasonCode`, `inspectedAt`, `inspectionNote`, `returnShippingBearer`; status vocabulary + `awaiting_return`, `inspecting`; `Product` + `allowChangeOfMind`, `requiresSerialEvidence`; migration (all additive, defaulted — no data loss; historical rows show legacy free text) | `prisma/schema.prisma` + new migration |
-| Settings: `returns.self_serve_window_days` (int, 7, clamp 1–30), `returns.allow_change_of_mind` (bool, false) | `src/lib/settings-registry.ts`, admin settings UI group "Returns & Cancellations" |
+| Prisma: `ReturnRequest` + `reasonCode`, `faultParty`, `inspectedAt`, `inspectionNote`, `feeBearer`, `returnFeeMinor`, `redeliveryFeeMinor`, `feeSettlement`, `feeSettledAt`; status vocabulary + `awaiting_return`, `inspecting`; `Product` + `allowChangeOfMind`, `allowBuyerFaultExchange`, `requiresSerialEvidence`; migration (all additive, defaulted — no data loss; historical rows show legacy free text) | `prisma/schema.prisma` + new migration |
+| Settings: `returns.self_serve_window_days` (int, 7, clamp 1–30), `returns.allow_change_of_mind` (bool, false), `returns.max_fee_minor` (int, 2500, clamp 0–10000) | `src/lib/settings-registry.ts`, admin settings UI group "Returns & Cancellations" |
 | Buyer cancel endpoint (C1–C3) | new `src/app/api/me/orders/[orderNumber]/cancel/route.ts` (mirror `receive` route shape); reuse refund-process internals — extract a shared helper from `admin/refunds/[id]/process` rather than duplicating |
 | Return creation: new guards (status set, window, reasonCode, evidence) | `src/app/api/me/orders/[orderNumber]/return-request/route.ts` |
 | Seller respond: `approve {requireReturn}`, `mark_received`, `inspect {pass|fail}` actions; cancel-type handling | `src/app/api/store/returns/[id]/respond/route.ts` (+ route rename/alias if actions grow) |
@@ -315,6 +366,9 @@ Run order: `bun run lint` → `bunx tsc -p tsconfig.ci.json --noEmit` → `NMF_R
 | 6 | Post-delivery auto-refund audit | grep-proof: no path outside admin process route moves refund money; no cron touches `ReturnRequest`/`Refund` |
 | 7 | Unpaid order cancel attempt | 409 "awaiting payment" |
 | 8 | Duplicate request while one is open (any type) | 409 `RETURN_EXISTS` |
+| 9 | Seller flips bearer to buyer on a seller-fault reason / sets fee above `returns.max_fee_minor` | 409 `FEE_POLICY` rejected (generosity is one-directional; cap enforced) |
+| 10 | Seller-fault return + `shipping_receipt` → refund filed | T5 amount = item portion + receipted fee; commission & affiliate reversal computed on item portion only; breakdown recorded on ReturnRequest |
+| 11 | `wrong_variant_ordered` exchange on a product without `allowBuyerFaultExchange` | 400 `REASON_NOT_ALLOWED` |
 
 ---
 
@@ -334,11 +388,13 @@ Run order: `bun run lint` → `bunx tsc -p tsconfig.ci.json --noEmit` → `NMF_R
 | 1 | Pre-shipment cancel refund: full auto-process (system actor) vs auto-approve + admin process? | **DECIDED: full auto-process (system actor), single transaction** — see §5.1-C3. Safety valves: kill-switch `orders.self_cancel_auto_refund` (default true; re-gate before real-PSP go-live) + wallet-shortfall 409 fallback to the C4 request path |
 | 2 | Cancel-request vehicle: `ReturnRequest { type: "cancel" }` vs new model? | **DECIDED: reuse `ReturnRequest { type: "cancel" }`** — zero parallel machinery (seller inbox, thread, escalation/mediation, duplicate guard all work); single `/cancel` endpoint auto-selects instant vs request path by status (§5.1-C2/C4); cancel-type restricted to approve/reject/request_info |
 | 3 | Per-item returns? | Keep order-level (no `ReturnItem`) — matches today; revisit if multi-line returns needed |
-| 4 | Final reason-code list + buyer-facing labels? | As §5.2; labels: "Damaged / faulty", "Wrong item", "Missing item", "Damaged in transit" |
+| 4 | Final reason-code list + buyer-facing labels? | **REVISED (returns deep-dive):** six-code fault taxonomy per §5.2 — seller-fault `defective` / `wrong_item` / `missing_item` / `transit_damaged` (always allowed, in window + evidence); buyer-fault `wrong_variant_ordered` (exchange only, per-product `allowBuyerFaultExchange` opt-in) and `change_of_mind` (double-gated). `faultParty` derived from code, stored for finance |
 | 5 | Window constant: settings key vs hardcoded? | Settings key `returns.self_serve_window_days`, default 7 (matches newer registry conventions like `affiliate.review_days`) |
 | 6 | `partially_refunded` orders: returnable? | Keep blocked (current behaviour) — refund continuation goes through the seller/admin chain |
 | 7 | Batch/serial evidence applicability? | Per-product `requiresSerialEvidence`, default false |
 | 8 | Store credit? | Out of scope — no buyer credit infrastructure; goodwill stays cash |
+| 9 | Buyer-borne exchange fee settlement: pure off-platform vs platform-recorded hybrid vs fee PaymentIntent? | **DECIDED: platform-recorded, party-settled hybrid** (§5.6) — agreement + fee fields + `feeSettledAt` on-platform; the small money settles directly. Refund-context buyer-borne costs need no buyer→seller payment at all (buyer pays own courier / net deduction). Upgrade path: fee payment intent if volumes justify |
+| 10 | Seller-borne fee auto-deduction mechanics? | **DECIDED, phased** (§5.6): Phase 1 — refund-context fees ride the existing T5 (top-up/deduction, commission excluded); exchange-context = record-only. Phase 2 — T9 `DR SELLER:PAYABLE \| CR LOGISTICS_CLEARING` (T8 pattern) auto-posted when the platform books the leg |
 
 ---
 
