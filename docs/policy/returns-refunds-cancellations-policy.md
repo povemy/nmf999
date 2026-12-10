@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Status** | Draft — analysis complete; implementation NOT started |
+| **Status** | Draft — analysis complete; implementation NOT started; amended + independently audited 2026-12-10 (PSP interlock, variant-exchange default-on — see §11) |
 | **Analysed** | 2026-12-10 |
 | **Source prompt** | "Implement NOMOFEE's strict, inspection-gated cancellation, return, and refund policy…" (owner-supplied, reproduced in §3) |
 | **Scope** | Buyer-facing cancellation, post-delivery returns, refund release, evidence gating, pre-sale policy copy |
@@ -197,8 +197,8 @@ Money movement stays exclusively in the two-track design: inspection approval **
 
 - **C1 — Instant self-cancel gate.** `POST /api/me/orders/[orderNumber]/cancel` succeeds iff `Order.status = "paid"` AND `fulfilledAt IS NULL` AND `trackingNumber IS NULL` AND no `Shipment` row with `status ∈ {BOOKED…DELIVERED}` AND no open request of any type on the order. Implemented as a conditional `updateMany` (CAS) inside the transaction — race-safe against the seller's atomic `fulfill` transition.
 - **C2 — Separate surface, one button, server-decided path.** Cancel is its own endpoint and its own UI action; it never touches the return-creation route. The endpoint auto-selects the path by status: the C1 gate passes → instant cancel (C3); the gate fails on `processing`/`shipped` → creates the seller-review cancellation request (C4) in the same call, so a single "Cancel order" button always does the right thing. `payment_pending` → 409 "awaiting payment — the order auto-expires within 30 minutes".
-- **C3 — Refund on instant cancel (DECIDED: full auto-process, system actor).** Same transaction: order → `cancelled` (`cancelledAt`, history actor `shopper`, note "pre-shipment self-cancel"), restock with cumulative caps + voucher/coupon redemption restore (reuse the release machinery semantics for paid orders), commission/affiliate reversal, and a **system-initiated** `Refund` (`requestedBy: "system"`) auto-approved and processed via the existing process logic (ledger T5 `postRefund`, PaymentIntent flip). Precedent: `refund-reconcile` already executes system-actor refunds with idempotency + attempts. Rationale: at `paid` + unpacked there is no inspection question and no misdelivery risk — an admin gate adds latency without adding safety. Two safety valves: (1) **kill-switch setting** `orders.self_cancel_auto_refund` (default true) — when false, the instant path degrades to auto-approve + admin process; mandatory re-gate before real-PSP go-live (in sandbox the ledger entry IS the refund; real PSPs need an actual refund push that doesn't exist yet for marketplace refunds); (2) **wallet-shortfall fallback** — run the process route's ledger-truth wallet check first; on shortfall do NOT cancel, return 409 `CANNOT_AUTO_REFUND` and fall back to the C4 request path (preserves the never-move-money-you-can't-cover invariant).
-- **C4 — Post-fulfilment (processing/shipped). No new model (DECIDED: reuse `ReturnRequest`).** When the C1 gate fails on a post-fulfilment status, the same `/cancel` endpoint creates `ReturnRequest { type: "cancel" }` and the existing seller respond machinery takes over (approve = trigger the C3 chain with seller actor; reject requires reason; request-info supported; escalation supported). Why reuse: the seller inbox + SLA chip, message thread, reject-with-required-reason, buyer escalation → `Dispute` → admin mediation, and the duplicate-open guard all exist; a dedicated `CancellationRequest` model would duplicate ~80% of that and create a second inbox sellers can ignore (real SLA risk for a time-sensitive request). The shared duplicate guard also automatically blocks contradictory requests (a return AND a cancel open on the same order).
+- **C3 — Refund on instant cancel (DECIDED: full auto-process, system actor).** Same transaction: order → `cancelled` (`cancelledAt`, history actor `shopper`, note "pre-shipment self-cancel"), restock with cumulative caps + voucher/coupon redemption restore (reuse the release machinery semantics for paid orders), commission/affiliate reversal, and a **system-initiated** `Refund` (`requestedBy: "system"`) auto-approved and processed via the existing process logic (ledger T5 `postRefund`, PaymentIntent flip). Precedent: `refund-reconcile` already executes system-actor refunds with idempotency + attempts. Rationale: at `paid` + unpacked there is no inspection question and no misdelivery risk — an admin gate adds latency without adding safety. Two safety valves: (1) **kill-switch setting + PSP interlock (owner amendment 2026-12-10 — supersedes the earlier "mandatory re-gate" runbook step, which depended on human memory):** `orders.self_cancel_auto_refund` (default true) is the *grant*; a runtime interlock is the *condition*. Effective auto-process = setting true AND no real PSP active. "Real PSP active" = any non-`mock` provider switched ON in `payments.providers.availability` — fail-closed: ON without a working adapter still engages the interlock. The interlock NEVER mutates the setting; it overrides at request time, logs a warning, and the admin settings UI shows the effective state + reason ("auto-refund suspended — real PSP active"). Connecting a real PSP therefore auto-degrades the instant path to auto-approve + admin process with zero manual steps; the cancellation itself still succeeds (only the auto-refund degrades). When a real-PSP refund push is eventually built for this path, the interlock can be satisfied by execution instead of degradation. (In sandbox the ledger entry IS the refund; real PSPs need an actual refund push that doesn't exist yet for marketplace refunds.); (2) **wallet-shortfall fallback** — run the process route's ledger-truth wallet check first; on shortfall do NOT cancel, return 409 `CANNOT_AUTO_REFUND` and fall back to the C4 request path (preserves the never-move-money-you-can't-cover invariant).
+- **C4 — Post-fulfilment (processing/shipped). No new model (DECIDED: reuse `ReturnRequest`).** When the C1 gate fails on a post-fulfilment status, the same `/cancel` endpoint creates `ReturnRequest { type: "cancel" }` and the existing seller respond machinery takes over (approve = trigger the C3 chain with seller actor; reject requires reason; request-info supported; escalation supported). Why reuse: the seller inbox + SLA chip, message thread, reject-with-required-reason, buyer escalation → `Dispute` → admin mediation, and the duplicate-open guard all exist; a dedicated `CancellationRequest` model would duplicate ~80% of that and create a second inbox sellers can ignore (real SLA risk for a time-sensitive request). The shared duplicate guard also automatically blocks contradictory requests (a return AND a cancel open on the same order). **Audit fix F1 (2026-12-10): seller approve on a cancel-type request is valid ONLY while the order is still `processing`** (ship booking is what flips `processing → shipped`, so `processing` guarantees nothing has been handed to the courier). On a `shipped` order the seller cannot approve-with-refund — the parcel may already be handed over; the respond API rejects with "parcel in transit — wait for delivery or arrange return-to-sender" (seller options: request_info, reject, or wait; once delivered, the buyer uses the §5.2 return flow). The earlier draft triggered the instant-refund chain on any cancel-approve — a loophole against the source prompt's "do not auto-refund a parcel that may already be handed over".
 - **C5 — Post-delivery.** Cancellation N/A — returns only (§5.2–5.4).
 
 ### 5.2 Request types, reason codes & fault attribution (post-delivery)
@@ -215,7 +215,7 @@ Three orthogonal dimensions, all server-enforced:
 | `wrong_item` | seller | "Wrong item sent" | always (in window, evidence) | return, exchange |
 | `missing_item` | seller | "Missing item" | always (in window, evidence) | return, exchange (redelivery-only — see note) |
 | `transit_damaged` | seller | "Damaged in transit" | always (in window, evidence) | return, exchange |
-| `wrong_variant_ordered` | buyer | "Ordered the wrong size, colour or variant" | per-product `allowBuyerFaultExchange` opt-in (default false) | exchange |
+| `wrong_variant_ordered` | buyer | "Ordered the wrong size, colour or variant" | **enabled by default** (owner amendment 2026-12-10) — platform setting `returns.allow_variant_exchange` (default true); subject to seller approval + replacement stock availability (§5.5); same-price variants only (F4) | exchange |
 | `change_of_mind` | buyer | "I don't want it anymore" | platform setting `returns.allow_change_of_mind` AND product `allowChangeOfMind` (both default false) | return |
 
 - **"Return to cancel because I don't need it" is lifecycle-dependent** — one buyer intent, three treatments: pre-packing → free instant cancel (C1); post-packing pre-delivery → seller-reviewed cancellation request (C4); post-delivery → `change_of_mind`, blocked by default. The strict policy is exactly this split.
@@ -252,7 +252,9 @@ requested/info_requested/approved ──(buyer: escalate)──► escalated ─
 
 - **Invariant (frozen):** no cron, no timeout, and no code path other than the admin process route may move refund money; no auto-approve of returns exists or may be added. (The C3 instant-cancel chain is the single sanctioned exception — it rides the same process internals as a system actor, and only for unpacked `paid` orders.)
 - `type: "cancel"` requests ride the same machine minus `awaiting_return`/`inspecting` (nothing to ship back): respond actions for cancel-type are restricted to `approve` / `reject` / `request_info`; on approve the system completes the C3 chain and marks the request `resolved` with the refund reference in `resolutionNote`. UI labels cancel-type requests distinctly ("Cancellation — awaiting seller response") in My Returns and the seller queue.
-- `type: "exchange"` requests: inspection pass (or missing_item approve) → `approved` → seller dispatches the replacement (tracking in-thread; Phase 2 platform-booked) → `resolve` ("exchange completed"). **No Refund row is filed for exchanges** — refund filing is the `type: "return"` path only. Fee handling per §5.6, set at approval.
+- `awaiting_return` no-show (F7): if the buyer never ships back, the seller may close the request (required note) — manual action only, no cron (frozen invariant). The buyer's "return shipped" action appends the `shipping_receipt` evidence kind.
+- `type: "exchange"` requests: inspection pass (or missing_item approve) → `approved` → seller dispatches the replacement → `resolve` ("exchange completed"). **No Refund row is filed for exchanges** — refund filing is the `type: "return"` path only. Fee handling per §5.6, set at approval.
+- **Exchange mechanics (audit fix F2/F3/F4, 2026-12-10 — previously underspecified):** the buyer selects the desired replacement variant at request creation (`replacementVariantId`; server validates: same product, same price as the ordered line, variant active). Stock: soft check at seller approval (blocks approval at zero) + hard re-check at the dispatch action (blocks dispatch if sold out since) — no reservation hold in Phase 1; the approval→dispatch race is accepted because dispatch is a seller-controlled moment. Inventory: dispatch decrements the replacement variant (`InventoryLog` reason `exchange_replacement`); inspection pass restocks the returned item when the seller marks it resalable (default mirrors `Refund.restock`). Phase 1 guard: exchanges offered for single-item-line orders only (order-level model, OD-3) — multi-line orders show "contact the seller" (upgrade path: `ReturnItem`). Price-delta exchanges are out of Phase 1 scope (same-price only) — deltas would require buyer-pays-more money movement that has no rails (OD-11).
 
 ### 5.6 Fault attribution, cost bearing & fee settlement
 
@@ -263,7 +265,7 @@ requested/info_requested/approved ──(buyer: escalate)──► escalated ─
 | Fault party | Return leg (buyer → seller) | Redelivery leg (exchanges) | Rationale |
 |---|---|---|---|
 | Seller (`defective`, `wrong_item`, `missing_item`, `transit_damaged`) | seller | seller | verified fault or mismatch — platform rule (statute verification pending, §8) |
-| Buyer (`wrong_variant_ordered`, `change_of_mind` — where opted in) | buyer | buyer | buyer's selection mistake |
+| Buyer (`wrong_variant_ordered` — enabled by default; `change_of_mind` — where opted in) | buyer | buyer | buyer's selection mistake |
 
 - `ReturnRequest.feeBearer` (`seller | buyer`) defaults from the reason code's fault party at creation. The **seller may volunteer to bear MORE** at approval (flip buyer → seller — a service gesture) but **NEVER less** on seller-fault codes: the server rejects a seller → buyer flip on seller-fault reasons. One generosity direction only.
 - Fee amounts: `returnFeeMinor`, `redeliveryFeeMinor` (exchanges only) — set by the seller at approval, capped by setting `returns.max_fee_minor` (default 2500 = RM 25, clamp 0–10000).
@@ -301,16 +303,19 @@ requested/info_requested/approved ──(buyer: escalate)──► escalated ─
 3. Fees: bearer defaults by fault; seller override only toward generosity; amounts ≤ `returns.max_fee_minor`; commission/affiliate reversal excludes fee money; reimbursement requires `shipping_receipt` evidence.
 4. Refund: existing approve-before-process ordering, cumulative cap, wallet sufficiency — untouched.
 5. Frozen-untouched list: unpaid expiry sweep, 14d auto-receipt, 30d rating window, 48h seller SLA (display), 48h review moderation cron, review update flow, late-payment reconciliation.
+6. Instant-cancel interlock: auto-process runs only when `orders.self_cancel_auto_refund` is true AND no non-mock provider is ON in `payments.providers.availability`; on interlock the cancellation still happens and the refund degrades to auto-approve + admin process (never blocks the cancel itself).
+7. Exchange guards: replacement variant same-product + same-price + active; stock soft-check at approval and hard re-check at dispatch; single-item-line orders only; inventory decrement at dispatch and restock-at-inspection are logged.
 
 ### 5.8 Buyer-facing copy (exact strings — only after the code enforces them)
 
 **A. PDP** (replaces the current ShieldCheck line in `pdp/sections.tsx`):
-> "Buyer protection — free cancellation before the seller starts packing. 7-day return window from delivery for damaged, wrong, missing or faulty items (photos required)."
+> "Buyer protection — free cancellation before the seller starts packing. 7-day returns for damaged, wrong, missing or faulty items (photos required). Wrong size or colour? Exchange within 7 days — you cover replacement shipping."
 
 **B. Checkout** (compact 4-line summary above the terms checkbox, `checkout.tsx`):
 > - Free auto-cancel only before packing/label creation — instant refund.
 > - No change-of-mind returns.
 > - 7 days from delivery to request a return for wrong, missing, damaged or faulty items — unboxing/parcel photos required.
+> - Wrong size or colour? Exchange within 7 days of delivery — buyer pays replacement shipping (subject to stock).
 > - Refunds are released after the seller inspects the returned item.
 
 **C. Return dialog** (`after-sales.tsx`), helper text:
@@ -334,9 +339,10 @@ requested/info_requested/approved ──(buyer: escalate)──► escalated ─
 
 | Change | File(s) |
 |---|---|
-| Prisma: `ReturnRequest` + `reasonCode`, `faultParty`, `inspectedAt`, `inspectionNote`, `feeBearer`, `returnFeeMinor`, `redeliveryFeeMinor`, `feeSettlement`, `feeSettledAt`; status vocabulary + `awaiting_return`, `inspecting`; `Product` + `allowChangeOfMind`, `allowBuyerFaultExchange`, `requiresSerialEvidence`; migration (all additive, defaulted — no data loss; historical rows show legacy free text) | `prisma/schema.prisma` + new migration |
-| Settings: `returns.self_serve_window_days` (int, 7, clamp 1–30), `returns.allow_change_of_mind` (bool, false), `returns.max_fee_minor` (int, 2500, clamp 0–10000) | `src/lib/settings-registry.ts`, admin settings UI group "Returns & Cancellations" |
+| Prisma: `ReturnRequest` + `reasonCode`, `faultParty`, `inspectedAt`, `inspectionNote`, `feeBearer`, `returnFeeMinor`, `redeliveryFeeMinor`, `feeSettlement`, `feeSettledAt`, `replacementVariantId`, `replacementDispatchedAt`; status vocabulary + `awaiting_return`, `inspecting`; `Product` + `allowChangeOfMind`, `requiresSerialEvidence`; `Refund` + nullable `returnRequestId` (F6); migration (all additive, defaulted — no data loss; historical rows show legacy free text) | `prisma/schema.prisma` + new migration |
+| Settings: `returns.self_serve_window_days` (int, 7, clamp 1–30), `returns.allow_change_of_mind` (bool, false), `returns.allow_variant_exchange` (bool, **true**), `returns.max_fee_minor` (int, 2500, clamp 0–10000), `orders.self_cancel_auto_refund` (bool, true) | `src/lib/settings-registry.ts`, admin settings UI group "Returns & Cancellations" (incl. interlock effective-state display) |
 | Buyer cancel endpoint (C1–C3) | new `src/app/api/me/orders/[orderNumber]/cancel/route.ts` (mirror `receive` route shape); reuse refund-process internals — extract a shared helper from `admin/refunds/[id]/process` rather than duplicating |
+| PSP interlock helper | `src/lib/psp-availability.ts` — `isRealPspActive()` (any non-mock provider ON); imported by the cancel route + surfaced in admin settings UI |
 | Return creation: new guards (status set, window, reasonCode, evidence) | `src/app/api/me/orders/[orderNumber]/return-request/route.ts` |
 | Seller respond: `approve {requireReturn}`, `mark_received`, `inspect {pass|fail}` actions; cancel-type handling | `src/app/api/store/returns/[id]/respond/route.ts` (+ route rename/alias if actions grow) |
 | Contract drift fix (`ReturnRequestBody.type`) | `src/lib/types/api-contract.ts` |
@@ -368,7 +374,11 @@ Run order: `bun run lint` → `bunx tsc -p tsconfig.ci.json --noEmit` → `NMF_R
 | 8 | Duplicate request while one is open (any type) | 409 `RETURN_EXISTS` |
 | 9 | Seller flips bearer to buyer on a seller-fault reason / sets fee above `returns.max_fee_minor` | 409 `FEE_POLICY` rejected (generosity is one-directional; cap enforced) |
 | 10 | Seller-fault return + `shipping_receipt` → refund filed | T5 amount = item portion + receipted fee; commission & affiliate reversal computed on item portion only; breakdown recorded on ReturnRequest |
-| 11 | `wrong_variant_ordered` exchange on a product without `allowBuyerFaultExchange` | 400 `REASON_NOT_ALLOWED` |
+| 11 | `wrong_variant_ordered` exchange with `returns.allow_variant_exchange` = false | 400 `REASON_NOT_ALLOWED` |
+| 12 | Interlock: flip a non-mock provider ON in `payments.providers.availability` → instant cancel | Order still cancels; refund auto-approved but NOT auto-processed; admin queue shows it; warning logged; setting value unchanged |
+| 13 | Seller approves a cancel-type request on a `shipped` order | 409 — "parcel in transit"; only request_info/reject/wait offered |
+| 14 | Variant exchange approval with replacement variant at zero stock | 409 `OUT_OF_STOCK` at approval; re-check blocks dispatch if stock sells out before dispatch |
+| 15 | Exchange on a multi-item-line order / different-price variant | 400 — single-line, same-price variants only (Phase 1) |
 
 ---
 
@@ -385,16 +395,18 @@ Run order: `bun run lint` → `bunx tsc -p tsconfig.ci.json --noEmit` → `NMF_R
 
 | OD | Question | Recommendation |
 |---|---|---|
-| 1 | Pre-shipment cancel refund: full auto-process (system actor) vs auto-approve + admin process? | **DECIDED: full auto-process (system actor), single transaction** — see §5.1-C3. Safety valves: kill-switch `orders.self_cancel_auto_refund` (default true; re-gate before real-PSP go-live) + wallet-shortfall 409 fallback to the C4 request path |
+| 1 | Pre-shipment cancel refund: full auto-process (system actor) vs auto-approve + admin process? | **DECIDED: full auto-process (system actor), single transaction** — see §5.1-C3. Safety valves: kill-switch `orders.self_cancel_auto_refund` (default true) + **automatic PSP interlock** (owner amendment: any non-mock provider ON → auto-degrades to admin process, zero manual steps — replaces the earlier manual "re-gate before go-live" step) + wallet-shortfall 409 fallback to the C4 request path |
 | 2 | Cancel-request vehicle: `ReturnRequest { type: "cancel" }` vs new model? | **DECIDED: reuse `ReturnRequest { type: "cancel" }`** — zero parallel machinery (seller inbox, thread, escalation/mediation, duplicate guard all work); single `/cancel` endpoint auto-selects instant vs request path by status (§5.1-C2/C4); cancel-type restricted to approve/reject/request_info |
 | 3 | Per-item returns? | Keep order-level (no `ReturnItem`) — matches today; revisit if multi-line returns needed |
-| 4 | Final reason-code list + buyer-facing labels? | **REVISED (returns deep-dive):** six-code fault taxonomy per §5.2 — seller-fault `defective` / `wrong_item` / `missing_item` / `transit_damaged` (always allowed, in window + evidence); buyer-fault `wrong_variant_ordered` (exchange only, per-product `allowBuyerFaultExchange` opt-in) and `change_of_mind` (double-gated). `faultParty` derived from code, stored for finance |
+| 4 | Final reason-code list + buyer-facing labels? | **REVISED ×2:** six-code fault taxonomy per §5.2 — seller-fault `defective` / `wrong_item` / `missing_item` / `transit_damaged` (always allowed, in window + evidence); buyer-fault `wrong_variant_ordered` (exchange only — **default ON** via `returns.allow_variant_exchange`, owner amendment; seller approval + stock are the gates, no per-product flag in Phase 1) and `change_of_mind` (double-gated, default OFF). `faultParty` derived from code, stored for finance |
 | 5 | Window constant: settings key vs hardcoded? | Settings key `returns.self_serve_window_days`, default 7 (matches newer registry conventions like `affiliate.review_days`) |
 | 6 | `partially_refunded` orders: returnable? | Keep blocked (current behaviour) — refund continuation goes through the seller/admin chain |
 | 7 | Batch/serial evidence applicability? | Per-product `requiresSerialEvidence`, default false |
 | 8 | Store credit? | Out of scope — no buyer credit infrastructure; goodwill stays cash |
 | 9 | Buyer-borne exchange fee settlement: pure off-platform vs platform-recorded hybrid vs fee PaymentIntent? | **DECIDED: platform-recorded, party-settled hybrid** (§5.6) — agreement + fee fields + `feeSettledAt` on-platform; the small money settles directly. Refund-context buyer-borne costs need no buyer→seller payment at all (buyer pays own courier / net deduction). Upgrade path: fee payment intent if volumes justify |
 | 10 | Seller-borne fee auto-deduction mechanics? | **DECIDED, phased** (§5.6): Phase 1 — refund-context fees ride the existing T5 (top-up/deduction, commission excluded); exchange-context = record-only. Phase 2 — T9 `DR SELLER:PAYABLE \| CR LOGISTICS_CLEARING` (T8 pattern) auto-posted when the platform books the leg |
+| 11 | Exchange price deltas (replacement costs more/less than ordered)? | **Phase 1: same-price variants only** (server-enforced) — deltas need buyer-pays-more rails that don't exist; sellers handle deltas manually via request_info. Revisit with fee payment intents |
+| 12 | Per-product exchange opt-out for final-sale/hygiene items? | Deferred — seller approval is the Phase 1 control (reject with reason); add `exchangeBlocked` flag only if sellers demand it |
 
 ---
 
@@ -417,3 +429,26 @@ Run order: `bun run lint` → `bunx tsc -p tsconfig.ci.json --noEmit` → `NMF_R
 - `src/lib/settings-registry.ts` — settings surface
 - `src/components/shopper/pdp/sections.tsx`, `src/components/shopper/checkout.tsx`, `src/components/shopper/me-hub.tsx`, `src/components/shopper/after-sales.tsx`, `src/components/seller/after-sales.tsx`, `src/components/seller/orders.tsx`, `src/components/admin/after-sales.tsx` — UI surfaces
 - `docs/finance-refund-policy.md`, `docs/late-payment-refund-runbook.md`, `performance/security-remediation.md` (F-16) — policy lineage
+
+---
+
+## 11. Honest audit log (2026-12-10)
+
+Independent re-audit of this spec after the owner's two amendments (PSP interlock; variant-exchange default-on). Findings and dispositions:
+
+| # | Severity | Finding | Disposition |
+|---|---|---|---|
+| F1 | HIGH | Draft C4 triggered the instant-refund chain on ANY seller-approved cancel — including `shipped` orders — violating the source prompt's "do not auto-refund a parcel that may already be handed over" | Fixed: cancel-approve valid only from `processing`; `shipped` → request_info/reject/wait (§5.1-C4) |
+| F2 | HIGH | Exchange inventory mechanics were unspecified (no variant selection, no stock checks, no decrement/restock) | Fixed: `replacementVariantId` + soft/hard stock checks + InventoryLog on both legs (§5.5) |
+| F3 | MED | Single `replacementVariantId` breaks on multi-item-line orders (order-level model, OD-3) | Phase 1 guard: single-line orders only; `ReturnItem` is the upgrade path |
+| F4 | MED | Price-delta exchanges unaddressed (would need buyer-pays-more money rails) | Phase 1: same-price variants only (OD-11) |
+| F5 | MED | Original kill-switch relied on a runbook step (human memory) — exactly the failure mode the owner feared | Superseded by the runtime PSP interlock (owner amendment); setting becomes grant, PSP state the condition; the interlock never mutates the setting |
+| F6 | LOW | "Refund processed → return resolved" implied cross-track coupling with no link field (Refund has no returnRequestId) | Add nullable `Refund.returnRequestId`; auto-resolve on process; seller manual resolve stays as fallback |
+| F7 | LOW | No path to close an `awaiting_return` when the buyer never ships back (and crons are frozen) | Seller close-with-required-note action; manual only |
+| F8 | LOW | Evidence payload bounds: no per-kind count cap; multi-MB data-URLs stored in TEXT | Cap per-kind count (≤3); client-side downscale before upload; file-storage upgrade path |
+| F9 | INFO | C3 refund is ledger-only (no PSP-side push) — wallet-mirror vs PSP sub-balance drift | Pre-existing platform-wide limitation (FIN-3a: NO marketplace refund pushes to PSP today); C3 is consistent with the existing admin process route; the interlock covers the interim; PSP-push for all refunds is already roadmap (`psp-refund.ts`) |
+| F10 | LOW | Variant-exchange default-on loads every wrong-size request onto sellers; no per-product opt-out for final-sale/hygiene items | Accepted Phase 1 — seller approval IS the control (reject with reason); opt-out flag deferred (OD-12) |
+
+**Amendments integrated (2026-12-10):** (1) PSP interlock auto-disables instant-cancel auto-refund when any non-mock provider is ON — zero manual steps, fail-closed, visible in admin UI; (2) `wrong_variant_ordered` exchanges enabled by default (buyer bears replacement cost, subject to seller approval + stock); `change_of_mind` remains double-gated default-OFF. Uniform 7-day window applies to all in-window reasons including variant exchange.
+
+**What survived audit unchanged:** deliveredAt+7d anchor math; evidence gate design; two-track money design (ReturnRequest vs Refund); fee bearer matrix with T5-embedded settlement; hybrid off-platform settlement for buyer-borne exchange fees; all frozen invariants (no cron on returns/refunds, 48h review cron untouched).
