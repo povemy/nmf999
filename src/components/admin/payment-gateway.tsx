@@ -50,7 +50,6 @@ import {
   Info,
   KeyRound,
   Landmark,
-  Layers,
   LockKeyhole,
   Radio,
   RefreshCw,
@@ -227,14 +226,31 @@ function ErrorBanner({ message, onRetry }: { message: string; onRetry: () => voi
   );
 }
 
-/** Brand tiles for the PSP Availability switches (Adapter Credentials tab). */
-const PSP_AVAILABILITY_ICONS: Record<string, { icon: React.ComponentType<{ className?: string }>; tileCls: string }> = {
-  mock: { icon: Wallet, tileCls: "bg-[#D9F2EC] text-[#0D9488]" },
-  stripe_my: { icon: CreditCard, tileCls: "bg-[#DBEAFE] text-[#2563EB]" },
-  curlec: { icon: Layers, tileCls: "bg-[#EDE9FE] text-[#7C3AED]" },
-  ipay88: { icon: Landmark, tileCls: "bg-[#FEE2E2] text-[#DC2626]" },
+/** Official Stripe "S" brand mark (single-path vector via Simple Icons). */
+function StripeMark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M13.976 9.15c-2.172-.806-3.356-1.426-3.356-2.409 0-.831.683-1.305 1.901-1.305 2.227 0 4.515.858 6.09 1.631l.89-5.494C18.252.975 15.697 0 12.165 0 9.667 0 7.589.654 6.104 1.872 4.56 3.147 3.757 4.992 3.757 7.218c0 4.039 2.467 5.76 6.476 7.219 2.585.92 3.445 1.574 3.445 2.583 0 .98-.84 1.545-2.354 1.545-1.875 0-4.965-.921-6.99-2.109l-.9 5.555C5.175 22.99 8.385 24 11.714 24c2.641 0 4.843-.624 6.328-1.813 1.664-1.305 2.525-3.236 2.525-5.732 0-4.128-2.524-5.851-6.594-7.305h.003z" />
+    </svg>
+  );
+}
+
+/** Brand tiles for the PSP Availability switches (Adapter Credentials tab).
+ *  Official marks where the brand publishes one: Stripe (Simple Icons vector),
+ *  Curlec (their site favicon — verified against the Razorpay Curlec wordmark),
+ *  iPay88 (official orange badge). NomoPay is the native checkout and rides the
+ *  Lucide wallet glyph on turquoise per the design language. */
+type PspBrandTile =
+  | { kind: "component"; Component: React.ComponentType<{ className?: string }>; tileCls: string }
+  | { kind: "img"; src: string; tileCls: string; imgCls: string };
+
+const PSP_AVAILABILITY_ICONS: Record<string, PspBrandTile> = {
+  mock: { kind: "component", Component: Wallet, tileCls: "bg-[#00B894] text-white" },
+  stripe_my: { kind: "component", Component: StripeMark, tileCls: "bg-[#635BFF] text-white" },
+  curlec: { kind: "img", src: "/brand/curlec-mark.png", tileCls: "bg-[#E8EEF6]", imgCls: "size-7" },
+  ipay88: { kind: "img", src: "/brand/ipay88-mark.png", tileCls: "bg-[#FF6600]", imgCls: "h-full w-full object-cover" },
 };
-const PSP_AVAILABILITY_ICON_FALLBACK = { icon: Landmark, tileCls: "bg-[#E6EDF4] text-[#5A6B84]" };
+const PSP_AVAILABILITY_ICON_FALLBACK: PspBrandTile = { kind: "component", Component: Landmark, tileCls: "bg-[#E6EDF4] text-[#5A6B84]" };
 
 /* --------------------------------------------------------------- helpers */
 
@@ -929,8 +945,12 @@ function AdapterCredentialsTab({ data, canEdit, onChanged }: { data: PaymentGate
             return (
               <div key={p.id} className="flex items-center gap-3.5 rounded-2xl border border-[#E6EDF4] bg-white p-3.5 sm:px-4">
                 {/* brand icon tile */}
-                <div className={cn("flex size-11 shrink-0 items-center justify-center rounded-2xl", tile.tileCls)}>
-                  <tile.icon className="size-5" />
+                <div className={cn("flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-2xl", tile.tileCls)}>
+                  {tile.kind === "img" ? (
+                    <img src={tile.src} alt="" aria-hidden="true" className={tile.imgCls} />
+                  ) : (
+                    <tile.Component className="size-5" />
+                  )}
                 </div>
                 {/* text block */}
                 <div className="min-w-0 flex-1">
