@@ -47,8 +47,10 @@ import {
   Eye,
   EyeOff,
   FileKey2,
+  Info,
   KeyRound,
   Landmark,
+  Layers,
   LockKeyhole,
   Radio,
   RefreshCw,
@@ -57,6 +59,7 @@ import {
   ShieldCheck,
   Sliders,
   Trash2,
+  Wallet,
   Webhook,
   Zap,
 } from "lucide-react";
@@ -224,6 +227,15 @@ function ErrorBanner({ message, onRetry }: { message: string; onRetry: () => voi
   );
 }
 
+/** Brand tiles for the PSP Availability switches (Adapter Credentials tab). */
+const PSP_AVAILABILITY_ICONS: Record<string, { icon: React.ComponentType<{ className?: string }>; tileCls: string }> = {
+  mock: { icon: Wallet, tileCls: "bg-[#D9F2EC] text-[#0D9488]" },
+  stripe_my: { icon: CreditCard, tileCls: "bg-[#DBEAFE] text-[#2563EB]" },
+  curlec: { icon: Layers, tileCls: "bg-[#EDE9FE] text-[#7C3AED]" },
+  ipay88: { icon: Landmark, tileCls: "bg-[#FEE2E2] text-[#DC2626]" },
+};
+const PSP_AVAILABILITY_ICON_FALLBACK = { icon: Landmark, tileCls: "bg-[#E6EDF4] text-[#5A6B84]" };
+
 /* --------------------------------------------------------------- helpers */
 
 const rm2 = (minor: number): string => `RM${(minor / 100).toFixed(2)}`;
@@ -250,69 +262,9 @@ function parseVal<T>(raw: string | undefined, fallback: T): T {
 /* TAB 1 — GATEWAY STATUS                                               */
 /* =================================================================== */
 
-function GatewayStatusTab({
-  data,
-  navigate,
-  canEdit,
-  onChanged,
-}: {
-  data: PaymentGatewayData;
-  navigate: AdminNav["navigate"];
-  canEdit: boolean;
-  onChanged: () => void;
-}) {
+function GatewayStatusTab({ data, navigate }: { data: PaymentGatewayData; navigate: AdminNav["navigate"] }) {
   const sandbox = data.environment.nodeEnv !== "production";
   const ev = data.environment;
-
-  // ---- PSP availability (runtime checkout routing) ----------------------
-  // One switch per PSP (Setting payments.providers.availability). Switching
-  // a PSP off hides its checkout methods from buyers instantly — the buyer
-  // list (/api/checkout/methods) and the create route (400 PROVIDER_DISABLED)
-  // read the same setting, so the two can never drift. Availability is
-  // EXPOSURE, not connection: execution still needs the adapter (in this
-  // sandbox every enabled method rides the NomoPay mock rails).
-  const [busyPsp, setBusyPsp] = useState<string | null>(null);
-  const [pendingOff, setPendingOff] = useState<{ pspId: string; label: string; methodLabels: string[] } | null>(null);
-
-  const methodsOf = (pspId: string) => data.checkoutMethods.filter((m) => m.psp === pspId);
-
-  const applySwitch = async (pspId: string, next: boolean) => {
-    const target = data.providers.find((p) => p.id === pspId);
-    if (!target) return;
-    setBusyPsp(pspId);
-    try {
-      const map: Record<string, boolean> = {};
-      for (const p of data.providers) map[p.id] = p.enabled;
-      map[pspId] = next;
-      await apiSend<AdminSettingsPutRow[]>("/api/admin/settings", "PUT", {
-        settings: [{ key: "payments.providers.availability", valueJson: JSON.stringify(map) }],
-      } satisfies SettingsPutBody);
-      const n = methodsOf(pspId).length;
-      toast.success(`${target.label} switched ${next ? "on" : "off"}`, {
-        description: next
-          ? n === 0
-            ? "No checkout methods ride it yet — they appear when its adapter ships."
-            : `${n} checkout method${n === 1 ? "" : "s"} buyer-selectable again.`
-          : n === 0
-            ? "No checkout methods were affected."
-            : `${n} checkout method${n === 1 ? "" : "s"} hidden from buyers — the create route now rejects them (PROVIDER_DISABLED).`,
-      });
-      onChanged();
-    } catch (e) {
-      toast.error("Switch failed", { description: e instanceof Error ? e.message : String(e) });
-    } finally {
-      setBusyPsp(null);
-    }
-  };
-
-  const onSwitch = (pspId: string, next: boolean) => {
-    if (next || methodsOf(pspId).length === 0) {
-      void applySwitch(pspId, next);
-      return;
-    }
-    const target = data.providers.find((p) => p.id === pspId);
-    if (target) setPendingOff({ pspId, label: target.label, methodLabels: methodsOf(pspId).map((m) => m.label) });
-  };
 
   return (
     <div className="space-y-5">
@@ -334,34 +286,32 @@ function GatewayStatusTab({
             }>
             <p className="mb-4 text-[12.5px] leading-relaxed text-[#41556F]">
               The F-14 single source (<span className="font-mono text-[11.5px]">lib/payment-methods.ts</span>): one catalog both the checkout
-              UI and the server validate against — the two can never drift. Runtime exposure is switched per PSP in the availability card
-              below: a switched-off PSP hides its methods from buyer checkout and the create route rejects them
+              UI and the server validate against — the two can never drift. Runtime exposure is switched per PSP in PSP Availability on the
+              Adapter Credentials tab: a switched-off PSP hides its methods from buyer checkout and the create route rejects them
               (<span className="font-mono text-[11.5px]">PROVIDER_DISABLED</span>).
             </p>
-            <div className={cn("overflow-x-auto", SCROLL)}>
-              <table className="w-full min-w-[560px] text-left text-[13px]">
-                <thead>
-                  <tr className="bg-[#EEF3F8] text-[11px] font-bold uppercase tracking-wide text-[#5A6B84]">
-                    <th className="rounded-l-lg px-3 py-2.5">Method (buyer-facing label)</th>
-                    <th className="px-3 py-2.5">Provider id</th>
-                    <th className="px-3 py-2.5">Routed PSP</th>
-                    <th className="rounded-r-lg px-3 py-2.5 text-center">Status</th>
+            <table className="w-full table-fixed text-left text-[12px]">
+              <thead>
+                <tr className="bg-[#EEF3F8] text-[10px] font-bold uppercase tracking-wide text-[#5A6B84]">
+                  <th className="w-[34%] rounded-l-lg px-2 py-2">Method (buyer-facing)</th>
+                  <th className="w-[26%] px-2 py-2">Provider id</th>
+                  <th className="w-[21%] px-2 py-2">Routed PSP</th>
+                  <th className="w-[19%] rounded-r-lg px-2 py-2 text-center">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#EDF2F7]">
+                {data.checkoutMethods.map((m) => (
+                  <tr key={m.id} className={cn("bg-white transition-colors hover:bg-[#F7FAFD]", !m.buyerVisible && "opacity-70")}>
+                    <td className="break-words px-2 py-2 text-[12px] font-semibold text-[#3A4A6B]">{m.label}</td>
+                    <td className="break-all px-2 py-2 font-mono text-[10.5px] text-[#8A94A6]">{m.id}</td>
+                    <td className="break-all px-2 py-2 font-mono text-[10.5px] text-[#0D9488]">{m.psp}</td>
+                    <td className="px-2 py-2 text-center">
+                      {m.buyerVisible ? <StatusPill tone="green">live</StatusPill> : <StatusPill tone="amber">hidden</StatusPill>}
+                    </td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-[#EDF2F7]">
-                  {data.checkoutMethods.map((m) => (
-                    <tr key={m.id} className={cn("bg-white transition-colors hover:bg-[#F7FAFD]", !m.buyerVisible && "opacity-70")}>
-                      <td className="px-3 py-2.5 font-semibold text-[#3A4A6B]">{m.label}</td>
-                      <td className="px-3 py-2.5 font-mono text-[11.5px] text-[#8A94A6]">{m.id}</td>
-                      <td className="px-3 py-2.5 font-mono text-[11.5px] text-[#0D9488]">{m.psp}</td>
-                      <td className="px-3 py-2.5 text-center">
-                        {m.buyerVisible ? <StatusPill tone="green">live</StatusPill> : <StatusPill tone="amber">hidden</StatusPill>}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                ))}
+              </tbody>
+            </table>
           </SectionCard>
 
           <SectionCard icon={Activity} iconCls="text-[#10B981]" title="Recent gateway activity"
@@ -419,11 +369,28 @@ function GatewayStatusTab({
           </SectionCard>
 
           <SectionCard icon={Webhook} iconCls="text-[#2388D8]" title="Inbound webhook deliveries">
+            <p className="mb-3 text-[11.5px] leading-relaxed text-[#5A6B84]">
+              Every event a PSP pushes to <span className="font-mono text-[10.5px]">/api/webhooks/payments/*</span> is logged here with its signature check before anything moves — in this sandbox the NomoPay mock rails are the sender.
+            </p>
             <div className="grid grid-cols-3 gap-3">
               <MiniStat label="Processed" value={String(data.webhooks.totalProcessed)} tone="teal" />
               <MiniStat label="Pending" value={String(data.webhooks.totalPending)} tone={data.webhooks.totalPending > 0 ? "amber" : "slate"} />
               <MiniStat label="Rejected" value={String(data.webhooks.totalRejected)} tone={data.webhooks.totalRejected > 0 ? "red" : "slate"} />
             </div>
+            <ul className="mt-3 space-y-1.5 text-[11px] leading-relaxed text-[#5A6B84]">
+              <li className="flex items-start gap-2">
+                <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-[#0D9488]" />
+                <span><span className="font-semibold text-[#3A4A6B]">Processed</span> — signature verified and the event applied: payment/payout state moved.</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-[#D97706]" />
+                <span><span className="font-semibold text-[#3A4A6B]">Pending</span> — verified but not yet applied; the ops sweep replays these after 1 hour.</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-[#DC2626]" />
+                <span><span className="font-semibold text-[#3A4A6B]">Rejected</span> — bad or stale signature; dropped for security, kept for audit only.</span>
+              </li>
+            </ul>
             {data.webhooks.recent.length === 0 ? (
               <p className="mt-3 text-[12px] text-[#8A94A6]">No provider webhooks logged yet.</p>
             ) : (
@@ -449,113 +416,6 @@ function GatewayStatusTab({
           </SectionCard>
         </div>
       </div>
-
-      {/* ---------------- full width: PSP availability ---------------- */}
-      <SectionCard
-        icon={Zap}
-        iconCls="text-[#0D9488]"
-        title="PSP availability — runtime checkout routing"
-        actions={
-          <StatusPill tone={data.buyerVisibleMethods.length === 0 ? "red" : "green"}>
-            {data.buyerVisibleMethods.length} of {data.checkoutMethods.length} methods live
-          </StatusPill>
-        }
-      >
-        <p className="mb-4 text-[12.5px] leading-relaxed text-[#41556F]">
-          One switch per PSP (<span className="font-mono text-[11.5px]">payments.providers.availability</span>): switching a PSP off hides
-          its checkout methods from buyers instantly — the buyer method list and the server gate read the same setting, so they can never
-          drift. Availability is <span className="font-semibold">exposure, not connection</span>: a PSP still needs its adapter before it
-          executes anything in production (in this sandbox every enabled method rides the NomoPay mock rails).
-        </p>
-        {data.buyerVisibleMethods.length === 0 ? (
-          <div className="mb-4">
-            <SoftBanner tone="red" icon={ShieldAlert} title="Checkout is effectively closed">
-              Every PSP is switched off — buyers currently have no selectable payment method. Turn a PSP back on to reopen checkout.
-            </SoftBanner>
-          </div>
-        ) : null}
-        <div className="space-y-3">
-          {data.providers.map((p) => {
-            const methods = methodsOf(p.id);
-            return (
-              <div
-                key={p.id}
-                className={cn(
-                  "flex flex-col gap-3 rounded-2xl border p-3.5 sm:flex-row sm:items-center",
-                  p.enabled ? "border-[#5EEAD4]/60 bg-[#F0FBF8]" : "border-[#E6EDF4] bg-white"
-                )}
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-[13.5px] font-bold text-[#10234F]">{p.label}</p>
-                    {p.enabled ? <StatusPill tone="green">on</StatusPill> : <StatusPill tone="slate">off</StatusPill>}
-                    {p.awaitingAdapter ? <StatusPill tone="amber">awaiting adapter</StatusPill> : <StatusPill tone="blue">sandbox rails</StatusPill>}
-                  </div>
-                  <p className="mt-0.5 font-mono text-[11px] text-[#8A94A6]">{p.id}</p>
-                  {methods.length === 0 ? (
-                    <p className="mt-1.5 text-[11.5px] italic text-[#8A94A6]">
-                      No checkout methods ride this PSP yet — they appear when its adapter ships.
-                    </p>
-                  ) : (
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {methods.map((m) => (
-                        <span
-                          key={m.id}
-                          className={cn(
-                            "rounded-full border px-2.5 py-1 text-[11px] font-semibold",
-                            p.enabled ? "border-[#5EEAD4] bg-white text-[#0F766E]" : "border-[#E6EDF4] bg-[#F7FAFD] text-[#8A94A6]"
-                          )}
-                        >
-                          {m.label}
-                          {!p.enabled ? <span className="ml-1 font-normal">· hidden</span> : null}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                <div className="flex shrink-0 flex-col items-start gap-1 sm:items-end">
-                  <Switch
-                    checked={p.enabled}
-                    disabled={!canEdit || busyPsp === p.id}
-                    onCheckedChange={(v) => onSwitch(p.id, v)}
-                    aria-label={`Availability switch for ${p.label}`}
-                  />
-                  {canEdit ? (
-                    <span className="text-[10.5px] text-[#8A94A6]">{p.enabled ? "buyer-selectable" : "hidden from buyers"}</span>
-                  ) : (
-                    <span className="text-[10.5px] text-[#8A94A6]">superadmin only</span>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-        <ConfirmDialog
-          open={pendingOff != null}
-          onOpenChange={(open) => {
-            if (!open) setPendingOff(null);
-          }}
-          title={`Switch ${pendingOff?.label ?? ""} off?`}
-          description={
-            pendingOff
-              ? `This hides ${pendingOff.methodLabels.join(", ")} from buyer checkout immediately. Buyers will no longer be able to select ${
-                  pendingOff.methodLabels.length === 1 ? "it" : "them"
-                }, and the create route rejects them (400 PROVIDER_DISABLED). In-flight payment groups and webhooks are unaffected.`
-              : ""
-          }
-          confirmLabel="Switch off"
-          destructive
-          loading={busyPsp != null}
-          onConfirm={() => {
-            if (pendingOff) void applySwitch(pendingOff.pspId, false).finally(() => setPendingOff(null));
-          }}
-        />
-        <p className="mt-3 flex items-start gap-1.5 text-[11px] leading-relaxed text-[#8A94A6]">
-          <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#10B981]" aria-hidden />
-          Writes go through the audited settings endpoint (settings.manage, superadmin). The switches gate NEW checkout method selection only —
-          in-flight payment groups, the simulate rails and webhooks are never affected.
-        </p>
-      </SectionCard>
 
       {/* ---------------- full width: adapter registry ---------------- */}
       <SectionCard icon={KeyRound} iconCls="text-[#B45309]" title="Provider adapters — split settlement registry">
@@ -827,6 +687,56 @@ function AdapterCredentialsTab({ data, canEdit, onChanged }: { data: PaymentGate
   const [removing, setRemoving] = useState(false);
   const [removeErr, setRemoveErr] = useState<string | null>(null);
 
+  // ---- PSP availability (runtime checkout routing) ----------------------
+  // One switch per PSP (Setting payments.providers.availability). Switching
+  // a PSP off hides its checkout methods from buyers instantly — the buyer
+  // list (/api/checkout/methods) and the create route (400 PROVIDER_DISABLED)
+  // read the same setting, so the two can never drift. Availability is
+  // EXPOSURE, not connection: execution still needs the adapter (in this
+  // sandbox every enabled method rides the NomoPay mock rails).
+  const [busyPsp, setBusyPsp] = useState<string | null>(null);
+  const [pendingOff, setPendingOff] = useState<{ pspId: string; label: string; methodLabels: string[] } | null>(null);
+
+  const methodsOf = (pspId: string) => data.checkoutMethods.filter((m) => m.psp === pspId);
+
+  const applySwitch = async (pspId: string, next: boolean) => {
+    const target = data.providers.find((p) => p.id === pspId);
+    if (!target) return;
+    setBusyPsp(pspId);
+    try {
+      const map: Record<string, boolean> = {};
+      for (const p of data.providers) map[p.id] = p.enabled;
+      map[pspId] = next;
+      await apiSend<AdminSettingsPutRow[]>("/api/admin/settings", "PUT", {
+        settings: [{ key: "payments.providers.availability", valueJson: JSON.stringify(map) }],
+      } satisfies SettingsPutBody);
+      const n = methodsOf(pspId).length;
+      toast.success(`${target.label} switched ${next ? "on" : "off"}`, {
+        description: next
+          ? n === 0
+            ? "No checkout methods ride it yet — they appear when its adapter ships."
+            : `${n} checkout method${n === 1 ? "" : "s"} buyer-selectable again.`
+          : n === 0
+            ? "No checkout methods were affected."
+            : `${n} checkout method${n === 1 ? "" : "s"} hidden from buyers — the create route now rejects them (PROVIDER_DISABLED).`,
+      });
+      onChanged();
+    } catch (e) {
+      toast.error("Switch failed", { description: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusyPsp(null);
+    }
+  };
+
+  const onSwitch = (pspId: string, next: boolean) => {
+    if (next || methodsOf(pspId).length === 0) {
+      void applySwitch(pspId, next);
+      return;
+    }
+    const target = data.providers.find((p) => p.id === pspId);
+    if (target) setPendingOff({ pspId, label: target.label, methodLabels: methodsOf(pspId).map((m) => m.label) });
+  };
+
   const rowsFor = (provider: string) => data.credentials.rows.filter((r) => r.provider === provider);
   const rowFor = (provider: string, environment: "sandbox" | "live") =>
     data.credentials.rows.find((r) => r.provider === provider && r.environment === environment) ?? null;
@@ -991,6 +901,86 @@ function AdapterCredentialsTab({ data, canEdit, onChanged }: { data: PaymentGate
         </SectionCard>
       </div>
 
+      {/* ---------------- PSP availability (runtime checkout routing) ---------------- */}
+      <SectionCard
+        icon={Zap}
+        iconCls="text-[#0D9488]"
+        title="PSP Availability"
+        actions={
+          <StatusPill tone={data.buyerVisibleMethods.length === 0 ? "red" : "green"}>
+            {data.buyerVisibleMethods.length} of {data.checkoutMethods.length} methods live
+          </StatusPill>
+        }
+      >
+        <p className="text-[12.5px] leading-relaxed text-[#41556F]">
+          Control which payment methods are available at checkout. Switching a PSP off hides its checkout methods from buyers instantly — the buyer method list and the server gate read the same setting.
+        </p>
+        <div className="my-4 h-px bg-[#E6EDF4]" />
+        {data.buyerVisibleMethods.length === 0 ? (
+          <div className="mb-4">
+            <SoftBanner tone="red" icon={ShieldAlert} title="Checkout is effectively closed">
+              Every PSP is switched off — buyers currently have no selectable payment method. Turn a PSP back on to reopen checkout.
+            </SoftBanner>
+          </div>
+        ) : null}
+        <div className="space-y-4">
+          {data.providers.map((p) => {
+            const tile = PSP_AVAILABILITY_ICONS[p.id] ?? PSP_AVAILABILITY_ICON_FALLBACK;
+            return (
+              <div key={p.id} className="flex items-center gap-3.5 rounded-2xl border border-[#E6EDF4] bg-white p-3.5 sm:px-4">
+                {/* brand icon tile */}
+                <div className={cn("flex size-11 shrink-0 items-center justify-center rounded-2xl", tile.tileCls)}>
+                  <tile.icon className="size-5" />
+                </div>
+                {/* text block */}
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13.5px] font-bold text-[#10234F]">{p.label}</p>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                    <span className="font-mono text-[11px] text-[#8A94A6]">{p.id}</span>
+                    {p.awaitingAdapter ? (
+                      <span className="rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-[11px] font-semibold text-[#D97706]">Awaiting Adapter</span>
+                    ) : (
+                      <span className="rounded-full bg-[#DBEAFE] px-2.5 py-0.5 text-[11px] font-semibold text-[#2563EB]">Sandbox</span>
+                    )}
+                  </div>
+                </div>
+                {/* toggle */}
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={p.enabled}
+                  aria-label={`Availability switch for ${p.label}`}
+                  disabled={!canEdit || busyPsp === p.id}
+                  onClick={() => onSwitch(p.id, !p.enabled)}
+                  title={!canEdit ? "Superadmin only" : undefined}
+                  className={cn(
+                    "relative h-8 w-[68px] shrink-0 rounded-full transition-colors duration-200",
+                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488] focus-visible:ring-offset-2",
+                    "disabled:cursor-not-allowed disabled:opacity-50",
+                    p.enabled ? "bg-[#14B8A6]" : "bg-[#EF5350]",
+                    busyPsp === p.id && "animate-pulse"
+                  )}
+                >
+                  <span className={cn("absolute top-1 size-6 rounded-full bg-white shadow-sm transition-all duration-200", p.enabled ? "left-[40px]" : "left-1")} />
+                  <span className={cn("absolute inset-y-0 flex items-center text-[10px] font-extrabold uppercase tracking-widest text-white", p.enabled ? "left-3.5" : "right-3.5")}>
+                    {p.enabled ? "On" : "Off"}
+                  </span>
+                </button>
+              </div>
+            );
+          })}
+        </div>
+        {!canEdit ? (
+          <p className="mt-3 text-[11px] text-[#8A94A6]">Switching availability requires a superadmin (settings.manage).</p>
+        ) : null}
+        <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-[#DDF1EF] px-4 py-3">
+          <Info className="size-4 shrink-0 text-[#0D9488]" />
+          <p className="text-[12.5px] font-medium text-[#10234F]">Changes take effect immediately.</p>
+          <span className="hidden h-4 w-px bg-[#0D9488]/30 sm:block" />
+          <span className="font-mono text-[11px] text-[#0F766E]">payments.providers.availability</span>
+        </div>
+      </SectionCard>
+
       <StageCredentialDialog
         target={stageTarget}
         providerMeta={stageMeta}
@@ -1023,6 +1013,27 @@ function AdapterCredentialsTab({ data, canEdit, onChanged }: { data: PaymentGate
           {removeErr ? <p className="text-xs font-medium text-red-600" role="alert">{removeErr}</p> : null}
         </div>
       </ConfirmDialog>
+
+      <ConfirmDialog
+        open={pendingOff != null}
+        onOpenChange={(open) => {
+          if (!open) setPendingOff(null);
+        }}
+        title={`Switch ${pendingOff?.label ?? ""} off?`}
+        description={
+          pendingOff
+            ? `This hides ${pendingOff.methodLabels.join(", ")} from buyer checkout immediately. Buyers will no longer be able to select ${
+                pendingOff.methodLabels.length === 1 ? "it" : "them"
+              }, and the create route rejects them (400 PROVIDER_DISABLED). In-flight payment groups and webhooks are unaffected.`
+            : ""
+        }
+        confirmLabel="Switch off"
+        destructive
+        loading={busyPsp != null}
+        onConfirm={() => {
+          if (pendingOff) void applySwitch(pendingOff.pspId, false).finally(() => setPendingOff(null));
+        }}
+      />
     </div>
   );
 }
@@ -1384,8 +1395,8 @@ function RailsSettingsTab({ canEdit, onChanged }: { canEdit: boolean; onChanged:
       case "provider_map": {
         // payments.providers.availability — the raw per-PSP switches. The
         // guided surface (confirm dialog, effect preview) lives on the
-        // Gateway Status tab; this is the direct settings view of the same
-        // key, writing through the same audited PUT.
+        // Adapter Credentials tab; this is the direct settings view of the
+        // same key, writing through the same audited PUT.
         const map = parseVal<Record<string, boolean>>(valueJson, field.default);
         return (
           <div className="flex w-full flex-wrap gap-2">
@@ -1670,7 +1681,7 @@ export function PaymentGatewayView({ nav }: { nav: AdminNav }) {
           ) : !data ? (
             <Skeleton className="h-96" />
           ) : (
-            <GatewayStatusTab data={data} navigate={nav.navigate} canEdit={canEditSettings} onChanged={refreshAll} />
+            <GatewayStatusTab data={data} navigate={nav.navigate} />
           )}
         </TabsContent>
         <TabsContent value="credentials" className="mt-0">
