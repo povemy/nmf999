@@ -397,6 +397,15 @@ export const SETTINGS_REGISTRY: SettingMeta[] = [
     field: { kind: "readonly" },
     wired: true,
   },
+  {
+    key: "cron.review_moderation.last",
+    group: "system",
+    label: "Review moderation tick — last run",
+    description:
+      "Outcome of the most recent review auto-approve sweep (2-day pending-moderation SLA) written by the scheduler.",
+    field: { kind: "readonly" },
+    wired: true,
+  },
 
   // ----------------------------------------------------------- Analytics
   {

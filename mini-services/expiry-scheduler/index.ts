@@ -82,7 +82,7 @@ const ALERT_RING = 50;
 const STATE_FILE = `${import.meta.dir}/state.json`;
 const PROJECT_ENV = "/home/z/my-project/.env";
 
-type Kind = "expiry" | "refund" | "analytics" | "affiliate" | "sessions" | "orders" | "webhook" | "health";
+type Kind = "expiry" | "refund" | "analytics" | "affiliate" | "sessions" | "orders" | "webhook" | "health" | "reviews";
 type EndpointState = {
   lastTickAt: string | null;
   lastSuccessAt: string | null;
@@ -150,7 +150,7 @@ function freshState(): State {
     service: "expiry-scheduler",
     startedAt: new Date().toISOString(),
     intervalMs: INTERVAL_MS,
-    endpoints: { expiry: freshEndpoint(), refund: freshEndpoint(), analytics: freshEndpoint(), affiliate: freshEndpoint(), sessions: freshEndpoint(), orders: freshEndpoint(), webhook: freshEndpoint(), health: freshEndpoint() },
+    endpoints: { expiry: freshEndpoint(), refund: freshEndpoint(), analytics: freshEndpoint(), affiliate: freshEndpoint(), sessions: freshEndpoint(), orders: freshEndpoint(), webhook: freshEndpoint(), health: freshEndpoint(), reviews: freshEndpoint() },
     alerts: [],
   };
 }
@@ -167,7 +167,7 @@ try {
       startedAt: new Date().toISOString(),
       intervalMs: INTERVAL_MS,
       alerts: raw.alerts ?? [],
-      endpoints: { ...raw.endpoints, analytics: raw.endpoints.analytics ?? freshEndpoint(), affiliate: raw.endpoints.affiliate ?? freshEndpoint(), sessions: raw.endpoints.sessions ?? freshEndpoint(), orders: raw.endpoints.orders ?? freshEndpoint(), webhook: raw.endpoints.webhook ?? freshEndpoint(), health: raw.endpoints.health ?? freshEndpoint() },
+      endpoints: { ...raw.endpoints, analytics: raw.endpoints.analytics ?? freshEndpoint(), affiliate: raw.endpoints.affiliate ?? freshEndpoint(), sessions: raw.endpoints.sessions ?? freshEndpoint(), orders: raw.endpoints.orders ?? freshEndpoint(), webhook: raw.endpoints.webhook ?? freshEndpoint(), health: raw.endpoints.health ?? freshEndpoint(), reviews: raw.endpoints.reviews ?? freshEndpoint() },
     };
   }
 } catch {
@@ -244,6 +244,10 @@ const ROUTES: Record<Kind, string> = {
   // cron.health_watch.last every tick, so /api/health/scheduler auto-lists
   // it and the verdicts become durable scheduler heartbeat data.
   health: `${APP_BASE}/api/cron/health-watch`,
+  // Review moderation rail — auto-approves pending reviews older than the
+  // 2-day SLA (operator policy 2026-12-10); writes Setting
+  // cron.review_moderation.last, so /api/health/scheduler auto-lists it.
+  reviews: `${APP_BASE}/api/cron/review-moderation`,
 };
 
 /** Extract one {ok, detail?} check verdict from a tick outcome (G4.6 —
@@ -525,6 +529,7 @@ async function pushMetricsSnapshot(): Promise<void> {
       await tick("orders");
       await tick("webhook");
       await tick("health");
+      await tick("reviews");
     }
   } else {
     // First boot ever — establish the recurring invocation immediately.
@@ -536,6 +541,7 @@ async function pushMetricsSnapshot(): Promise<void> {
     await tick("orders");
     await tick("webhook");
     await tick("health");
+    await tick("reviews");
   }
   setInterval(() => {
     tick("expiry");
@@ -546,6 +552,7 @@ async function pushMetricsSnapshot(): Promise<void> {
     tick("orders");
     tick("webhook");
     tick("health");
+    tick("reviews");
     monitor();
     // G4.6: metrics push on every 2nd tick (≈60 s at the default cadence).
     // Inert unless METRICS_PUSH_URL + METRICS_TOKEN are both configured.

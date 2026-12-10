@@ -624,12 +624,29 @@ model Review {
   order        Order?       @relation(fields: [orderId], references: [id], onDelete: SetNull)
   shopper      ShopperUser? @relation(fields: [shopperId], references: [id], onDelete: SetNull)
   reward       MembershipReward?
+  updates      ReviewUpdate[]
 
   @@unique([productId, shopperId])
   // Public listing: WHERE productId = ? AND status = 'published' (+ rating
   // filter) ORDER BY createdAt | rating.
   @@index([productId, status, createdAt])
   @@index([productId, status, rating])
+}
+
+/// REVIEW UPDATES — buyer "update review" trail (replaces post-publish edits).
+/// A PUBLISHED review can be updated a limited number of times; each update is
+/// an append-only entry rendered as a nested "Update" under the original
+/// review (original text always stays visible) — never a silent rewrite. The
+/// original rating is immutable: updates are text-only context, so the
+/// product aggregate can never be gamed by post-moderation re-ratings.
+model ReviewUpdate {
+  id        String   @id @default(cuid())
+  reviewId  String
+  body      String
+  createdAt DateTime @default(now())
+  review    Review   @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  @@index([reviewId, createdAt])
 }
 
 /// REVIEW REWARDS — membership ledger for verified-review incentives.

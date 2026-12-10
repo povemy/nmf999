@@ -31,13 +31,16 @@ import {
   Loader2,
   MapPin,
   MessageSquareQuote,
+  Banknote,
   Eye,
   Package,
   PackageCheck,
   Pencil,
+  Percent,
   Plus,
   Radio,
   RotateCcw,
+  RefreshCw,
   Settings,
   ShieldAlert,
   ShieldCheck,
@@ -57,6 +60,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
   DialogContent,
@@ -107,6 +111,7 @@ import type {
   ReceiveOrderData,
   RecommendationsData,
   ReorderData,
+  ReviewUpdateData,
   ShopperEvDoneData,
   ShopperEvSentData,
   ShopperEvVerifyBody,
@@ -2012,6 +2017,114 @@ type ReviewSubmittedT = MeSubmittedReview;
 
 type ReviewsMgmtT = MyReviewsData;
 
+/** "Update review" dialog — text-only append to MY PUBLISHED review. The
+ *  original review (and its rating) stays untouched; the update renders as a
+ *  nested "Update" entry on the product page, so other buyers read the full
+ *  story. This replaces post-publish edits (operator work order: no silent
+ *  rewrites — the original must stay visible for both buyer and seller). */
+function ReviewUpdateDialog({
+  target,
+  onOpenChange,
+  onSubmitted,
+}: {
+  target: ReviewSubmittedT | null;
+  onOpenChange: (v: boolean) => void;
+  onSubmitted: () => void;
+}) {
+  const [body, setBody] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (target) {
+      setBody("");
+      setBusy(false);
+    }
+  }, [target]);
+
+  const submit = async () => {
+    if (busy || !target) return;
+    const trimmed = body.trim();
+    if (trimmed.length < 10) {
+      toast.error("Update text is too short", { description: "Write at least 10 characters so the update is meaningful." });
+      return;
+    }
+    setBusy(true);
+    try {
+      await postJson<ReviewUpdateData>(`/api/me/reviews/${encodeURIComponent(target.id)}/updates`, { body: trimmed });
+      toast.success("Update added", {
+        description: "Your update now appears under the original review — the original text stays visible.",
+      });
+      onOpenChange(false);
+      onSubmitted();
+    } catch (e) {
+      if (e instanceof ApiFail && (e.code === "NOT_UPDATABLE" || e.code === "UPDATE_LIMIT")) {
+        toast.error("This review can no longer be updated", { description: e.message });
+        onOpenChange(false);
+        onSubmitted();
+      } else if (e instanceof ApiFail && e.code === "UNSAFE_CONTENT") {
+        toast.error("Updates must be plain text", { description: "Scripts and HTML code are not allowed." });
+      } else {
+        toast.error(e instanceof Error ? e.message : "Could not add the update");
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open={!!target} onOpenChange={(v) => !busy && onOpenChange(v)}>
+      <DialogContent className="max-h-[88dvh] gap-0 overflow-y-auto rounded-2xl p-0 sm:max-w-md">
+        <DialogHeader className="border-b border-slate-200/70 px-4 py-3.5">
+          <DialogTitle className="text-left text-base font-bold">Update your review</DialogTitle>
+          <DialogDescription className="pt-0.5 text-left text-xs">
+            Updates appear as a nested entry under your original review on the product page — the original text and rating stay
+            exactly as published. {target && target.updatesRemaining > 0 ? `${target.updatesRemaining} update${target.updatesRemaining === 1 ? "" : "s"} left.` : ""}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="px-4 py-4">
+          {target ? (
+            <div className="mb-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3">
+              <p className="line-clamp-1 text-[12px] font-semibold">{target.product.title}</p>
+              <div className="flex items-center gap-2 pt-1">
+                <Stars rating={target.rating} numeric={false} />
+                <span className="text-[10px] font-medium text-slate-400">original rating — cannot change</span>
+              </div>
+            </div>
+          ) : null}
+          <Label htmlFor="review-update-body" className="text-sm font-bold">
+            What changed? <span className="font-normal text-muted-foreground">(e.g. seller fixed the issue, long-term update)</span>
+          </Label>
+          <Textarea
+            id="review-update-body"
+            rows={5}
+            maxLength={2000}
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+            placeholder="Tell other buyers what has changed since your original review…"
+            className="mt-1.5 resize-none rounded-xl border-0 bg-muted/60 text-sm placeholder:text-muted-foreground/70 focus-visible:ring-2 focus-visible:ring-teal-500/50"
+          />
+          <p className="pt-1 text-right text-[11px] tabular-nums text-muted-foreground">{body.length}/2000</p>
+        </div>
+        <div className="sticky bottom-0 border-t border-slate-200/70 bg-background/95 px-4 py-3 backdrop-blur">
+          <div className="flex gap-2">
+            <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)} className="min-h-[44px] flex-1">
+              Cancel
+            </Button>
+            <Button
+              onClick={() => void submit()}
+              disabled={busy || body.trim().length < 10}
+              className="min-h-[44px] flex-[2] bg-brand-gradient-deep font-bold text-white hover:brightness-110"
+            >
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
+              Post update
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function ReviewStatusBadge({ status }: { status: string }) {
   if (status === "published") {
     return (
@@ -2044,6 +2157,7 @@ function ReviewsView({ ctx, onBack }: { ctx: ShopperCtx; onBack: () => void }) {
   // dialog targets
   const [formFor, setFormFor] = useState<ReviewToReviewT | null>(null);
   const [editFor, setEditFor] = useState<ReviewSubmittedT | null>(null);
+  const [updateFor, setUpdateFor] = useState<ReviewSubmittedT | null>(null);
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -2236,9 +2350,36 @@ function ReviewsView({ ctx, onBack }: { ctx: ShopperCtx; onBack: () => void }) {
                               <Pencil className="h-3 w-3" aria-hidden="true" /> Edit ({data.policy.maxEdits - r.editCount} left)
                             </button>
                           ) : null}
+                          {r.status === "published" && r.updatesRemaining > 0 ? (
+                            <button
+                              type="button"
+                              onClick={() => setUpdateFor(r)}
+                              className="inline-flex items-center gap-1 rounded-full border border-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-600 transition-colors hover:border-teal-300 hover:text-teal-800"
+                              aria-label={`Add an update to your review of ${r.product.title}`}
+                            >
+                              <RefreshCw className="h-3 w-3" aria-hidden="true" /> Update ({r.updatesRemaining} left)
+                            </button>
+                          ) : null}
                         </div>
                         {r.title ? <p className="pt-1.5 text-xs font-semibold">{r.title}</p> : null}
                         {r.body ? <p className="whitespace-pre-line pt-0.5 text-xs text-slate-600">{r.body}</p> : null}
+                        {r.updates.length > 0 ? (
+                          <div className="mt-2 ml-2 space-y-1.5 border-l-2 border-teal-200 pl-3">
+                            {r.updates.map((u, i) => (
+                              <div key={`${u.createdAt}-${i}`}>
+                                <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-teal-700">
+                                  <RefreshCw className="h-3 w-3" aria-hidden="true" /> Update · {dateShort(u.createdAt)}
+                                </span>
+                                {u.body ? <p className="whitespace-pre-line pt-0.5 text-xs text-slate-600">{u.body}</p> : null}
+                              </div>
+                            ))}
+                          </div>
+                        ) : null}
+                        {r.status === "pending" ? (
+                          <p className="pt-1.5 text-[10.5px] leading-relaxed text-slate-400">
+                            Moderation queue: auto-publishes 2 days after submission unless a moderator decides sooner.
+                          </p>
+                        ) : null}
                         {(r.titleRemoved || r.bodyRemoved) && (r.status === "published" || r.status === "pending") ? (
                           <p className="inline-flex items-center gap-1 pt-1.5 text-[11px] font-medium text-rose-500">
                             <ShieldAlert className="h-3 w-3" aria-hidden="true" />
@@ -2319,6 +2460,15 @@ function ReviewsView({ ctx, onBack }: { ctx: ShopperCtx; onBack: () => void }) {
           productTitle={editFor.product.title}
           productImage={editFor.product.imageUrl}
           edit={{ id: editFor.id, rating: editFor.rating, title: editFor.title, body: editFor.body } satisfies EditableReviewT}
+          onSubmitted={() => void load()}
+        />
+      ) : null}
+
+      {/* published-update dialog — POST /api/me/reviews/[id]/updates (text-only append) */}
+      {updateFor ? (
+        <ReviewUpdateDialog
+          target={updateFor}
+          onOpenChange={(v) => !v && setUpdateFor(null)}
           onSubmitted={() => void load()}
         />
       ) : null}
@@ -2425,6 +2575,20 @@ function voucherKindMeta(kind: string) {
   return VOUCHER_KIND_META[kind] ?? { label: kind.replace(/_/g, " "), badgeClass: "bg-slate-100 text-slate-600", stripe: "bg-slate-400" };
 }
 
+/** Kind → icon tile for the compact wallet card (operator work order: shipping
+ *  → truck, %-off → percent glyph; flat RM off → banknote, coins-back → coins,
+ *  unknown → ticket). The tile color-codes the kind, so the mine-card no
+ *  longer needs the text KindBadge or the left color stripe. */
+function voucherIconMeta(v: VoucherCoreT): { Icon: typeof Truck; tileCls: string } {
+  if (v.kind === "freeshipping") return { Icon: Truck, tileCls: "bg-teal-50 text-teal-600" };
+  if (v.kind === "coinsback") return { Icon: Coins, tileCls: "bg-amber-50 text-amber-600" };
+  if (v.kind === "discount") {
+    if (v.percentOff) return { Icon: Percent, tileCls: "bg-rose-50 text-rose-600" };
+    return { Icon: Banknote, tileCls: "bg-rose-50 text-rose-600" };
+  }
+  return { Icon: Ticket, tileCls: "bg-slate-100 text-slate-500" };
+}
+
 /** Human value line: "RM 10 off" / "20% off · up to RM 15" / "Free shipping". */
 function voucherValueLabel(v: VoucherCoreT): string {
   if (v.kind === "freeshipping") return "Free shipping";
@@ -2519,8 +2683,13 @@ function VouchersView({ onBack, onOpenMarket }: { onBack: () => void; onOpenMark
     }
   };
 
-  const mineCount = mine?.length ?? 0;
-  const availableCount = mine?.filter((m) => m.status === "AVAILABLE").length ?? 0;
+  // Operator work order: EXPIRED vouchers are dead weight in the wallet —
+  // hide them from the Mine tab entirely (counts included, so the tab badge
+  // and the hero summary never promise rows the list does not show). USED
+  // vouchers stay: they are the shopper's redemption history.
+  const mineVisible = mine == null ? null : mine.filter((m) => m.status !== "EXPIRED");
+  const mineCount = mineVisible?.length ?? 0;
+  const availableCount = mineVisible?.filter((m) => m.status === "AVAILABLE").length ?? 0;
 
   return (
     <div className="mx-auto w-full max-w-3xl flex-1 px-3 py-4 sm:px-4 sm:py-6">
@@ -2580,16 +2749,16 @@ function VouchersView({ onBack, onOpenMarket }: { onBack: () => void; onOpenMark
             </Button>
           </div>
 
-          {mine === null ? (
+          {mineVisible === null ? (
             <div className="grid gap-3 sm:grid-cols-2">
-              <Skeleton className="h-28 rounded-xl" />
-              <Skeleton className="h-28 rounded-xl" />
+              <Skeleton className="h-[74px] rounded-xl" />
+              <Skeleton className="h-[74px] rounded-xl" />
             </div>
-          ) : mine.length === 0 ? (
+          ) : mineVisible.length === 0 ? (
             <EmptyState
               icon={Ticket}
-              title="No vouchers yet"
-              hint="Claim a code above or grab them from the Voucher Center."
+              title="No active vouchers"
+              hint="Expired vouchers are hidden. Claim a code above or grab one from the Voucher Center."
               action={
                 <Button onClick={() => setTab("center")} variant="outline" className="min-h-[44px]">
                   Open Voucher Center
@@ -2598,41 +2767,48 @@ function VouchersView({ onBack, onOpenMarket }: { onBack: () => void; onOpenMark
             />
           ) : (
             <div
-              className="max-h-[70vh] space-y-3 overflow-y-auto pr-1 pb-1 sm:grid sm:grid-cols-2 sm:space-y-0 sm:gap-3 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border [&::-webkit-scrollbar-track]:bg-transparent"
+              className="max-h-[70vh] space-y-2 overflow-y-auto pr-1 pb-1 sm:grid sm:grid-cols-2 sm:gap-2.5 sm:space-y-0 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border [&::-webkit-scrollbar-track]:bg-transparent"
               aria-label="My vouchers"
             >
-              {mine.map((r) => {
-                const expired = r.status === "EXPIRED";
+              {mineVisible.map((r) => {
                 const used = r.status === "USED";
-                const meta = voucherKindMeta(r.voucher.kind);
+                const icon = voucherIconMeta(r.voucher);
+                const storeName = r.voucher.scope === "STORE" && r.voucher.store ? r.voucher.store.name : null;
                 return (
-                  <div key={r.id} className={cn("flex overflow-hidden rounded-xl border border-slate-200/80 bg-card shadow-soft-card", (expired || used) && "opacity-60")} aria-label={`${r.voucher.title} — ${r.status.toLowerCase()}`}>
-                    <span className={cn("w-1.5 shrink-0", meta.stripe)} aria-hidden="true" />
-                    <div className="min-w-0 flex-1 p-4">
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="min-w-0 text-sm font-bold leading-snug text-slate-900">{r.voucher.title}</p>
-                        <Badge variant="outline" className={cn("shrink-0 border-transparent text-[10px] font-bold", expired ? "bg-rose-50 text-rose-600" : used ? "bg-slate-100 text-slate-500" : "bg-emerald-50 text-emerald-700")}>
+                  <div
+                    key={r.id}
+                    className={cn(
+                      "flex items-center gap-2.5 overflow-hidden rounded-xl border border-slate-200/80 bg-card px-2.5 py-1.5 shadow-soft-card",
+                      used && "opacity-70"
+                    )}
+                    aria-label={`${r.voucher.title} — ${r.status.toLowerCase()}`}
+                  >
+                    <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg", icon.tileCls)} aria-hidden="true">
+                      <icon.Icon className="size-[18px]" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="min-w-0 truncate text-[12.5px] font-bold leading-tight text-slate-900">{r.voucher.title}</p>
+                        <Badge
+                          variant="outline"
+                          className={cn("shrink-0 border-transparent px-1.5 text-[9px] font-bold", used ? "bg-slate-100 text-slate-500" : "bg-emerald-50 text-emerald-700")}
+                        >
                           {r.status}
                         </Badge>
                       </div>
-                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                        <p className="text-sm font-extrabold text-teal-700">{voucherValueLabel(r.voucher)}</p>
-                        <KindBadge kind={r.voucher.kind} />
-                      </div>
-                      <p className="pt-1.5">
-                        <code className="inline-block rounded-lg bg-slate-50 px-2 py-1 font-mono text-xs font-extrabold tracking-wide text-slate-700">{r.voucher.code}</code>
+                      <p className="truncate pt-px text-[11px] leading-tight text-slate-500">
+                        <span className="font-extrabold text-teal-700">{voucherValueLabel(r.voucher)}</span>
+                        {storeName ? ` · ${storeName}` : ""}
+                        {r.voucher.minSpendMinor > 0 ? ` · Min ${formatMinor(r.voucher.minSpendMinor)}` : " · No min. spend"}
                       </p>
-                      <p className="pt-1.5 text-[11px] text-slate-400">
-                        {r.voucher.scope === "STORE" && r.voucher.store ? `${r.voucher.store.name} · ` : ""}
-                        {r.voucher.minSpendMinor > 0 ? `Min. spend ${formatMinor(r.voucher.minSpendMinor)} · ` : "No min. spend · "}
-                        Expires {dateShort(r.voucher.expiryAt)}
+                      <p className="truncate pt-px font-mono text-[10px] font-bold tracking-wide text-slate-400">
+                        {r.voucher.code}
+                        <span className="font-sans font-medium">
+                          {" · "}
+                          {used && r.usedAt ? `Used ${dateShort(r.usedAt)}` : `Exp ${dateShort(r.voucher.expiryAt)}`}
+                        </span>
+                        {r.voucher.regionLimit === "peninsular" ? <span className="ml-1 font-sans font-semibold text-amber-700">· West MY only</span> : null}
                       </p>
-                      {r.voucher.regionLimit === "peninsular" ? (
-                        <p className="pt-1 text-[10px] font-semibold text-amber-700">West Malaysia delivery only</p>
-                      ) : null}
-                      {used && r.usedAt ? (
-                        <p className="pt-1 text-[10px] text-slate-400">Used on {dateShort(r.usedAt)}</p>
-                      ) : null}
                     </div>
                   </div>
                 );

@@ -18,6 +18,7 @@ import {
   Loader2,
   MessageCircle,
   Pencil,
+  RefreshCw,
   Share2,
   ShieldCheck,
   Store,
@@ -396,6 +397,42 @@ type EligibilityT =
   | { state: "already_reviewed"; reviewStatus: string }
   | { state: "ineligible" };
 
+/** Relative label for a nested review update: "same day" / "3 days later" /
+ *  "2 weeks later" / "1 month later" — readers see the gap between the
+ *  original review and the update without parsing two dates. */
+function reviewUpdateWhen(reviewedAt: string, updatedAt: string): string {
+  const days = Math.max(0, Math.floor((Date.parse(updatedAt) - Date.parse(reviewedAt)) / 86_400_000));
+  if (days <= 0) return "same day";
+  if (days === 1) return "1 day later";
+  if (days < 14) return `${days} days later`;
+  if (days < 60) {
+    const weeks = Math.round(days / 7);
+    return `${weeks} week${weeks === 1 ? "" : "s"} later`;
+  }
+  const months = Math.round(days / 30);
+  return `${months} month${months === 1 ? "" : "s"} later`;
+}
+
+/** Nested buyer updates under a published review — the original text always
+ *  stays visible above; each update is an append-only entry with an "Update"
+ *  chip and its distance from the original (never a silent rewrite). */
+function ReviewUpdatesTrail({ reviewCreatedAt, updates }: { reviewCreatedAt: string; updates?: { body: string | null; createdAt: string }[] }) {
+  if (!updates || updates.length === 0) return null;
+  return (
+    <div className="ml-2 space-y-2 border-l-2 border-teal-200 pl-3 dark:border-teal-800 sm:ml-4">
+      {updates.map((u, i) => (
+        <div key={`${u.createdAt}-${i}`}>
+          <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-teal-700 dark:bg-teal-950/40 dark:text-teal-300">
+            <RefreshCw className="h-3 w-3" aria-hidden="true" />
+            Update · {reviewUpdateWhen(reviewCreatedAt, u.createdAt)}
+          </span>
+          {u.body ? <p className="whitespace-pre-line pt-1 text-sm text-foreground/85">{u.body}</p> : null}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function PdpReviewsBlock({
   reviews,
   ratingAvg,
@@ -672,6 +709,7 @@ export function PdpReviewsBlock({
                   <span className="font-semibold text-teal-800">{storeName} replied:</span> {r.reply}
                 </div>
               ) : null}
+              <ReviewUpdatesTrail reviewCreatedAt={r.createdAt} updates={r.updates} />
             </li>
           ))}
         </ul>

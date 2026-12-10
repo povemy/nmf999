@@ -54,6 +54,7 @@ const loadPdp = publicCache(
       body: true,
       reply: true,
       createdAt: true,
+      updates: { orderBy: { createdAt: "asc" }, select: { body: true, createdAt: true } },
     } as const;
 
     const [product, cardStyle] = await Promise.all([
@@ -193,6 +194,11 @@ export const GET = handle(async (req: Request, ctx: { params: Promise<{ slug: st
       // Cached loader: Date on first load, ISO string after a cache
       // round-trip — normalize to ISO either way (identical JSON).
       createdAt: new Date(r.createdAt).toISOString(),
+      // Append-only buyer updates (oldest first) — original text stays.
+      updates: (r.updates ?? []).map((u: { body: string | null; createdAt: Date | string }) => ({
+        body: sanitizeReviewTextForDisplay(u.body),
+        createdAt: new Date(u.createdAt).toISOString(),
+      })),
     })),
     related: related.map((p) => toProductCard(p as ProductWithRelations)),
     store: {

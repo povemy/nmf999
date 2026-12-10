@@ -62,6 +62,7 @@ const KNOWN_RAILS: KnownRail[] = [
   { key: "cron.analytics.last", cadenceSec: BASE_CADENCE_SEC, note: "analytics retention purge" },
   { key: "cron.affiliate.last", cadenceSec: BASE_CADENCE_SEC, note: "affiliate lifecycle tick" },
   { key: "cron.orders.last", cadenceSec: BASE_CADENCE_SEC, note: "order auto-complete + tracking tick" },
+  { key: "cron.review_moderation.last", cadenceSec: BASE_CADENCE_SEC, note: "review auto-approve sweep (2-day pending moderation SLA)" },
   { key: "cron.webhook_delivery.last", cadenceSec: BASE_CADENCE_SEC, note: "seller webhook retry sweep (C2.8)" },
   { key: "cron.session_purge.last", cadenceSec: SESSION_PURGE_CADENCE_SEC, note: "expired session/OTP purge (self-throttled to 1/10 min)" },
 ];

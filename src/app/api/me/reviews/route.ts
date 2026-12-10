@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { handle, ok, ApiError } from "@/lib/api";
 import { requireShopper } from "@/lib/auth";
-import { isEligibleOrder, ELIGIBLE_CANDIDATE_STATUSES, reviewsSchemaReady } from "@/lib/reviews";
+import { isEligibleOrder, ELIGIBLE_CANDIDATE_STATUSES, MAX_REVIEW_UPDATES, reviewsSchemaReady } from "@/lib/reviews";
 import { sanitizeReviewTextForDisplay, wasReviewTextRemoved } from "@/lib/review-text";
 import { summarizeShopperRewards } from "@/lib/review-rewards";
 import { placeholderUrl } from "@/lib/placeholder";
@@ -37,6 +37,7 @@ export const GET = handle(async () => {
     take: 100,
     include: {
       reward: { select: { points: true, reversedAt: true, reversalReason: true } },
+      updates: { orderBy: { createdAt: "asc" }, select: { body: true, createdAt: true } },
       product: {
         select: {
           id: true,
@@ -181,12 +182,18 @@ export const GET = handle(async () => {
         : null,
       editable: r.status === "pending" && (editsByReview.get(r.id) ?? 0) < MAX_EDITS,
       editCount: editsByReview.get(r.id) ?? 0,
+      updates: r.updates.map((u) => ({
+        body: sanitizeReviewTextForDisplay(u.body),
+        createdAt: u.createdAt.toISOString(),
+      })),
+      updatesRemaining: Math.max(0, MAX_REVIEW_UPDATES - r.updates.length),
     })),
     rewards,
     policy: {
       pointsPerReview: 5,
       minorPerPoint: 1,
       maxEdits: MAX_EDITS,
+      maxUpdates: MAX_REVIEW_UPDATES,
     },
   };
   return ok(payload);

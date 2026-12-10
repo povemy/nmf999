@@ -702,6 +702,15 @@ export interface SfReviewItem {
   body: string | null;
   reply: string | null;
   createdAt: string;
+  /** Append-only buyer updates, oldest first (rendered nested under the
+   *  original). Optional: the PDP's 30 s cached projection may predate the
+   *  updates column — renderers must treat it as possibly absent. */
+  updates?: ReviewUpdateItem[];
+}
+/** Nested buyer update on a published review (original text always stays). */
+export interface ReviewUpdateItem {
+  body: string | null;
+  createdAt: string;
 }
 /** GET /api/sf/[slug]/products/[pSlug]/reviews — reviews listing query params */
 export interface SfReviewsQuery {
@@ -1884,6 +1893,10 @@ export interface MeSubmittedReview {
   reward: { points: number; reversed: boolean; reversalReason: string | null } | null;
   editable: boolean;
   editCount: number;
+  /** My append-only updates on a published review (oldest first). */
+  updates: ReviewUpdateItem[];
+  /** Updates still allowed (policy.maxUpdates minus used). */
+  updatesRemaining: number;
 }
 
 /** GET /api/me/reviews — review-rewards ledger entry */
@@ -1912,6 +1925,7 @@ export interface MeReviewPolicy {
   pointsPerReview: number;
   minorPerPoint: number;
   maxEdits: number;
+  maxUpdates: number;
 }
 
 /** GET /api/me/reviews — review-management payload */
@@ -1938,6 +1952,41 @@ export interface ReviewEditData {
   editsRemaining: number;
 }
 export type ReviewEditResponse = ApiOk<ReviewEditData>;
+
+/** POST /api/me/reviews/[id]/updates — add-update-to-my-published-review body */
+export interface ReviewUpdateBody {
+  body: string;
+}
+/** POST /api/me/reviews/[id]/updates — add-update result */
+export interface ReviewUpdateData {
+  id: string;
+  createdAt: string;
+  updatesRemaining: number;
+}
+export type ReviewUpdateResponse = ApiOk<ReviewUpdateData>;
+
+/** POST /api/cron/review-moderation — auto-approve sweep outcome */
+export interface ReviewModerationOutcome {
+  ranAt: string;
+  durationMs: number;
+  autoApprove: { candidates: number; published: number; cutoff: string };
+  productsRecomputed: number;
+  backlogPending: number;
+  errors: string[];
+  auth: string;
+}
+/** POST /api/cron/review-moderation — throttled no-op payload */
+export interface ReviewModerationThrottledData {
+  throttled: true;
+  skippedForMs: number;
+  auth: string;
+}
+/** GET /api/cron/review-moderation — observability payload */
+export interface ReviewModerationStatusData {
+  lastRun: ReviewModerationOutcome | null;
+  pendingBacklog: number;
+  autoApproveAfterHours: number;
+}
 
 /** GET /api/me/vouchers — voucher snapshot inside a held voucher */
 export interface MeVoucherSnapshot {

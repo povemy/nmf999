@@ -101,6 +101,7 @@ export const GET = handle(async (req: Request, ctx: { params: Promise<{ slug: st
         body: true,
         reply: true,
         createdAt: true,
+        updates: { orderBy: { createdAt: "asc" }, select: { body: true, createdAt: true } },
       },
     }),
     db.review.count({ where }),
@@ -118,6 +119,11 @@ export const GET = handle(async (req: Request, ctx: { params: Promise<{ slug: st
     body: sanitizeReviewTextForDisplay(r.body),
     reply: sanitizeReviewTextForDisplay(r.reply),
     createdAt: r.createdAt.toISOString(),
+    // Append-only buyer updates (oldest first) — the original text stays.
+    updates: r.updates.map((u) => ({
+      body: sanitizeReviewTextForDisplay(u.body),
+      createdAt: u.createdAt.toISOString(),
+    })),
   }));
   const payload: SfReviewsListData = { reviews };
   return okPaged(payload, { page, size, total });

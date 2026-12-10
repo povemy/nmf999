@@ -59,6 +59,16 @@ export const ELIGIBLE_ORDER_STATUSES = ["received", "completed"] as const;
 export const ELIGIBLE_CANDIDATE_STATUSES = ["received", "completed", "partially_refunded"] as const;
 
 // ----------------------------------------------------------------------------
+// Review updates (post-publish "update review") — policy constants
+// ----------------------------------------------------------------------------
+// A PUBLISHED review can be updated (append-only nested entries, never a
+// silent rewrite) at most MAX_REVIEW_UPDATES times. Updates are TEXT-ONLY:
+// the original rating is immutable, so the published aggregate can never be
+// re-gamed after moderation. Shared by the update route, the Me-hub policy
+// payload and the PDP renderer so all three can never drift.
+export const MAX_REVIEW_UPDATES = 3;
+
+// ----------------------------------------------------------------------------
 // Review status lifecycle
 // ----------------------------------------------------------------------------
 export const REVIEW_STATUSES = ["pending", "published", "rejected"] as const;
