@@ -184,7 +184,7 @@ export function LatestOrdersPanel({
                     <td className="py-3 pr-3">
                       <StatusPill status={o.status} />
                     </td>
-                    <td className="py-3 text-right font-semibold tabular-nums text-[#17233D] dark:text-slate-100">
+                    <td className="whitespace-nowrap py-3 text-right font-semibold tabular-nums text-[#17233D] dark:text-slate-100">
                       {formatMinor(o.totalMinor)}
                     </td>
                   </tr>
