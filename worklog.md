@@ -2222,3 +2222,17 @@ Operator: "there're few orphaned affiliate liability, and more from the load tes
 **Honest notes:** (1) The PSP interlock is ENGAGED in this sandbox because real PSPs (stripe_my/curlec) are switched ON — instant-cancel refunds correctly degrade to admin process; the admin card displays this. (2) The watchdog's courier-outage auto-waive is operator-marked (Setting cron.fulfilment_watch.outage window) — the sandbox mock courier is in-process and cannot go down, so the sweep never pretends to detect what it cannot. (3) Phase-2 enforcement (T9, ranking demotion, moderation reinstatement) and Phase 5 (real-PSP refund/transfer adapters) remain future work exactly as the specs define them.
 
 **Validation:** bunx tsc -p tsconfig.ci.json --noEmit clean; bun run lint clean; dev.log no 500s/errors through the whole session; all E2E API calls 200/409-as-designed.
+
+## 2026-12-12 — Finance vertical audit (refunds/returns/cancellations) + T6 wallet-adjustment accounting answer
+
+**Context:** owner asked (1) what actually happens when Admin adjusts a Seller Available wallet — the accounting, the bearer, the rationale; (2) for a deep & honest vertical audit of the finance wiring behind the Returns/Refunds/Cancellations policies (policy ↔ features ↔ actual flow), RLS-audit style.
+
+**Deliverable:** `docs/finance/2026-12-12-finance-vertical-audit-refunds-returns-cancellations.md` — three-layer verification (policy clause → code anchor → live DB evidence) with read-only probes `scripts/audit-finance-probe{,2,3}.ts`.
+
+**Live results:** 66/66 ledger txns balanced; 0 wallet-cache drift (5 sellers); 11/11 processed refunds carry exactly-once T5 with correct commission reversals (RM 42.50 reversed); 9 cancelled orders fully accounted (NM-100011 correctly un-refunded — never paid, no T1); fee top-up cap-widening live (NM-103703: RM 199 + RM 8 receipted fee, commission reversal on item portion only); kill-switch/interlock verified in BOTH historical states (NM-103698 degraded `psp_interlock` pre-refinement; post-refinement cancels auto-process — 0 staged PSP credentials today, so auto-refund is ACTIVE); T6 accounting fully mapped (REVENUE_ADJUST bears the delta — net RM 2,059.40 platform-borne across 7 postings).
+
+**Key honest answers:** platform commission is REVERSED proportionally on refunds (not kept — the owner's non-refundability assumption holds only for PSP charges and shipping fees per the §5.6 matrix); PSP charges are zero-live (mock reports none); PSP refund fee is forward-compat only (schema fields exist, nothing populates them until a real adapter); affiliate reversal machinery is code-verified with zero live traffic; buyer money-back is ledger+records only while no real PSP is credentialed (interlock takes over at onboarding — fail-closed).
+
+**Findings:** F-1 LOW (3 of 7 T6 postings bypass AdminAuditLog — script-invoked; ledger complete; recommend wrapper for future out-of-route T6); F-2 LOW (NM-103698 RM 97 refund parked `approved` by the pre-refinement interlock — process via Admin → Refunds); F-3..F-6 INFO (zero live PSP charges; zero affiliate traffic; 3 sandbox payouts stuck `processing` = exactly the RM 7,451.45 PAYOUT_CLEARING balance; refund execution roadmap at real-PSP time). No money-losing defect in current data.
+
+**Validation:** probes read-only against the live DB; dev server healthy throughout (health 200s in dev.log).
