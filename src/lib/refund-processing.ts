@@ -224,14 +224,15 @@ export async function processRefundCore(input: ProcessRefundCoreInput): Promise<
     holdReleasedIntoRefund = release.released;
   }
 
-  // ---- Conditional claim FIRST (FIN-2a atomic-claim pattern).
-  const claim = await tx.refund.updateMany({
-    where: { id: freshRefund.id, status: { not: "processed" } },
-    data: { status: "processed", processedAt: new Date() },
-  });
-  if (claim.count === 0) throw new ApiError(409, "ALREADY_PROCESSED", "Refund already processed (concurrent update)");
-
-  // ---- Wallet sufficiency BEFORE T5, from LEDGER TRUTH.
+  // ---- Wallet sufficiency BEFORE the processed-claim (2026-12-11 fix).
+  // The claim used to run FIRST, which was safe for the admin route (an
+  // INSUFFICIENT_WALLET throw there rolls the whole tx back) but FALSE for
+  // the C3 cancel chain, which SWALLOWS that ApiError inside its own
+  // transaction: the swallowed error still committed the claim, marking the
+  // refund "processed" with NO money ever moving (no T5, no buyer credit —
+  // the owner-observed NM-103693 false-processed refund). Checking BEFORE
+  // claiming means a degraded chain leaves the refund honestly "approved"
+  // for the documented admin recovery (T6-adjust, then process).
   const truth = await walletTruth(input.walletId, tx);
   if (truth.availableMinor < freshRefund.amountMinor) {
     throw new ApiError(
@@ -240,6 +241,14 @@ export async function processRefundCore(input: ProcessRefundCoreInput): Promise<
       `Seller available balance (${formatMinor(truth.availableMinor, fresh.currency)}) cannot absorb this refund. Use Admin → Wallets → Adjust (T6) to add funds, then process again.`
     );
   }
+
+  // ---- Conditional claim (FIN-2a atomic-claim pattern) — only after the
+  // refund is known to be payable.
+  const claim = await tx.refund.updateMany({
+    where: { id: freshRefund.id, status: { not: "processed" } },
+    data: { status: "processed", processedAt: new Date() },
+  });
+  if (claim.count === 0) throw new ApiError(409, "ALREADY_PROCESSED", "Refund already processed (concurrent update)");
 
   // ---- Commission reversal from FRESH rows.
   const priorProcessedReversalFresh = fresh.refunds

@@ -154,7 +154,7 @@ export function SellerSummarySection({
   onOpenWallet: () => void;
 }) {
   return (
-    <section aria-label="Sales summary" className="grid gap-4 md:grid-cols-3">
+    <section aria-label="Sales summary" className="grid gap-4 [&>*]:min-w-0 md:grid-cols-3">
       <PeriodPanel label="Today" icon={CalendarDays} card={cards.today} onOpen={onOpenInsights} />
       <PeriodPanel label="Last 7 days" icon={TrendingUp} card={cards["7d"]} onOpen={onOpenInsights} />
       <AvailableWalletPanel

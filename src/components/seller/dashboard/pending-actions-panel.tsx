@@ -138,7 +138,7 @@ export function PendingActionsPanel({
 
       {/* three action sections — equal columns, thin vertical dividers on
           desktop; stacked with horizontal dividers on mobile */}
-      <div className="mt-5 grid gap-7 md:grid-cols-3 md:gap-0 md:divide-x md:divide-[#EEF0F4] dark:md:divide-slate-800">
+      <div className="mt-5 grid gap-7 [&>*]:min-w-0 md:grid-cols-3 md:gap-0 md:divide-x md:divide-[#EEF0F4] dark:md:divide-slate-800">
         <div className="md:pr-6">
           <ActionSection
             icon={CircleAlert}

@@ -89,7 +89,11 @@ export default function SellerDashboard({ onNavigate }: { onNavigate: (n: Seller
       />
 
       {/* 4 — Low stock | Latest orders */}
-      <div className="grid gap-4 lg:grid-cols-2 lg:gap-6">
+      {/* [&>*]:min-w-0 — grid items default to min-width:auto, so the rows'
+          intrinsic min-content (nowrap pills, order numbers) used to blow the
+          track out past the viewport on phones (content clipped, not
+          scrollable). Same fix the Orders detail grid uses. */}
+      <div className="grid gap-4 [&>*]:min-w-0 lg:grid-cols-2 lg:gap-6">
         <LowStockPanel items={data.lowStock} onRestock={restock} onViewAll={() => onNavigate({ view: "products" })} />
         <LatestOrdersPanel
           orders={data.latestOrders}

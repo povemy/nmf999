@@ -174,9 +174,9 @@ export function LatestOrdersPanel({
                     onClick={() => onOpenOrder(o.id)}
                     className="cursor-pointer transition-colors hover:bg-[#F5F8FC] dark:hover:bg-slate-800/60"
                   >
-                    <td className="py-3 pr-3">
+                    <td className="whitespace-nowrap py-3 pr-3">
                       <p className="font-semibold text-[#17233D] dark:text-slate-100">{o.orderNumber}</p>
-                      <p className="text-[11px] text-slate-400">
+                      <p className="whitespace-nowrap text-[11px] text-slate-400">
                         {ageOf(o.createdAt)} · {o.itemCount} item{o.itemCount === 1 ? "" : "s"}
                       </p>
                     </td>
