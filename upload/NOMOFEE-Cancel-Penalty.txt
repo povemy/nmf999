@@ -1,0 +1,342 @@
+I want to discuss an amendment to NOMOFEE's existing Cancellation, Return & Refund Policy.
+
+Please read and understand the discussion and requirements below, compare them against the existing policy specification and actual application code, and give me your own technical and business recommendations.
+
+IMPORTANT:
+- This is a policy review and architecture discussion, NOT an implementation request.
+- Do not modify any code, database schema, settings or UI yet.
+- First understand the intended business rules.
+- Identify existing functionality that can be reused.
+- Highlight conflicts, loopholes, risks and missing requirements.
+- Give your independent opinion. Do not simply agree with everything I propose.
+
+==================================================
+1. SELLER PROCESSING BUTTON & CANCELLATION LOCK
+==================================================
+
+I want to KEEP the existing seller-controlled Processing button and its cancellation lock.
+
+When a seller clicks "Processing", the buyer loses the ability to instantly cancel the order.
+
+However, clicking Processing must be treated as a formal fulfilment commitment, not just a simple order-status update.
+
+Before the seller confirms this action, display a confirmation popup.
+
+Suggested UI:
+
+TITLE: Start Processing Order?
+
+DESCRIPTION:
+You are about to begin preparing this order.
+
+By proceeding, you acknowledge:
+
+- You are committing to prepare and ship this order within the required fulfilment deadline.
+- Late shipment may negatively affect your Store Performance Score.
+- Repeated violations may result in seller penalties or temporary selling restrictions.
+
+FULFILMENT DEADLINE:
+1 Working Day
+
+The seller must understand the responsibility before confirming.
+
+Do NOT include this sentence:
+"Buyers will no longer have the right to instantly cancel this order."
+
+The actual cancellation lock should still work in the background. I simply do not want to unnecessarily highlight that the seller is taking away the buyer's cancellation privilege.
+
+==================================================
+2. SELLER FULFILMENT DEADLINE
+==================================================
+
+My proposed rule:
+
+A seller must fulfil the order within ONE WORKING DAY after clicking Processing.
+
+For this policy, fulfilling the order means physically handing the parcel to the courier, with collection confirmed by the courier integration.
+
+These actions DO NOT count as fulfilment:
+
+- Clicking Processing.
+- Generating a shipping label.
+- Entering a tracking number manually.
+- Marking the order as Shipped without actual courier collection.
+
+Only verifiable courier collection should count as successful fulfilment.
+
+I want NOMOFEE to record whether sellers fulfil their commitments on time.
+
+Repeated late fulfilment should affect seller performance and potentially result in:
+
+- Warning notifications.
+- Seller performance penalties.
+- Reduced daily order capacity.
+- Temporary product listing restrictions.
+- Temporary seller account suspension for serious or repeated violations.
+
+Please recommend a fair and practical penalty structure.
+
+Do not immediately penalise sellers for genuine courier problems where supporting evidence is available.
+
+==================================================
+3. AUTOMATIC BUYER CANCELLATION BUTTON
+==================================================
+
+This is an important platform-level rule.
+
+I want NOMOFEE to automatically make the Cancel Order button available in the buyer's dashboard when the seller fails to fulfil the order within the allowed cancellation period.
+
+There are TWO scenarios.
+
+SCENARIO A — Seller clicks Processing.
+
+Example:
+
+Monday:
+- Buyer pays for an order.
+- Seller clicks Processing.
+- Cancellation lock applies.
+- Seller has one working day to fulfil the order.
+
+Tuesday:
+- Seller's one-working-day fulfilment commitment expires if the parcel has not been collected.
+
+Wednesday:
+- NOMOFEE continues monitoring the courier collection status.
+
+Thursday:
+- If courier collection is still not confirmed, NOMOFEE automatically displays the Cancel Order button on the buyer's order page.
+
+SCENARIO B — Seller NEVER clicks Processing.
+
+Example:
+
+Monday:
+- Buyer successfully pays.
+- Seller does not acknowledge or process the order.
+
+Tuesday:
+- Order remains unprocessed.
+
+Wednesday:
+- Order remains unprocessed.
+
+Thursday:
+- NOMOFEE automatically displays the Cancel Order button on the buyer's order page.
+
+IMPORTANT COUNTDOWN SAFEGUARD:
+
+The overall cancellation countdown must be anchored to the original payment/order date, NOT reset whenever the seller clicks Processing.
+
+Otherwise, a seller could delay clicking Processing and manipulate the fulfilment deadline.
+
+For the examples above, a Monday payment should result in the automatic cancellation button becoming available on Thursday if courier collection has not been confirmed.
+
+Please examine the timing carefully.
+
+The intended outcome is:
+- One working day for the seller's fulfilment commitment after clicking Processing.
+- Two days of additional time before automatic buyer cancellation becomes available.
+- Monday payment or Monday Processing example = Thursday cancellation button availability.
+- The original payment date must prevent sellers from extending the overall deadline by delaying their actions.
+
+Please identify any calendar-day versus working-day calculation issues, including weekends, Malaysian public holidays and order payment times. Recommend a clear, consistent rule.
+
+==================================================
+4. WHAT HAPPENS WHEN THE BUYER CLICKS CANCEL?
+==================================================
+
+When NOMOFEE automatically enables the Cancel Order button:
+
+1. Buyer clicks Cancel Order.
+2. A cancellation request is created.
+3. The request goes directly into the Admin Cancellation Queue.
+4. Seller approval is NOT required.
+5. The order and cancellation request are recorded for auditing.
+6. Admin verifies the courier collection status.
+7. Admin manually processes the cancellation and refund through the existing approved refund process.
+
+IMPORTANT:
+
+The system must not automatically refund money merely because the cancellation button becomes available or the buyer submits a cancellation request.
+
+Admin must retain control over the actual refund processing.
+
+Also, once the cancellation deadline has expired, the seller must not be able to click Processing or change the order status to bypass or reactivate the buyer's cancellation lock.
+
+Please ensure this cannot be manipulated through either the seller interface or direct API requests.
+
+==================================================
+5. MARKETPLACE PAYMENT WITHHOLDING & SELLER PAYOUT
+==================================================
+
+This is another major requirement.
+
+I want to prevent sellers from receiving or withdrawing the buyer's money before they have physically handed the parcel to the courier.
+
+My proposed business model:
+
+When a buyer pays:
+- The PSP successfully receives the payment.
+- The seller's payable amount remains pending.
+- The money must not immediately become available for seller withdrawal.
+- NOMOFEE records the payment against the correct order.
+
+When the courier physically collects the parcel:
+
+1. Courier integration sends NOMOFEE a collection confirmation.
+2. NOMOFEE verifies that the notification is genuine.
+3. NOMOFEE matches the collection event to the correct order and shipment.
+4. NOMOFEE sends an authenticated release instruction to the PSP.
+5. PSP releases the seller's payable amount according to its marketplace settlement arrangement.
+6. The seller's funds become available according to the PSP's agreed settlement schedule.
+
+I do not know the actual technical implementation of this process.
+
+I understand that there may be secure notifications, API requests, signatures or other authentication methods between the courier, NOMOFEE and the PSP.
+
+Please investigate and explain the correct architecture in simple business language first, followed by technical recommendations.
+
+IMPORTANT DISTINCTIONS:
+
+- Seller clicking Processing must NOT release money.
+- Seller clicking Shipped must NOT release money.
+- Generating a shipping label must NOT release money.
+- Manually entering tracking information must NOT release money.
+- Genuine courier collection confirmation should be the release trigger.
+
+The intention is to use a suitable marketplace PSP arrangement that can hold or delay seller settlement.
+
+I do NOT want NOMOFEE to casually hold customer money in its own ordinary company bank account without the appropriate legal and payment arrangements.
+
+Please investigate:
+- Whether our existing PSP architecture can support this.
+- Whether our current providers support marketplace seller balances and delayed payouts.
+- Whether a different PSP or marketplace payment product is required.
+- Whether split payments or delayed settlement are more suitable.
+- How seller onboarding and verification would work.
+- How refunds work while funds are still pending with the PSP.
+- How the arrangement complies with Malaysian payment-service and regulatory requirements.
+
+Do not assume our existing PSP integrations support this functionality. Verify their actual capabilities.
+
+==================================================
+6. HOW THIS CONNECTS TO EXISTING REFUND & RETURN POLICY
+==================================================
+
+Please examine our existing Strict, Inspection-Gated Cancellation, Return & Refund Policy.
+
+I do not want this new discussion to accidentally break the existing policy.
+
+The following principles must remain:
+
+- Pre-shipment cancellation and post-delivery returns remain separate processes.
+- No seller approval is required for cancellations initiated through the platform's automatic missed-fulfilment protection.
+- Admin retains control over actual refund processing.
+- Post-delivery returns still require the existing evidence and inspection procedures.
+- Seller-fault and buyer-fault shipping responsibilities remain as defined by the existing policy.
+- Existing refund limits, wallet safeguards, audit records and financial controls must remain intact.
+- The 48-hour review moderation process must remain untouched.
+- Existing order expiry, auto-receipt and rating mechanisms must not be unintentionally changed.
+
+Please pay particular attention to the existing PSP auto-refund interlock.
+
+The previous policy states that instant automatic refunds are suspended when a real PSP is active because our marketplace refund integration does not yet support actual PSP refund execution.
+
+Our proposed payment-withholding arrangement may change how cancellations and refunds should work.
+
+Please assess whether the existing PSP interlock remains necessary, needs modification, or should be replaced by a better arrangement.
+
+Do not remove existing financial safeguards without explaining why.
+
+==================================================
+7. IMPORTANT EDGE CASES TO INVESTIGATE
+==================================================
+
+Please examine these situations and recommend how NOMOFEE should handle them:
+
+A. Seller clicks Processing but never hands the parcel to the courier.
+
+B. Seller does not click Processing at all.
+
+C. Seller generates a shipping label but the courier never collects the parcel.
+
+D. Seller manually changes the order status to Shipped without courier confirmation.
+
+E. Courier collects the parcel but its notification reaches NOMOFEE late.
+
+F. Courier integration becomes temporarily unavailable.
+
+G. Buyer requests cancellation while the parcel is being collected.
+
+H. Seller attempts to mark the order as Processing after the cancellation deadline has expired.
+
+I. Buyer requests cancellation, but the seller claims the parcel was already collected.
+
+J. Courier confirms collection, but the parcel is subsequently lost or damaged in transit.
+
+K. PSP receives payment but the seller's payable balance is still pending.
+
+L. Buyer requests a refund while the seller's payout is already released.
+
+M. Seller repeatedly fulfils orders late but still eventually ships them.
+
+I want the system to handle these cases safely without relying on sellers to behave honestly.
+
+==================================================
+8. WHAT I WANT FROM YOUR ANALYSIS
+==================================================
+
+Please structure your response into the following sections:
+
+1. YOUR UNDERSTANDING
+Explain the proposed business model in simple English. Confirm that you understand how cancellation, seller fulfilment, courier confirmation and seller payment release should work together.
+
+2. EXISTING SYSTEM AUDIT
+Inspect the actual codebase and identify which existing features can be reused, which need modification and which need to be created.
+
+3. YOUR INDEPENDENT OPINION
+Tell me honestly whether this is a good marketplace policy. Identify potential weaknesses, unnecessary complexity and anything you disagree with.
+
+4. RECOMMENDED FINAL POLICY
+Propose a clear final set of rules for buyers, sellers, admins and the platform.
+
+5. AUTOMATION DESIGN
+Explain what NOMOFEE should automatically monitor, when it should enable buyer cancellation, how it should record seller violations and how it should communicate with the courier.
+
+6. PAYMENT ARCHITECTURE
+Explain how payment withholding and seller payout release should work. Identify the PSP capabilities we need and any limitations in our current architecture.
+
+7. RISKS & PROTECTION
+Identify financial, operational, technical, seller-abuse and buyer-experience risks.
+
+8. IMPLEMENTATION PLAN
+Suggest a phased development plan, including database changes, backend rules, integrations, admin controls, seller UI and buyer UI.
+
+9. QUESTIONS FOR THE OWNER
+Only include decisions that genuinely require my approval. Do not ask me to decide technical details that you can reasonably recommend yourself.
+
+==================================================
+9. FINAL INSTRUCTIONS
+==================================================
+
+I want NOMOFEE to be a low-fee marketplace, but low fees must not mean weak buyer protection or uncontrolled seller behaviour.
+
+The platform should enforce its policies automatically, maintain transparent records and protect the financial interests of both buyers and sellers.
+
+My preferred philosophy:
+
+SELLERS:
+You have the freedom to manage your orders, but clicking Processing means accepting a fulfilment commitment.
+
+BUYERS:
+You should not be left waiting indefinitely because a seller ignores an order or fails to ship.
+
+NOMOFEE:
+The platform monitors deadlines, enforces cancellation privileges, records seller performance and controls the payment-release process through an approved PSP arrangement.
+
+Please analyse this as a business and system-design discussion.
+
+Do not start implementation yet.
+
+I want your honest assessment and recommendations first, so we can agree on the final policy before asking you to build anything.
