@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { handle, ok, ApiError, logActivity, notify } from "@/lib/api";
 import { requireActiveSellerStore } from "@/lib/auth";
-import { getMaxFeeMinor, validateFeeDecision, settlementFor, type FeeBearer } from "@/lib/returns-policy";
+import { getMaxFeeMinor, validateFeeDecision, settlementFor, POST_DELIVERY_STATUSES, PRE_FULFILMENT_STATUSES, type FeeBearer } from "@/lib/returns-policy";
 import { executeCancelRefundChain, resolveAutoProcessGrant } from "@/lib/cancel-refund-chain";
 
 // ============================================================================
@@ -79,6 +79,38 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   const isCancel = rr.type === "cancel";
   const now = new Date();
 
+  // ===========================================================================
+  // PRE-FULFILMENT ROUTING (2026-12-11 fix) — a return/exchange-type request
+  // on an order that has NOT been delivered has no parcel to ship back:
+  // approving it means "refund now". Legacy return-type rows filed on
+  // unfulfilled orders by the pre-policy build (the NM-103707 stalemate:
+  // approve → awaiting_return on an undelivered order → no refund ever fires
+  // → the buyer's order stays "To Ship" forever) are routed through the SAME
+  // C3 chain as cancel-type approvals, with the stored type healed to
+  // "cancel" so every surface classifies the request as the refund it is.
+  // Shipped orders stay blocked (audit F1 — the parcel may already be with
+  // the courier; the buyer can use the return flow after delivery).
+  // ===========================================================================
+  let treatAsCancel = isCancel;
+  if (!isCancel && action === "approve") {
+    const order = await db.order.findUnique({ where: { id: rr.orderId }, select: { status: true } });
+    const os = order?.status;
+    if (os && !(POST_DELIVERY_STATUSES as readonly string[]).includes(os)) {
+      if (os === "shipped") {
+        throw new ApiError(
+          409,
+          "PARCEL_IN_TRANSIT",
+          "The parcel is on its way to the buyer — a refund can only be approved once it is delivered (the buyer can then use the return flow)."
+        );
+      }
+      if ((PRE_FULFILMENT_STATUSES as readonly string[]).includes(os)) {
+        treatAsCancel = true; // instant refund — nothing to ship back
+      } else {
+        throw new ApiError(409, "INVALID_STATUS", `Cannot approve this request while the order is '${os}'`);
+      }
+    }
+  }
+
   // --- Action-specific state guards -----------------------------------------
   switch (action) {
     case "approve":
@@ -117,9 +149,10 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   }
 
   // ===========================================================================
-  // CANCEL-TYPE approve — the C3 chain with a SELLER actor (audit F1).
+  // CANCEL-TYPE approve (incl. pre-fulfilment legacy rows) — the C3 chain with
+  // a SELLER actor (audit F1).
   // ===========================================================================
-  if (isCancel && action === "approve") {
+  if (treatAsCancel && action === "approve") {
     const order = await db.order.findUnique({
       where: { id: rr.orderId },
       include: {
@@ -169,6 +202,10 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
     await db.returnRequest.update({
       where: { id: rr.id },
       data: {
+        // Type healing — legacy return/exchange rows approved pre-fulfilment
+        // become "cancel" so the buyer inbox, seller queue and order detail
+        // all classify the request as the refund it actually was.
+        ...(rr.type !== "cancel" ? { type: "cancel" } : {}),
         status: "resolved",
         resolvedAt: now,
         respondedAt: rr.respondedAt ?? now,

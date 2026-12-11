@@ -62,7 +62,7 @@ export async function getPspAvailability(): Promise<PspAvailability> {
 
 // ============================================================================
 // PSP INTERLOCK (owner amendment 2026-12-10; refinement 2026-12-12 — returns
-// spec §5.7.6, fulfilment spec §7.1.3).
+// spec §5.7.6, fulfilment spec §7.1.3; predicate refinement 2026-12-11).
 // ----------------------------------------------------------------------------
 // Effective auto-process for the C3 instant-cancel refund chain =
 //   Setting orders.self_cancel_auto_refund (the GRANT)
@@ -71,17 +71,37 @@ export async function getPspAvailability(): Promise<PspAvailability> {
 // WHY: marketplace PSP refund EXECUTION does not exist yet (no adapter can
 // push a refund to a real provider). The new payment model changes WHERE
 // refund money comes from (held money), not the execution gap — so the
-// interlock stays necessary, fail-closed: a provider switched ON without a
-// working adapter still engages it. The interlock NEVER mutates the setting;
-// it overrides at request time and logs a warning. Once refund-capable
-// adapters exist, the satisfying condition becomes "refund-capable adapter
-// live and healthy" — not merely "provider ON" (documented refinement; the
-// current predicate is the conservative Phase-1 form of exactly that rule).
+// interlock stays necessary, fail-closed. The interlock NEVER mutates the
+// setting; it overrides at request time and logs a warning. Once
+// refund-capable adapters exist, the satisfying condition becomes
+// "refund-capable adapter live and healthy".
+//
+// PREDICATE REFINEMENT (2026-12-11): "real PSP active" now requires the
+// provider to be switched ON **and carry STAGED credentials** — the
+// documented "refund-capable adapter live and healthy" direction. A provider
+// switched ON with NO credentials cannot route real money (the adapter runs
+// every uncredentialed rail on the simulated sandbox path — see
+// psp-adapter.ts), so its orders hold simulated ledger money and ledger-only
+// auto-refunds are complete and honest. Engaging the interlock for
+// uncredentialed providers dead-ends EVERY refund into admin processing in
+// sandbox/staging environments (the exact owner-observed NM-103707 case:
+// auto-refund expected, silently degraded). Fail-closed is preserved where it
+// matters: any staged credential (sandbox or live) still counts as real —
+// once keys exist the adapter may route through the connector, so refunds
+// degrade to the admin path.
 // ============================================================================
 
-/** True when any NON-mock provider is switched ON (fail-closed: ON without a
- *  working adapter still counts as active). */
+/** True when any NON-mock provider is switched ON AND has a staged
+ *  credential row (the adapter's ready-to-route signal). Uncredentialed
+ *  providers run on the simulated rails and do not count. */
 export async function isRealPspActive(): Promise<boolean> {
   const availability = await getPspAvailability();
-  return Object.entries(availability).some(([id, on]) => id !== "mock" && on === true);
+  const enabled = Object.entries(availability).filter(([id, on]) => id !== "mock" && on === true);
+  if (enabled.length === 0) return false;
+  const staged = await db.pspCredential.findMany({
+    where: { status: "staged" },
+    select: { provider: true },
+  });
+  const credentialed = new Set(staged.map((r) => r.provider));
+  return enabled.some(([id]) => credentialed.has(id));
 }

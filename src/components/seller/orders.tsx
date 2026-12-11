@@ -53,6 +53,7 @@ import {
   ClipboardList,
   Clock,
   Coins,
+  LifeBuoy,
   Loader2,
   MapPin,
   Package,
@@ -81,17 +82,23 @@ const TABS = [
   { key: "to_fulfill", label: "To fulfill" },
   { key: "shipped", label: "Shipped" },
   { key: "done", label: "Completed" },
-  { key: "returns", label: "Returns" },
+  { key: "returns", label: "Refunds & Returns" },
   { key: "complaints", label: "Complaints" },
   { key: "fraud", label: "Fraud reports" },
-  { key: "refunds", label: "Refunds" },
+  { key: "refunds", label: "Refunded" },
   { key: "all", label: "All" },
 ];
 
+/** Order-list tabs that fetch /api/store/orders (the after-sales panels fetch
+ *  their own data). The "refunded" tab is an ORDER-STATUS filter (orders in
+ *  refunding/partially_refunded/refunded) — distinct from the "Refunds &
+ *  Returns" request queue. */
+const LIST_TABS = ["to_fulfill", "shipped", "done", "refunds", "all"];
+
 // ---------------------------------------------------------------- view
 
-export default function SellerOrders({ focusOrderId, onNavigate }: { focusOrderId?: string; onNavigate: (n: SellerNav) => void }) {
-  const [tab, setTab] = useState("to_fulfill");
+export default function SellerOrders({ focusOrderId, initialTab, onNavigate }: { focusOrderId?: string; initialTab?: string; onNavigate: (n: SellerNav) => void }) {
+  const [tab, setTab] = useState(initialTab ?? "to_fulfill");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [rows, setRows] = useState<SellerOrderRow[]>([]);
@@ -112,8 +119,8 @@ export default function SellerOrders({ focusOrderId, onNavigate }: { focusOrderI
   }, [focusOrderId]);
 
   useEffect(() => {
-    // after-sales tabs render their own panels (no order list fetch)
-    if (tab === "returns" || tab === "complaints" || tab === "fraud") return;
+    // after-sales panels fetch their own data (no order list fetch)
+    if (!LIST_TABS.includes(tab)) return;
     let alive = true;
      
     setLoading(true);
@@ -145,6 +152,12 @@ export default function SellerOrders({ focusOrderId, onNavigate }: { focusOrderI
         onMutated={() => {
           detailDirty.current = true;
         }}
+        onGoAfterSales={() => {
+          // close the detail and land on the after-sales queue tab
+          setSelectedId(null);
+          setTab("returns");
+          setPage(1);
+        }}
         onBack={() => {
           setSelectedId(null);
           if (detailDirty.current) {
@@ -159,19 +172,12 @@ export default function SellerOrders({ focusOrderId, onNavigate }: { focusOrderI
 
   const totalPages = Math.max(1, Math.ceil(total / 12));
 
-  // RETURNS TAB (2026-12-05 refactor) — seller-managed returns & exchanges
-  // panel replaces the order list on this tab. Same for the COMPLAINTS tab
-  // (buyer complaints routed to this store) and the FRAUD tab (seller-requested
-  // investigations) — each panel fetches its own data.
-  if (tab === "returns") {
-    return <SellerReturnsPanel />;
-  }
-  if (tab === "complaints") {
-    return <SellerComplaintsPanel />;
-  }
-  if (tab === "fraud") {
-    return <SellerFraudReportsPanel />;
-  }
+  // 2026-12-11 UX standardization — the after-sales panels (Refunds &
+  // Returns / Complaints / Fraud) render INSIDE the tabbed page instead of
+  // replacing it: the tab bar stays mounted at the top exactly like the
+  // To fulfill/Shipped/Completed lists (the owner-observed "Returns page
+  // switched to a tab-less, back-button-less page" inconsistency). Each
+  // panel fetches its own data; the search box is list-only.
 
   return (
     <div className="space-y-4">
@@ -185,15 +191,23 @@ export default function SellerOrders({ focusOrderId, onNavigate }: { focusOrderI
         </TabsList>
       </Tabs>
 
-      <div className="relative">
-        <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          placeholder="Search order number, customer, email…"
-          className="pl-8 sm:max-w-sm"
-          value={search}
-          onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-        />
-      </div>
+      {tab === "returns" ? (
+        <SellerReturnsPanel />
+      ) : tab === "complaints" ? (
+        <SellerComplaintsPanel />
+      ) : tab === "fraud" ? (
+        <SellerFraudReportsPanel />
+      ) : (
+        <>
+          <div className="relative">
+            <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              placeholder="Search order number, customer, email…"
+              className="pl-8 sm:max-w-sm"
+              value={search}
+              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+            />
+          </div>
 
       {loading ? (
         <RowsSkeleton rows={5} />
@@ -245,15 +259,17 @@ export default function SellerOrders({ focusOrderId, onNavigate }: { focusOrderI
         </div>
       )}
 
-      {rows.length > 0 ? (
-        <div className="flex items-center justify-between text-sm text-muted-foreground">
-          <span>{total} order{total === 1 ? "" : "s"} · page {page} of {totalPages}</span>
-          <div className="flex gap-2">
-            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Previous</Button>
-            <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>Next</Button>
-          </div>
-        </div>
-      ) : null}
+          {rows.length > 0 ? (
+            <div className="flex items-center justify-between text-sm text-muted-foreground">
+              <span>{total} order{total === 1 ? "" : "s"} · page {page} of {totalPages}</span>
+              <div className="flex gap-2">
+                <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Previous</Button>
+                <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>Next</Button>
+              </div>
+            </div>
+          ) : null}
+        </>
+      )}
     </div>
   );
 }
@@ -277,6 +293,15 @@ const STATUS_HINTS: Record<string, string> = {
   refunded: "Refunded — this order is closed.",
   cancelled: "Cancelled — no further action needed.",
   closed: "Closed — no further action needed.",
+};
+
+/** Lifecycle-honest request labels for the buyer-requests card — a request
+ *  on an order that has not been delivered is a REFUND (nothing to ship
+ *  back); post-delivery keeps the stored return/exchange meaning. */
+const REQUEST_TYPE_LABELS: Record<string, string> = {
+  refund: "Refund request",
+  return: "Return request",
+  exchange: "Exchange request",
 };
 
 // ---------------------------------------------------------------- timeline
@@ -387,7 +412,7 @@ function StatusTimeline({ history }: { history: OrderDetail["history"] }) {
   );
 }
 
-function OrderDetailView({ orderId, deadlineWorkingDays, onBack, onMutated }: { orderId: string; deadlineWorkingDays: number; onBack: () => void; onMutated: () => void }) {
+function OrderDetailView({ orderId, deadlineWorkingDays, onBack, onMutated, onGoAfterSales }: { orderId: string; deadlineWorkingDays: number; onBack: () => void; onMutated: () => void; onGoAfterSales: () => void }) {
   const { data: order, loading, error, refetch } = useApi<OrderDetail>(`/api/store/orders/${orderId}`);
   // ADDENDUM #8 — live hold window for the money-panel note (was "7 days").
   const { terms } = useSellerTerms();
@@ -460,6 +485,48 @@ function OrderDetailView({ orderId, deadlineWorkingDays, onBack, onMutated }: { 
           <Printer className="h-3.5 w-3.5" /> Print packing slip
         </Button>
       </div>
+
+      {/* BUYER AFTER-SALES REQUESTS (2026-12-11 fix) — the buyer's
+          refund/return/exchange request state, previously invisible on the
+          order page (the owner-observed gap). effectiveType is the
+          lifecycle-honest classification (pre-delivery → "Refund request"). */}
+      {order.returnRequests.length > 0 ? (
+        <Card className="border-teal-200/70 bg-teal-50/40 print:hidden">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-sm">
+              <LifeBuoy className="h-4 w-4 text-teal-700" /> Buyer requests
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {order.returnRequests.map((rq) => {
+              const open = !["resolved", "rejected", "cancelled"].includes(rq.status);
+              return (
+                <div key={rq.id} className="rounded-xl border bg-card p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-medium">
+                      {REQUEST_TYPE_LABELS[rq.effectiveType] ?? rq.effectiveType}
+                      <span className="font-normal text-muted-foreground"> · filed {fmtDateTime(rq.createdAt)}</span>
+                    </p>
+                    <StatusChip status={rq.status} />
+                  </div>
+                  {rq.reason ? (
+                    <p className="mt-1 line-clamp-2 text-xs text-muted-foreground" title={rq.reason}>{rq.reason}</p>
+                  ) : null}
+                  {open && rq.responseDueAt ? (
+                    <p className="mt-1 text-[11px] font-medium text-amber-700">Respond by {fmtDateTime(rq.responseDueAt)}</p>
+                  ) : null}
+                  {rq.resolutionNote ? (
+                    <p className="mt-1 text-[11px] text-muted-foreground">Resolution: {rq.resolutionNote}</p>
+                  ) : null}
+                </div>
+              );
+            })}
+            <Button variant="outline" size="sm" onClick={onGoAfterSales} className="gap-1.5">
+              <RotateCcw className="h-3.5 w-3.5" /> Manage in Refunds &amp; Returns
+            </Button>
+          </CardContent>
+        </Card>
+      ) : null}
 
       {/* [&>*]:min-w-0 — grid items default to min-width:auto, so the Items
           table's intrinsic width used to blow the track out to ~540px on

@@ -43,7 +43,7 @@ type ReturnMessage = { senderType: string; senderName: string; body: string; cre
  *  original fields keep their names and shapes. */
 type ReturnRow = {
   id: string; orderNumber: string; orderStatus: string | null; orderTotalMinor: number | null; buyerName: string | null;
-  type: string; reason: string; reasonCode: string | null; faultParty: string | null; status: string;
+  type: string; effectiveType?: "refund" | "return" | "exchange"; reason: string; reasonCode: string | null; faultParty: string | null; status: string;
   feeBearer: string | null; returnFeeMinor: number | null; redeliveryFeeMinor: number | null;
   feeSettlement: string | null; feeSettledAt: string | null;
   replacementVariantId: string | null; replacementDispatchedAt: string | null;
@@ -63,14 +63,27 @@ type RespondResult = {
   replacementDispatchedAt?: string | null;
 };
 
-// Request-type display labels — cancellations get an explicit name so they
-// never read as bare "cancel" free text in the queue.
+// Request-type display labels — keyed on the LIFECYCLE-HONEST effective type
+// (2026-12-11 UX correction): a request on an order that has not been
+// delivered is a REFUND (nothing to ship back — money-back only, incl. cancel
+// requests and legacy return rows filed pre-fulfilment); post-delivery keeps
+// the honest return/exchange meaning.
 const TYPE_LABELS: Record<string, string> = {
+  refund: "Refund request",
   return: "Return request",
   exchange: "Exchange request",
-  cancel: "Cancellation request",
+  cancel: "Refund request",
 };
 const typeLabel = (t: string) => TYPE_LABELS[t] ?? t.replace(/_/g, " ");
+
+/** Effective type with a client fallback when the API row predates the
+ *  effectiveType field: pre-delivery order → "refund". */
+const POST_DELIVERY = ["delivered", "received", "completed"];
+function effectiveTypeOf(r: { type: string; effectiveType?: "refund" | "return" | "exchange"; orderStatus: string | null }): "refund" | "return" | "exchange" {
+  if (r.effectiveType) return r.effectiveType;
+  if (r.orderStatus && POST_DELIVERY.includes(r.orderStatus)) return r.type === "exchange" ? "exchange" : "return";
+  return "refund";
+}
 
 // Clear labels for the 2026-12-12 machine states (every other status keeps
 // the raw status text it had before).
@@ -99,6 +112,11 @@ const FEE_CAP_HINT = "max RM 25";
 
 export function SellerReturnsPanel() {
   const [rows, setRows] = useState<ReturnRow[]>([]);
+  // 2026-12-11 UX correction — the queue groups by LIFECYCLE-HONEST type:
+  // Refunds (pre-delivery requests — approve = instant refund) / Returns /
+  // Exchanges. Defaults to Refunds: it is the queue that needs the fastest
+  // decision and the one the dashboard "Refund requests" counter points at.
+  const [filter, setFilter] = useState<"refund" | "return" | "exchange">("refund");
   const [loading, setLoading] = useState(true);
   const [active, setActive] = useState<ReturnRow | null>(null);
   const [action, setAction] = useState("approve");
@@ -163,17 +181,18 @@ export function SellerReturnsPanel() {
   /** Contextual success toasts. The cancel-approve outcome is the one the
    *  policy pins: processed vs filed for admin processing. */
   const successMessageFor = (r: ReturnRow, act: string, res: RespondResult): string => {
-    if (act === "approve" && r.type === "cancel") {
+    const eff = effectiveTypeOf(r);
+    if (act === "approve" && eff === "refund") {
       return res.refund?.status === "processed"
-        ? "Cancellation approved — refund processed"
-        : "Cancellation approved — refund filed for admin processing";
+        ? "Refund approved — processed, the buyer has their money back"
+        : "Refund approved — filed for admin processing";
     }
-    if (act === "approve" && r.type === "return") {
+    if (act === "approve" && eff === "return") {
       return requireReturn
         ? "Approved — waiting for the buyer to ship the item back"
         : "Approved — file the refund from the order to complete it";
     }
-    if (act === "approve" && r.type === "exchange") {
+    if (act === "approve" && eff === "exchange") {
       return requireReturn && r.reasonCode !== "missing_item"
         ? "Exchange approved — waiting for the buyer to ship the item back"
         : "Exchange approved";
@@ -207,7 +226,10 @@ export function SellerReturnsPanel() {
     const r = active;
     if (!r) return;
     const body: Record<string, unknown> = { action, note: note.trim() || undefined };
-    if (action === "approve" && r.type !== "cancel") {
+    // Fee bodies only ride POST-DELIVERY approvals (return/exchange). An
+    // effective-refund request (pre-delivery, incl. cancel-type and legacy
+    // rows) goes out bare — the server runs the instant cancel-refund chain.
+    if (action === "approve" && effectiveTypeOf(r) !== "refund") {
       body.requireReturn = requireReturn;
       body.feeBearer = feeBearer;
       body.returnFeeMinor = returnFee ?? 0;
@@ -233,7 +255,11 @@ export function SellerReturnsPanel() {
   // ---- dialog body fragments (built from the open row's status) ----------
   const noteTrimmed = note.trim();
   const sellerFault = active ? active.faultParty !== "buyer" : true; // null legacy → seller-fault rules
-  const cancelShipped = !!active && active.type === "cancel" && active.orderStatus === "shipped";
+  // Effective-refund rows (pre-delivery, incl. cancel-type and legacy return
+  // rows) behave like cancellations in the dialog: no return-shipment gate,
+  // no fee decision — approve means "refund now" via the cancel-refund chain.
+  const isRefundRequest = !!active && effectiveTypeOf(active) === "refund";
+  const cancelShipped = !!active && isRefundRequest && active.orderStatus === "shipped";
   const redeliveryOnly = !!active && active.type === "exchange" && active.reasonCode === "missing_item";
   // Mirrors the API's dispatch guard (409 FEE_NOT_SETTLED on buyer-borne fees).
   const feeBlocked = !!active && active.feeBearer === "buyer" && !active.feeSettledAt && !active.replacementDispatchedAt;
@@ -257,6 +283,10 @@ export function SellerReturnsPanel() {
             <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
               The parcel may already be with the courier — approve is unavailable on shipped orders
             </p>
+          ) : isRefundRequest ? (
+            <p className="rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-xs text-teal-800 dark:border-teal-900 dark:bg-teal-950/40 dark:text-teal-300">
+              This order has not been shipped — approving refunds the buyer in full automatically (no return shipment needed).
+            </p>
           ) : null}
           <div className="space-y-1">
             <Label>Action</Label>
@@ -269,7 +299,7 @@ export function SellerReturnsPanel() {
               </SelectContent>
             </Select>
           </div>
-          {action === "approve" && active.type !== "cancel" ? (
+          {action === "approve" && !isRefundRequest ? (
             <div className="space-y-3 rounded-xl border p-3">
               {redeliveryOnly ? (
                 <p className="rounded-lg bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
@@ -486,32 +516,84 @@ export function SellerReturnsPanel() {
     </>
   ) : null;
 
+  // ---- queue grouping (2026-12-11 UX correction) — counts per effective
+  // type drive the sub-tabs; the filtered list renders below.
+  const openish = (r: ReturnRow) => !["resolved", "rejected", "cancelled"].includes(r.status);
+  const counts = {
+    refund: rows.filter((r) => effectiveTypeOf(r) === "refund").length,
+    return: rows.filter((r) => effectiveTypeOf(r) === "return").length,
+    exchange: rows.filter((r) => effectiveTypeOf(r) === "exchange").length,
+  };
+  const openCount = rows.filter(openish).length;
+  const filtered = rows.filter((r) => effectiveTypeOf(r) === filter);
+  const FILTER_TABS: { key: "refund" | "return" | "exchange"; label: string; hint: string }[] = [
+    { key: "refund", label: "Refunds", hint: "Orders not yet shipped — approving refunds the buyer automatically" },
+    { key: "return", label: "Returns", hint: "Delivered orders — the buyer ships the item back, you inspect, then refund" },
+    { key: "exchange", label: "Exchanges", hint: "Delivered orders — the buyer ships it back and you dispatch a replacement" },
+  ];
+  const activeFilterHint = FILTER_TABS.find((t) => t.key === filter)?.hint ?? "";
+
   return (
     <div className="space-y-4">
       <div>
-        <h2 className="text-lg font-semibold">Returns &amp; Exchanges</h2>
+        <h2 className="text-lg font-semibold">Refunds, Returns &amp; Exchanges</h2>
         <p className="text-sm text-muted-foreground">
-          Your buyers&rsquo; return, exchange and cancellation requests. You manage these directly — approve, ask for more info, or decline with a reason. Refunds are filed separately from the order&rsquo;s refund flow.
+          Your buyers&rsquo; refund, return and exchange requests. You manage these directly — approve, ask for more info, or decline with a reason.
+          {openCount > 0 ? ` ${openCount} awaiting your response.` : " All caught up."}
         </p>
       </div>
       <Card className="py-0">
         <CardHeader className="px-4 pt-4 sm:px-6 sm:pt-5">
-          <CardTitle className="flex items-center gap-2 text-base"><RotateCcw className="h-4 w-4" /> Request queue</CardTitle>
-          <CardDescription>Buyers are notified of every response. Unanswered requests past the response window are flagged.</CardDescription>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <CardTitle className="flex items-center gap-2 text-base"><RotateCcw className="h-4 w-4" /> Request queue</CardTitle>
+              <CardDescription>Buyers are notified of every response. Unanswered requests past the response window are flagged.</CardDescription>
+            </div>
+            <div role="tablist" aria-label="Request type filter" className="flex w-full gap-1 rounded-full bg-muted/60 p-1 sm:w-auto">
+              {FILTER_TABS.map((t) => (
+                <button
+                  key={t.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={filter === t.key}
+                  onClick={() => setFilter(t.key)}
+                  className={
+                    "flex min-h-[36px] flex-1 items-center justify-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-colors sm:flex-none " +
+                    (filter === t.key
+                      ? "bg-card text-foreground shadow-soft"
+                      : "text-muted-foreground hover:text-foreground")
+                  }
+                >
+                  {t.label}
+                  <span
+                    className={
+                      "rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums " +
+                      (filter === t.key ? "bg-teal-50 text-teal-700" : "bg-muted text-muted-foreground")
+                    }
+                  >
+                    {counts[t.key]}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+          <p className="pt-1 text-xs text-muted-foreground">{activeFilterHint}</p>
         </CardHeader>
         <CardContent className="p-4 pt-0 sm:p-6 sm:pt-0">
           {loading ? (
             <p className="py-8 text-center text-sm text-muted-foreground">Loading…</p>
           ) : rows.length === 0 ? (
-            <EmptyState title="No return requests" hint="When a buyer asks for a return or exchange, it lands here." />
+            <EmptyState title="No requests yet" hint="When a buyer asks for a refund, return or exchange, it lands here." />
+          ) : filtered.length === 0 ? (
+            <EmptyState title={`No ${filter === "refund" ? "refund" : filter} requests`} hint="Switch tabs to see the other queues." />
           ) : (
             <div className="space-y-2">
-              {rows.map((r) => (
+              {filtered.map((r) => (
                 <div key={r.id} className="rounded-xl border p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0">
                       <p className="text-sm font-medium">
-                        {r.orderNumber} · {typeLabel(r.type)}
+                        {r.orderNumber} · {typeLabel(effectiveTypeOf(r))}
                         {r.orderTotalMinor != null ? <span className="text-muted-foreground"> · {formatMinor(r.orderTotalMinor)}</span> : null}
                       </p>
                       <p className="truncate text-xs text-muted-foreground" title={r.reason}>{r.reason}</p>
@@ -543,7 +625,7 @@ export function SellerReturnsPanel() {
       <Dialog open={!!active} onOpenChange={(o) => !o && setActive(null)}>
         <DialogContent className="max-w-xl">
           <DialogHeader>
-            <DialogTitle>{active ? `${active.orderNumber} — ${typeLabel(active.type)}` : ""}</DialogTitle>
+            <DialogTitle>{active ? `${active.orderNumber} — ${typeLabel(effectiveTypeOf(active))}` : ""}</DialogTitle>
           </DialogHeader>
           {active ? (
             <div className="space-y-3">

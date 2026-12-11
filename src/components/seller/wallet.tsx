@@ -44,6 +44,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PlatformFeeStagesCard } from "./fee-stages";
 import { ArrowLeft, ArrowRight, Banknote, Clock3, Coins, Hourglass, Landmark, PiggyBank, Plus, ReceiptText, ShieldCheck, Wallet2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -426,6 +427,12 @@ function WalletOverview({ onNavigate }: { onNavigate?: (n: SellerNav) => void })
           onDone={refetch}
         />
       ) : null}
+
+      {/* PLATFORM FEE STAGES (moved from the Overview dashboard in the
+          2026-12-11 dashboard redesign — the fee journey infographic and
+          live fee-checker stay available to sellers, now under Wallet &
+          Payouts where fee money is actually tracked). */}
+      <PlatformFeeStagesCard terms={terms} />
     </div>
   );
 }

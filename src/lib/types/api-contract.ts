@@ -1671,6 +1671,26 @@ export interface OrderDetailData {
   shipmentStatus: string | null;
   shippingCourierName: string | null;
   dispute: MeOrderDispute | null;
+  /** Buyer-filed after-sales requests on this order, newest first (2026-12-11
+   *  fix — the order page surfaces the live refund/return/exchange state;
+   *  `effectiveType` classifies by lifecycle: pre-delivery → "refund"). */
+  requests: MeOrderAfterSalesRequest[];
+}
+
+/** GET /api/me/orders/[orderNumber] — after-sales request row on the buyer order detail */
+export interface MeOrderAfterSalesRequest {
+  id: string;
+  /** Stored request type: return | exchange | cancel. */
+  type: string;
+  /** Lifecycle-honest classification: refund (pre-delivery) | return | exchange. */
+  effectiveType: "refund" | "return" | "exchange";
+  status: string;
+  reason: string | null;
+  createdAt: string;
+  respondedAt: string | null;
+  resolvedAt: string | null;
+  responseDueAt: string | null;
+  resolutionNote: string | null;
 }
 export type OrderDetailResponse = ApiOk<OrderDetailData>;
 
@@ -3842,6 +3862,27 @@ export interface SellerOrderDetailData {
   history: SellerOrderHistoryRow[];
   paymentIntents: SellerOrderPaymentIntentRow[];
   refunds: SellerOrderRefundRow[];
+  /** Buyer-filed after-sales requests on this order (2026-12-11 fix — the
+   *  detail view surfaces the buyer's refund/return/exchange request state;
+   *  `effectiveType` is what the request means given the order lifecycle). */
+  returnRequests: SellerOrderReturnRequestRow[];
+}
+
+/** GET /api/store/orders/[id] — buyer after-sales request row on the detail payload */
+export interface SellerOrderReturnRequestRow {
+  id: string;
+  /** Stored request type: return | exchange | cancel. */
+  type: string;
+  /** Lifecycle-honest classification: refund (pre-delivery) | return | exchange. */
+  effectiveType: "refund" | "return" | "exchange";
+  status: string;
+  reason: string | null;
+  reasonCode: string | null;
+  createdAt: string;
+  respondedAt: string | null;
+  resolvedAt: string | null;
+  responseDueAt: string | null;
+  resolutionNote: string | null;
 }
 
 /** GET /api/store/orders/[id] — full order detail (items, history, payment intents, refunds) */
@@ -4927,9 +4968,17 @@ export interface SellerDashboardCard {
 export interface SellerDashboardData {
   cards: { today: SellerDashboardCard; "7d": SellerDashboardCard; "30d": SellerDashboardCard };
   wallet: { availableMinor: number; pendingMinor: number };
-  lowStock: { id: string; name: string; optionValue: string | null; sku: string | null; stock: number; lowStockThreshold: number; productId: string; productTitle: string }[];
+  lowStock: { id: string; name: string; optionValue: string | null; sku: string | null; stock: number; lowStockThreshold: number; productId: string; productTitle: string; imageUrl: string | null }[];
   latestOrders: { id: string; orderNumber: string; customerName: string; status: string; totalMinor: number; itemCount: number; createdAt: string }[];
-  pendingActions: { unfulfilledPaidOrders: number; openRefundRequests: number; productsPendingReview: number };
+  pendingActions: {
+    unfulfilledPaidOrders: number;
+    /** Seller-filed Refund rows awaiting admin processing. */
+    openRefundRequests: number;
+    productsPendingReview: number;
+    /** Buyer-filed after-sales requests (refund/return/exchange) awaiting the
+     *  seller's first-line decision — "Customers waiting on a refund decision". */
+    openAfterSalesRequests: number;
+  };
 }
 /** GET /api/store/dashboard — seller dashboard response */
 export type SellerDashboardResponse = ApiOk<SellerDashboardData>;

@@ -254,6 +254,20 @@ export type OrderDetailT = LookupResultT & {
   shipmentStatus?: string | null;
   shippingCourierName?: string | null;
   dispute?: { id: string; reason: string; status: string; resolution?: string | null; createdAt: string } | null;
+  /** After-sales requests (refund/return/exchange) — present on the account
+   *  detail payload (2026-12-11); optional so guest lookup rows still fit. */
+  requests?: {
+    id: string;
+    type: string;
+    effectiveType: "refund" | "return" | "exchange";
+    status: string;
+    reason: string | null;
+    createdAt: string;
+    respondedAt: string | null;
+    resolvedAt: string | null;
+    responseDueAt: string | null;
+    resolutionNote: string | null;
+  }[];
 };
 
 // ---------------------------------------------------------------------------

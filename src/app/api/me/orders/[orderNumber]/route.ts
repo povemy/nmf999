@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { handle, ok, ApiError } from "@/lib/api";
 import { requireShopper } from "@/lib/auth";
 import { maybeSyncTracking, mockPodUrl } from "@/lib/shipping";
+import { effectiveRequestType } from "@/lib/returns-policy";
 import { parseJson } from "@/lib/json";
 import { placeholderUrl } from "@/lib/placeholder";
 import type {
@@ -50,6 +51,7 @@ export const GET = handle(async (_req: Request, ctx: { params: Promise<{ orderNu
         include: { events: { orderBy: { occurredAt: "asc" } } },
       },
       disputes: { orderBy: { createdAt: "desc" }, select: { id: true, reason: true, status: true, resolution: true, createdAt: true } },
+      returnRequests: { orderBy: { createdAt: "desc" }, select: { id: true, type: true, status: true, reason: true, createdAt: true, respondedAt: true, resolvedAt: true, responseDueAt: true, resolutionNote: true } },
     },
   });
   if (!order) throw new ApiError(404, "NOT_FOUND", "No order with that number on your account");
@@ -82,6 +84,7 @@ export const GET = handle(async (_req: Request, ctx: { params: Promise<{ orderNu
         history: { orderBy: { createdAt: "asc" }, select: { fromStatus: true, toStatus: true, actor: true, note: true, createdAt: true } },
         shipment: { include: { events: { orderBy: { occurredAt: "asc" } } } },
         disputes: { orderBy: { createdAt: "desc" }, select: { id: true, reason: true, status: true, resolution: true, createdAt: true } },
+      returnRequests: { orderBy: { createdAt: "desc" }, select: { id: true, type: true, status: true, reason: true, createdAt: true, respondedAt: true, resolvedAt: true, responseDueAt: true, resolutionNote: true } },
       },
     }))!;
   }
@@ -168,6 +171,21 @@ export const GET = handle(async (_req: Request, ctx: { params: Promise<{ orderNu
     shipmentStatus: shipment?.status ?? null,
     shippingCourierName: shipment?.courierName ?? null,
     dispute: disputeDetail,
+    // 2026-12-11 — after-sales requests (refund/return/exchange) so the order
+    // page can show the live request state (the owner-observed gap: the buyer
+    // only ever saw it under My Returns). effectiveType is lifecycle-honest.
+    requests: order.returnRequests.map((r) => ({
+      id: r.id,
+      type: r.type,
+      effectiveType: effectiveRequestType(r.type, order.status),
+      status: r.status,
+      reason: r.reason,
+      createdAt: r.createdAt.toISOString(),
+      respondedAt: r.respondedAt ? r.respondedAt.toISOString() : null,
+      resolvedAt: r.resolvedAt ? r.resolvedAt.toISOString() : null,
+      responseDueAt: r.responseDueAt ? r.responseDueAt.toISOString() : null,
+      resolutionNote: r.resolutionNote,
+    })),
   };
   return ok(payload);
 });

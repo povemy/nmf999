@@ -16,7 +16,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Camera, LifeBuoy, Loader2, RotateCcw, X } from "lucide-react";
+import { Camera, CircleX, LifeBuoy, Loader2, RotateCcw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -45,7 +45,11 @@ function SubHeader({ title, onBack, action }: { title: string; onBack: () => voi
 
 type ReturnMessage = { senderType: string; senderName: string; body: string; createdAt: string };
 type ReturnRow = {
-  id: string; orderNumber: string; storeName: string | null; type: string; reason: string; status: string;
+  id: string; orderNumber: string; storeName: string | null; type: string;
+  /** Lifecycle-honest classification (2026-12-11): pre-delivery orders →
+   *  "refund" (nothing to ship back); post-delivery → return/exchange. */
+  effectiveType?: "refund" | "return" | "exchange"; orderStatus?: string | null;
+  reason: string; status: string;
   resolutionNote: string | null; responseDueAt: string | null; respondedAt: string | null; resolvedAt: string | null;
   escalatedAt: string | null; createdAt: string; messages: ReturnMessage[];
 };
@@ -64,8 +68,7 @@ const STATUS_TONE: Record<string, string> = {
   resolved: "bg-teal-50 text-teal-800",
 };
 
-/** Cancel-type rows (created by the /cancel endpoint, never this panel's
- *  form) read as "Cancellation — …"; the status renders normally otherwise. */
+/** Status sub-labels for pre-delivery (effective-refund) rows. */
 const CANCEL_STATUS_LABEL: Record<string, string> = {
   requested: "awaiting seller response",
   info_requested: "more info needed",
@@ -76,8 +79,23 @@ const CANCEL_STATUS_LABEL: Record<string, string> = {
   cancelled: "cancelled",
 };
 
+const POST_DELIVERY_STATUSES = ["delivered", "received", "completed"];
+
+/** Lifecycle-honest request label (2026-12-11): a request on an order that
+ *  has not been delivered is a REFUND REQUEST (there is nothing to ship
+ *  back); delivered orders keep the honest return/exchange wording. */
+function effectiveTypeOf(r: ReturnRow): "refund" | "return" | "exchange" {
+  if (r.effectiveType) return r.effectiveType;
+  if (r.orderStatus && POST_DELIVERY_STATUSES.includes(r.orderStatus)) return r.type === "exchange" ? "exchange" : "return";
+  return "refund";
+}
+
+const TYPE_NOUN: Record<string, string> = { refund: "Refund request", return: "Return request", exchange: "Exchange request" };
+
 const requestTypeLabel = (r: ReturnRow) =>
-  r.type === "cancel" ? `Cancellation — ${CANCEL_STATUS_LABEL[r.status] ?? r.status.replace(/_/g, " ")}` : r.type;
+  effectiveTypeOf(r) === "refund"
+    ? `${TYPE_NOUN[effectiveTypeOf(r)]} — ${CANCEL_STATUS_LABEL[r.status] ?? r.status.replace(/_/g, " ")}`
+    : `${TYPE_NOUN[effectiveTypeOf(r)] ?? r.type} — ${CANCEL_STATUS_LABEL[r.status] ?? r.status.replace(/_/g, " ")}`;
 
 /** admin_review rows get a distinct platform-review badge, not the plain
  *  status text (the rose tone comes from STATUS_TONE). */
@@ -325,7 +343,14 @@ export function BuyerReturnsPanel({ onBack }: { onBack: () => void }) {
   };
 
   // Window/form gating — everything derived from the server's meta verdict.
-  const windowClosed = !!meta && (!meta.postDelivery || !meta.inWindow);
+  // PRE-DELIVERY (2026-12-11 fix): the order has not shipped — a return/
+  // exchange is impossible (nothing to send back). The dialog says so and
+  // offers the instant CANCEL-REFUND path instead of the old misleading
+  // "window closed" copy. windowClosed now only covers genuinely-delivered
+  // orders whose 7-day window has passed.
+  const preDelivery = !!meta && !meta.postDelivery;
+  const windowClosed = !!meta && meta.postDelivery && !meta.inWindow;
+  const formBlocked = preDelivery || windowClosed;
   const reasonOptions = meta ? meta.reasons.filter((r) => r.types.includes(type)) : [];
   const requiredEvidence: { kind: string; label: string }[] = meta
     ? [
@@ -344,7 +369,7 @@ export function BuyerReturnsPanel({ onBack }: { onBack: () => void }) {
       : [];
   const formReady =
     !!meta &&
-    !windowClosed &&
+    !formBlocked &&
     !!reasonCode &&
     evidenceReady &&
     reason.trim().length >= 10 &&
@@ -419,7 +444,42 @@ export function BuyerReturnsPanel({ onBack }: { onBack: () => void }) {
       setActive(null);
       load();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Cancel failed");
+      toast.error(e instanceof Error ? e.message : "Could not cancel");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** PRE-DELIVERY CANCEL (2026-12-11) — the instant cancel-refund path
+   *  (returns spec §5.1 C1) for orders that have not shipped. The server
+   *  decides the outcome (instant cancel + auto refund, admin review, or
+   *  seller review); the UI relays it exactly like the Me-hub cancel flow. */
+  const cancelOrderNow = async (orderNumber: string): Promise<boolean> => {
+    setBusy(true);
+    try {
+      const res = await postJson<{
+        outcome: "cancelled" | "admin_review" | "seller_review";
+        refund?: { status: string } | null;
+      }>(`/api/me/orders/${encodeURIComponent(orderNumber)}/cancel`, {});
+      if (res.outcome === "cancelled") {
+        toast.success("Order cancelled", {
+          description:
+            res.refund?.status === "processed"
+              ? "Your refund has been processed."
+              : "Your refund has been filed and is awaiting admin processing.",
+        });
+      } else if (res.outcome === "admin_review") {
+        toast.success("Cancellation sent to NOMOFEE", { description: "We'll verify the courier status and process your refund." });
+      } else {
+        toast.success("Refund request sent to the seller", { description: "They respond within 48 hours." });
+      }
+      setOpen(false);
+      setOrderNumber("");
+      load();
+      return true;
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not cancel the order");
+      return false;
     } finally {
       setBusy(false);
     }
@@ -528,6 +588,25 @@ export function BuyerReturnsPanel({ onBack }: { onBack: () => void }) {
               </p>
             ) : metaError ? (
               <p className="rounded-lg bg-rose-50 p-2.5 text-xs text-rose-700">{metaError}</p>
+            ) : meta && preDelivery ? (
+              <div className="space-y-3 rounded-xl border border-teal-200 bg-teal-50 p-3.5">
+                <div>
+                  <p className="text-sm font-bold text-teal-900">This order hasn&rsquo;t been delivered yet</p>
+                  <p className="mt-1 text-xs leading-relaxed text-teal-800">
+                    Return and exchange requests are for delivered orders — there&rsquo;s nothing to send back yet. If you
+                    no longer want it, you can cancel this order now for a full refund (only while the seller hasn&rsquo;t
+                    started packing).
+                  </p>
+                </div>
+                <Button
+                  onClick={() => void cancelOrderNow(orderNumber)}
+                  disabled={busy}
+                  className="min-h-[44px] w-full gap-2 bg-brand-gradient-deep text-white hover:brightness-110"
+                >
+                  {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <CircleX className="h-4 w-4" aria-hidden="true" />}
+                  {busy ? "Cancelling…" : "Cancel order — full refund"}
+                </Button>
+              </div>
             ) : meta && windowClosed ? (
               <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs leading-relaxed text-amber-900">
                 {WINDOW_CLOSED_COPY}
@@ -616,7 +695,7 @@ export function BuyerReturnsPanel({ onBack }: { onBack: () => void }) {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-            {meta && !windowClosed ? (
+            {meta && !formBlocked ? (
               <Button onClick={submit} disabled={busy || !formReady}>
                 {busy ? "Sending…" : "Send to seller"}
               </Button>

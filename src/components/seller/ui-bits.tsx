@@ -120,6 +120,12 @@ export type BuilderTab = "pages" | "cards" | "cart";
 export type SettingsTab = "general" | "domains" | "storefront";
 /** Affiliate programme tabs — opt-in/rate, product enrollment, report. */
 export type AffiliateTab = "program" | "products" | "report";
+/** Orders view tabs — the after-sales queue ("returns") and the order-status
+ *  "refunds" filter both live inside the Orders view. Riding SellerNav lets
+ *  the dashboard's pending-action buttons deep-link straight to the right
+ *  tab (2026-12-11 fix: "Refund requests" used to land on the default
+ *  to-fulfil list, hiding the very queue it pointed at). */
+export type OrderTab = "to_fulfill" | "shipped" | "done" | "returns" | "complaints" | "fraud" | "refunds" | "all";
 
 export type SellerNav = {
   view: SellerViewName;
@@ -131,6 +137,7 @@ export type SellerNav = {
   builderTab?: BuilderTab;
   settingsTab?: SettingsTab;
   affiliateTab?: AffiliateTab;
+  orderTab?: OrderTab;
 };
 
 // ---------------------------------------------------------------- platform terms

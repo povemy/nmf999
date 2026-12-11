@@ -64,6 +64,44 @@ export function reasonCodeMeta(code: string): ReasonCodeMeta | null {
 export const RETURNABLE_STATUSES = ["delivered", "received", "completed"] as const;
 
 // ---------------------------------------------------------------------------
+// EFFECTIVE REQUEST TYPE (2026-12-11 UX correction) — what a request MEANS to
+// the people using it, derived from the ORDER's lifecycle position rather
+// than the raw stored `type`. A request on an order that has not been
+// delivered (paid / processing / shipped, incl. legacy rows filed by the
+// pre-policy build that allowed returns on unfulfilled orders) is a REFUND:
+// there is no parcel in the buyer's hands to send back, so the only possible
+// remedy is money back. Post-delivery, the stored type is honest and is kept
+// (return = money back after shipping the item, exchange = replacement).
+// Shared by the seller queue, the buyer inbox, the seller order detail and
+// the dashboard counters so every surface classifies identically.
+// ---------------------------------------------------------------------------
+
+/** Order statuses where the buyer physically has (or had) the parcel — the
+ *  only statuses under which a stored `return`/`exchange` type is honest. */
+export const POST_DELIVERY_STATUSES = ["delivered", "received", "completed"] as const;
+
+/** The buyer-facing / seller-facing meaning of a request given the order's
+ *  lifecycle position:
+ *  - "refund"    — pre-delivery (nothing to ship back; money-back only)
+ *  - "return"    — post-delivery money-back request
+ *  - "exchange"  — post-delivery replacement request
+ *  Legacy `cancel` rows are always "refund" (they are only ever filed
+ *  pre-delivery); a legacy `return`/`exchange` row on an undelivered order
+ *  (possible from the pre-2026-12-12 build) is reported as "refund" too. */
+export function effectiveRequestType(requestType: string, orderStatus: string | null | undefined): "refund" | "return" | "exchange" {
+  const postDelivery = !!orderStatus && (POST_DELIVERY_STATUSES as readonly string[]).includes(orderStatus);
+  if (!postDelivery) return "refund";
+  if (requestType === "exchange") return "exchange";
+  return "return";
+}
+
+/** Pre-fulfilment order states under which an approval must run the instant
+ *  cancel-refund chain instead of the awaiting_return machine (the order has
+ *  no parcel with the buyer — approve == refund now). Mirrors the C3 chain's
+ *  CAS guard (paid | processing). */
+export const PRE_FULFILMENT_STATUSES = ["paid", "processing"] as const;
+
+// ---------------------------------------------------------------------------
 // Window math (§5.3) — anchor deliveredAt ?? receivedAt ?? shippedAt; every
 // fallback from deliveredAt is logged by the caller and is conservative
 // (never extends the window). The 14-day auto-receipt does NOT extend it.

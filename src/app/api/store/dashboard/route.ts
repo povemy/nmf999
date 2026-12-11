@@ -42,7 +42,7 @@ export const GET = handle(async () => {
   // flight instead of 1 + 6 back-to-back). The card loop moved after the
   // batch — output identical, dependencies unchanged (wallet summary reads
   // the memoized safeRefresh, not these rows).
-  const [paidOrders, lowStock, latestOrders, unfulfilled, refundRequests, pendingProducts, wallet] = await Promise.all([
+  const [paidOrders, lowStock, latestOrders, unfulfilled, refundRequests, pendingProducts, wallet, openAfterSales] = await Promise.all([
     db.order.findMany({
       // TS1117 fix (R2-UI): the two `paidAt` keys were merged — Prisma ANDs the
       // conditions, so this is behavior-identical to the previous duplicate key.
@@ -55,7 +55,7 @@ export const GET = handle(async () => {
         stock: { lte: 100000 },
         product: { is: { storeId: store.id, status: { notIn: ["archived", "banned"] } } },
       },
-      include: { product: { select: { id: true, title: true, slug: true, status: true } } },
+      include: { product: { select: { id: true, title: true, slug: true, status: true, images: { orderBy: { sortOrder: "asc" }, take: 1, select: { url: true } } } } },
       orderBy: { stock: "asc" },
       take: 50,
     }),
@@ -69,6 +69,14 @@ export const GET = handle(async () => {
     db.refund.count({ where: { order: { is: { storeId: store.id } }, status: "requested" } }),
     db.product.count({ where: { storeId: store.id, status: "pending_review" } }),
     loadWalletSummary(me.id),
+    // 2026-12-11 fix — buyer-filed after-sales requests awaiting the seller's
+    // decision. The old `openRefundRequests` counter only sees seller-FILED
+    // Refund rows (which start life only when the seller files one), so a
+    // buyer-created refund/return request never moved the dashboard needle —
+    // the owner-observed "no refund request on the overview" bug.
+    db.returnRequest.count({
+      where: { storeId: store.id, status: { in: ["requested", "info_requested"] } },
+    }),
   ]);
 
   const cards: Record<string, SellerDashboardCard> = { today: { ...EMPTY }, "7d": { ...EMPTY }, "30d": { ...EMPTY } };
@@ -106,6 +114,7 @@ export const GET = handle(async () => {
         lowStockThreshold: v.lowStockThreshold,
         productId: v.product.id,
         productTitle: v.product.title,
+        imageUrl: v.product.images[0]?.url ?? null,
       })),
     latestOrders: latestOrders.map((o) => ({
       id: o.id,
@@ -120,6 +129,7 @@ export const GET = handle(async () => {
       unfulfilledPaidOrders: unfulfilled,
       openRefundRequests: refundRequests,
       productsPendingReview: pendingProducts,
+      openAfterSalesRequests: openAfterSales,
     },
   };
   return ok(payload);

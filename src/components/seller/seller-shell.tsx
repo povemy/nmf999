@@ -326,7 +326,7 @@ export default function SellerShell() {
             {nav.view === "insights" && <SellerInsights onNavigate={navigate} />}
             {nav.view === "imports" && <SellerImports onNavigate={navigate} />}
             {nav.view === "products" && <SellerProducts focusProductId={nav.productId} onNavigate={navigate} />}
-            {nav.view === "orders" && <SellerOrders focusOrderId={nav.orderId} onNavigate={navigate} />}
+            {nav.view === "orders" && <SellerOrders focusOrderId={nav.orderId} initialTab={nav.orderTab} onNavigate={navigate} />}
             {nav.view === "messages" && <SellerMessages sellerId={sellerId} onNavigate={navigate} />}
             {nav.view === "wallet" && <SellerWallet focusActivityId={nav.activityId} walletTab={nav.walletTab} onNavigate={navigate} />}
             {nav.view === "builder" && (

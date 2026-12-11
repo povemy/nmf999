@@ -2,12 +2,14 @@ import { db } from "@/lib/db";
 import { handle, ok, ApiError } from "@/lib/api";
 import { requireActiveSellerStore } from "@/lib/auth";
 import { parseJson } from "@/lib/json";
+import { effectiveRequestType } from "@/lib/returns-policy";
 import type {
   SellerOrderDetailData,
   SellerOrderItemRow,
   SellerOrderHistoryRow,
   SellerOrderPaymentIntentRow,
   SellerOrderRefundRow,
+  SellerOrderReturnRequestRow,
 } from "@/lib/types/api-contract";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +26,11 @@ export const GET = handle(async (_req: Request, ctx: { params: Promise<{ id: str
       history: { orderBy: { createdAt: "asc" } },
       paymentIntents: { orderBy: { createdAt: "desc" } },
       refunds: { orderBy: { createdAt: "desc" } },
+      // 2026-12-11 fix — the buyer's after-sales requests ride the detail
+      // payload so the seller sees the open refund/return/exchange state on
+      // the order page (the owner-observed "no refund details on the order"
+      // bug). effectiveType classifies by lifecycle (pre-delivery → refund).
+      returnRequests: { orderBy: { createdAt: "desc" } },
     },
   });
   if (!order) throw new ApiError(404, "NOT_FOUND", "Order not found");
@@ -66,6 +73,21 @@ export const GET = handle(async (_req: Request, ctx: { params: Promise<{ id: str
         processedAt: r.processedAt ? r.processedAt.toISOString() : null,
         createdAt: r.createdAt.toISOString(),
         updatedAt: r.updatedAt.toISOString(),
+      })
+    ),
+    returnRequests: order.returnRequests.map(
+      (r): SellerOrderReturnRequestRow => ({
+        id: r.id,
+        type: r.type,
+        effectiveType: effectiveRequestType(r.type, order.status),
+        status: r.status,
+        reason: r.reason,
+        reasonCode: r.reasonCode,
+        createdAt: r.createdAt.toISOString(),
+        respondedAt: r.respondedAt ? r.respondedAt.toISOString() : null,
+        resolvedAt: r.resolvedAt ? r.resolvedAt.toISOString() : null,
+        responseDueAt: r.responseDueAt ? r.responseDueAt.toISOString() : null,
+        resolutionNote: r.resolutionNote,
       })
     ),
   };

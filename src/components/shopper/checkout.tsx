@@ -39,6 +39,7 @@ import {
   Star,
   LogIn,
   Lock,
+  LifeBuoy,
   Store,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -2248,7 +2249,7 @@ function orderHero(d: OrderDetailT): { Icon: typeof Clock; title: string; blurb:
     case "completed":
       return { Icon: BadgeCheck, title: "Order completed", blurb: `Thanks for shopping with ${d.storeName} — we hope to see you again soon.` };
     case "cancelled":
-      return { Icon: XCircle, title: "Order cancelled", blurb: "This order was cancelled. Any payment made is returned through the platform's dispute process." };
+      return { Icon: XCircle, title: "Order cancelled", blurb: "This order was cancelled and your payment is being refunded — follow the refund status under My Returns." };
     default:
       return { Icon: PackageSearch, title: statusLabel(d.status), blurb: `Order ${d.orderNumber} · ${d.storeName}.` };
   }
@@ -2565,6 +2566,40 @@ export function OrderStatusView({ ctx, orderNumber }: { ctx: ShopperCtx; orderNu
                   </p>
                 ) : null}
               </motion.section>
+
+              {/* ------------------------------ after-sales requests (2026-12-11 fix) --------------
+                  The buyer's own refund/return/exchange request state — previously
+                  visible ONLY under My Returns, so an approved request looked like
+                  nothing was happening on the order page. */}
+              {d.requests && d.requests.length > 0 ? (
+                <section className="rounded-2xl border border-teal-200 bg-teal-50/50 p-5 shadow-soft sm:p-6" aria-labelledby="os-requests">
+                  <h2 id="os-requests" className="flex items-center gap-2 pb-3 text-sm font-bold uppercase tracking-wide text-teal-800">
+                    <LifeBuoy className="h-4 w-4" aria-hidden /> Refund &amp; return requests
+                  </h2>
+                  <ul className="space-y-2.5">
+                    {d.requests.map((rq) => {
+                      const noun = rq.effectiveType === "refund" ? "Refund request" : rq.effectiveType === "exchange" ? "Exchange request" : "Return request";
+                      const open = !["resolved", "rejected", "cancelled"].includes(rq.status);
+                      return (
+                        <li key={rq.id} className="rounded-xl border bg-card p-3.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-sm font-bold text-slate-900">{noun}</p>
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-100 px-2.5 py-1 text-[11px] font-bold text-teal-800">
+                              {open ? (rq.status === "requested" ? "Awaiting seller response" : rq.status.replace(/_/g, " ")) : rq.status === "resolved" ? "Resolved" : rq.status.replace(/_/g, " ")}
+                            </span>
+                          </div>
+                          {rq.reason ? <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{rq.reason}</p> : null}
+                          <p className="mt-1 text-[11px] text-muted-foreground">
+                            Opened {dateShort(rq.createdAt)}
+                            {open && rq.responseDueAt ? ` · seller responds by ${dateShort(rq.responseDueAt)}` : ""}
+                          </p>
+                          {rq.resolutionNote ? <p className="mt-1 text-[11px] font-medium text-teal-800">{rq.resolutionNote}</p> : null}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              ) : null}
 
               {/* ------------------------------ items + totals ------------------------------ */}
               <section className="rounded-2xl border bg-card p-5 shadow-soft sm:p-6" aria-labelledby="os-items">

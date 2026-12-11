@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { handle, ok } from "@/lib/api";
 import { requireActiveSellerStore } from "@/lib/auth";
+import { effectiveRequestType } from "@/lib/returns-policy";
 
 // ============================================================================
 // GET /api/store/returns (requireActiveSellerStore) — the seller's RETURNS &
@@ -10,6 +11,10 @@ import { requireActiveSellerStore } from "@/lib/auth";
 // inspection-gated policy fields (reasonCode/faultParty, the fee decision,
 // the exchange replacement timestamps, the inspection outcome) — ADDITIVE to
 // the original shape, nothing renamed or removed.
+// 2026-12-11 UX correction: each row also carries `effectiveType` — what the
+// request MEANS given the order's lifecycle (pre-delivery → "refund",
+// post-delivery → return/exchange). The queue UI groups on it; the raw
+// `type` stays for the decision machine.
 // ============================================================================
 export const GET = handle(async (req: Request) => {
   const { store } = await requireActiveSellerStore();
@@ -34,6 +39,7 @@ export const GET = handle(async (req: Request) => {
       orderTotalMinor: r.order?.totalMinor ?? null,
       buyerName: r.order?.customerName ?? null,
       type: r.type,
+      effectiveType: effectiveRequestType(r.type, r.order?.status),
       reason: r.reason,
       status: r.status,
       resolutionNote: r.resolutionNote,
