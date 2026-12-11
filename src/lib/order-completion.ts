@@ -25,6 +25,7 @@
 
 import { db } from "./db";
 import { transitionOrder } from "./api";
+import { releaseOnDeliveryAnchor } from "./collection-release";
 
 /** Courier-delivered orders auto-confirm receipt this many days after delivery. */
 export const AUTO_RECEIPT_DAYS = 14;
@@ -59,13 +60,17 @@ export async function autoReceiveDeliveredOrders(): Promise<number> {
     try {
       // transitionOrder writes the history row; the status filter above makes
       // this idempotent (already-received orders are never re-selected).
-      await transitionOrder({
+      const t = await transitionOrder({
         orderId: order.id,
         toStatus: "received",
         actor: "system",
         note: `Auto-confirmed receipt ${AUTO_RECEIPT_DAYS} days after delivery — rate within ${RATE_WINDOW_DAYS} days`,
         timestamps: { receivedAt: new Date() },
       });
+      // PAYOUT-HOLD RELEASE BACKSTOP (fulfilment policy §5.3): the 14-day
+      // auto-receipt is the guaranteed final anchor — no hold can outlive the
+      // delivery lifecycle. No-op for time-based/already-released holds.
+      await releaseOnDeliveryAnchor({ orderId: order.id, deliveredAt: t.deliveredAt ?? null, receivedAt: t.receivedAt ?? null });
       received += 1;
     } catch {
       // Race (concurrent transition) or transient failure — skip this row;

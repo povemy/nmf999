@@ -52,8 +52,11 @@ export const PUT = handle(async (req: NextRequest) => {
   }
   const holdReleaseRule = typeof body.holdReleaseRule === "string" ? body.holdReleaseRule : undefined;
   if (holdReleaseRule != null) {
-    if (!["days_after_paid", "days_after_delivered"].includes(holdReleaseRule)) {
-      throw new ApiError(400, "VALIDATION", "holdReleaseRule must be days_after_paid | days_after_delivered");
+    // 2026-12-12 policy build: "courier_collection" — the event-based release
+    // (sentinel hold matured by the courier's collection confirmation; the
+    // fulfilment policy's Q1 rule). Legacy time-based rules unchanged.
+    if (!["days_after_paid", "days_after_delivered", "courier_collection"].includes(holdReleaseRule)) {
+      throw new ApiError(400, "VALIDATION", "holdReleaseRule must be days_after_paid | days_after_delivered | courier_collection");
     }
     data.holdReleaseRule = holdReleaseRule;
   }

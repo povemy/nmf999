@@ -1557,6 +1557,15 @@ export interface MeOrderSummary {
   trackingNumber: string | null;
   shipmentStatus: string | null;
   shippingCourierName: string | null;
+  /** FULFILMENT POLICY SURFACE (2026-12-12) — the buyer UI derives the cancel
+   *  affordances from these server-supplied clocks (never client math). */
+  fulfilledAt: string | null;
+  collectedAt: string | null;
+  cancelEligibleAt: string | null;
+  acknowledgementDueAt: string | null;
+  /** Open after-sales request on the order (any type — the shared duplicate
+   *  guard), or null. Suppresses the Cancel affordance when present. */
+  openRequest: { type: string; status: string } | null;
   store: MeStoreRef;
   items: MeOrderSummaryItem[];
 }
@@ -1683,10 +1692,18 @@ export interface ReorderData {
 }
 export type ReorderResponse = ApiOk<ReorderData>;
 
-/** POST /api/me/orders/[orderNumber]/return-request — open-after-sales body */
+/** POST /api/me/orders/[orderNumber]/return-request — open-after-sales body.
+ *  (2026-12-12 contract-drift fix: the type union now matches the model —
+ *  return | exchange; cancel-type requests are created by the /cancel
+ *  endpoint, never this route. reasonCode is the six-code taxonomy key.) */
 export interface ReturnRequestBody {
   reason: string;
-  type?: "refund" | "return";
+  type?: "return" | "exchange";
+  reasonCode?: string;
+  /** Evidence items {kind, media} — required kinds per the §5.4 gate. */
+  evidence?: { kind: string; media: string }[];
+  /** Exchange: the buyer's chosen replacement variant (same product/price). */
+  replacementVariantId?: string;
 }
 
 /** POST /api/me/orders/[orderNumber]/return-request — created after-sales request */
@@ -1695,7 +1712,7 @@ export interface ReturnRequestData {
   orderId: string;
   orderNumber: string;
   orderStatus: string;
-  type: "refund" | "return";
+  type: "return" | "exchange";
   reason: string;
   status: string;
   createdAt: string;
@@ -3647,6 +3664,10 @@ export interface PendingReleaseRow {
   paidAt: string;
   availableAt: string;
   holdDays: number;
+  /** Event-based hold (fulfilment policy §6.3): true when the release waits
+   *  for the courier's collection confirmation (sentinel date) — the UI
+   *  renders "Awaiting shipment confirmation" instead of a date. */
+  awaitingEvent: boolean;
 }
 
 /** GET /api/store/pending-releases — composite paged payload (okPaged composite data) */
@@ -3657,6 +3678,17 @@ export interface PendingReleasesData {
 
 /** GET /api/store/pending-releases — grace-period pending seller credits */
 export type PendingReleasesResponse = ApiPage<PendingReleasesData>;
+
+/** GET /api/store/fulfilment-policy — seller-facing fulfilment commitment
+ *  settings. `deadlineWorkingDays` feeds the §1 "Start Processing Order?"
+ *  confirmation dialog in the seller orders console (the only dynamic value
+ *  in the owner's locked copy). */
+export interface FulfilmentPolicyData {
+  deadlineWorkingDays: number;
+  cancelGraceHours: number;
+  watchdogStallDays: number;
+  holidayDates: string[];
+}
 
 // ============================================================
 // §11 Seller Backend — Orders & Fulfillment
@@ -3832,6 +3864,10 @@ export interface RefundRequestBody {
   amountMinor: number;
   reason?: string;
   restock?: boolean;
+  /** Approved ReturnRequest this refund settles (audit F6 — processing
+   *  auto-resolves the request; the §5.6 fee settlement widens the ceiling
+   *  for seller-borne return-shipping top-ups). */
+  returnRequestId?: string;
 }
 
 /** POST /api/store/orders/[id]/refund-request — created refund request row (HTTP 201) */

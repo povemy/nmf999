@@ -82,7 +82,7 @@ const ALERT_RING = 50;
 const STATE_FILE = `${import.meta.dir}/state.json`;
 const PROJECT_ENV = "/home/z/my-project/.env";
 
-type Kind = "expiry" | "refund" | "analytics" | "affiliate" | "sessions" | "orders" | "webhook" | "health" | "reviews";
+type Kind = "expiry" | "refund" | "analytics" | "affiliate" | "sessions" | "orders" | "webhook" | "health" | "reviews" | "fulfilment";
 type EndpointState = {
   lastTickAt: string | null;
   lastSuccessAt: string | null;
@@ -150,7 +150,7 @@ function freshState(): State {
     service: "expiry-scheduler",
     startedAt: new Date().toISOString(),
     intervalMs: INTERVAL_MS,
-    endpoints: { expiry: freshEndpoint(), refund: freshEndpoint(), analytics: freshEndpoint(), affiliate: freshEndpoint(), sessions: freshEndpoint(), orders: freshEndpoint(), webhook: freshEndpoint(), health: freshEndpoint(), reviews: freshEndpoint() },
+    endpoints: { expiry: freshEndpoint(), refund: freshEndpoint(), analytics: freshEndpoint(), affiliate: freshEndpoint(), sessions: freshEndpoint(), orders: freshEndpoint(), webhook: freshEndpoint(), health: freshEndpoint(), reviews: freshEndpoint(), fulfilment: freshEndpoint() },
     alerts: [],
   };
 }
@@ -167,7 +167,7 @@ try {
       startedAt: new Date().toISOString(),
       intervalMs: INTERVAL_MS,
       alerts: raw.alerts ?? [],
-      endpoints: { ...raw.endpoints, analytics: raw.endpoints.analytics ?? freshEndpoint(), affiliate: raw.endpoints.affiliate ?? freshEndpoint(), sessions: raw.endpoints.sessions ?? freshEndpoint(), orders: raw.endpoints.orders ?? freshEndpoint(), webhook: raw.endpoints.webhook ?? freshEndpoint(), health: raw.endpoints.health ?? freshEndpoint(), reviews: raw.endpoints.reviews ?? freshEndpoint() },
+      endpoints: { ...raw.endpoints, analytics: raw.endpoints.analytics ?? freshEndpoint(), affiliate: raw.endpoints.affiliate ?? freshEndpoint(), sessions: raw.endpoints.sessions ?? freshEndpoint(), orders: raw.endpoints.orders ?? freshEndpoint(), webhook: raw.endpoints.webhook ?? freshEndpoint(), health: raw.endpoints.health ?? freshEndpoint(), reviews: raw.endpoints.reviews ?? freshEndpoint(), fulfilment: raw.endpoints.fulfilment ?? freshEndpoint() },
     };
   }
 } catch {
@@ -248,6 +248,13 @@ const ROUTES: Record<Kind, string> = {
   // 2-day SLA (operator policy 2026-12-10); writes Setting
   // cron.review_moderation.last, so /api/health/scheduler auto-lists it.
   reviews: `${APP_BASE}/api/cron/review-moderation`,
+  // Fulfilment-watch rail (2026-12-12 policy build): seller-consequence
+  // recording (order_not_acknowledged / late_collection /
+  // missed_fulfilment_protection), courier-outage auto-waive and the
+  // alert-only non-delivery watchdog. The route self-throttles to ~5 min;
+  // every tick here keeps it durable. NEVER transitions orders, never
+  // touches requests/refunds, never moves money (frozen invariants).
+  fulfilment: `${APP_BASE}/api/cron/fulfilment-watch`,
 };
 
 /** Extract one {ok, detail?} check verdict from a tick outcome (G4.6 —
@@ -452,7 +459,7 @@ async function superviseChatHub(): Promise<void> {
 
 function monitor() {
   const now = Date.now();
-  for (const kind of ["expiry", "refund", "analytics", "affiliate", "sessions", "orders", "webhook", "health"] as Kind[]) {
+  for (const kind of ["expiry", "refund", "analytics", "affiliate", "sessions", "orders", "webhook", "health", "reviews"] as Kind[]) {
     const st = state.endpoints[kind];
     if (st.lastSuccessAt) {
       const age = now - Date.parse(st.lastSuccessAt);
@@ -530,6 +537,7 @@ async function pushMetricsSnapshot(): Promise<void> {
       await tick("webhook");
       await tick("health");
       await tick("reviews");
+      await tick("fulfilment");
     }
   } else {
     // First boot ever — establish the recurring invocation immediately.
@@ -542,6 +550,7 @@ async function pushMetricsSnapshot(): Promise<void> {
     await tick("webhook");
     await tick("health");
     await tick("reviews");
+    await tick("fulfilment");
   }
   setInterval(() => {
     tick("expiry");
@@ -553,6 +562,7 @@ async function pushMetricsSnapshot(): Promise<void> {
     tick("webhook");
     tick("health");
     tick("reviews");
+    tick("fulfilment");
     monitor();
     // G4.6: metrics push on every 2nd tick (≈60 s at the default cadence).
     // Inert unless METRICS_PUSH_URL + METRICS_TOKEN are both configured.

@@ -1,10 +1,15 @@
 "use client";
 
 // ============================================================================
-// SELLER AFTER-SALES PANELS (2026-12-05 refactor, Phase 4).
-//  • SellerReturnsPanel — the seller's RETURNS & EXCHANGES queue: approve /
-//    reject / request-info / resolve + conversation. Seller-managed model:
-//    the seller owns first-line resolution; money moves only via refunds.
+// SELLER AFTER-SALES PANELS (2026-12-05 refactor, Phase 4; 2026-12-12 policy
+// rebuild of the returns queue).
+//  • SellerReturnsPanel — the seller's RETURNS / EXCHANGES / CANCELLATIONS
+//    queue: the FULL seller decision machine on POST
+//    /api/store/returns/[id]/respond (approve / reject / request_info /
+//    resolve / mark_received / inspect / dispatch_replacement /
+//    mark_fee_settled / close) + conversation. Seller-managed model: the
+//    seller owns first-line resolution; money moves only via refunds (the
+//    cancel-approve chain is the sanctioned exception).
 //  • SellerComplaintsPanel — buyer complaints routed to this store (seller
 //    first-line responsibility; escalation hands over to platform mediation).
 //  • SellerFraudReportsPanel — seller-requested fraud investigations
@@ -14,26 +19,67 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { LifeBuoy, RotateCcw, ShieldAlert } from "lucide-react";
+import { ChevronDown, LifeBuoy, RotateCcw, ShieldAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { formatMinor } from "@/lib/money";
-import { apiGet, apiSend } from "./ui-bits";
+import { cn } from "@/lib/utils";
+import { apiGet, apiSend, MoneyInput } from "./ui-bits";
 import { EmptyState, fmtDateTime } from "./ui-bits";
 
 type ReturnMessage = { senderType: string; senderName: string; body: string; createdAt: string };
+
+/** GET /api/store/returns row — 2026-12-12 policy build: extended with the
+ *  strict inspection-gated policy fields (reason taxonomy, fee decision,
+ *  exchange replacement timestamps, inspection outcome). Additive — the
+ *  original fields keep their names and shapes. */
 type ReturnRow = {
   id: string; orderNumber: string; orderStatus: string | null; orderTotalMinor: number | null; buyerName: string | null;
-  type: string; reason: string; status: string; resolutionNote: string | null;
+  type: string; reason: string; reasonCode: string | null; faultParty: string | null; status: string;
+  feeBearer: string | null; returnFeeMinor: number | null; redeliveryFeeMinor: number | null;
+  feeSettlement: string | null; feeSettledAt: string | null;
+  replacementVariantId: string | null; replacementDispatchedAt: string | null;
+  inspectedAt: string | null; inspectionNote: string | null;
+  resolutionNote: string | null;
   responseDueAt: string | null; responseOverdue: boolean; respondedAt: string | null; resolvedAt: string | null;
   escalatedAt: string | null; createdAt: string; messages: ReturnMessage[];
 };
+
+/** POST /api/store/returns/[id]/respond result — only the fields the relevant
+ *  action returns are populated (cancel-approve adds `refund`). */
+type RespondResult = {
+  id: string;
+  status?: string | null;
+  refund?: { id: string; status: string; degradedReason?: string | null } | null;
+  feeSettledAt?: string | null;
+  replacementDispatchedAt?: string | null;
+};
+
+// Request-type display labels — cancellations get an explicit name so they
+// never read as bare "cancel" free text in the queue.
+const TYPE_LABELS: Record<string, string> = {
+  return: "Return request",
+  exchange: "Exchange request",
+  cancel: "Cancellation request",
+};
+const typeLabel = (t: string) => TYPE_LABELS[t] ?? t.replace(/_/g, " ");
+
+// Clear labels for the 2026-12-12 machine states (every other status keeps
+// the raw status text it had before).
+const STATUS_LABELS: Record<string, string> = {
+  awaiting_return: "Awaiting buyer's return",
+  inspecting: "Inspecting returned item",
+  admin_review: "With NOMOFEE after-sales",
+};
+const statusLabel = (s: string) => STATUS_LABELS[s] ?? s.replace(/_/g, " ");
 
 const STATUS_TONE: Record<string, string> = {
   requested: "bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300",
@@ -41,7 +87,15 @@ const STATUS_TONE: Record<string, string> = {
   approved: "bg-teal-50 text-teal-800 dark:bg-teal-950/40 dark:text-teal-300",
   escalated: "bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300",
   resolved: "bg-teal-50 text-teal-800 dark:bg-teal-950/40 dark:text-teal-300",
+  // 2026-12-12 policy build — the inspection-gated machine states
+  awaiting_return: "bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300",
+  inspecting: "bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300",
+  admin_review: "bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300",
 };
+
+/** Fee cap hint for the approve form (returns.max_fee_minor default = RM 25;
+ *  the API enforces the live setting and answers FEE_POLICY on breach). */
+const FEE_CAP_HINT = "max RM 25";
 
 export function SellerReturnsPanel() {
   const [rows, setRows] = useState<ReturnRow[]>([]);
@@ -51,6 +105,14 @@ export function SellerReturnsPanel() {
   const [note, setNote] = useState("");
   const [reply, setReply] = useState("");
   const [busy, setBusy] = useState(false);
+  // Approve-form state (§5.6 fee decision + the return gate).
+  const [requireReturn, setRequireReturn] = useState(true);
+  const [feeOpen, setFeeOpen] = useState(false);
+  const [feeBearer, setFeeBearer] = useState<"seller" | "buyer">("seller");
+  const [returnFee, setReturnFee] = useState<number | null>(null);
+  const [redeliveryFee, setRedeliveryFee] = useState<number | null>(null);
+  // Inspection state (§5.5) — restock defaults to true (mirrors Refund.restock).
+  const [restock, setRestock] = useState(true);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -61,32 +123,97 @@ export function SellerReturnsPanel() {
   }, []);
   useEffect(load, [load]);
 
-  const refreshActive = async () => {
-    if (!active) return;
+  /** Reset the decision form to the opened row's defaults. The fee bearer
+   *  defaults to the request's fault party (buyer-fault → buyer, seller-fault
+   *  → seller); one-directional generosity is mirrored by disabling the buyer
+   *  option on seller-fault rows (the API would reject it with FEE_POLICY). */
+  const resetDecisionForm = (r: ReturnRow) => {
+    setAction("approve");
+    setNote("");
+    setRequireReturn(true);
+    setFeeOpen(false);
+    setFeeBearer(r.faultParty === "buyer" ? "buyer" : "seller");
+    setReturnFee(null);
+    setRedeliveryFee(null);
+    setRestock(true);
+  };
+
+  const openRequest = (r: ReturnRow) => {
+    setActive(r);
+    setReply("");
+    resetDecisionForm(r);
+  };
+
+  /** Re-fetch the queue and swap in the fresh row for the open dialog.
+   *  Returns the fresh row (null when it vanished or the fetch failed). */
+  const refreshActive = async (): Promise<ReturnRow | null> => {
+    if (!active) return null;
     try {
       const d = await apiGet<{ returns: ReturnRow[] }>("/api/store/returns");
       const mine = d.returns.find((r) => r.id === active.id) ?? null;
       setRows(d.returns);
-      setActive(mine ? { ...mine, messages: mine.messages } : null);
+      setActive(mine);
+      if (mine) resetDecisionForm(mine);
+      return mine;
     } catch {
-      /* non-fatal */
+      return null;
     }
   };
 
-  const respond = async () => {
-    if (!active) return;
+  /** Contextual success toasts. The cancel-approve outcome is the one the
+   *  policy pins: processed vs filed for admin processing. */
+  const successMessageFor = (r: ReturnRow, act: string, res: RespondResult): string => {
+    if (act === "approve" && r.type === "cancel") {
+      return res.refund?.status === "processed"
+        ? "Cancellation approved — refund processed"
+        : "Cancellation approved — refund filed for admin processing";
+    }
+    if (act === "approve" && r.type === "return") {
+      return requireReturn
+        ? "Approved — waiting for the buyer to ship the item back"
+        : "Approved — file the refund from the order to complete it";
+    }
+    if (act === "approve" && r.type === "exchange") {
+      return requireReturn && r.reasonCode !== "missing_item"
+        ? "Exchange approved — waiting for the buyer to ship the item back"
+        : "Exchange approved";
+    }
+    if (act === "reject") return "Request rejected";
+    if (act === "request_info") return "Information requested";
+    return "Response recorded";
+  };
+
+  /** One POST /respond + refresh + terminal close. 409s (STATE_INVALID,
+   *  FEE_NOT_SETTLED, OUT_OF_STOCK, PARCEL_IN_TRANSIT, FEE_POLICY …) surface
+   *  the API message verbatim in the error toast. */
+  const runAction = async (body: Record<string, unknown>, successFor: (res: RespondResult) => string) => {
+    if (!active || busy) return;
     setBusy(true);
     try {
-      await apiSend("POST", `/api/store/returns/${active.id}/respond`, { action, note });
-      toast.success("Response recorded");
-      setNote("");
-      setActive(null);
-      load();
+      const res = await apiSend<RespondResult>("POST", `/api/store/returns/${active.id}/respond`, body);
+      toast.success(successFor(res));
+      const fresh = await refreshActive();
+      if (fresh && ["resolved", "rejected", "cancelled"].includes(fresh.status)) setActive(null);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Action failed");
     } finally {
       setBusy(false);
     }
+  };
+
+  /** Select-form submit (requested / info_requested). Fee bodies only ride
+   *  non-cancel approvals; cancellations go out bare {action, note}. */
+  const submitDecision = () => {
+    const r = active;
+    if (!r) return;
+    const body: Record<string, unknown> = { action, note: note.trim() || undefined };
+    if (action === "approve" && r.type !== "cancel") {
+      body.requireReturn = requireReturn;
+      body.feeBearer = feeBearer;
+      body.returnFeeMinor = returnFee ?? 0;
+      if (r.type === "exchange") body.redeliveryFeeMinor = redeliveryFee ?? 0;
+    }
+    runAction(body, (res) => successMessageFor(r, action, res));
   };
 
   const sendReply = async () => {
@@ -96,7 +223,6 @@ export function SellerReturnsPanel() {
       await apiSend("POST", `/api/store/returns/${active.id}/message`, { body: reply.trim() });
       setReply("");
       await refreshActive();
-      load();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Message failed");
     } finally {
@@ -104,12 +230,268 @@ export function SellerReturnsPanel() {
     }
   };
 
+  // ---- dialog body fragments (built from the open row's status) ----------
+  const noteTrimmed = note.trim();
+  const sellerFault = active ? active.faultParty !== "buyer" : true; // null legacy → seller-fault rules
+  const cancelShipped = !!active && active.type === "cancel" && active.orderStatus === "shipped";
+  const redeliveryOnly = !!active && active.type === "exchange" && active.reasonCode === "missing_item";
+  // Mirrors the API's dispatch guard (409 FEE_NOT_SETTLED on buyer-borne fees).
+  const feeBlocked = !!active && active.feeBearer === "buyer" && !active.feeSettledAt && !active.replacementDispatchedAt;
+
+  const quickMessage = (
+    <div className="border-t pt-3">
+      <Label>Quick message (no status change)</Label>
+      <div className="mt-1.5 flex gap-2">
+        <Textarea value={reply} onChange={(e) => setReply(e.target.value)} placeholder="Arrange pickup, ask a question…" className="min-h-[44px]" />
+        <Button variant="outline" onClick={sendReply} disabled={busy || reply.trim().length < 1}>Send</Button>
+      </div>
+    </div>
+  );
+
+  const decisionBody = active ? (
+    <>
+      {/* ---- requested / info_requested: the first-line decision ---- */}
+      {active.status === "requested" || active.status === "info_requested" ? (
+        <>
+          {cancelShipped ? (
+            <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
+              The parcel may already be with the courier — approve is unavailable on shipped orders
+            </p>
+          ) : null}
+          <div className="space-y-1">
+            <Label>Action</Label>
+            <Select value={action} onValueChange={setAction}>
+              <SelectTrigger aria-label="Action"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="approve" disabled={cancelShipped}>Approve</SelectItem>
+                <SelectItem value="request_info">Request more information</SelectItem>
+                <SelectItem value="reject">Reject (reason required)</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          {action === "approve" && active.type !== "cancel" ? (
+            <div className="space-y-3 rounded-xl border p-3">
+              {redeliveryOnly ? (
+                <p className="rounded-lg bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                  Redelivery-only — nothing to send back
+                </p>
+              ) : (
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium">Require the buyer to ship the item back</p>
+                    <p className="text-xs text-muted-foreground">Unchecked = approve on the photo evidence alone (no return shipment).</p>
+                  </div>
+                  <Checkbox
+                    checked={requireReturn}
+                    onCheckedChange={(v) => setRequireReturn(v === true)}
+                    aria-label="Require the buyer to ship the item back"
+                    className="mt-0.5"
+                  />
+                </div>
+              )}
+              <Collapsible open={feeOpen} onOpenChange={setFeeOpen}>
+                <CollapsibleTrigger className="flex w-full items-center justify-between rounded-lg bg-muted/40 px-3 py-2 text-left text-xs font-medium hover:bg-muted/60">
+                  {active.type === "exchange" ? "Return & redelivery fees" : "Return shipping fee"}
+                  <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", feeOpen && "rotate-180")} aria-hidden />
+                </CollapsibleTrigger>
+                <CollapsibleContent className="space-y-3 pt-2">
+                  <div className="space-y-1">
+                    <Label>Fee bearer</Label>
+                    <Select value={feeBearer} onValueChange={(v) => setFeeBearer(v === "buyer" ? "buyer" : "seller")}>
+                      <SelectTrigger className="min-h-[44px]" aria-label="Fee bearer"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="seller">You (the seller)</SelectItem>
+                        <SelectItem value="buyer" disabled={sellerFault}>The buyer</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    {sellerFault ? (
+                      <p className="text-[11px] text-muted-foreground">Seller-fault reasons cannot push the cost to the buyer</p>
+                    ) : null}
+                  </div>
+                  <div className="space-y-1">
+                    <Label>{active.type === "exchange" ? "Return leg (RM)" : "Fee amount (RM)"}</Label>
+                    <MoneyInput valueMinor={returnFee} onChangeMinor={setReturnFee} />
+                    <p className="text-[11px] text-muted-foreground">Optional — {FEE_CAP_HINT}</p>
+                  </div>
+                  {active.type === "exchange" ? (
+                    <div className="space-y-1">
+                      <Label>Redelivery leg (RM)</Label>
+                      <MoneyInput valueMinor={redeliveryFee} onChangeMinor={setRedeliveryFee} />
+                      <p className="text-[11px] text-muted-foreground">Optional — {FEE_CAP_HINT}</p>
+                    </div>
+                  ) : null}
+                </CollapsibleContent>
+              </Collapsible>
+            </div>
+          ) : null}
+          <div className="space-y-1">
+            <Label>Note to buyer {action === "reject" ? "(required)" : "(optional)"}</Label>
+            <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Approved — please courier the item back to…" />
+          </div>
+          <Button onClick={submitDecision} disabled={busy || (action === "reject" && noteTrimmed.length < 4)}>
+            {busy ? "Saving…" : "Submit response"}
+          </Button>
+        </>
+      ) : null}
+
+      {/* ---- awaiting_return: the buyer owes the shipment ---- */}
+      {active.status === "awaiting_return" ? (
+        <>
+          <p className="text-xs text-muted-foreground">
+            The buyer is shipping the item back. Mark it received when it arrives, or close the request if they never send it.
+          </p>
+          <div className="space-y-1">
+            <Label>
+              Note to buyer <span className="font-normal text-muted-foreground">(optional for “Mark received” — required to close)</span>
+            </Label>
+            <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Parcel received — inspecting tomorrow…" />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              disabled={busy}
+              onClick={() => runAction({ action: "mark_received", note: noteTrimmed || undefined }, () => "Return marked received — inspect the item next")}
+            >
+              Mark received
+            </Button>
+            <Button
+              variant="outline"
+              className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+              disabled={busy || noteTrimmed.length < 4}
+              title="Requires a short explanation (min 4 characters)"
+              onClick={() => runAction({ action: "close", note: noteTrimmed }, () => "Request closed — the buyer never shipped the return")}
+            >
+              Close (buyer never shipped)
+            </Button>
+          </div>
+        </>
+      ) : null}
+
+      {/* ---- inspecting: the §5.5 inspection gate ---- */}
+      {active.status === "inspecting" ? (
+        <>
+          <p className="text-xs text-muted-foreground">
+            Inspect the returned item against the buyer's claim, then record the outcome. A failure requires a short note.
+          </p>
+          <div className="space-y-1">
+            <Label>
+              Inspection note <span className="font-normal text-muted-foreground">(required when failing)</span>
+            </Label>
+            <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Item matches the claim — resalable" />
+          </div>
+          <div className="flex items-start justify-between gap-3 rounded-xl border p-3">
+            <div className="min-w-0">
+              <p className="text-sm font-medium">Restock the returned item</p>
+              <p className="text-xs text-muted-foreground">Returns the units to inventory when the inspection passes.</p>
+            </div>
+            <Checkbox checked={restock} onCheckedChange={(v) => setRestock(v === true)} aria-label="Restock the returned item" className="mt-0.5" />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              disabled={busy}
+              onClick={() =>
+                runAction({ action: "inspect", pass: true, restock, note: noteTrimmed || undefined }, () => "Inspection passed — file the refund from the order to complete it")
+              }
+            >
+              Inspection PASS
+            </Button>
+            <Button
+              variant="outline"
+              className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+              disabled={busy || noteTrimmed.length < 4}
+              title="An inspection-failure note is required (min 4 characters)"
+              onClick={() => runAction({ action: "inspect", pass: false, note: noteTrimmed }, () => "Inspection failed — request rejected")}
+            >
+              Inspection FAIL
+            </Button>
+          </div>
+        </>
+      ) : null}
+
+      {/* ---- approved + return: the file-refund reminder + resolve ---- */}
+      {active.status === "approved" && active.type === "return" ? (
+        <>
+          <p className="rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-xs text-teal-800 dark:border-teal-900 dark:bg-teal-950/40 dark:text-teal-300">
+            {active.inspectedAt
+              ? "Inspection passed — file the refund from the order to complete it (Admin → Refunds processes it)."
+              : "Approved — file the refund from the order to complete it (Admin → Refunds processes it)."}
+          </p>
+          <div className="space-y-1">
+            <Label>Note to buyer (required)</Label>
+            <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Refund filed and confirmed — closing this request" />
+          </div>
+          <Button disabled={busy || noteTrimmed.length < 4} onClick={() => runAction({ action: "resolve", note: noteTrimmed }, () => "Return resolved")}>
+            Mark resolved
+          </Button>
+        </>
+      ) : null}
+
+      {/* ---- approved + exchange: fee settlement → dispatch → complete ---- */}
+      {active.status === "approved" && active.type === "exchange" ? (
+        <>
+          <div className="rounded-xl border bg-muted/30 p-3 text-xs">
+            <p><span className="font-medium">Fee bearer:</span> {active.feeBearer === "buyer" ? "The buyer" : "You (the seller)"}</p>
+            {active.returnFeeMinor != null ? <p><span className="font-medium">Return fee:</span> {formatMinor(active.returnFeeMinor)}</p> : null}
+            {active.redeliveryFeeMinor != null ? <p><span className="font-medium">Redelivery fee:</span> {formatMinor(active.redeliveryFeeMinor)}</p> : null}
+          </div>
+          <div className="space-y-1">
+            <Label>
+              Note to buyer <span className="font-normal text-muted-foreground">(optional; required to complete the exchange)</span>
+            </Label>
+            <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Replacement dispatched — tracking 123…" />
+          </div>
+          {active.feeBearer === "buyer" && !active.feeSettledAt ? (
+            <>
+              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
+                Mark the buyer's replacement-shipping fee as received before dispatching
+              </p>
+              <Button
+                disabled={busy}
+                onClick={() => runAction({ action: "mark_fee_settled", note: noteTrimmed || undefined }, () => "Replacement-shipping fee marked as received")}
+              >
+                Fee received
+              </Button>
+            </>
+          ) : null}
+          {active.feeBearer === "buyer" && active.feeSettledAt ? (
+            <p className="rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-xs text-teal-800 dark:border-teal-900 dark:bg-teal-950/40 dark:text-teal-300">
+              Replacement-shipping fee received {fmtDateTime(active.feeSettledAt)}
+            </p>
+          ) : null}
+          {!active.replacementDispatchedAt ? (
+            <>
+              <Button
+                disabled={busy || feeBlocked}
+                onClick={() =>
+                  runAction({ action: "dispatch_replacement", note: noteTrimmed || undefined }, () => "Replacement dispatched — stock updated, buyer notified")
+                }
+              >
+                Dispatch replacement
+              </Button>
+              {feeBlocked ? (
+                <p className="text-[11px] text-muted-foreground">Enabled once the replacement-shipping fee is marked as received.</p>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <p className="rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-xs text-teal-800 dark:border-teal-900 dark:bg-teal-950/40 dark:text-teal-300">
+                Replacement dispatched {fmtDateTime(active.replacementDispatchedAt)} — complete the exchange once the buyer receives it.
+              </p>
+              <Button disabled={busy || noteTrimmed.length < 4} onClick={() => runAction({ action: "resolve", note: noteTrimmed }, () => "Exchange completed")}>
+                Complete exchange
+              </Button>
+            </>
+          )}
+        </>
+      ) : null}
+    </>
+  ) : null;
+
   return (
     <div className="space-y-4">
       <div>
         <h2 className="text-lg font-semibold">Returns &amp; Exchanges</h2>
         <p className="text-sm text-muted-foreground">
-          Your buyers&rsquo; return and exchange requests. You manage these directly — approve, ask for more info, or decline with a reason. Refunds are filed separately from the order&rsquo;s refund flow.
+          Your buyers&rsquo; return, exchange and cancellation requests. You manage these directly — approve, ask for more info, or decline with a reason. Refunds are filed separately from the order&rsquo;s refund flow.
         </p>
       </div>
       <Card className="py-0">
@@ -129,7 +511,7 @@ export function SellerReturnsPanel() {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0">
                       <p className="text-sm font-medium">
-                        {r.orderNumber} · <span className="capitalize">{r.type}</span>
+                        {r.orderNumber} · {typeLabel(r.type)}
                         {r.orderTotalMinor != null ? <span className="text-muted-foreground"> · {formatMinor(r.orderTotalMinor)}</span> : null}
                       </p>
                       <p className="truncate text-xs text-muted-foreground" title={r.reason}>{r.reason}</p>
@@ -140,14 +522,14 @@ export function SellerReturnsPanel() {
                     </div>
                     <div className="flex items-center gap-2">
                       <Badge className={STATUS_TONE[r.status] ?? ""} variant={["cancelled", "rejected"].includes(r.status) ? "outline" : "default"}>
-                        {r.status.replace(/_/g, " ")}
+                        {statusLabel(r.status)}
                       </Badge>
-                      {!["resolved", "rejected", "cancelled", "escalated"].includes(r.status) ? (
-                        <Button size="sm" variant="outline" onClick={() => { setActive(r); setAction(r.status === "approved" ? "resolve" : "approve"); setNote(""); }}>
+                      {!["resolved", "rejected", "cancelled", "escalated", "admin_review"].includes(r.status) ? (
+                        <Button size="sm" variant="outline" onClick={() => openRequest(r)}>
                           Respond
                         </Button>
                       ) : (
-                        <Button size="sm" variant="ghost" onClick={() => setActive(r)}>View</Button>
+                        <Button size="sm" variant="ghost" onClick={() => openRequest(r)}>View</Button>
                       )}
                     </div>
                   </div>
@@ -161,7 +543,7 @@ export function SellerReturnsPanel() {
       <Dialog open={!!active} onOpenChange={(o) => !o && setActive(null)}>
         <DialogContent className="max-w-xl">
           <DialogHeader>
-            <DialogTitle>{active ? `${active.orderNumber} — ${active.type} request` : ""}</DialogTitle>
+            <DialogTitle>{active ? `${active.orderNumber} — ${typeLabel(active.type)}` : ""}</DialogTitle>
           </DialogHeader>
           {active ? (
             <div className="space-y-3">
@@ -175,46 +557,29 @@ export function SellerReturnsPanel() {
                 ))}
               </div>
 
-              {active.status !== "escalated" && !["resolved", "rejected", "cancelled"].includes(active.status) ? (
+              {["resolved", "rejected", "cancelled"].includes(active.status) ? (
+                <p className="rounded-lg bg-muted/40 p-2.5 text-xs text-muted-foreground">
+                  This request is {active.status}. {active.resolutionNote ?? ""}
+                </p>
+              ) : active.status === "escalated" ? (
+                <p className="rounded-lg bg-muted/40 p-2.5 text-xs text-muted-foreground">
+                  This request has been escalated to platform mediation — the NOMOFEE team will resolve it; the conversation stays visible to you.
+                </p>
+              ) : active.status === "admin_review" ? (
                 <>
-                  <div className="space-y-1">
-                    <Label>Action</Label>
-                    <Select value={action} onValueChange={setAction}>
-                      <SelectTrigger aria-label="Action"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        {active.status === "approved" ? (
-                          <SelectItem value="resolve">Mark resolved (exchange/return completed)</SelectItem>
-                        ) : (
-                          <>
-                            <SelectItem value="approve">Approve</SelectItem>
-                            <SelectItem value="request_info">Request more information</SelectItem>
-                            <SelectItem value="reject">Reject (reason required)</SelectItem>
-                          </>
-                        )}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-1">
-                    <Label>Note to buyer {action === "reject" || action === "resolve" ? "(required)" : "(optional)"}</Label>
-                    <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Approved — please courier the item back to…" />
-                  </div>
-                  <Button onClick={respond} disabled={busy || ((action === "reject" || action === "resolve") && note.trim().length < 4)}>
-                    {busy ? "Saving…" : "Submit response"}
-                  </Button>
-                  <div className="border-t pt-3">
-                    <Label>Quick message (no status change)</Label>
-                    <div className="mt-1.5 flex gap-2">
-                      <Textarea value={reply} onChange={(e) => setReply(e.target.value)} placeholder="Arrange pickup, ask a question…" className="min-h-[44px]" />
-                      <Button variant="outline" onClick={sendReply} disabled={busy || reply.trim().length < 1}>Send</Button>
-                    </div>
-                  </div>
+                  {/* admin_review — platform-owned: NO seller decision buttons
+                      (the respond route answers 409 ADMIN_REVIEW anyway). The
+                      conversation stays open for coordination with the buyer. */}
+                  <p className="rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+                    With NOMOFEE after-sales — only an admin can resolve this
+                  </p>
+                  {quickMessage}
                 </>
               ) : (
-                <p className="rounded-lg bg-muted/40 p-2.5 text-xs text-muted-foreground">
-                  {active.status === "escalated"
-                    ? "This request has been escalated to platform mediation — the NOMOFEE team will resolve it; the conversation stays visible to you."
-                    : `This request is ${active.status}. ${active.resolutionNote ?? ""}`}
-                </p>
+                <>
+                  {decisionBody}
+                  {quickMessage}
+                </>
               )}
             </div>
           ) : null}

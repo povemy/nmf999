@@ -30,6 +30,7 @@ import { handle, ok, ApiError, transitionOrder, logActivity } from "@/lib/api";
 import { rateLimit } from "@/lib/rate-limit";
 import { hmacSha256Hex, safeEqualHex } from "@/lib/password";
 import { deliverySideEffects } from "@/lib/shipping";
+import { confirmCourierCollection, releaseOnDeliveryAnchor } from "@/lib/collection-release";
 import type { ShippingWebhookBody, ShippingWebhookData } from "@/lib/types/api-contract";
 
 export const dynamic = "force-dynamic";
@@ -104,7 +105,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ provide
   if (Number.isNaN(occurredAt.getTime())) throw new ApiError(400, "VALIDATION", "occurredAt is not a valid date");
 
   await db.shipmentEvent.create({
-    data: { shipmentId: shipment.id, status, description, location, occurredAt },
+    data: { shipmentId: shipment.id, status, description, location, occurredAt, source: "courier_webhook" },
   });
 
   const updated = await db.shipment.update({
@@ -112,9 +113,22 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ provide
     data: {
       status,
       lastSyncedAt: occurredAt,
+      ...(status === "PICKED_UP" ? { pickedUpAt: occurredAt } : {}),
       ...(status === "DELIVERED" ? { deliveredAt: occurredAt } : {}),
     },
   });
+
+  // FULFILMENT POLICY (2026-12-12): PICKED_UP from the HMAC-verified webhook
+  // is a GENUINE collection — one of the ONLY two writers of Order.collectedAt
+  // (confirmCourierCollection CAS-guards the write-once semantics and triggers
+  // the payout-hold release for courier_collection rules). DELIVERED runs the
+  // delivery fallback anchor so no hold outlives the delivery lifecycle.
+  if (status === "PICKED_UP") {
+    await confirmCourierCollection({ orderId: shipment.orderId, occurredAt, source: "courier_webhook" });
+  }
+  if (status === "DELIVERED") {
+    await releaseOnDeliveryAnchor({ orderId: shipment.orderId, deliveredAt: occurredAt, receivedAt: null });
+  }
 
   if (status === "DELIVERED" && ["shipped", "processing"].includes(shipment.order.status)) {
     await transitionOrder({

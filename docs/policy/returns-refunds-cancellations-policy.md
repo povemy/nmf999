@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Status** | Draft — implementation NOT started; amended + independently audited 2026-12-10 (PSP interlock, variant-exchange default-on — §11); amended 2026-12-12 (C4a/C4b split, release-into-refund, interlock refinement, §5.8 fulfilment-protection copy + §5.3 watchdog exception — per `fulfilment-sla-and-payment-release-policy.md` §7.1, after owner decisions Q1–Q5) |
+| **Status** | **IMPLEMENTED 2026-12-12** — Phases 1–3 built and E2E-verified (schema, settings, C1–C4b cancel routing with the C3 auto-refund chain + PSP interlock + kill-switch, the inspection-gated return machine with evidence/fees/exchanges, all §5.8 copy). See `worklog.md` 2026-12-12 for the verification evidence. Phase 2 ladder enforcement (T9, ranking demotion) remains future work as specified |
 | **Analysed** | 2026-12-10 |
 | **Source prompt** | "Implement NOMOFEE's strict, inspection-gated cancellation, return, and refund policy…" (owner-supplied, reproduced in §3) |
 | **Scope** | Buyer-facing cancellation, post-delivery returns, refund release, evidence gating, pre-sale policy copy |
@@ -338,7 +338,9 @@ requested/info_requested/approved ──(buyer: escalate)──► escalated ─
 
 ## 6. Implementation plan (for the later build session)
 
-**Phase 0 — decisions:** resolve OD-1…OD-8 (§9). Recommended defaults are embedded in §5.
+**Phase 0 — decisions:** resolve OD-1…OD-8 (§9). **COMPLETE.**
+
+**Phases 1–3 — BUILT 2026-12-12** (schema + settings + all guards + the full UI suite; see `worklog.md` for the E2E evidence: verification-checklist scenarios exercised live against the running app). Remaining future work, exactly as specified: Phase 2 T9 logistics legs, ladder automation (ranking demotion / moderation reinstatement), `ReturnItem` multi-line upgrade path.
 
 **Phase 1 — schema + settings + server:**
 

@@ -1,77 +1,484 @@
 import { db } from "@/lib/db";
 import { handle, ok, ApiError, logActivity, notify } from "@/lib/api";
 import { requireActiveSellerStore } from "@/lib/auth";
+import { getMaxFeeMinor, validateFeeDecision, settlementFor, type FeeBearer } from "@/lib/returns-policy";
+import { executeCancelRefundChain, resolveAutoProcessGrant } from "@/lib/cancel-refund-chain";
 
 // ============================================================================
 // POST /api/store/returns/[id]/respond (requireActiveSellerStore)
-// Seller acts on a return/exchange request (Phase 4-A: SELLER-MANAGED):
-//   {action: "approve"|"reject"|"request_info"|"resolve", note?: string}
-// approve/reject resolve the request; request_info flips to info_requested
-// (conversation continues); resolve closes an approved request after the
-// buyer's item is exchanged/returned. Money NEVER moves here — when a refund
-// is due, the seller files a refund request (existing admin-gated flow).
-// Escalated requests are admin territory (409 here).
+// SELLER DECISION MACHINE — strict, inspection-gated (returns spec §5.5).
+// ----------------------------------------------------------------------------
+//   {action: "approve"|"reject"|"request_info"|"resolve"|"mark_received"|
+//            "inspect"|"dispatch_replacement"|"mark_fee_settled"|"close", …}
+//
+// State machine:
+//   requested/info_requested ─(approve {requireReturn})─► awaiting_return | approved
+//   awaiting_return ─(mark_received)─► inspecting
+//   inspecting ─(inspect {pass})─► approved (+inspectedAt/inspectionNote)
+//   inspecting ─(inspect {fail})─► rejected (+inspectionNote required)
+//   approved exchange ─(dispatch_replacement)─► replacementDispatchedAt
+//   approved exchange ─(resolve)─► resolved ("exchange completed")
+//   awaiting_return ─(close, note required)─► cancelled  [F7 no-show close]
+//   requested/info_requested ─(buyer: cancel/escalate)─► … (separate routes)
+//
+// CANCEL-TYPE requests ride the same machine minus awaiting_return/inspecting
+// (nothing to ship back): approve | reject | request_info only. Approve runs
+// the C3 chain with a SELLER actor and is valid ONLY while the order is still
+// `paid`/`processing` (audit F1 — a shipped order may already be handed to
+// the courier; the seller cannot approve-with-refund there).
+//
+// Money NEVER moves on return/exchange paths here — the seller files the
+// refund (existing admin-gated flow); the C3 chain on cancel-approve is the
+// sanctioned exception (it rides the same process internals).
+// admin_review requests are admin territory (409 here).
 // ============================================================================
-const ACTIONS = ["approve", "reject", "request_info", "resolve"] as const;
-type Action = (typeof ACTIONS)[number];
 
-const NEXT_STATUS: Record<Action, string> = {
-  approve: "approved",
-  reject: "rejected",
-  request_info: "info_requested",
-  resolve: "resolved",
-};
+const ACTIONS = ["approve", "reject", "request_info", "resolve", "mark_received", "inspect", "dispatch_replacement", "mark_fee_settled", "close"] as const;
+type Action = (typeof ACTIONS)[number];
 
 export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: string }> }) => {
   const { me, store } = await requireActiveSellerStore();
   const { id } = await ctx.params;
-  const body = (await req.json().catch(() => ({}))) as { action?: string; note?: string };
+  const body = (await req.json().catch(() => ({}))) as {
+    action?: string;
+    note?: string;
+    requireReturn?: boolean;
+    feeBearer?: string;
+    returnFeeMinor?: number;
+    redeliveryFeeMinor?: number;
+    pass?: boolean;
+    restock?: boolean;
+  };
 
   const action = String(body.action ?? "") as Action;
   if (!ACTIONS.includes(action)) throw new ApiError(400, "VALIDATION", `action must be one of: ${ACTIONS.join(", ")}`);
   const note = String(body.note ?? "").trim();
-  if ((action === "reject" || action === "resolve") && note.length < 4) {
-    throw new ApiError(400, "VALIDATION", "A short explanation is required when rejecting or resolving");
+  if ((action === "reject" || action === "close") && note.length < 4) {
+    throw new ApiError(400, "VALIDATION", "A short explanation is required when rejecting or closing a request");
   }
 
   const rr = await db.returnRequest.findUnique({
     where: { id },
-    select: { id: true, storeId: true, status: true, orderNumber: true, shopperId: true, respondedAt: true, escalatedAt: true },
+    select: {
+      id: true, storeId: true, status: true, orderNumber: true, orderId: true, shopperId: true,
+      type: true, reasonCode: true, faultParty: true, respondedAt: true, escalatedAt: true,
+      feeBearer: true, replacementVariantId: true, replacementDispatchedAt: true, feeSettledAt: true,
+    },
   });
   if (!rr || rr.storeId !== store.id) throw new ApiError(404, "NOT_FOUND", "Return request not found");
+  if (rr.status === "admin_review") {
+    throw new ApiError(409, "ADMIN_REVIEW", "This request is with NOMOFEE after-sales — only an admin can resolve it");
+  }
   if (rr.escalatedAt || rr.status === "escalated") {
     throw new ApiError(409, "ESCALATED", "This request is with platform mediation — await admin resolution");
   }
   if (["resolved", "rejected", "cancelled"].includes(rr.status)) {
     throw new ApiError(409, "STATE_INVALID", `This request is already '${rr.status}'`);
   }
-  if (action === "resolve" && rr.status !== "approved") {
-    throw new ApiError(409, "STATE_INVALID", "Only approved requests can be resolved");
+
+  const isCancel = rr.type === "cancel";
+  const now = new Date();
+
+  // --- Action-specific state guards -----------------------------------------
+  switch (action) {
+    case "approve":
+    case "reject":
+    case "request_info":
+      if (!["requested", "info_requested"].includes(rr.status)) {
+        throw new ApiError(409, "STATE_INVALID", `Cannot ${action} a request in status '${rr.status}'`);
+      }
+      break;
+    case "mark_received":
+      if (rr.status !== "awaiting_return") throw new ApiError(409, "STATE_INVALID", "Only requests awaiting the buyer's return can be marked received");
+      break;
+    case "inspect":
+      if (rr.status !== "inspecting") throw new ApiError(409, "STATE_INVALID", "Only received returns can be inspected");
+      if (typeof body.pass !== "boolean") throw new ApiError(400, "VALIDATION", "inspect requires pass: true | false");
+      if (body.pass === false && note.length < 4) throw new ApiError(400, "VALIDATION", "An inspection-failure note is required (min 4 characters)");
+      break;
+    case "dispatch_replacement":
+      if (rr.status !== "approved" || rr.type !== "exchange") throw new ApiError(409, "STATE_INVALID", "Only approved exchanges can dispatch a replacement");
+      if (rr.replacementDispatchedAt) throw new ApiError(409, "STATE_INVALID", "The replacement was already dispatched");
+      if (rr.feeBearer === "buyer" && !rr.feeSettledAt) {
+        throw new ApiError(409, "FEE_NOT_SETTLED", "Mark the buyer's replacement-shipping fee as received before dispatching");
+      }
+      break;
+    case "mark_fee_settled":
+      if (rr.status !== "approved" || rr.type !== "exchange") throw new ApiError(409, "STATE_INVALID", "Fees are recorded on approved exchanges");
+      if (rr.feeSettledAt) throw new ApiError(409, "STATE_INVALID", "The fee is already marked as settled");
+      break;
+    case "resolve":
+      if (rr.status !== "approved") throw new ApiError(409, "STATE_INVALID", "Only approved requests can be resolved");
+      if (note.length < 4) throw new ApiError(400, "VALIDATION", "A short resolution note is required");
+      break;
+    case "close":
+      if (rr.status !== "awaiting_return") throw new ApiError(409, "STATE_INVALID", "Only requests awaiting the buyer's return can be closed (no-show)");
+      break;
   }
 
-  const now = new Date();
-  const isFinal = action === "approve" || action === "reject" || action === "resolve";
-  const updated = await db.$transaction(async (tx) => {
-    await tx.returnRequest.update({
-      where: { id },
+  // ===========================================================================
+  // CANCEL-TYPE approve — the C3 chain with a SELLER actor (audit F1).
+  // ===========================================================================
+  if (isCancel && action === "approve") {
+    const order = await db.order.findUnique({
+      where: { id: rr.orderId },
+      include: {
+        shipment: { select: { status: true } },
+        store: { select: { seller: { select: { email: true, wallet: { select: { id: true } } } } } },
+        returnRequests: { where: { status: { in: ["requested", "info_requested", "escalated", "admin_review", "awaiting_return", "inspecting"] }, id: { not: rr.id } }, select: { id: true } },
+      },
+    });
+    if (!order) throw new ApiError(404, "NOT_FOUND", "Order not found");
+    if (order.status === "shipped") {
+      throw new ApiError(
+        409,
+        "PARCEL_IN_TRANSIT",
+        "The parcel may already be handed to the courier — you cannot approve a refund on a shipped order. Request info, reject, or wait for delivery (the buyer can then use the return flow)."
+      );
+    }
+    if (!["paid", "processing"].includes(order.status)) {
+      throw new ApiError(409, "INVALID_STATUS", `Cannot approve a cancellation while the order is '${order.status}'`);
+    }
+    if (order.returnRequests.length > 0) {
+      throw new ApiError(409, "RETURN_EXISTS", "Another request is open on this order");
+    }
+
+    const grant = await resolveAutoProcessGrant();
+    const result = await executeCancelRefundChain({
+      order: {
+        id: order.id,
+        orderNumber: order.orderNumber,
+        status: order.status,
+        totalMinor: order.totalMinor,
+        currency: order.currency,
+        customerEmail: order.customerEmail,
+        storeId: order.storeId,
+      },
+      actor: me.email,
+      note: `Cancellation approved by seller (${me.displayName || me.fullName})`,
+      requestedBy: "seller",
+      allowAutoProcess: grant.allow,
+      degradeReason: grant.reason ?? undefined,
+      walletId: order.store.seller?.wallet?.id ?? null,
+      returnRequestId: rr.id,
+    });
+    if (!result.cancelled) {
+      throw new ApiError(409, "STATE_INVALID", `The order moved to '${result.alreadyMoved}' before the approval landed — refresh and re-check`);
+    }
+
+    await db.returnRequest.update({
+      where: { id: rr.id },
       data: {
-        status: NEXT_STATUS[action],
-        resolutionNote: isFinal ? note : rr.status === "requested" && action === "request_info" ? note || null : undefined,
+        status: "resolved",
+        resolvedAt: now,
         respondedAt: rr.respondedAt ?? now,
-        resolvedAt: action === "approve" || action === "reject" || action === "resolve" ? now : null,
+        resolutionNote: `Cancelled with refund ${result.refundStatus === "processed" ? "processed" : "filed (awaiting admin processing)"} · refund ${result.refundId}`,
       },
     });
     if (note) {
-      await tx.returnMessage.create({
-        data: {
-          returnRequestId: rr.id,
-          senderType: "seller",
-          senderName: me.displayName || me.fullName,
-          body: note,
-        },
+      await db.returnMessage.create({
+        data: { returnRequestId: rr.id, senderType: "seller", senderName: me.displayName || me.fullName, body: note },
       });
     }
-    return tx.returnRequest.findUnique({ where: { id } });
+    await logActivity({
+      actorType: "seller",
+      actorId: me.id,
+      actorLabel: me.email,
+      action: "return.approve_cancel",
+      entityType: "return_request",
+      entityId: rr.id,
+      meta: { orderNumber: rr.orderNumber, refundId: result.refundId, refundStatus: result.refundStatus, degradedReason: result.degradedReason },
+    });
+    return ok({ id: rr.id, status: "resolved", refund: { id: result.refundId, status: result.refundStatus, degradedReason: result.degradedReason } });
+  }
+
+  if (isCancel && !["reject", "request_info"].includes(action)) {
+    throw new ApiError(400, "VALIDATION", "Cancellation requests support approve, reject and request_info only");
+  }
+
+  // ===========================================================================
+  // RETURN / EXCHANGE actions.
+  // ===========================================================================
+  if (action === "approve") {
+    const requireReturn = body.requireReturn !== false; // default true
+    // --- Fee decision (§5.6): bearer default from fault party; the seller
+    // may volunteer to bear MORE (buyer→seller) but never less on
+    // seller-fault codes; amounts ≤ returns.max_fee_minor.
+    const maxFeeMinor = await getMaxFeeMinor();
+    const requestedBearer = (body.feeBearer === "seller" || body.feeBearer === "buyer" ? body.feeBearer : null) as FeeBearer | null;
+    const returnFeeMinor = body.returnFeeMinor == null ? null : Math.round(Number(body.returnFeeMinor));
+    const redeliveryFeeMinor = body.redeliveryFeeMinor == null ? null : Math.round(Number(body.redeliveryFeeMinor));
+    const feeError = validateFeeDecision({
+      reasonCode: rr.reasonCode,
+      requestedBearer,
+      returnFeeMinor,
+      redeliveryFeeMinor,
+      maxFeeMinor,
+      type: rr.type as "return" | "exchange",
+    });
+    if (feeError === "FEE_BEARER_TOO_LOW") {
+      throw new ApiError(409, "FEE_POLICY", "On seller-fault reasons the return cost cannot be pushed to the buyer");
+    }
+    if (feeError === "FEE_ABOVE_CAP") {
+      throw new ApiError(409, "FEE_POLICY", `Fees are capped at RM ${(maxFeeMinor / 100).toFixed(2)} per leg`);
+    }
+    const bearer = requestedBearer ?? (rr.feeBearer as FeeBearer | null) ?? "seller";
+    const settlement = settlementFor(rr.type as "return" | "exchange", bearer);
+
+    // --- Exchange mechanics: soft stock check at approval (blocks at zero).
+    if (rr.type === "exchange" && rr.replacementVariantId) {
+      const replacement = await db.productVariant.findUnique({
+        where: { id: rr.replacementVariantId },
+        select: { stock: true, isActive: true },
+      });
+      if (!replacement || !replacement.isActive || replacement.stock <= 0) {
+        throw new ApiError(409, "OUT_OF_STOCK", "The chosen replacement variant is out of stock — request info to agree on an alternative, or reject");
+      }
+    }
+
+    // --- missing_item + exchange = redelivery-only: nothing to ship back —
+    // approve goes straight to `approved` (skips awaiting_return/inspecting).
+    const redeliveryOnly = rr.type === "exchange" && rr.reasonCode === "missing_item";
+    const nextStatus = requireReturn && !redeliveryOnly ? "awaiting_return" : "approved";
+
+    const updated = await db.$transaction(async (tx) => {
+      await tx.returnRequest.update({
+        where: { id: rr.id },
+        data: {
+          status: nextStatus,
+          feeBearer: bearer,
+          returnFeeMinor,
+          redeliveryFeeMinor,
+          feeSettlement: settlement,
+          respondedAt: rr.respondedAt ?? now,
+          resolutionNote: note || null,
+        },
+      });
+      if (note) {
+        await tx.returnMessage.create({
+          data: { returnRequestId: rr.id, senderType: "seller", senderName: me.displayName || me.fullName, body: note },
+        });
+      }
+      return tx.returnRequest.findUnique({ where: { id: rr.id } });
+    });
+    await logActivity({
+      actorType: "seller",
+      actorId: me.id,
+      actorLabel: me.email,
+      action: "return.approve",
+      entityType: "return_request",
+      entityId: rr.id,
+      meta: { orderNumber: rr.orderNumber, status: nextStatus, feeBearer: bearer, returnFeeMinor, redeliveryFeeMinor, feeSettlement: settlement },
+    });
+    return ok({ id: rr.id, status: updated?.status, feeBearer: bearer, feeSettlement: settlement });
+  }
+
+  if (action === "reject" || action === "request_info") {
+    const nextStatus = action === "reject" ? "rejected" : "info_requested";
+    const updated = await db.$transaction(async (tx) => {
+      await tx.returnRequest.update({
+        where: { id: rr.id },
+        data: {
+          status: nextStatus,
+          resolutionNote: action === "reject" ? note || null : rr.status === "requested" ? note || null : undefined,
+          respondedAt: rr.respondedAt ?? now,
+          resolvedAt: action === "reject" ? now : null,
+        },
+      });
+      if (note) {
+        await tx.returnMessage.create({
+          data: { returnRequestId: rr.id, senderType: "seller", senderName: me.displayName || me.fullName, body: note },
+        });
+      }
+      return tx.returnRequest.findUnique({ where: { id: rr.id } });
+    });
+    await logActivity({
+      actorType: "seller",
+      actorId: me.id,
+      actorLabel: me.email,
+      action: `return.${action}`,
+      entityType: "return_request",
+      entityId: rr.id,
+      meta: { orderNumber: rr.orderNumber, status: updated?.status },
+    });
+    return ok({ id: rr.id, status: updated?.status });
+  }
+
+  if (action === "mark_received") {
+    const updated = await db.$transaction(async (tx) => {
+      await tx.returnRequest.update({
+        where: { id: rr.id },
+        data: { status: "inspecting" },
+      });
+      if (note) {
+        await tx.returnMessage.create({
+          data: { returnRequestId: rr.id, senderType: "seller", senderName: me.displayName || me.fullName, body: note },
+        });
+      }
+      return tx.returnRequest.findUnique({ where: { id: rr.id } });
+    });
+    await logActivity({
+      actorType: "seller",
+      actorId: me.id,
+      actorLabel: me.email,
+      action: "return.mark_received",
+      entityType: "return_request",
+      entityId: rr.id,
+      meta: { orderNumber: rr.orderNumber },
+    });
+    return ok({ id: rr.id, status: updated?.status });
+  }
+
+  if (action === "inspect") {
+    const pass = body.pass === true;
+    // Restock the returned item when the seller marks it resalable (default
+    // mirrors Refund.restock = true). The original ordered variant gets its
+    // units back with a dedicated InventoryLog reason.
+    const restock = body.restock !== false;
+    const updated = await db.$transaction(async (tx) => {
+      await tx.returnRequest.update({
+        where: { id: rr.id },
+        data: {
+          status: pass ? "approved" : "rejected",
+          inspectedAt: now,
+          inspectionNote: note || null,
+          resolvedAt: pass ? null : now,
+          resolutionNote: pass ? note || null : `Inspection failed: ${note}`,
+        },
+      });
+      if (pass && restock) {
+        const items = await tx.orderItem.findMany({ where: { orderId: rr.orderId }, select: { variantId: true, qty: true } });
+        for (const it of items) {
+          if (!it.variantId || it.qty <= 0) continue;
+          await tx.productVariant.update({ where: { id: it.variantId }, data: { stock: { increment: it.qty } } });
+          await tx.inventoryLog.create({
+            data: { variantId: it.variantId, delta: it.qty, reason: "return_inspection", refId: rr.id },
+          });
+        }
+      }
+      if (note) {
+        await tx.returnMessage.create({
+          data: { returnRequestId: rr.id, senderType: "seller", senderName: me.displayName || me.fullName, body: note },
+        });
+      }
+      return tx.returnRequest.findUnique({ where: { id: rr.id } });
+    });
+    await logActivity({
+      actorType: "seller",
+      actorId: me.id,
+      actorLabel: me.email,
+      action: pass ? "return.inspect_pass" : "return.inspect_fail",
+      entityType: "return_request",
+      entityId: rr.id,
+      meta: { orderNumber: rr.orderNumber, restock: pass ? restock : undefined },
+    });
+    return ok({ id: rr.id, status: updated?.status, inspectionNote: note || null });
+  }
+
+  if (action === "mark_fee_settled") {
+    const updated = await db.$transaction(async (tx) => {
+      await tx.returnRequest.update({ where: { id: rr.id }, data: { feeSettledAt: now } });
+      if (note) {
+        await tx.returnMessage.create({
+          data: { returnRequestId: rr.id, senderType: "seller", senderName: me.displayName || me.fullName, body: note || "Replacement-shipping fee received" },
+        });
+      }
+      return tx.returnRequest.findUnique({ where: { id: rr.id } });
+    });
+    await logActivity({
+      actorType: "seller",
+      actorId: me.id,
+      actorLabel: me.email,
+      action: "return.fee_settled",
+      entityType: "return_request",
+      entityId: rr.id,
+      meta: { orderNumber: rr.orderNumber },
+    });
+    return ok({ id: rr.id, status: updated?.status, feeSettledAt: now.toISOString() });
+  }
+
+  if (action === "dispatch_replacement") {
+    // HARD stock re-check at the dispatch moment (F2): blocks dispatch if the
+    // replacement sold out between approval and dispatch.
+    if (!rr.replacementVariantId) throw new ApiError(409, "STATE_INVALID", "No replacement variant on this request");
+    const updated = await db.$transaction(async (tx) => {
+      const replacement = await tx.productVariant.findUnique({
+        where: { id: rr.replacementVariantId! },
+        select: { id: true, stock: true, isActive: true },
+      });
+      if (!replacement || !replacement.isActive || replacement.stock <= 0) {
+        throw new ApiError(409, "OUT_OF_STOCK", "The replacement variant sold out since approval — restock it or agree on an alternative with the buyer");
+      }
+      // The approval→dispatch race is accepted because dispatch is a
+      // seller-controlled moment (spec §5.5) — the decrement below is the
+      // single inventory mutation, logged with its own reason.
+      await tx.productVariant.update({ where: { id: replacement.id }, data: { stock: { decrement: 1 } } });
+      await tx.inventoryLog.create({
+        data: { variantId: replacement.id, delta: -1, reason: "exchange_replacement", refId: rr.id },
+      });
+      await tx.returnRequest.update({ where: { id: rr.id }, data: { replacementDispatchedAt: now } });
+      if (note) {
+        await tx.returnMessage.create({
+          data: { returnRequestId: rr.id, senderType: "seller", senderName: me.displayName || me.fullName, body: note },
+        });
+      }
+      return tx.returnRequest.findUnique({ where: { id: rr.id } });
+    });
+    await logActivity({
+      actorType: "seller",
+      actorId: me.id,
+      actorLabel: me.email,
+      action: "return.dispatch_replacement",
+      entityType: "return_request",
+      entityId: rr.id,
+      meta: { orderNumber: rr.orderNumber, replacementVariantId: rr.replacementVariantId },
+    });
+    return ok({ id: rr.id, status: updated?.status, replacementDispatchedAt: now.toISOString() });
+  }
+
+  if (action === "resolve") {
+    const updated = await db.$transaction(async (tx) => {
+      await tx.returnRequest.update({
+        where: { id: rr.id },
+        data: { status: "resolved", resolvedAt: now, resolutionNote: note },
+      });
+      await tx.returnMessage.create({
+        data: { returnRequestId: rr.id, senderType: "seller", senderName: me.displayName || me.fullName, body: note },
+      });
+      return tx.returnRequest.findUnique({ where: { id: rr.id } });
+    });
+    await logActivity({
+      actorType: "seller",
+      actorId: me.id,
+      actorLabel: me.email,
+      action: "return.resolve",
+      entityType: "return_request",
+      entityId: rr.id,
+      meta: { orderNumber: rr.orderNumber },
+    });
+    return ok({ id: rr.id, status: updated?.status });
+  }
+
+  // action === "close" — awaiting_return no-show close (F7): manual only, no
+  // cron (frozen invariant). Note already validated (≥ 4 chars).
+  const closed = await db.$transaction(async (tx) => {
+    await tx.returnRequest.update({
+      where: { id: rr.id },
+      data: { status: "cancelled", resolvedAt: now, resolutionNote: `Closed by seller (buyer never shipped the return): ${note}` },
+    });
+    await tx.returnMessage.create({
+      data: { returnRequestId: rr.id, senderType: "seller", senderName: me.displayName || me.fullName, body: note },
+    });
+    return tx.returnRequest.findUnique({ where: { id: rr.id } });
+  });
+  await logActivity({
+    actorType: "seller",
+    actorId: me.id,
+    actorLabel: me.email,
+    action: "return.close_no_show",
+    entityType: "return_request",
+    entityId: rr.id,
+    meta: { orderNumber: rr.orderNumber },
   });
 
   const buyer = await db.shopperUser.findUnique({ where: { id: rr.shopperId }, select: { email: true } });
@@ -80,18 +487,9 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
       event: `return.${action}`,
       channel: "email",
       recipient: buyer.email,
-      subject: `Your ${rr.orderNumber} return request: ${NEXT_STATUS[action].replace("_", " ")}`,
+      subject: `Your ${rr.orderNumber} request: ${action === "close" ? "closed" : "updated"}`,
       dedupKey: `return_${action}:${rr.id}`,
     }).catch(() => undefined);
   }
-  await logActivity({
-    actorType: "seller",
-    actorId: me.id,
-    actorLabel: me.email,
-    action: `return.${action}`,
-    entityType: "return_request",
-    entityId: rr.id,
-    meta: { orderNumber: rr.orderNumber, status: updated?.status },
-  });
-  return ok({ id: rr.id, status: updated?.status });
+  return ok({ id: rr.id, status: closed?.status });
 });

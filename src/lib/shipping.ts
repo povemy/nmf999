@@ -18,6 +18,7 @@ import { db } from "./db";
 import { ApiError, dispatchStoreWebhooks, notify, transitionOrder } from "./api";
 import { createNotification } from "./notify-shopper";
 import { hashStr, placeholderDataUrl, svgDataUrl } from "./placeholder";
+import { confirmCourierCollection, releaseOnDeliveryAnchor } from "./collection-release";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -480,6 +481,7 @@ export async function bookShipment(
       description: `Shipping label created — parcel registered by ${quote.courierName} for ${order.storeName}`,
       location: `${order.storeName}, ${cityForState(dest.state)}`,
       occurredAt: now,
+      source: "mock_sync", // the mock courier's own booking record
     },
   });
 
@@ -600,6 +602,7 @@ export async function syncTracking(shipmentId: string): Promise<ShipmentSnapshot
       description: step.description,
       location: step.location,
       occurredAt: now,
+      source: "mock_sync", // the sandbox courier's own advance — a genuine (mock) courier signal
       ...(next === "DELIVERED" ? { proofImageUrl: mockPodUrl(awb) } : {}),
     },
   });
@@ -609,6 +612,16 @@ export async function syncTracking(shipmentId: string): Promise<ShipmentSnapshot
     data: { status: next, lastSyncedAt: now, ...step.patch },
     include: { order: { select: { id: true, orderNumber: true, status: true, customerEmail: true, shopperId: true, storeId: true, store: { select: { slug: true } } } } },
   });
+
+  // FULFILMENT POLICY (2026-12-12): the mock courier's PICKED_UP is the second
+  // sanctioned writer of Order.collectedAt (source-gated); DELIVERED runs the
+  // delivery fallback anchor (the release backstop).
+  if (next === "PICKED_UP") {
+    await confirmCourierCollection({ orderId: shipment.orderId, occurredAt: now, source: "mock_sync" });
+  }
+  if (next === "DELIVERED") {
+    await releaseOnDeliveryAnchor({ orderId: shipment.orderId, deliveredAt: now, receivedAt: null });
+  }
 
   if (next === "DELIVERED") {
     if (["shipped", "processing"].includes(updated.order.status)) {
@@ -766,6 +779,10 @@ export async function fastForwardDelivery(
         description: p.description,
         location: p.location,
         occurredAt: new Date(ts),
+        // Synthetic backfill — NEVER counts as collection evidence (the
+        // edge-D hole stays closed: fastForwardDelivery never writes
+        // collectedAt; the release backstop runs on the delivery anchor).
+        source: "backfill",
         ...(p.proof ? { proofImageUrl: proofUrl ?? mockPodUrl(awb) } : {}),
       },
     });

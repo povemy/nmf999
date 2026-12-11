@@ -1,0 +1,295 @@
+import { db } from "@/lib/db";
+import { handle, ok, ApiError, logActivity, notify } from "@/lib/api";
+import { requireShopper } from "@/lib/auth";
+import { eligibleForAdminCancel } from "@/lib/fulfilment-policy";
+import { cancelRefundFeasible, executeCancelRefundChain, resolveAutoProcessGrant } from "@/lib/cancel-refund-chain";
+
+export const dynamic = "force-dynamic";
+
+// ============================================================================
+// POST /api/me/orders/[orderNumber]/cancel — the buyer's single Cancel action,
+// SERVER-DECIDED PATH (returns spec §5.1 C2, amended 2026-12-12 with C4b):
+//
+//   payment_pending                 → 409 "awaiting payment"
+//   C1 gate passes (paid + unpacked)→ instant cancel + C3 refund chain
+//   missed-fulfilment eligibility   → C4b: admin_review request (no seller
+//                                      approval; Admin Cancellation Queue)
+//   otherwise (processing/shipped)  → C4a: seller-review cancel request
+//
+// C1 GATE: status = "paid" AND fulfilledAt IS NULL AND trackingNumber IS NULL
+// AND no platform Shipment row (BOOKED…DELIVERED). Implemented as a
+// conditional updateMany (CAS) inside the chain transaction — race-safe
+// against the seller's (now also CAS-guarded) fulfill transition.
+//
+// C3 CHAIN (executeCancelRefundChain): cancel + restock + voucher restore +
+// system Refund auto-approved, auto-processed behind the kill-switch setting
+// (orders.self_cancel_auto_refund) AND the PSP interlock (any non-mock
+// provider ON → degrade to admin process; the cancel itself always succeeds).
+// WALLET-SHORTFALL FALLBACK (superseded for sentinel-hold orders by
+// release-into-refund — 2026-12-12 owner decision Q1): when the wallet
+// cannot absorb the refund even after the hold pre-step, the order is NOT
+// cancelled; the endpoint falls back to the C4a request path so the seller
+// and admin stay in the loop (never move money you can't cover).
+//
+// NO AUTOMATIC REFUND EVER RUNS ON THE C4a/C4b PATHS — button availability
+// and request creation never move money; only the admin process route (and
+// the C1/C3 chain) may.
+// ============================================================================
+
+/** Statuses that mean a request (any type) is still open on the order — the
+ * shared duplicate guard blocks contradictory requests (a return AND a cancel). */
+const OPEN_REQUEST_STATUSES = ["requested", "info_requested", "escalated", "admin_review", "awaiting_return", "inspecting"];
+
+/** Platform-shipment statuses that block the C1 instant path (a booking
+ * exists ⇒ the seller has a fulfilment artefact). */
+const BLOCKING_SHIPMENT_STATUSES = ["PENDING_BOOKING", "BOOKED", "PICKED_UP", "IN_TRANSIT", "OUT_FOR_DELIVERY", "DELIVERED"];
+
+/** Configurable first-response SLA for sellers (hours) — C4a requests. */
+const SELLER_RESPONSE_SLA_HOURS = 48;
+
+export const POST = handle(async (_req: Request, ctx: { params: Promise<{ orderNumber: string }> }) => {
+  const me = await requireShopper();
+  const { orderNumber } = await ctx.params;
+
+  const order = await db.order.findFirst({
+    where: { orderNumber: orderNumber.trim().toUpperCase(), shopperId: me.id },
+    include: {
+      shipment: { select: { status: true } },
+      store: { select: { name: true, seller: { select: { email: true, wallet: { select: { id: true } } } } } },
+      returnRequests: { where: { status: { in: OPEN_REQUEST_STATUSES } }, select: { id: true, type: true, status: true } },
+    },
+  });
+  if (!order) throw new ApiError(404, "NOT_FOUND", "No order with that number on your account");
+
+  // --- payment_pending → the order auto-expires; nothing to cancel manually.
+  if (order.status === "payment_pending") {
+    throw new ApiError(409, "INVALID_STATUS", "This order is not paid yet — it auto-expires within 30 minutes if payment is not completed");
+  }
+
+  // --- Shared duplicate guard: ANY open request (return, exchange, cancel)
+  // blocks a new one — contradictory requests on one order are impossible.
+  if (order.returnRequests.length > 0) {
+    const open = order.returnRequests[0]!;
+    throw new ApiError(
+      409,
+      "RETURN_EXISTS",
+      open.status === "admin_review"
+        ? "A cancellation request for this order is already with our team"
+        : "There is already an open request for this order"
+    );
+  }
+
+  const now = new Date();
+
+  // --- Terminal / post-delivery states: cancellation N/A (returns only).
+  if (["cancelled", "refunded", "payment_expired"].includes(order.status)) {
+    throw new ApiError(409, "INVALID_STATUS", `Order is already '${order.status}'`);
+  }
+  if (["delivered", "received", "completed", "partially_refunded"].includes(order.status)) {
+    throw new ApiError(409, "INVALID_STATUS", "This order has been delivered — use the return flow instead");
+  }
+
+  // ==========================================================================
+  // PATH 1 — C1 instant self-cancel (paid + unpacked).
+  // ==========================================================================
+  const c1GatePasses =
+    order.status === "paid" &&
+    order.fulfilledAt == null &&
+    order.trackingNumber == null &&
+    !(order.shipment && BLOCKING_SHIPMENT_STATUSES.includes(order.shipment.status));
+
+  if (c1GatePasses) {
+    // Kill-switch + interlock resolution (the grant is the setting; the PSP
+    // state is the condition — fail-closed, never mutates the setting).
+    const grant = await resolveAutoProcessGrant();
+
+    // Wallet-shortfall pre-check (spec C3 valve 2): feasible = wallet truth +
+    // sentinel-hold release-into-refund covers the full refund. On shortfall
+    // do NOT cancel — fall through to the request path below.
+    const feasible = await cancelRefundFeasible(order.id, order.store.seller?.wallet?.id ?? null, order.totalMinor);
+    if (feasible) {
+      const result = await executeCancelRefundChain({
+        order: {
+          id: order.id,
+          orderNumber: order.orderNumber,
+          status: order.status,
+          totalMinor: order.totalMinor,
+          currency: order.currency,
+          customerEmail: order.customerEmail,
+          storeId: order.storeId,
+        },
+        actor: "shopper",
+        note: "pre-shipment self-cancel",
+        requestedBy: "system",
+        allowAutoProcess: grant.allow,
+        degradeReason: grant.reason ?? undefined,
+        walletId: order.store.seller?.wallet?.id ?? null,
+      });
+
+      if (result.cancelled) {
+        await logActivity({
+          actorType: "shopper",
+          actorId: me.id,
+          actorLabel: me.email,
+          action: "order.self_cancelled",
+          entityType: "order",
+          entityId: order.id,
+          meta: {
+            orderNumber: order.orderNumber,
+            refundId: result.refundId,
+            refundStatus: result.refundStatus,
+            degradedReason: result.degradedReason,
+          },
+        });
+        // Buyer + seller best-effort notifications (log rows only).
+        await notify({
+          event: "order.cancelled",
+          channel: "email",
+          recipient: order.customerEmail,
+          subject: `Order ${order.orderNumber} cancelled — refund ${result.refundStatus === "processed" ? "processed" : "pending admin processing"}`,
+          dedupKey: `self_cancel:${order.id}`,
+        }).catch(() => undefined);
+        if (order.store.seller?.email) {
+          await notify({
+            event: "order.cancelled",
+            channel: "email",
+            recipient: order.store.seller.email,
+            subject: `Order ${order.orderNumber} cancelled by the buyer (pre-packing)`,
+            dedupKey: `self_cancel_seller:${order.id}`,
+          }).catch(() => undefined);
+        }
+
+        return ok({
+          outcome: "cancelled",
+          orderNumber: order.orderNumber,
+          status: "cancelled",
+          refund:
+            result.refundId != null
+              ? {
+                  id: result.refundId,
+                  status: result.refundStatus,
+                  amountMinor: order.totalMinor,
+                  degraded: result.degradedReason != null,
+                  degradedReason: result.degradedReason,
+                }
+              : null,
+        });
+      }
+      // CAS lost — a seller transition won the race. Re-read and route by the
+      // new status (falls through to C4a/C4b below with fresh data).
+      const fresh = await db.order.findUnique({
+        where: { id: order.id },
+        include: { shipment: { select: { status: true } } },
+      });
+      if (fresh) {
+        order.status = fresh.status;
+        order.fulfilledAt = fresh.fulfilledAt;
+        order.shipment = fresh.shipment;
+      }
+    }
+  }
+
+  // ==========================================================================
+  // PATH 2 — C4b missed-fulfilment admin path (committed-then-stalled orders).
+  // eligibleForAdminCancel is timestamp-pure: now ≥ cancelEligibleAt (anchored
+  // to payment, immune to every seller action) ∧ collectedAt IS NULL ∧ status
+  // ∈ {paid, processing, shipped}. No seller approval — the request lands in
+  // the Admin Cancellation Queue. NO automatic refund at any point.
+  // ==========================================================================
+  const adminEligible = eligibleForAdminCancel(
+    { status: order.status, cancelEligibleAt: order.cancelEligibleAt, collectedAt: order.collectedAt },
+    now
+  );
+
+  if (adminEligible) {
+    const created = await db.returnRequest.create({
+      data: {
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        storeId: order.storeId,
+        shopperId: me.id,
+        type: "cancel",
+        reason: "Order delayed — seller missed the fulfilment deadline (buyer-initiated cancellation)",
+        status: "admin_review",
+        responseDueAt: null, // no seller SLA — the admin queue owns it
+        messages: {
+          create: {
+            senderType: "shopper",
+            senderName: me.fullName || me.email,
+            body: "Order delayed — seller missed the fulfilment deadline (buyer-initiated cancellation)",
+          },
+        },
+      },
+    });
+    await logActivity({
+      actorType: "shopper",
+      actorId: me.id,
+      actorLabel: me.email,
+      action: "order.missed_fulfilment_cancel",
+      entityType: "return_request",
+      entityId: created.id,
+      meta: { orderNumber: order.orderNumber, cancelEligibleAt: order.cancelEligibleAt?.toISOString() },
+    });
+    return ok({
+      outcome: "admin_review",
+      orderNumber: order.orderNumber,
+      status: order.status,
+      request: { id: created.id, type: "cancel", status: "admin_review" },
+    });
+  }
+
+  // ==========================================================================
+  // PATH 3 — C4a seller-review cancellation request (post-fulfilment, within
+  // the normal window). The existing seller respond machinery takes over.
+  // ==========================================================================
+  if (!["paid", "processing", "shipped"].includes(order.status)) {
+    throw new ApiError(409, "INVALID_STATUS", `Cancellation is not available for orders in status '${order.status}'`);
+  }
+
+  const responseDueAt = new Date(Date.now() + SELLER_RESPONSE_SLA_HOURS * 3_600_000);
+  const created = await db.returnRequest.create({
+    data: {
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      storeId: order.storeId,
+      shopperId: me.id,
+      type: "cancel",
+      reason: "Buyer cancellation request (order already processed)",
+      status: "requested",
+      responseDueAt,
+      messages: {
+        create: {
+          senderType: "shopper",
+          senderName: me.fullName || me.email,
+          body: "Buyer cancellation request (order already processed)",
+        },
+      },
+    },
+  });
+  await logActivity({
+    actorType: "shopper",
+    actorId: me.id,
+    actorLabel: me.email,
+    action: "order.cancel_requested",
+    entityType: "return_request",
+    entityId: created.id,
+    meta: { orderNumber: order.orderNumber },
+  });
+  if (order.store.seller?.email) {
+    await notify({
+      event: "cancel.requested",
+      channel: "email",
+      recipient: order.store.seller.email,
+      subject: `Cancellation request for order ${order.orderNumber}`,
+      dedupKey: `cancel_requested:${created.id}`,
+    }).catch(() => undefined);
+  }
+
+  return ok({
+    outcome: "seller_review",
+    orderNumber: order.orderNumber,
+    status: order.status,
+    request: { id: created.id, type: "cancel", status: "requested" },
+    autoRefundBlocked: c1GatePasses ? "wallet_shortfall" : undefined,
+  });
+});

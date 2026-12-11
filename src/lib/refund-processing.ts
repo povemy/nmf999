@@ -1,0 +1,416 @@
+// ============================================================================
+// REFUND PROCESSING CORE — the ONE shared money-move implementation (extracted
+// from /api/admin/refunds/[id]/process per the returns spec §6 Phase 1:
+// "reuse refund-process internals — extract a shared helper … rather than
+// duplicating").
+// ----------------------------------------------------------------------------
+// CALLERS:
+//   1. POST /api/admin/refunds/[id]/process — the admin route (unchanged
+//      semantics: order flips to refunded/partially_refunded);
+//   2. the C3 instant-cancel chain (buyer pre-packing self-cancel — system
+//      actor, order flips to cancelled by the cancel chain itself);
+//   3. the C4b admin cancellation resolve (missed-fulfilment path — same shape
+//      as C3 with an admin actor).
+//
+// GLOBAL GUARD RULES (unchanged from the admin route):
+//   1. T5 + refund status claim + ALL order bookkeeping commit in ONE tx.
+//   2. Order/Wallet row locks make the step race-safe; the loser gets 409.
+//   3. Cumulative refunds re-validated against the order total under the lock.
+//   4. Wallet sufficiency from LEDGER TRUTH before T5 — negative seller
+//      balances are never silently created.
+// NEW (2026-12-12 policy build):
+//   • `releaseHoldIntoRefund` PRE-STEP — when the order's T1 payout hold is
+//     still sentinel, it matures into the refund first so the debit nets
+//     against the held credit (seller's other funds never touched; shortfall
+//     impossible for pre-release cancellations).
+//   • Auto-resolve of the linked ReturnRequest (audit F6): processing a
+//     refund whose returnRequestId points at an APPROVED request resolves it.
+//   • `orderStatusMode: "keep"` — the cancel chains flip the order to
+//     `cancelled` themselves; only the admin route uses the
+//     refunded/partially_refunded flip.
+// ============================================================================
+
+import { db } from "@/lib/db";
+import type { Prisma } from "@prisma/client";
+import { ApiError, transitionOrder } from "@/lib/api";
+import { postRefund, walletTruth } from "@/lib/ledger";
+import { reverseAffiliateForRefund } from "@/lib/affiliate";
+import { allocateProportionally, divHalfUp, formatMinor } from "@/lib/money";
+import { releaseHoldIntoRefund } from "@/lib/collection-release";
+
+/** Shape of the M09 commission snapshot stored on OrderItem.breakdownJson at
+ *  checkout (src/lib/commission.ts breakdown object). Only the fields needed
+ *  to reconstruct the customer-paid gross per line are declared. */
+type StoredBreakdown = {
+  percent_part?: unknown;
+  fixed_fee_allocated?: unknown;
+  discount_allocated?: unknown;
+  shipping_allocated?: unknown;
+};
+
+/** Parse a stored breakdownJson. Returns null for legacy/absent snapshots —
+ * callers fall back to the pre-FIN-3a single-item percent rule. */
+export function parseStoredBreakdown(json: string): StoredBreakdown | null {
+  try {
+    const v = JSON.parse(json) as StoredBreakdown;
+    if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+    const num = (x: unknown) => typeof x === "number" && Number.isFinite(x);
+    return num(v.percent_part) && num(v.fixed_fee_allocated) && num(v.discount_allocated) && num(v.shipping_allocated)
+      ? v
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export type RefundItem = {
+  id: string;
+  lineSubtotalMinor: number;
+  commissionPercent: number;
+  commissionMinor: number;
+  refundedMinor: number;
+  breakdownJson: string;
+};
+
+export type CommissionReversalDerivation = {
+  commissionReversalMinor: number;
+  /** Which rule produced the number — recorded in the audit log for traceability. */
+  rule: "breakdown_snapshot_proportional" | "single_item_percent_legacy";
+};
+
+/**
+ * FIN-3a commission-reversal composition (fixes the single-item-percent gap).
+ * RULE (breakdown path): refund allocated across items proportional to
+ * customer-paid gross (same helper + remainder-to-largest-line rule as
+ * checkout); per item reversal_i = divHalfUp(alloc_i × commissionMinor_i,
+ * gross_i), clamped to [0, refundAmountMinor] and capped at remaining
+ * reversible commission. A FULL refund reproduces the stored composition.
+ * FALLBACK (legacy rows without valid snapshots): pre-FIN-3a behavior,
+ * byte-compatible. See the admin process route doc block for the full rule.
+ */
+export function deriveCommissionReversal(input: {
+  refundAmountMinor: number;
+  items: RefundItem[];
+  /** Σ commissionReversalMinor of prior PROCESSED refunds on this order. */
+  priorProcessedReversalMinor: number;
+}): CommissionReversalDerivation {
+  const { refundAmountMinor, items, priorProcessedReversalMinor } = input;
+  if (items.length === 0) return { commissionReversalMinor: 0, rule: "single_item_percent_legacy" };
+
+  const breakdowns = items.map((it) => parseStoredBreakdown(it.breakdownJson));
+  const allSnapshotsValid = breakdowns.every((b) => b !== null);
+
+  if (!allSnapshotsValid) {
+    const item = items.find((it) => it.lineSubtotalMinor - it.refundedMinor > 0) ?? items[0];
+    return {
+      commissionReversalMinor: Math.round((refundAmountMinor * item.commissionPercent) / 100),
+      rule: "single_item_percent_legacy",
+    };
+  }
+
+  const grossArr = items.map((it, i) => {
+    const bd = breakdowns[i] as StoredBreakdown;
+    const gross = it.lineSubtotalMinor - (bd.discount_allocated as number) + (bd.shipping_allocated as number);
+    return Math.max(0, gross);
+  });
+
+  const allocs = allocateProportionally(refundAmountMinor, grossArr);
+
+  let total = 0;
+  for (let i = 0; i < items.length; i++) {
+    if (grossArr[i] <= 0 || allocs[i] <= 0) continue;
+    total += divHalfUp(allocs[i] * items[i].commissionMinor, grossArr[i]);
+  }
+
+  const orderCommissionMinor = items.reduce((s, it) => s + it.commissionMinor, 0);
+  const remainingReversible = Math.max(0, orderCommissionMinor - priorProcessedReversalMinor);
+  total = Math.min(Math.max(0, total), refundAmountMinor, remainingReversible);
+
+  return { commissionReversalMinor: total, rule: "breakdown_snapshot_proportional" };
+}
+
+export type ProcessRefundCoreInput = {
+  refundId: string;
+  /** Stale pre-reads for ids/labels (everything money-relevant is re-read under the lock). */
+  orderId: string;
+  orderNumber: string;
+  walletId: string;
+  /** "refunded_status" (admin route) | "keep" (cancel chains — they flip the
+   *  order to cancelled themselves). */
+  orderStatusMode: "refunded_status" | "keep";
+  /** History/audit actor for the optional order status flip. */
+  actor?: string;
+  /** Pre-step: release a sentinel payout hold INTO the refund (default true —
+   *  both the admin route and the cancel chains want it; the C3 pre-check
+   *  also runs it separately to decide wallet feasibility BEFORE cancelling). */
+  releaseHold?: boolean;
+  /** The tx this core runs in (REQUIRED — the whole point is one atomic tx). */
+  tx: Prisma.TransactionClient;
+};
+
+export type ProcessRefundCoreResult = {
+  txnId: string;
+  totalRefunded: number;
+  fullyRefunded: boolean;
+  commissionReversalMinor: number;
+  reversalRule: "breakdown_snapshot_proportional" | "single_item_percent_legacy";
+  holdReleasedIntoRefund: boolean;
+};
+
+/**
+ * The money-move core — MUST be called inside a db.$transaction. Serializes on
+ * the Order and Wallet rows, re-validates everything from fresh reads, claims
+ * the refund (status → processed), posts T5 and does the order bookkeeping.
+ * Throws ApiError (409/400) on any guard failure — the caller's tx rolls back.
+ */
+export async function processRefundCore(input: ProcessRefundCoreInput): Promise<ProcessRefundCoreResult> {
+  const { tx } = input;
+
+  // ---- Serialize concurrent refund processing per order.
+  await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${input.orderId} FOR UPDATE`;
+
+  // ---- Re-read under the lock: fresh statuses/amounts.
+  const fresh = await tx.order.findUnique({
+    where: { id: input.orderId },
+    include: { items: { orderBy: { id: "asc" } }, refunds: true },
+  });
+  if (!fresh) throw new ApiError(404, "NOT_FOUND", "Order not found");
+  const freshRefund = fresh.refunds.find((r) => r.id === input.refundId);
+  if (!freshRefund) throw new ApiError(404, "NOT_FOUND", "Refund not found");
+  if (freshRefund.status === "processed") throw new ApiError(409, "ALREADY_PROCESSED", "Refund already processed");
+  if (freshRefund.status === "rejected") throw new ApiError(409, "CONFLICT", "Rejected refund cannot be processed");
+  if (freshRefund.status !== "approved") {
+    throw new ApiError(409, "NOT_APPROVED", "Refund must be approved before processing (approve first, then process)");
+  }
+
+  // ---- Authoritative cumulative cap (fresh data, under the lock).
+  // RETURNS FEE TOP-UP (§5.6, 2026-12-12): a refund linked to an APPROVED
+  // return with seller-borne settlement (refund_topup) legitimately exceeds
+  // the order total by the receipted return-shipping fee — the cap widens by
+  // exactly that fee. Every other refund stays capped at the order total.
+  let feeAllowanceMinor = 0;
+  if (freshRefund.returnRequestId) {
+    const linked = await tx.returnRequest.findUnique({
+      where: { id: freshRefund.returnRequestId },
+      select: { feeSettlement: true, returnFeeMinor: true, status: true },
+    });
+    if (linked?.status === "approved" && linked.feeSettlement === "refund_topup") {
+      feeAllowanceMinor = Math.max(0, linked.returnFeeMinor ?? 0);
+    }
+  }
+  const priorCommitted = fresh.refunds
+    .filter((r) => r.id !== freshRefund.id && (r.status === "approved" || r.status === "processed"))
+    .reduce((s, r) => s + r.amountMinor, 0);
+  const cumulativeRefunded = priorCommitted + freshRefund.amountMinor;
+  if (cumulativeRefunded > fresh.totalMinor + feeAllowanceMinor) {
+    throw new ApiError(
+      409,
+      "OVER_REFUND",
+      `Over-refund blocked: cumulative refunds (${formatMinor(cumulativeRefunded, fresh.currency)}) would exceed the order total${feeAllowanceMinor > 0 ? " + receipted return-shipping fee" : ""} (${formatMinor(fresh.totalMinor + feeAllowanceMinor, fresh.currency)})`
+    );
+  }
+
+  // ---- Serialize against every other wallet-affecting flow.
+  await tx.$queryRaw`SELECT id FROM "Wallet" WHERE id = ${input.walletId} FOR UPDATE`;
+
+  // ---- RELEASE-INTO-REFUND pre-step (2026-12-12 policy): a still-sentinel
+  // payout hold matures INTO the refund, so the T5 debit nets against the
+  // held credit — shortfall impossible for pre-release cancellations and the
+  // seller's other funds are never touched. No-op for time-based/already-
+  // released holds (legacy orders keep the plain wallet check below).
+  let holdReleasedIntoRefund = false;
+  if (input.releaseHold !== false) {
+    const release = await releaseHoldIntoRefund({ orderId: input.orderId, tx, actor: "refund_processor" });
+    holdReleasedIntoRefund = release.released;
+  }
+
+  // ---- Conditional claim FIRST (FIN-2a atomic-claim pattern).
+  const claim = await tx.refund.updateMany({
+    where: { id: freshRefund.id, status: { not: "processed" } },
+    data: { status: "processed", processedAt: new Date() },
+  });
+  if (claim.count === 0) throw new ApiError(409, "ALREADY_PROCESSED", "Refund already processed (concurrent update)");
+
+  // ---- Wallet sufficiency BEFORE T5, from LEDGER TRUTH.
+  const truth = await walletTruth(input.walletId, tx);
+  if (truth.availableMinor < freshRefund.amountMinor) {
+    throw new ApiError(
+      409,
+      "INSUFFICIENT_WALLET",
+      `Seller available balance (${formatMinor(truth.availableMinor, fresh.currency)}) cannot absorb this refund. Use Admin → Wallets → Adjust (T6) to add funds, then process again.`
+    );
+  }
+
+  // ---- Commission reversal from FRESH rows.
+  const priorProcessedReversalFresh = fresh.refunds
+    .filter((r) => r.id !== freshRefund.id && r.status === "processed")
+    .reduce((s, r) => s + r.commissionReversalMinor, 0);
+  const reversal = deriveCommissionReversal({
+    refundAmountMinor: freshRefund.amountMinor,
+    items: fresh.items,
+    priorProcessedReversalMinor: priorProcessedReversalFresh,
+  });
+  const commissionReversalMinor = reversal.commissionReversalMinor;
+
+  // ---- Affiliate reversal (same derivation family, clamped to the pool).
+  const priorAffiliateReversalFresh = fresh.refunds
+    .filter((r) => r.id !== freshRefund.id && r.status === "processed")
+    .reduce((s, r) => s + r.affiliateReversalMinor, 0);
+  const affiliateReversal = await reverseAffiliateForRefund(tx, {
+    refundId: freshRefund.id,
+    orderId: input.orderId,
+    refundAmountMinor: freshRefund.amountMinor,
+    items: fresh.items,
+    priorAffiliateReversalMinor: priorAffiliateReversalFresh,
+  });
+
+  // ---- T5 — ledger refund (balanced), dedupKey `refund:refund:{refundId}`.
+  const txn = await postRefund({
+    orderId: input.orderId,
+    orderNumber: input.orderNumber,
+    walletId: input.walletId,
+    provider: fresh.paymentProvider ?? "fpx_toyyibpay",
+    amountMinor: freshRefund.amountMinor,
+    commissionReversalMinor,
+    affiliateReversalMinor: affiliateReversal.affiliateReversalMinor,
+    affiliateClearingMinor: affiliateReversal.affiliateClearingMinor,
+    refundId: freshRefund.id,
+    tx,
+  });
+
+  await tx.refund.update({
+    where: { id: freshRefund.id },
+    data: { commissionReversalMinor, affiliateReversalMinor: affiliateReversal.affiliateReversalMinor },
+  });
+
+  // ---- Order bookkeeping.
+  const priorProcessed = fresh.refunds
+    .filter((r) => r.id !== freshRefund.id && r.status === "processed")
+    .reduce((s, r) => s + r.amountMinor, 0);
+  const totalRefunded = priorProcessed + freshRefund.amountMinor;
+  const fullyRefunded = totalRefunded >= fresh.totalMinor;
+
+  if (input.orderStatusMode === "refunded_status") {
+    await transitionOrder({
+      orderId: input.orderId,
+      toStatus: fullyRefunded ? "refunded" : "partially_refunded",
+      actor: input.actor ?? "system",
+      note: `Refund ${freshRefund.amountMinor / 100} processed (reason: ${freshRefund.reason ?? "n/a"})`,
+      tx,
+    });
+  }
+
+  // ---- Partial-refund money allocation + restock (C3 Phase 2.2 rules):
+  // money allocated proportional to remaining refundable value (largest
+  // remainder), restock units capped by the not-yet-restocked per-variant cap.
+  const refundable = fresh.items
+    .map((it) => ({ it, remainingMinor: Math.max(0, it.lineSubtotalMinor - it.refundedMinor) }))
+    .filter((r) => r.remainingMinor > 0);
+  if (refundable.length === 0) throw new ApiError(400, "NO_ITEMS", "Order has no refundable items");
+  const totalRefundable = refundable.reduce((s, r) => s + r.remainingMinor, 0);
+  const refundToAllocate = Math.min(freshRefund.amountMinor, totalRefundable);
+  const moneyByItem = new Map<string, number>();
+  {
+    let allocated = 0;
+    for (const r of refundable) {
+      const a = Math.floor((refundToAllocate * r.remainingMinor) / totalRefundable);
+      moneyByItem.set(r.it.id, a);
+      allocated += a;
+    }
+    let rem = refundToAllocate - allocated;
+    while (rem > 0) {
+      let bestIdx = -1;
+      let bestHeadroom = 0;
+      for (let i = 0; i < refundable.length; i++) {
+        const headroom = refundable[i].remainingMinor - (moneyByItem.get(refundable[i].it.id) ?? 0);
+        if (headroom > bestHeadroom) {
+          bestHeadroom = headroom;
+          bestIdx = i;
+        }
+      }
+      if (bestIdx < 0) break;
+      moneyByItem.set(refundable[bestIdx].it.id, (moneyByItem.get(refundable[bestIdx].it.id) ?? 0) + 1);
+      rem -= 1;
+    }
+  }
+  for (const r of refundable) {
+    const applied = moneyByItem.get(r.it.id) ?? 0;
+    if (applied <= 0) continue;
+    await tx.orderItem.update({ where: { id: r.it.id }, data: { refundedMinor: r.it.refundedMinor + applied } });
+  }
+
+  if (freshRefund.restock) {
+    const restockCap = new Map<string, number>();
+    for (const it of fresh.items) {
+      if (!it.variantId) continue;
+      restockCap.set(it.variantId, (restockCap.get(it.variantId) ?? 0) + it.qty);
+    }
+    const processedRefundIds = fresh.refunds
+      .filter((r) => r.id !== freshRefund.id && r.status === "processed")
+      .map((r) => r.id);
+    if (processedRefundIds.length > 0) {
+      const priorLogs = await tx.inventoryLog.findMany({
+        where: { reason: "refund_restock", refId: { in: processedRefundIds } },
+        select: { variantId: true, delta: true },
+      });
+      for (const l of priorLogs) {
+        if (!l.variantId) continue;
+        restockCap.set(l.variantId, (restockCap.get(l.variantId) ?? 0) - l.delta);
+      }
+    }
+    for (const r of refundable) {
+      const it = r.it;
+      if (!it.variantId) continue;
+      const applied = moneyByItem.get(it.id) ?? 0;
+      if (applied <= 0) continue;
+      const bd = parseStoredBreakdown(it.breakdownJson);
+      const discountAlloc = Math.max(0, Number(bd?.discount_allocated ?? 0) || 0);
+      const perUnit = it.qty > 0 ? Math.max(1, Math.round((it.lineSubtotalMinor - discountAlloc) / it.qty)) : 0;
+      const units = Math.min(Math.floor(applied / perUnit), restockCap.get(it.variantId) ?? 0);
+      if (units <= 0) continue;
+      await tx.productVariant.update({ where: { id: it.variantId }, data: { stock: { increment: units } } });
+      await tx.inventoryLog.create({
+        data: { variantId: it.variantId, delta: units, reason: "refund_restock", refId: freshRefund.id },
+      });
+      restockCap.set(it.variantId, (restockCap.get(it.variantId) ?? 0) - units);
+    }
+  }
+
+  // ---- Gateway intent reflects the refund — only a FULLY refunded order
+  // marks its intents "refunded".
+  if (fullyRefunded) {
+    await tx.paymentIntent.updateMany({
+      where: { orderId: input.orderId, status: "succeeded" },
+      data: { status: "refunded" },
+    });
+  }
+
+  // ---- RETURNS LINK (audit F6): processing a refund filed on an APPROVED
+  // return request auto-resolves it — the coupling the audit demanded. Manual
+  // resolve stays as the fallback for every other shape.
+  if (freshRefund.returnRequestId) {
+    await tx.returnRequest.updateMany({
+      where: { id: freshRefund.returnRequestId, status: "approved" },
+      data: {
+        status: "resolved",
+        resolvedAt: new Date(),
+        resolutionNote: `Refund processed (${formatMinor(freshRefund.amountMinor, fresh.currency)} · refund ${freshRefund.id})`,
+      },
+    });
+  }
+
+  return {
+    txnId: txn.id,
+    totalRefunded,
+    fullyRefunded,
+    commissionReversalMinor,
+    reversalRule: reversal.rule,
+    holdReleasedIntoRefund,
+  };
+}
+
+/** Convenience wrapper for callers that are NOT already inside a transaction
+ *  (the admin route shape). Opens its own $transaction around the core. */
+export async function processRefundStandalone(input: Omit<ProcessRefundCoreInput, "tx">): Promise<ProcessRefundCoreResult> {
+  return db.$transaction((tx) => processRefundCore({ ...input, tx }));
+}

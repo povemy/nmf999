@@ -3,6 +3,11 @@
 // "Pending releases" tab inside Wallet & Payouts (nav-reorg consolidation);
 // per-order pending seller-net ledger credits (T1 "order_paid") joined to
 // orders, showing exactly when each payment leaves the clearing hold.
+// 2026-12-12 fulfilment-policy build: EVENT-BASED HOLDS (§6.3) — rows flagged
+// `awaitingEvent` (sentinel availableAt) release on the courier's collection
+// confirmation, never on a date; they render "Awaiting shipment confirmation"
+// instead of a release date / hold-days badge, and the summary's next-release
+// tile guards the same sentinel dates.
 import { useState } from "react";
 import {
   EmptyState,
@@ -51,6 +56,18 @@ function fmtMyDateTime(v: string | Date | null | undefined): string {
   } catch {
     return "—";
   }
+}
+
+/** Sentinel-date guard (fulfilment policy §6.3, event-based holds): rows whose
+ *  release waits for the courier's collection confirmation park their
+ *  availableAt at 2999-12-31 (HOLD_SENTINEL_DATE). The API flags them with
+ *  `awaitingEvent`; this guard ALSO sniffs the date itself so a stale payload
+ *  can never render "releases in 359640 days". Defensive bound: year ≥ 2990. */
+function isSentinelDate(v: string | null | undefined): boolean {
+  if (!v) return false;
+  const t = new Date(v).getTime();
+  if (Number.isNaN(t)) return false;
+  return new Date(t).getFullYear() >= 2990;
 }
 
 /** Days-left badge text: "Releases today" / "Releasing in N hours" / "Releases in N days". */
@@ -108,8 +125,10 @@ export default function SellerPendingReleases({ onNavigate }: { onNavigate: (n: 
 
   const { summary, releases } = data;
   const hasMore = releases.length < summary.count;
-  // Typical hold window for the explainer copy — derived from the first row.
-  const typicalHoldDays = releases[0]?.holdDays ?? null;
+  // Typical hold window for the explainer copy — derived from the first
+  // NON-sentinel row (event-based holds report holdDays 0; they must never
+  // paint "held for the grace period (0 days)").
+  const typicalHoldDays = releases.find((r) => !r.awaitingEvent)?.holdDays ?? null;
 
   const loadMore = async () => {
     if (loadingMore) return;
@@ -148,7 +167,11 @@ export default function SellerPendingReleases({ onNavigate }: { onNavigate: (n: 
               </div>
               <div className="rounded-xl border p-3">
                 <p className="text-xs text-muted-foreground">Next release</p>
-                <p className="mt-1 text-sm font-semibold">{fmtMyDateTime(summary.nextReleaseAt)}</p>
+                {/* Event-based holds park the next-release date at the sentinel —
+                    show the waiting phrase instead of a far-future date. */}
+                <p className="mt-1 text-sm font-semibold">
+                  {isSentinelDate(summary.nextReleaseAt) ? "Awaiting shipment confirmation" : fmtMyDateTime(summary.nextReleaseAt)}
+                </p>
               </div>
             </div>
             <p className="rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
@@ -177,15 +200,25 @@ export default function SellerPendingReleases({ onNavigate }: { onNavigate: (n: 
                 className="max-h-[480px] space-y-2 overflow-y-auto pr-1 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border [&::-webkit-scrollbar-track]:bg-transparent"
               >
                 {releases.map((row) => {
-                  const badge = releaseLabel(row.availableAt);
-                  const pct = holdProgressPct(row);
-                  const close = pct >= 90 || new Date(row.availableAt).getTime() - Date.now() < 24 * 3600000;
+                  // Event-based hold (courier collection, §6.3): no release date,
+                  // no hold-days badge, no progress bar — just the waiting phrase
+                  // in a subtle info tone (slate, matching the "dismissed"
+                  // vocabulary used elsewhere in the seller shell).
+                  const awaiting = row.awaitingEvent || isSentinelDate(row.availableAt);
+                  const badge = awaiting
+                    ? {
+                        text: "Awaiting shipment confirmation",
+                        className: "border-slate-200 bg-slate-100 text-slate-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400",
+                      }
+                    : releaseLabel(row.availableAt);
+                  const pct = awaiting ? 0 : holdProgressPct(row);
+                  const close = !awaiting && (pct >= 90 || new Date(row.availableAt).getTime() - Date.now() < 24 * 3600000);
                   return (
                     <button
                       key={`${row.orderId}-${row.availableAt}`}
                       type="button"
                       onClick={() => onNavigate({ view: "orders", orderId: row.orderId })}
-                      aria-label={`Order ${row.orderNumber}, ${formatMinor(row.amountMinor)}, ${badge.text} — open order`}
+                      aria-label={`Order ${row.orderNumber}, ${formatMinor(row.amountMinor)}, ${awaiting ? "awaiting shipment confirmation" : badge.text} — open order`}
                       className="block w-full rounded-xl border p-3 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                     >
                       <span className="flex flex-wrap items-center gap-2">
@@ -197,17 +230,19 @@ export default function SellerPendingReleases({ onNavigate }: { onNavigate: (n: 
                       </span>
                       <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                         <span>Paid {fmtDate(row.paidAt)}</span>
-                        <span>Releases {fmtMyDateTime(row.availableAt)}</span>
+                        {awaiting ? null : <span>Releases {fmtMyDateTime(row.availableAt)}</span>}
                         <span className={cn("ml-auto rounded-full border px-2 py-0.5 text-[11px] font-semibold", badge.className)}>
                           {badge.text}
                         </span>
                       </span>
-                      <span className="mt-2 block h-1.5 w-full overflow-hidden rounded-full bg-muted" aria-hidden>
-                        <span
-                          className={cn("block h-full rounded-full transition-[width]", close ? "bg-emerald-500" : "bg-amber-500")}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </span>
+                      {awaiting ? null : (
+                        <span className="mt-2 block h-1.5 w-full overflow-hidden rounded-full bg-muted" aria-hidden>
+                          <span
+                            className={cn("block h-full rounded-full transition-[width]", close ? "bg-emerald-500" : "bg-amber-500")}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </span>
+                      )}
                     </button>
                   );
                 })}

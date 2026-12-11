@@ -65,6 +65,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -157,8 +158,24 @@ type Tier = "SILVER" | "GOLD" | "PLATINUM";
 // persisted per shopper — so the banner paints instantly instead of
 // skeleton-while-fetching. Type aliases stay local for the file's JSX.
 
-/** Purchase-hub order summary — the contract's GET /api/me/orders row. */
+/** Purchase-hub order summary — the contract's GET /api/me/orders row. The
+ *  2026-12-12 fulfilment-policy surface rides the contract type already:
+ *  fulfilledAt / collectedAt / cancelEligibleAt / acknowledgementDueAt /
+ *  openRequest — the buyer Cancel affordances below derive purely from these
+ *  server-supplied clocks (comparisons only, never client date math). */
 type OrderRowT = MeOrderSummary;
+
+/** POST /api/me/orders/{n}/cancel — the server-decided cancellation outcome
+ *  (returns spec §5.1: C1 instant cancel + C3 refund chain, C4b admin review,
+ *  C4a seller review). Local until the contract grows a typed row for it. */
+type CancelOrderData = {
+  outcome: "cancelled" | "admin_review" | "seller_review";
+  orderNumber: string;
+  status: string;
+  refund?: { id: string; status: string; amountMinor: number; degraded: boolean; degradedReason: string | null } | null;
+  request?: { id: string; type: string; status: string };
+  autoRefundBlocked?: string;
+};
 
 /** Shipment state-machine labels (Shipment.status) for courier chips. */
 const SHIPMENT_STATUS_LABEL: Record<string, string> = {
@@ -1769,6 +1786,42 @@ function PurchasesView({ ctx, onBack, initialTab, onGoReviews }: { ctx: ShopperC
     }
   };
 
+  // Buyer-initiated cancellation (returns spec §5.1). The SERVER decides the
+  // path — C1 instant cancel (+ C3 refund chain), C4b missed-fulfilment admin
+  // review, C4a seller review — the UI only relays the outcome envelope and
+  // refreshes the list, mirroring the receive/buy-again pattern above.
+  const cancelOrder = async (orderNumber: string): Promise<boolean> => {
+    setBusyOrder(orderNumber);
+    try {
+      const res = await postJson<CancelOrderData>(`/api/me/orders/${orderNumber}/cancel`, {});
+      if (res.outcome === "cancelled") {
+        toast.success("Order cancelled", {
+          description:
+            res.refund?.status === "processed"
+              ? "Your refund has been processed."
+              : "Your refund has been filed and is awaiting admin processing.",
+        });
+      } else if (res.outcome === "admin_review") {
+        toast.success("Cancellation sent to NOMOFEE", {
+          description: "We'll verify the courier status and process your refund.",
+        });
+      } else {
+        toast.success("Cancellation request sent to the seller", {
+          description: "They respond within 48 hours.",
+        });
+      }
+      await load(tab, 1, true);
+      return true;
+    } catch (e) {
+      // 409 RETURN_EXISTS / INVALID_STATUS / WINDOW_CLOSED etc. — the API
+      // envelope's message is already buyer-readable.
+      toast.error(e instanceof Error ? e.message : "Could not cancel the order");
+      return false;
+    } finally {
+      setBusyOrder(null);
+    }
+  };
+
   const shown = orders ?? [];
 
   return (
@@ -1821,6 +1874,7 @@ function PurchasesView({ ctx, onBack, initialTab, onGoReviews }: { ctx: ShopperC
               onOpen={() => ctx.nav({ name: "order-status", orderNumber: o.orderNumber })}
               onReceive={() => void receive(o.orderNumber)}
               onReorder={() => void buyAgain(o.orderNumber)}
+              onCancel={() => cancelOrder(o.orderNumber)}
               onReview={onGoReviews}
             />
           ))}
@@ -1849,6 +1903,7 @@ function PurchasesOrderCard({
   onOpen,
   onReceive,
   onReorder,
+  onCancel,
   onReview,
 }: {
   o: OrderRowT;
@@ -1856,9 +1911,14 @@ function PurchasesOrderCard({
   onOpen: () => void;
   onReceive: () => void;
   onReorder: () => void;
+  /** Buyer-initiated cancellation — the parent owns the POST + refresh
+   *  (mirrors onReceive); resolves true when the order was cancelled or a
+   *  cancellation request was opened, so the card can close its dialog. */
+  onCancel: () => Promise<boolean>;
   /** Navigates to My Reviews — the server certifies which items are reviewable. */
   onReview: () => void;
 }) {
+  const [cancelAsk, setCancelAsk] = useState(false);
   const canReceive = o.status === "shipped" || o.status === "delivered";
   // Review affordance on receipt-confirmed purchases (the Reviews view itself
   // is server-gated per product — this is only the entry point). ORDER-FLOW
@@ -1870,6 +1930,35 @@ function PurchasesOrderCard({
     o.status === "received" && o.receivedAt
       ? Math.max(0, Math.ceil((new Date(o.receivedAt).getTime() + 30 * 86_400_000 - Date.now()) / 86_400_000))
       : null;
+  // ---- buyer cancellation rules (returns spec §5.1, C1/C4b) — every input
+  // is a server-supplied field; the only client math is comparing those
+  // timestamps to now. An open after-sales request of ANY type hides the
+  // Cancel affordance entirely (shared duplicate guard).
+  // C1 — instant self-cancel: paid + not packed (no fulfilment artefact).
+  const canInstantCancel =
+    o.status === "paid" && !o.fulfilledAt && !o.trackingNumber && !o.shipmentStatus && !o.openRequest;
+  // C4b — delayed-order cancel: past cancelEligibleAt, courier hasn't
+  // collected. The C1 affordance wins when both apply (server path order).
+  const canDelayedCancel =
+    !canInstantCancel &&
+    !!o.cancelEligibleAt &&
+    new Date(o.cancelEligibleAt).getTime() <= Date.now() &&
+    !o.collectedAt &&
+    ["paid", "processing", "shipped"].includes(o.status) &&
+    !o.openRequest;
+  const cancelMode: "instant" | "delayed" | null = canInstantCancel ? "instant" : canDelayedCancel ? "delayed" : null;
+  // Seller-stalled nudge — acknowledgement overdue and still unpacked.
+  const sellerStalled =
+    o.status === "paid" &&
+    !o.fulfilledAt &&
+    !!o.acknowledgementDueAt &&
+    new Date(o.acknowledgementDueAt).getTime() < Date.now() &&
+    !o.openRequest;
+  const confirmCancel = async () => {
+    if (busy || !cancelMode) return;
+    const ok = await onCancel();
+    if (ok) setCancelAsk(false);
+  };
   const shipLabel = shipmentStatusLabel(o.shipmentStatus);
   const shipTone =
     o.shipmentStatus === "DELIVERED"
@@ -1892,6 +1981,15 @@ function PurchasesOrderCard({
           <span className="min-w-0 flex-1 truncate text-sm font-bold">{o.store.name}</span>
           <StatusBadge status={o.status} />
         </div>
+
+        {sellerStalled ? (
+          <div className="pt-2">
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+              <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+              This seller hasn&apos;t started your order — you can cancel for a full refund
+            </span>
+          </div>
+        ) : null}
 
         {o.trackingNumber ? (
           <div className="flex flex-wrap items-center gap-1.5 pt-2">
@@ -1966,6 +2064,21 @@ function PurchasesOrderCard({
 
       {/* actions row — outside the clickable summary so buttons never nest */}
       <div className="flex items-center justify-end gap-2 border-t border-slate-100 bg-slate-50 px-4 py-3">
+        {cancelMode ? (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={busy}
+            onClick={() => setCancelAsk(true)}
+            className={cn(
+              "min-h-[36px] gap-1.5",
+              cancelMode === "delayed" && "border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+            )}
+            aria-label={`Cancel order ${o.orderNumber}`}
+          >
+            <CircleX className="h-3.5 w-3.5" aria-hidden="true" /> Cancel order
+          </Button>
+        ) : null}
         <Button
           variant="outline"
           size="sm"
@@ -2000,6 +2113,43 @@ function PurchasesOrderCard({
           </Button>
         ) : null}
       </div>
+
+      {/* cancel confirmation — copy differs by the derived cancel path */}
+      <Dialog open={cancelAsk} onOpenChange={(v) => { if (!busy) setCancelAsk(v); }}>
+        <DialogContent className="max-w-md rounded-3xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 font-bold">
+              <CircleX className="h-4 w-4 text-rose-600" aria-hidden="true" />
+              {cancelMode === "delayed" ? "Order delayed?" : "Cancel this order?"}
+            </DialogTitle>
+            <DialogDescription>
+              {cancelMode === "delayed" ? (
+                <>
+                  Order delayed — cancel for a refund.
+                  <span className="block pt-1">
+                    We&apos;ll verify the courier&apos;s collection status before processing your refund — no automatic refund happens.
+                  </span>
+                </>
+              ) : (
+                "Cancel order — free instant refund (only before the seller starts packing)."
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:justify-start">
+            <Button variant="outline" disabled={busy} onClick={() => setCancelAsk(false)} className="min-h-[44px] flex-1">
+              Keep order
+            </Button>
+            <Button
+              disabled={busy}
+              onClick={() => void confirmCancel()}
+              className="min-h-[44px] flex-1 bg-rose-600 font-bold text-white hover:bg-rose-700"
+            >
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
+              Cancel order
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </li>
   );
 }

@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| **Status** | Decisions Q1–Q5 recorded 2026-12-12 (§9 decision log) + transit-risk allocation on record; §7.1 amendments applied to the existing policy spec; implementation NOT started |
+| **Status** | **IMPLEMENTED 2026-12-12** — Phases 1–4 built and E2E-verified: the Order clocks + working-day calendar, the CAS-guarded seller transitions with the edge-H freeze, the §1 commitment dialog (exact owner copy, Q4), the C4b admin path (queue + courier-verification panel + resolve), the `fulfilment-watch` sweep + waiver console + alert-only watchdog, and the full Q1 money model (sentinel T1 holds, collection-confirmed release, release-into-refund) with `CommissionSetting.holdReleaseRule = "courier_collection"` LIVE in the sandbox. Phase 5 (real-PSP adapters) remains future/adapter-gated as specified. See `worklog.md` 2026-12-12 for the verification evidence |
 | **Analysed** | 2026-12-12 |
 | **Source prompt** | `upload/NOMOFEE-Cancel-Penalty.txt` (owner-supplied, §1–§9 reproduced in substance throughout this doc) |
 | **Amends** | `docs/policy/returns-refunds-cancellations-policy.md` (the "existing policy spec") — the §7.1 edits were applied to that file on 2026-12-12, after the owner's Q1–Q5 answers |
-| **Rule of engagement** | Policy review and architecture discussion only. No code, schema, settings or UI has been modified. |
+| **Rule of engagement** | Policy review and architecture discussion only. No code, schema, settings or UI has been modified. *(Superseded 2026-12-12: the build session implemented this spec — this line is preserved for the record of the review phase.)* |
 
 ---
 

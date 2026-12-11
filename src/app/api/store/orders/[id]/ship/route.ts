@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { handle, ok, ApiError, transitionOrder, dispatchStoreWebhooks, notify, logActivity } from "@/lib/api";
 import { requireActiveSellerStore } from "@/lib/auth";
+import { assertNoCancellationFreeze, casTransition, stampFulfilmentDueAt } from "@/lib/fulfilment-guards";
 import {
   assertShippable,
   bookShipment,
@@ -28,6 +29,8 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
     include: { items: { select: { qty: true } } },
   });
   if (!order) throw new ApiError(404, "NOT_FOUND", "Order not found");
+  // Edge H freeze — an admin-review cancellation request freezes the order.
+  await assertNoCancellationFreeze(order.id);
   assertShippable(order);
 
   const destState = parseJson<{ state?: string }>(order.shippingAddressJson, {}).state ?? "";
@@ -62,13 +65,22 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
       quote
     );
 
-    await transitionOrder({
+    // CAS-guarded paid|processing → shipped (race-safe against the buyer's
+    // C1 self-cancel claim); stamps the commitment clock (skip-Processing
+    // orders get their WD+N clock from shippedAt — min() anchor).
+    const now = new Date();
+    const newStatus = await casTransition({
       orderId: order.id,
+      fromStatuses: ["paid", "processing"],
       toStatus: "shipped",
       actor: "seller",
       note: `Booked ${quote.courierName} (platform) · AWB ${shipment.awbNumber}`,
-      timestamps: { shippedAt: new Date() },
+      timestamps: { shippedAt: now },
     });
+    if (newStatus == null) {
+      throw new ApiError(409, "INVALID_STATUS", "The order moved before the booking landed — refresh your order list");
+    }
+    await stampFulfilmentDueAt(order.id);
     const fresh = await db.order.update({
       where: { id: order.id },
       data: { trackingProvider: "mock", trackingNumber: shipment.awbNumber },
@@ -134,13 +146,22 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
     throw new ApiError(400, "VALIDATION", "mode must be 'platform' or 'manual'");
   }
 
-  await transitionOrder({
+  // CAS-guarded paid|processing → shipped + commitment clock stamping
+  // (manual-mode orders can never fabricate collection — their holds use the
+  // fallback release anchors; owner decision Q5b).
+  const manualNow = new Date();
+  const manualStatus = await casTransition({
     orderId: order.id,
+    fromStatuses: ["paid", "processing"],
     toStatus: "shipped",
     actor: "seller",
     note: `Shipped via ${provider}: ${trackingNumber}`,
-    timestamps: { shippedAt: new Date() },
+    timestamps: { shippedAt: manualNow },
   });
+  if (manualStatus == null) {
+    throw new ApiError(409, "INVALID_STATUS", "The order moved before it could be marked shipped — refresh your order list");
+  }
+  await stampFulfilmentDueAt(order.id);
 
   const fresh = await db.order.update({
     where: { id: order.id },

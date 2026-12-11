@@ -22,13 +22,29 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   });
   if (!order) throw new ApiError(404, "NOT_FOUND", "Order not found");
 
+  // RETURNS POLICY LINK (2026-12-12, audit F6): when the seller files a
+  // refund for an order with an APPROVED return request, the refund row links
+  // to it (processing auto-resolves the request), and the §5.6 fee settlement
+  // widens the amount ceiling: refund_topup (seller-borne) = item refund +
+  // receipted return-shipping fee — the fee was already capped at approval.
+  const linkedReturn = body.returnRequestId
+    ? await db.returnRequest.findFirst({
+        where: { id: String(body.returnRequestId).trim(), orderId: order.id, storeId: store.id, status: "approved" },
+        select: { id: true, feeBearer: true, returnFeeMinor: true, feeSettlement: true },
+      })
+    : null;
+  if (body.returnRequestId && !linkedReturn) {
+    throw new ApiError(404, "NOT_FOUND", "No approved return request with that id for this order");
+  }
+
   const refundableStatuses = ["paid", "processing", "shipped", "delivered", "received", "completed"];
   if (!refundableStatuses.includes(order.status)) {
     throw new ApiError(409, "INVALID_STATUS", `Cannot request refund for order in status '${order.status}'`);
   }
 
   const alreadyRequested = order.refunds.filter((r) => r.status !== "rejected").reduce((s, r) => s + r.amountMinor, 0);
-  if (amountMinor > order.totalMinor - alreadyRequested) {
+  const feeAllowance = linkedReturn?.feeSettlement === "refund_topup" ? Math.max(0, linkedReturn.returnFeeMinor ?? 0) : 0;
+  if (amountMinor > order.totalMinor + feeAllowance - alreadyRequested) {
     throw new ApiError(409, "INVALID_AMOUNT", "Refund amount exceeds refundable balance");
   }
 
@@ -40,6 +56,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
       status: "requested",
       requestedBy: "seller",
       restock: body.restock === undefined ? true : !!body.restock,
+      ...(linkedReturn ? { returnRequestId: linkedReturn.id } : {}),
     },
   });
 
@@ -56,7 +73,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
     action: "refund.requested",
     entityType: "refund",
     entityId: refund.id,
-    meta: { orderNumber: order.orderNumber, amountMinor },
+    meta: { orderNumber: order.orderNumber, amountMinor, returnRequestId: linkedReturn?.id ?? null },
   });
 
   const payload: RefundRequestData = {

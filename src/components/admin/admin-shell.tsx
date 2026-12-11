@@ -5,12 +5,14 @@ import { useCallback, useEffect, useMemo, useState, type ComponentType } from "r
 import { toast } from "sonner";
 import {
   Activity,
+  Ban,
   Banknote,
   BarChart3,
   Bell,
   BookOpen,
   ChevronDown,
   CreditCard,
+  Gauge,
   HeartPulse,
   Landmark,
   LayoutDashboard,
@@ -72,6 +74,8 @@ import { ReviewsModerationView } from "./reviews";
 import { CategoriesView } from "./categories";
 import { OrdersView, RefundsView, DisputesView } from "./orders";
 import { ReturnsView, FraudReportsView, ProductReportsView } from "./after-sales";
+import { CancellationsView } from "./cancellations";
+import { SellerPerformanceView } from "./seller-performance";
 import { PlatformFeesView } from "./platform-fees";
 import { PaymentGatewayView } from "./payment-gateway";
 import { OrderDetailView } from "./order-detail";
@@ -128,9 +132,15 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { view: "orders", label: "All Orders", icon: ShoppingCart },
       { view: "returns", label: "Returns & Exchanges", icon: RotateCcw },
+      // Missed-fulfilment admin cancellation queue (C4b) — same after-sales
+      // surface as Returns: buyer cancel requests the admin resolves with
+      // courier collection evidence, money only on explicit confirmation.
+      { view: "cancellations", label: "Cancellations", icon: Ban },
       { view: "refunds", label: "Refunds", icon: RotateCcw },
       { view: "disputes", label: "Disputes", icon: Scale },
       { view: "fraud-reports", label: "Fraud Reports", icon: ShieldAlert },
+      // Fulfilment-commitment violation ladder (alert-only console).
+      { view: "seller-performance", label: "Seller Performance", icon: Gauge },
     ],
   },
   {
@@ -218,10 +228,12 @@ const VIEW_MAP: Record<string, ComponentType<{ nav: AdminNav }>> = {
   categories: CategoriesView,
   orders: OrdersView,
   returns: ReturnsView,
+  cancellations: CancellationsView,
   refunds: RefundsView,
   disputes: DisputesView,
   "fraud-reports": FraudReportsView,
   "product-reports": ProductReportsView,
+  "seller-performance": SellerPerformanceView,
   "platform-fees": PlatformFeesView,
   "payment-gateway": PaymentGatewayView,
   "affiliate-overview": AffiliateOverviewView,

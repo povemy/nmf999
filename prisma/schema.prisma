@@ -413,6 +413,9 @@ model Store {
   cartSettings     CartSettings?
   cardStyle        ProductCardStyle?
   categories       StoreCategory[]
+  // Fulfilment-performance events recorded against this store's orders
+  // (fulfilment-watch sweep + admin-adjudicated false-shipment claims).
+  performanceEvents SellerPerformanceEvent[]
 }
 
 // STOREFRONT CATEGORIES (seller store settings work order) — seller-defined
@@ -504,6 +507,14 @@ model Product {
   ratingCount               Int                 @default(0)
   isFeatured                Boolean             @default(false)
   publishedAt               DateTime?
+  // ---- RETURNS POLICY FLAGS (2026-12-12 build, returns spec §5.2) -----------
+  /// Double gate #1 for change-of-mind returns (with platform setting
+  /// returns.allow_change_of_mind — BOTH must be true). Default false = the
+  /// strict policy default.
+  allowChangeOfMind         Boolean             @default(false)
+  /// When true, return evidence must include the batch_serial kind (pharmacy /
+  /// electronics class goods). Default false.
+  requiresSerialEvidence    Boolean             @default(false)
   sourcePlatform            String?
   sourceShopId              String?
   sourceProductId           String?
@@ -767,6 +778,33 @@ model Order {
   receivedAt          DateTime?
   completedAt         DateTime?
   cancelledAt         DateTime?
+  // ---- FULFILMENT COMMITMENT & MISSED-FULFILMENT PROTECTION CLOCKS (2026-12-12
+  // policy build, docs/policy/fulfilment-sla-and-payment-release-policy.md §4.1).
+  // All four are IMMUTABLE-ONCE-WRITTEN (write-once at their anchor event; a
+  // later write must only ever set them when NULL — no seller action can reset
+  // or fabricate them):
+  //   cancelEligibleAt   — WD+1(paidAt) + 48h grace. Buyer-protection clock for
+  //                        the admin cancellation path (C4b). Anchored to
+  //                        PAYMENT, immune to every seller action (the owner's
+  //                        countdown-safeguard rule).
+  //   acknowledgementDueAt — WD+1(paidAt). Soft clock for never-acknowledged
+  //                        orders (order_not_acknowledged violations + nudges).
+  //   fulfilmentDueAt   — WD+1(min(fulfilledAt, shippedAt)). The seller's PUBLIC
+  //                        1-working-day commitment (the §1 dialog's deadline).
+  //                        min() closes the skip-Processing loophole (a seller
+  //                        shipping straight from `paid` still starts the clock).
+  //   collectedAt       — courier collection evidence. EXACTLY TWO WRITERS by
+  //                        code path + ShipmentEvent.source: (a) the HMAC-verified
+  //                        courier webhook on PICKED_UP, (b) the sandbox mock
+  //                        courier sync. fastForwardDelivery backfills and ALL
+  //                        seller-attested states are excluded forever.
+  //   payoutReleasedAt  — money release marker (collection-release.ts writes it
+  //                        with the release reason in the history note).
+  cancelEligibleAt     DateTime?
+  acknowledgementDueAt DateTime?
+  fulfilmentDueAt      DateTime?
+  collectedAt          DateTime?
+  payoutReleasedAt     DateTime?
   trackingNumber      String?
   trackingProvider    String?
   riskFlagsJson       String               @default("[]")
@@ -841,6 +879,12 @@ model Order {
   //              rating window after receipt confirmation).
   @@index([status, deliveredAt])
   @@index([status, receivedAt])
+  // Fulfilment-watch sweep (cron, ~5 min cadence): stage 1 — never-acknowledged
+  // paid orders (WHERE status = 'paid' AND fulfilledAt IS NULL AND
+  // acknowledgementDueAt < now); stage 2 — committed-but-uncollected orders
+  // (WHERE status IN ('paid','processing','shipped') AND collectedAt IS NULL).
+  @@index([status, collectedAt])
+  @@index([status, fulfilledAt])
   reviews      Review[]
 }
 
@@ -878,6 +922,12 @@ model ShipmentEvent {
   location      String?
   occurredAt    DateTime @default(now())
   proofImageUrl String? // proof-of-delivery photo (courier upload on DELIVERED)
+  // EVENT PROVENANCE (fulfilment policy §4.0): distinguishes genuine courier
+  // signals from synthetic backfills. "courier_webhook" = HMAC-verified push;
+  // "mock_sync" = sandbox mock courier advance; "backfill" =
+  // fastForwardDelivery synthetic milestone (NEVER counts as collection
+  // evidence); "system" = legacy/default rows.
+  source        String   @default("system")
   shipment      Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
 
   @@index([shipmentId, occurredAt])
@@ -1143,6 +1193,13 @@ model Refund {
   // OrderItem.affiliatePoolMinor snapshots, clamped to remaining reversible).
   affiliateReversalMinor  Int       @default(0)
   processedAt             DateTime?
+  // ---- RETURNS POLICY LINK (audit F6, 2026-12-12) ---------------------------
+  /// The ReturnRequest this refund belongs to (null = direct seller/admin
+  /// refunds with no return context). Set when the seller files a refund on an
+  /// approved return (or the C4b/C3 system chains file one). Processing the
+  /// refund AUTO-RESOLVES the linked request (status → resolved, refund ref in
+  /// resolutionNote) — the coupling the audit demanded instead of a manual hop.
+  returnRequestId         String?
   createdAt               DateTime  @default(now())
   updatedAt               DateTime  @updatedAt
   order                   Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
@@ -1250,10 +1307,40 @@ model ReturnRequest {
   type            String   @default("return")
   reason          String
   /// requested | info_requested | approved | rejected | cancelled | escalated | resolved
+  /// + 2026-12-12 policy build: awaiting_return | inspecting | admin_review
+  ///   (awaiting_return/inspecting — the evidence/inspection state machine;
+  ///    admin_review — the C4b missed-fulfilment admin path, admin-only resolution)
   status          String   @default("requested")
   resolutionNote  String?
   /// JSON array of evidence descriptors (text notes; file ingestion out of scope)
   evidenceJson    String   @default("[]")
+  // ---- STRICT INSPECTION-GATED POLICY (2026-12-12 build, returns spec §5) ----
+  /// Six-code fault taxonomy (returns-policy.ts): defective | wrong_item |
+  /// missing_item | transit_damaged | wrong_variant_ordered | change_of_mind.
+  /// NULL = legacy free-text-only rows created before the taxonomy shipped.
+  reasonCode        String?
+  /// buyer | seller — derived from the reason code at creation, stored for
+  /// finance queries (fee bearer default).
+  faultParty        String?
+  /// Inspection state machine (§5.5): set on inspection pass/fail.
+  inspectedAt       DateTime?
+  inspectionNote    String?
+  /// Fee bearing (§5.6): seller | buyer. Defaults from the reason code's fault
+  /// party at creation; the seller may volunteer to bear MORE (buyer→seller)
+  /// but NEVER less on seller-fault codes. Amounts capped by returns.max_fee_minor.
+  feeBearer         String?
+  returnFeeMinor    Int?
+  redeliveryFeeMinor Int?
+  /// refund_topup (seller-borne return fee rides T5) | refund_deduction
+  /// (buyer-borne return fee nets off T5) | off_platform_recorded (exchange
+  /// legs, Phase 1 record-only).
+  feeSettlement     String?
+  feeSettledAt      DateTime?
+  /// Exchange mechanics (§5.5, audit F2/F3/F4): the buyer's chosen replacement
+  /// variant at request creation (same product, same price, active; single-line
+  /// orders only). Stock: soft check at seller approval, hard re-check at dispatch.
+  replacementVariantId    String?
+  replacementDispatchedAt DateTime?
   /// Configurable first-response SLA deadline for the seller.
   responseDueAt   DateTime?
   respondedAt     DateTime?
@@ -1281,6 +1368,42 @@ model ReturnMessage {
   returnRequest    ReturnRequest @relation(fields: [returnRequestId], references: [id], onDelete: Cascade)
 
   @@index([returnRequestId])
+}
+
+/// SELLER FULFILMENT PERFORMANCE (2026-12-12 policy build, fulfilment spec §4.4).
+/// Recorded by the `fulfilment-watch` sweep ONLY (plus admin-adjudicated
+/// false_shipment_claim). Never transitions orders, never touches requests,
+/// never moves money — the frozen invariants stand. All auto-recorded types are
+/// idempotent via @@unique([orderId, type]); the evidence waiver (the prompt's
+/// "genuine courier problems" clause) waives rows with a required reason and
+/// waived rows never count toward the penalty ladder.
+model SellerPerformanceEvent {
+  id            String    @id @default(cuid())
+  sellerId       String
+  storeId        String
+  /// order_not_acknowledged | late_collection | missed_fulfilment_protection |
+  /// false_shipment_claim (admin-adjudicated only — never auto)
+  type           String
+  orderId        String?
+  orderNumber    String?
+  /// late_collection only: minutes past the ladder clock when collection
+  /// finally happened (NULL while still uncollected).
+  delayMinutes   Int?
+  /// Free-form operator/automation context (courier outage markers, admin
+  /// adjudication notes for false_shipment_claim).
+  evidenceJson   String    @default("{}")
+  /// Evidence waiver (admin, reason required ≥ 4 chars): waived events never
+  /// count toward the ladder. A courier-integration outage auto-waives
+  /// collection violations inside the outage window + 24h (sweep-managed).
+  waivedAt       DateTime?
+  waivedBy       String?
+  waivedReason   String?
+  createdAt      DateTime  @default(now())
+  store          Store     @relation(fields: [storeId], references: [id])
+
+  @@unique([orderId, type])
+  @@index([sellerId, createdAt])
+  @@index([storeId, type, waivedAt])
 }
 
 /// Seller-requested / admin-initiated fraud investigations (Phase 4-D).

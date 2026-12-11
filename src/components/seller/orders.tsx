@@ -28,7 +28,7 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
@@ -38,7 +38,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SellerComplaintsPanel, SellerFraudReportsPanel, SellerReturnsPanel } from "./after-sales";
 import { Textarea } from "@/components/ui/textarea";
 import OrderStatusTracker from "@/components/order-status-tracker";
-import type { FulfillData, RefundRequestData, SellerOrderDetailData, SellerOrderRow, SellerShippingQuoteData } from "@/lib/types/api-contract";
+import type { FulfillData, FulfilmentPolicyData, RefundRequestData, SellerOrderDetailData, SellerOrderRow, SellerShippingQuoteData } from "@/lib/types/api-contract";
 import {
   Activity,
   Archive,
@@ -100,6 +100,12 @@ export default function SellerOrders({ focusOrderId, onNavigate }: { focusOrderI
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
 
+  // FULFILMENT COMMITMENT POLICY (2026-12-12 build, §1 dialog) — fetched once
+  // per orders-view entry; useApi's settled cache dedupes remounts. Only the
+  // deadline VALUE is dynamic (the dialog copy itself is the owner's locked
+  // text); it defaults to the platform default (1) while loading or on error.
+  const policyApi = useApi<FulfilmentPolicyData>("/api/store/fulfilment-policy");
+
   useEffect(() => {
      
     if (focusOrderId) setSelectedId(focusOrderId);
@@ -135,6 +141,7 @@ export default function SellerOrders({ focusOrderId, onNavigate }: { focusOrderI
     return (
       <OrderDetailView
         orderId={selectedId}
+        deadlineWorkingDays={policyApi.data?.deadlineWorkingDays ?? 1}
         onMutated={() => {
           detailDirty.current = true;
         }}
@@ -380,16 +387,18 @@ function StatusTimeline({ history }: { history: OrderDetail["history"] }) {
   );
 }
 
-function OrderDetailView({ orderId, onBack, onMutated }: { orderId: string; onBack: () => void; onMutated: () => void }) {
+function OrderDetailView({ orderId, deadlineWorkingDays, onBack, onMutated }: { orderId: string; deadlineWorkingDays: number; onBack: () => void; onMutated: () => void }) {
   const { data: order, loading, error, refetch } = useApi<OrderDetail>(`/api/store/orders/${orderId}`);
   // ADDENDUM #8 — live hold window for the money-panel note (was "7 days").
   const { terms } = useSellerTerms();
   const [shipOpen, setShipOpen] = useState(false);
   const [deliverOpen, setDeliverOpen] = useState(false);
   const [refundOpen, setRefundOpen] = useState(false);
-  // Seller feedback 2026-12-06 — "Mark fulfilled" stayed clickable while the
-  // POST was in flight (double-click = duplicate status history rows).
-  const [fulfilling, setFulfilling] = useState(false);
+  // FULFILMENT COMMITMENT (2026-12-12 policy build) — "Mark fulfilled" now
+  // opens the §1 confirmation dialog FIRST; only its "Start processing"
+  // button performs the POST (the old direct-call button let a click skip the
+  // commitment disclosure). In-flight guarding lives inside the dialog.
+  const [fulfillOpen, setFulfillOpen] = useState(false);
   const [shipmentTick, setShipmentTick] = useState(0);
 
   // SLOW-009 (browser-audit Task 2-c) — kill the detail-view waterfall: the
@@ -431,14 +440,6 @@ function OrderDetailView({ orderId, onBack, onMutated }: { orderId: string; onBa
   const canShip = order.status === "paid" || order.status === "processing";
   const canDeliver = order.status === "shipped";
   const canRefund = ["paid", "processing", "shipped", "delivered", "received", "completed"].includes(order.status);
-
-  const fulfill = async () => {
-    if (fulfilling) return; // in-flight guard — no duplicate POSTs
-    setFulfilling(true);
-    const ok = await runMutation(() => apiSend<FulfillData>("POST", `/api/store/orders/${order.id}/fulfill`), `Order ${order.orderNumber} marked fulfilled`);
-    setFulfilling(false);
-    if (ok) refreshAll();
-  };
 
   return (
     <div className="space-y-4">
@@ -546,13 +547,12 @@ function OrderDetailView({ orderId, onBack, onMutated }: { orderId: string; onBa
             <div className="flex flex-col gap-2">
               {canFulfill ? (
                 <Button
-                  onClick={fulfill}
-                  disabled={fulfilling || fulfillLocked}
+                  onClick={() => setFulfillOpen(true)}
+                  disabled={fulfillLocked}
                   title={fulfillLocked ? "This order is already fulfilled" : undefined}
                   className="w-full gap-2 min-h-[44px] rounded-none"
                 >
-                  {fulfilling ? <Loader2 className="h-4 w-4 animate-spin" /> : <PackageCheck className="h-4 w-4" />}
-                  {fulfilling ? "Marking fulfilled…" : "Mark fulfilled"}
+                  <PackageCheck className="h-4 w-4" /> Mark fulfilled
                 </Button>
               ) : null}
               {canShip ? (
@@ -644,6 +644,13 @@ function OrderDetailView({ orderId, onBack, onMutated }: { orderId: string; onBa
         />
       </div>
 
+      <FulfilmentConfirmDialog
+        open={fulfillOpen}
+        onOpenChange={setFulfillOpen}
+        order={order}
+        deadlineWorkingDays={deadlineWorkingDays}
+        onDone={refreshAll}
+      />
       <ShipOrderDialog open={shipOpen} onOpenChange={setShipOpen} order={order} onDone={refreshAll} />
       <DeliverDialog open={deliverOpen} onOpenChange={setDeliverOpen} order={order} onDone={refreshAll} />
       <RefundDialog open={refundOpen} onOpenChange={setRefundOpen} order={order} onDone={refreshAll} />
@@ -665,6 +672,84 @@ function MoneyRow({ label, value, tone, strong }: { label: string; value: number
         {value < 0 ? `−${formatMinor(-value)}` : formatMinor(value)}
       </span>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------- fulfilment commitment dialog
+
+/** §1 FULFILMENT COMMITMENT (2026-12-12 policy build) — the owner's LOCKED
+ *  copy: do not reword, add or omit anything. ONLY the deadline VALUE is
+ *  dynamic (GET /api/store/fulfilment-policy → deadlineWorkingDays). No
+ *  sentence about the buyer's instant-cancel is included (owner decision).
+ *  "Mark fulfilled" opens this dialog first; only "Start processing"
+ *  performs the existing POST /api/store/orders/[id]/fulfill. 409s (the
+ *  CANCELLATION_UNDER_REVIEW freeze while an admin-review cancellation is
+ *  open, ORDER_CANCELLED, INVALID_STATUS) surface the API message verbatim
+ *  via runMutation's error toast. */
+function FulfilmentConfirmDialog({
+  open,
+  onOpenChange,
+  order,
+  deadlineWorkingDays,
+  onDone,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  order: OrderDetail;
+  /** WD+N deadline from the fulfilment policy; 1 (platform default) while the
+   *  policy GET is loading or failed — never blocks the seller. */
+  deadlineWorkingDays: number;
+  onDone: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+
+  const confirm = async () => {
+    if (busy) return; // in-flight guard — no duplicate POSTs
+    setBusy(true);
+    const ok = await runMutation(
+      () => apiSend<FulfillData>("POST", `/api/store/orders/${order.id}/fulfill`),
+      `Order ${order.orderNumber} marked fulfilled`,
+    );
+    setBusy(false);
+    if (ok) {
+      onOpenChange(false);
+      onDone();
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => (busy ? undefined : onOpenChange(o))}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Start Processing Order?</DialogTitle>
+          <DialogDescription>You are about to begin preparing this order.</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <p className="text-sm font-medium">By proceeding, you acknowledge:</p>
+            <ul className="list-disc space-y-1.5 pl-5 text-sm text-muted-foreground">
+              <li>You are committing to prepare and ship this order within the required fulfilment deadline.</li>
+              <li>Late shipment may negatively affect your Store Performance Score.</li>
+              <li>Repeated violations may result in seller penalties or temporary selling restrictions.</li>
+            </ul>
+          </div>
+          <div className="rounded-xl border bg-muted/40 p-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">FULFILMENT DEADLINE:</p>
+            <p className="mt-0.5 text-lg font-semibold tabular-nums">
+              {deadlineWorkingDays} Working Day{deadlineWorkingDays === 1 ? "" : "s"}
+            </p>
+          </div>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy} className="min-h-[44px] sm:min-h-0">
+              Cancel
+            </Button>
+            <Button onClick={confirm} disabled={busy} className="min-h-[44px] gap-2 sm:min-h-0">
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Start processing
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 

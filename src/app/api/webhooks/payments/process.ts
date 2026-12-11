@@ -36,6 +36,8 @@ import { hmacSha256Hex } from "@/lib/password";
 import { transitionOrder, dispatchStoreWebhooks, notify, logActivity } from "@/lib/api";
 import { evaluateOrderRisk } from "@/lib/fraud-baseline";
 import { getCommissionSettings } from "@/lib/commission";
+import { loadFulfilmentPolicyConfig, computeCancelEligibleAt, computeAcknowledgementDueAt } from "@/lib/fulfilment-policy";
+import { holdUntilForNewOrder, type HoldReleaseRule } from "@/lib/collection-release";
 import { divHalfUp } from "@/lib/money";
 import { postOrderPaid, postGatewaySettlement, postPayoutConfirmed, postPayoutFailed, refreshWalletCache, AUTO_SETTLE_SETTING_KEY } from "@/lib/ledger";
 import { postAffiliateCommissionsForOrder } from "@/lib/affiliate";
@@ -312,6 +314,7 @@ export async function processPaymentWebhook(input: {
     }
 
     const settings = await getCommissionSettings();
+    const fulfilmentCfg = await loadFulfilmentPolicyConfig();
     const paidAt = new Date();
 
     // SUCCESS PATH — one Serializable transaction around claim + money.
@@ -391,12 +394,29 @@ export async function processPaymentWebhook(input: {
             tx,
           });
 
-          // Ledger T1 — seller wallet credited with net, hold until = paidAt + holdDays.
+          // FULFILMENT POLICY CLOCKS (2026-12-12): stamp the buyer-protection
+          // + acknowledgement clocks at payment (write-once, anchored to
+          // paidAt — immune to every seller action; the owner's countdown
+          // safeguard). CAS on NULL keeps them immutable-once-written.
+          await tx.order.updateMany({
+            where: { id: order.id, cancelEligibleAt: null },
+            data: {
+              cancelEligibleAt: computeCancelEligibleAt(paidAt, fulfilmentCfg),
+              acknowledgementDueAt: computeAcknowledgementDueAt(paidAt, fulfilmentCfg),
+            },
+          });
+
+          // Ledger T1 — seller wallet credited with net, hold until = paidAt +
+          // holdDays (time-based rules) or the EVENT SENTINEL when
+          // holdReleaseRule is courier_collection / days_after_delivered (the
+          // collection-release writer is then the only thing that can mature
+          // the credit — fulfilment policy §6.3).
           const seller = order.store.seller;
           const wallet = seller?.wallet;
           if (seller && wallet) {
             const holdDays = seller.holdDaysOverride ?? settings.payoutHoldDays;
-            const holdUntil = new Date(paidAt.getTime() + holdDays * 86400000);
+            const legacyHoldUntil = new Date(paidAt.getTime() + holdDays * 86400000);
+            const holdUntil = holdUntilForNewOrder(settings.holdReleaseRule as HoldReleaseRule, legacyHoldUntil);
             const commissionMinor = order.items.reduce((s, i) => s + i.commissionMinor, 0);
             const sellerNetMinor = order.items.reduce((s, i) => s + i.sellerNetMinor, 0);
             // AFFILIATE — seller-funded pool (T1 4th line; 0 ⇒ legacy 3-line
@@ -704,6 +724,7 @@ export async function processPaymentWebhook(input: {
   }
 
   const settings = await getCommissionSettings();
+  const fulfilmentCfg = await loadFulfilmentPolicyConfig();
   const paidAt = new Date();
 
   // SUCCESS PATH — same claim-first Serializable pattern as the group path,
@@ -763,6 +784,16 @@ export async function processPaymentWebhook(input: {
 
       await transitionOrder({ orderId: order.id, toStatus: "paid", actor: "system", note: `Payment ${providerRef} succeeded via ${intent.provider}`, timestamps: { paidAt }, tx });
 
+      // FULFILMENT POLICY CLOCKS — same as the group path (write-once at
+      // payment; anchored to paidAt, immune to every seller action).
+      await tx.order.updateMany({
+        where: { id: order.id, cancelEligibleAt: null },
+        data: {
+          cancelEligibleAt: computeCancelEligibleAt(paidAt, fulfilmentCfg),
+          acknowledgementDueAt: computeAcknowledgementDueAt(paidAt, fulfilmentCfg),
+        },
+      });
+
       // Server-side cart clearing — only the PURCHASED variants leave the cart,
       // and only on verified payment success (never on failure/pending, never
       // client-driven). Account carts clear by shopperId; the token is a legacy/
@@ -779,12 +810,15 @@ export async function processPaymentWebhook(input: {
         });
       }
 
-      // Ledger T1 — seller wallet credited with net, hold until = paidAt + holdDays.
+      // Ledger T1 — seller wallet credited with net, hold until = paidAt +
+      // holdDays (time-based rules) or the EVENT SENTINEL for event-based
+      // release rules (see the group-path note — fulfilment policy §6.3).
       const seller = order.store.seller;
       const wallet = seller?.wallet;
       if (seller && wallet) {
         const holdDays = seller.holdDaysOverride ?? settings.payoutHoldDays;
-        const holdUntil = new Date(paidAt.getTime() + holdDays * 86400000);
+        const legacyHoldUntil = new Date(paidAt.getTime() + holdDays * 86400000);
+        const holdUntil = holdUntilForNewOrder(settings.holdReleaseRule as HoldReleaseRule, legacyHoldUntil);
         const commissionMinor = order.items.reduce((s, i) => s + i.commissionMinor, 0);
         const sellerNetMinor = order.items.reduce((s, i) => s + i.sellerNetMinor, 0);
         // AFFILIATE — pool + commission rows (see group-path note).

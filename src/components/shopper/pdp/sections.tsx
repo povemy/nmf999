@@ -272,8 +272,13 @@ export function PdpShippingBlock({ lineTotalMinor }: { lineTotalMinor: number })
 
       <div className="flex items-start gap-2 border-t pt-3 text-xs text-muted-foreground">
         <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
-        {/* F-16 copy rule preserved: state the real guarantee without a time window. */}
-        <span>Buyer protection — returns &amp; refunds supported on this marketplace.</span>
+        {/* Strict returns/cancellations policy copy (2026-12-12 build) — long
+            by design; the flex-wrap container handles the line breaks. */}
+        <span>
+          Buyer protection — free cancellation before the seller starts packing. 7-day returns for damaged, wrong, missing or faulty
+          items (photos required). Wrong size or colour? Exchange within 7 days — you cover replacement shipping. If the seller misses
+          the shipping deadline, you can cancel for a full refund — we verify with the courier first.
+        </span>
       </div>
     </section>
   );

@@ -1623,6 +1623,23 @@ export function CheckoutView({ ctx }: { ctx: ShopperCtx }) {
 
               <Textarea value={draft.note} onChange={(e) => setDraft((d) => ({ ...d, note: e.target.value }))} placeholder="Note to seller (optional)" rows={2} className="min-h-[44px] text-sm" />
 
+              {/* Cancellation & returns policy summary (strict policy build) —
+                  the full policy text lives in the docs; this is the compact
+                  pre-agreement digest shown right above the terms checkbox. */}
+              <div className="rounded-xl border bg-card p-4 shadow-soft">
+                <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-muted-foreground">
+                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" /> Cancellation &amp; returns
+                </p>
+                <ul className="list-disc space-y-1 pl-4 pt-2 text-xs leading-relaxed text-muted-foreground">
+                  <li>Free auto-cancel only before packing/label creation — instant refund.</li>
+                  <li>No change-of-mind returns.</li>
+                  <li>7 days from delivery to request a return for wrong, missing, damaged or faulty items — unboxing/parcel photos required.</li>
+                  <li>Wrong size or colour? Exchange within 7 days of delivery — buyer pays replacement shipping (subject to stock).</li>
+                  <li>If the seller misses the shipping deadline, you can cancel for a full refund — we verify with the courier before processing it.</li>
+                  <li>Refunds are released after the seller inspects the returned item.</li>
+                </ul>
+              </div>
+
               <div className="flex items-start gap-2.5 rounded-xl border bg-card p-4 shadow-soft">
                 <input
                   id="terms"

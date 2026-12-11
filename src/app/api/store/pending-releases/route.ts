@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { ApiError, getPagination, handle, okPaged } from "@/lib/api";
 import { requireActiveSellerStore } from "@/lib/auth";
 import { ACCOUNTS, refreshWalletCache } from "@/lib/ledger";
+import { HOLD_SENTINEL_DATE } from "@/lib/collection-release";
 import type { PendingReleaseRow, PendingReleasesData, PendingReleasesSummary } from "@/lib/types/api-contract";
 
 export const dynamic = "force-dynamic";
@@ -39,6 +40,12 @@ export const GET = handle(async (req: Request) => {
     txn: { txnType: "order_paid", refType: "order" },
   };
 
+  // EVENT-BASED HOLDS (fulfilment policy §6.3): sentinel rows (availableAt =
+  // 2999-12-31) are "Awaiting shipment confirmation" — released by the
+  // courier's collection confirmation, never by a date. They are listed like
+  // any pending row but flagged so the UI renders the label instead of a date.
+  const isSentinel = (d: Date) => d.getTime() >= HOLD_SENTINEL_DATE.getTime();
+
   const [total, sum, next, lines] = await Promise.all([
     db.ledgerLine.count({ where: lineWhere }),
     db.ledgerLine.aggregate({ where: lineWhere, _sum: { amountMinor: true } }),
@@ -69,10 +76,11 @@ export const GET = handle(async (req: Request) => {
   const releases: PendingReleaseRow[] = lines.map((l) => {
     const order = (l.refId ? orderById.get(l.refId) : undefined) ?? null;
     const availableAt = l.availableAt as Date;
+    const awaitingEvent = isSentinel(availableAt);
     // paidAt = the order's payment timestamp when present, else the T1 txn's
     // occurredAt (postOrderPaid writes occurredAt = paidAt, so they agree).
     const paidAt = order?.paidAt ?? l.txn.occurredAt;
-    const holdDays = Math.max(0, Math.ceil((availableAt.getTime() - paidAt.getTime()) / 86400000));
+    const holdDays = awaitingEvent ? 0 : Math.max(0, Math.ceil((availableAt.getTime() - paidAt.getTime()) / 86400000));
     return {
       orderId: l.refId ?? order?.id ?? "",
       orderNumber: order?.orderNumber ?? "—",
@@ -81,6 +89,10 @@ export const GET = handle(async (req: Request) => {
       paidAt: paidAt.toISOString(),
       availableAt: availableAt.toISOString(),
       holdDays,
+      // "courier_collection" (release on the courier's collection signal) or
+      // "days_after_delivered" (release after delivery + grace) — the UI
+      // renders "Awaiting shipment confirmation" instead of a date.
+      awaitingEvent,
     };
   });
 

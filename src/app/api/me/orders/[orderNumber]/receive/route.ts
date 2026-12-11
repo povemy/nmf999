@@ -3,6 +3,7 @@ import { handle, ok, ApiError } from "@/lib/api";
 import { requireShopper } from "@/lib/auth";
 import { fastForwardDelivery, mockPodUrl } from "@/lib/shipping";
 import { approveAffiliateCommissionsForOrder } from "@/lib/affiliate";
+import { releaseOnDeliveryAnchor } from "@/lib/collection-release";
 import type { ReceiveOrderData } from "@/lib/types/api-contract";
 
 export const dynamic = "force-dynamic";
@@ -113,6 +114,15 @@ export const POST = handle(async (_req: Request, ctx: { params: Promise<{ orderN
         note: "Confirmed receipt by buyer — rate within 30 days",
       },
     });
+    // PAYOUT-HOLD RELEASE BACKSTOP (fulfilment policy §5.3): the buyer's
+    // receipt tap is a guaranteed lifecycle anchor — no hold outlives it.
+    // No-op for time-based/already-released holds; settlement maturity
+    // semantics for time-based rules are untouched.
+    const withTs = await db.order.findUnique({
+      where: { id: order.id },
+      select: { deliveredAt: true, receivedAt: true },
+    });
+    await releaseOnDeliveryAnchor({ orderId: order.id, deliveredAt: withTs?.deliveredAt ?? null, receivedAt: withTs?.receivedAt ?? null });
   }
 
   const received = await db.order.findUnique({

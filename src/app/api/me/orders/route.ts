@@ -60,6 +60,7 @@ export const GET = handle(async (req: Request) => {
       select: {
         id: true, orderNumber: true, status: true, totalMinor: true, createdAt: true,
         paymentProvider: true, trackingNumber: true, receivedAt: true,
+        fulfilledAt: true, collectedAt: true, cancelEligibleAt: true, acknowledgementDueAt: true,
         store: { select: { id: true, name: true, slug: true } },
         shipment: { select: { status: true, courierName: true, awbNumber: true } },
         items: {
@@ -72,6 +73,18 @@ export const GET = handle(async (req: Request) => {
     }),
     db.order.count({ where: scope }),
   ]);
+
+  // Open after-sales requests per order (any type — the shared duplicate
+  // guard) so the buyer UI can suppress the Cancel button when one exists.
+  const orderIds = rows.map((o) => o.id);
+  const openRequests = orderIds.length
+    ? await db.returnRequest.findMany({
+        where: { orderId: { in: orderIds }, status: { in: ["requested", "info_requested", "escalated", "admin_review", "awaiting_return", "inspecting"] } },
+        select: { orderId: true, status: true, type: true },
+      })
+    : [];
+  const openRequestByOrder = new Map<string, { type: string; status: string }>();
+  for (const r of openRequests) openRequestByOrder.set(r.orderId, { type: r.type, status: r.status });
 
   const byStatus = new Map(counts.map((c) => [c.status, c._count._all]));
   const countFor = (list: string[]) => list.reduce((s, st) => s + (byStatus.get(st) ?? 0), 0);
@@ -94,6 +107,16 @@ export const GET = handle(async (req: Request) => {
       trackingNumber: o.trackingNumber ?? o.shipment?.awbNumber ?? null,
       shipmentStatus: o.shipment?.status ?? null,
       shippingCourierName: o.shipment?.courierName ?? null,
+      // FULFILMENT POLICY SURFACE (2026-12-12): the buyer UI derives the
+      // Cancel affordances from these server-supplied clocks —
+      // canSelfCancel (C1: paid + unpacked), the delayed-order cancel (C4b:
+      // now ≥ cancelEligibleAt ∧ not collected), the seller-stalled nudge
+      // (acknowledgementDueAt), and open-request suppression.
+      fulfilledAt: o.fulfilledAt ? o.fulfilledAt.toISOString() : null,
+      collectedAt: o.collectedAt ? o.collectedAt.toISOString() : null,
+      cancelEligibleAt: o.cancelEligibleAt ? o.cancelEligibleAt.toISOString() : null,
+      acknowledgementDueAt: o.acknowledgementDueAt ? o.acknowledgementDueAt.toISOString() : null,
+      openRequest: openRequestByOrder.get(o.id) ?? null,
       store: o.store,
       items: o.items.map((i) => ({
         id: i.id,

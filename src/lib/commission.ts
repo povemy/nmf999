@@ -48,7 +48,12 @@ export type CommissionSettingsDTO = {
   fixedFeeMinor: number;
   minCommissionMinor: number;
   payoutHoldDays: number;
-  holdReleaseRule: "days_after_paid" | "days_after_delivered";
+  /** Payout-hold release rule. "days_after_paid" (legacy, time-based);
+   *  "days_after_delivered" (event-based — sentinel hold, released at
+   *  deliveredAt + graceDaysAfterDelivered via collection-release.ts);
+   *  "courier_collection" (event-based — sentinel hold, released by the
+   *  courier's collection confirmation; the fulfilment policy's Q1 rule). */
+  holdReleaseRule: "days_after_paid" | "days_after_delivered" | "courier_collection";
   graceDaysAfterDelivered: number;
 };
 

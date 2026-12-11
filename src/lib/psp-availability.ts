@@ -59,3 +59,29 @@ export async function getPspAvailability(): Promise<PspAvailability> {
   }
   return out;
 }
+
+// ============================================================================
+// PSP INTERLOCK (owner amendment 2026-12-10; refinement 2026-12-12 — returns
+// spec §5.7.6, fulfilment spec §7.1.3).
+// ----------------------------------------------------------------------------
+// Effective auto-process for the C3 instant-cancel refund chain =
+//   Setting orders.self_cancel_auto_refund (the GRANT)
+//   AND NOT isRealPspActive() (the CONDITION — runtime, request-time).
+//
+// WHY: marketplace PSP refund EXECUTION does not exist yet (no adapter can
+// push a refund to a real provider). The new payment model changes WHERE
+// refund money comes from (held money), not the execution gap — so the
+// interlock stays necessary, fail-closed: a provider switched ON without a
+// working adapter still engages it. The interlock NEVER mutates the setting;
+// it overrides at request time and logs a warning. Once refund-capable
+// adapters exist, the satisfying condition becomes "refund-capable adapter
+// live and healthy" — not merely "provider ON" (documented refinement; the
+// current predicate is the conservative Phase-1 form of exactly that rule).
+// ============================================================================
+
+/** True when any NON-mock provider is switched ON (fail-closed: ON without a
+ *  working adapter still counts as active). */
+export async function isRealPspActive(): Promise<boolean> {
+  const availability = await getPspAvailability();
+  return Object.entries(availability).some(([id, on]) => id !== "mock" && on === true);
+}

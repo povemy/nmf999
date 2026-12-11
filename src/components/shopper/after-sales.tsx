@@ -1,10 +1,14 @@
 "use client";
 
 // ============================================================================
-// BUYER AFTER-SALES PANELS (2026-12-05 refactor, Phase 4).
-//  • BuyerReturnsPanel — "My Returns": submit return/exchange requests (routed
-//    to the seller), follow the conversation, cancel, escalate to platform
-//    mediation when unresolved.
+// BUYER AFTER-SALES PANELS (2026-12-05 refactor, Phase 4; strict inspection-
+// gated policy rework 2026-12-12).
+//  • BuyerReturnsPanel — "My Returns": submit return/exchange requests under
+//    the strict policy (server-computed window verdict, six-code reason
+//    taxonomy, mandatory unboxing evidence, same-price exchange variants,
+//    out-of-window escalation), follow the conversation, cancel, escalate to
+//    platform mediation when unresolved. Cancellation-type rows created by
+//    the /cancel endpoint also land here.
 //  • BuyerComplaintsPanel — file complaints against a store/order (routed to
 //    the seller first), reply, escalate.
 // Both panels live in the Me hub as the buyer's after-sales home.
@@ -12,14 +16,14 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { LifeBuoy, RotateCcw } from "lucide-react";
+import { Camera, LifeBuoy, Loader2, RotateCcw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { ArrowLeft } from "lucide-react";
-import { fetchEnvelope, postJson } from "./ui-bits";
+import { ApiFail, fetchEnvelope, postJson } from "./ui-bits";
 
 /** Local SubHeader (same pattern as me-hub's — sticky frosted back bar). */
 function SubHeader({ title, onBack, action }: { title: string; onBack: () => void; action?: React.ReactNode }) {
@@ -52,10 +56,153 @@ const fmtDT = (v: string | null) => (v ? new Date(v).toLocaleString("en-MY", { d
 const STATUS_TONE: Record<string, string> = {
   requested: "bg-amber-50 text-amber-800",
   info_requested: "bg-amber-50 text-amber-800",
+  awaiting_return: "bg-amber-50 text-amber-800",
+  inspecting: "bg-amber-50 text-amber-800",
+  admin_review: "bg-rose-50 text-rose-700",
   approved: "bg-teal-50 text-teal-800",
   escalated: "bg-rose-50 text-rose-700",
   resolved: "bg-teal-50 text-teal-800",
 };
+
+/** Cancel-type rows (created by the /cancel endpoint, never this panel's
+ *  form) read as "Cancellation — …"; the status renders normally otherwise. */
+const CANCEL_STATUS_LABEL: Record<string, string> = {
+  requested: "awaiting seller response",
+  info_requested: "more info needed",
+  admin_review: "under NOMOFEE review",
+  escalated: "escalated to NOMOFEE",
+  resolved: "resolved",
+  rejected: "declined",
+  cancelled: "cancelled",
+};
+
+const requestTypeLabel = (r: ReturnRow) =>
+  r.type === "cancel" ? `Cancellation — ${CANCEL_STATUS_LABEL[r.status] ?? r.status.replace(/_/g, " ")}` : r.type;
+
+/** admin_review rows get a distinct platform-review badge, not the plain
+ *  status text (the rose tone comes from STATUS_TONE). */
+const statusBadgeLabel = (r: ReturnRow) => (r.status === "admin_review" ? "NOMOFEE review" : r.status.replace(/_/g, " "));
+
+/** GET /api/me/orders/{n}/return-meta — the strict-policy dialog's single
+ *  read: window verdict, reason taxonomy with availability flags, evidence
+ *  requirements and the exchange variant pick list. */
+type ReturnMetaT = {
+  orderNumber: string;
+  status: string;
+  postDelivery: boolean;
+  windowDays: number;
+  inWindow: boolean;
+  windowDeadline: string;
+  windowAnchorSource: string;
+  requiresSerialEvidence: boolean;
+  singleLine: boolean;
+  lineUnitPriceMinor: number | null;
+  reasons: { code: string; label: string; faultParty: string; types: ("return" | "exchange")[]; available: boolean; unavailableWhy: string | null }[];
+  variants: { id: string; name: string; optionName: string | null; optionValue: string | null; priceMinor: number; isActive: boolean; stock: number }[];
+};
+
+/** Out-of-window / not-yet-delivered escalation copy (policy §5.3). */
+const WINDOW_CLOSED_COPY =
+  "The 7-day self-serve return window for this order has closed. If the item is defective, Malaysian consumer law may still give you remedies within a reasonable time — contact support and we'll mediate with the seller.";
+
+/** Evidence gate (§5.4) — required photo kinds + per-kind count cap. */
+const EVIDENCE_MAX_PER_KIND = 3;
+
+/** Read an image file as a JPEG data URL downscaled to ≤1024px @ ~0.8
+ *  quality — keeps every evidence shot comfortably under the API's 1.2 MB
+ *  per-image cap without the buyer needing to crop anything. */
+function downscaleImageFile(file: File, maxDim = 1024, quality = 0.8): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Could not read the photo"));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("That file is not a readable image"));
+      img.onload = () => {
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          reject(new Error("Could not process the photo"));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL("image/jpeg", quality));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+/** One required-photo uploader: a file input styled as a small button plus a
+ *  tiny thumbnail row with remove buttons (≤3 images per kind). */
+function EvidenceUploader({
+  label,
+  kind,
+  values,
+  busy,
+  onFiles,
+  onRemove,
+}: {
+  label: string;
+  kind: string;
+  values: string[];
+  busy: boolean;
+  onFiles: (files: FileList | null) => void;
+  onRemove: (index: number) => void;
+}) {
+  const inputId = `evidence-${kind}`;
+  const full = values.length >= EVIDENCE_MAX_PER_KIND;
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={inputId} className="text-xs font-semibold">
+        {label}
+      </Label>
+      <div className="flex flex-wrap items-center gap-2">
+        <label
+          htmlFor={inputId}
+          className={`inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-slate-600 shadow-sm transition-colors hover:border-teal-400 hover:text-teal-700 ${
+            busy || full ? "pointer-events-none opacity-50" : ""
+          }`}
+        >
+          <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+          {values.length}/{EVIDENCE_MAX_PER_KIND}
+        </label>
+        {values.map((src, i) => (
+          <span key={`${kind}-${i}`} className="relative">
+            <img src={src} alt={`${label} ${i + 1} of ${values.length}`} className="h-10 w-10 rounded-md border border-slate-200 bg-slate-50 object-cover" />
+            <button
+              type="button"
+              onClick={() => onRemove(i)}
+              disabled={busy}
+              aria-label={`Remove photo ${i + 1} from ${label}`}
+              className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-slate-900 text-white shadow-sm transition-colors hover:bg-rose-600"
+            >
+              <X className="h-2.5 w-2.5" aria-hidden="true" />
+            </button>
+          </span>
+        ))}
+      </div>
+      <input
+        id={inputId}
+        type="file"
+        accept="image/*"
+        multiple
+        className="hidden"
+        disabled={busy || full}
+        onChange={(e) => {
+          onFiles(e.target.files);
+          e.target.value = "";
+        }}
+      />
+    </div>
+  );
+}
 
 export function BuyerReturnsPanel({ onBack }: { onBack: () => void }) {
   const [rows, setRows] = useState<ReturnRow[] | null>(null);
@@ -64,6 +211,17 @@ export function BuyerReturnsPanel({ onBack }: { onBack: () => void }) {
   const [orderNumber, setOrderNumber] = useState("");
   const [type, setType] = useState<"return" | "exchange">("return");
   const [reason, setReason] = useState("");
+  const [reasonCode, setReasonCode] = useState("");
+  const [replacementVariantId, setReplacementVariantId] = useState("");
+  /** Evidence photos by kind — data URLs already downscaled for upload. */
+  const [evidence, setEvidence] = useState<Record<string, string[]>>({});
+  const [uploading, setUploading] = useState<string | null>(null);
+  const [meta, setMeta] = useState<ReturnMetaT | null>(null);
+  const [metaLoading, setMetaLoading] = useState(false);
+  const [metaError, setMetaError] = useState<string | null>(null);
+  /** Ordered variant of the (single-line) order — excluded from the exchange
+   *  pick list; best-effort, the server re-validates anyway. */
+  const [orderedVariantId, setOrderedVariantId] = useState<string | null>(null);
   const [active, setActive] = useState<ReturnRow | null>(null);
   const [reply, setReply] = useState("");
   const [busy, setBusy] = useState(false);
@@ -86,18 +244,143 @@ export function BuyerReturnsPanel({ onBack }: { onBack: () => void }) {
       .catch(() => setOrders([]));
   }, []);
 
+  // Strict-policy meta for the selected order — window verdict, reason list,
+  // evidence requirements, exchange support — fetched the moment an order is
+  // picked so the form is gated BEFORE anything is submitted.
+  useEffect(() => {
+    if (!orderNumber) {
+      setMeta(null);
+      setMetaError(null);
+      setMetaLoading(false);
+      return;
+    }
+    let alive = true;
+    setMetaLoading(true);
+    setMetaError(null);
+    setOrderedVariantId(null);
+    setReasonCode("");
+    setReplacementVariantId("");
+    setEvidence({});
+    void fetchEnvelope<ReturnMetaT>(`/api/me/orders/${encodeURIComponent(orderNumber)}/return-meta`)
+      .then((d) => {
+        if (alive) setMeta(d.data);
+      })
+      .catch((e) => {
+        if (alive) {
+          setMeta(null);
+          setMetaError(e instanceof Error ? e.message : "Could not load the return window for this order");
+        }
+      })
+      .finally(() => {
+        if (alive) setMetaLoading(false);
+      });
+    // The ordered variant (excluded from the exchange pick list) rides the
+    // order-detail endpoint — return-meta doesn't expose it. Best-effort: on
+    // failure the server-side same-variant guard still applies.
+    void fetchEnvelope<{ items: { variantId: string | null }[] }>(`/api/me/orders/${encodeURIComponent(orderNumber)}`)
+      .then((d) => {
+        if (alive) setOrderedVariantId(d.data.items[0]?.variantId ?? null);
+      })
+      .catch(() => {
+        /* non-fatal — see above */
+      });
+    return () => {
+      alive = false;
+    };
+  }, [orderNumber]);
+
+  // A reason must be valid for the chosen type — drop it when switching.
+  const changeType = (v: string) => {
+    const t: "return" | "exchange" = v === "exchange" ? "exchange" : "return";
+    setType(t);
+    setReasonCode((rc) => (rc && meta?.reasons.find((r) => r.code === rc)?.types.includes(t) ? rc : ""));
+    if (t !== "exchange") setReplacementVariantId("");
+  };
+
+  const addEvidence = async (kind: string, files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const room = EVIDENCE_MAX_PER_KIND - (evidence[kind]?.length ?? 0);
+    if (room <= 0) {
+      toast.error(`Up to ${EVIDENCE_MAX_PER_KIND} photos per section`);
+      return;
+    }
+    const picked = Array.from(files)
+      .filter((f) => f.type.startsWith("image/"))
+      .slice(0, room);
+    if (picked.length === 0) return;
+    setUploading(kind);
+    try {
+      const urls: string[] = [];
+      for (const f of picked) urls.push(await downscaleImageFile(f));
+      setEvidence((prev) => ({ ...prev, [kind]: [...(prev[kind] ?? []), ...urls] }));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not add the photo");
+    } finally {
+      setUploading(null);
+    }
+  };
+
+  const removeEvidence = (kind: string, index: number) => {
+    setEvidence((prev) => ({ ...prev, [kind]: (prev[kind] ?? []).filter((_, i) => i !== index) }));
+  };
+
+  // Window/form gating — everything derived from the server's meta verdict.
+  const windowClosed = !!meta && (!meta.postDelivery || !meta.inWindow);
+  const reasonOptions = meta ? meta.reasons.filter((r) => r.types.includes(type)) : [];
+  const requiredEvidence: { kind: string; label: string }[] = meta
+    ? [
+        { kind: "fault_item", label: "Item photos (required)" },
+        { kind: "inner_packaging", label: "Inner packaging (required)" },
+        { kind: "outer_parcel", label: "Outer parcel with waybill (required)" },
+        ...(meta.requiresSerialEvidence ? [{ kind: "batch_serial", label: "Batch / serial number (required)" }] : []),
+      ]
+    : [];
+  const evidenceReady = ["fault_item", "inner_packaging", "outer_parcel", ...(meta?.requiresSerialEvidence ? ["batch_serial"] : [])].every(
+    (k) => (evidence[k]?.length ?? 0) > 0
+  );
+  const exchangeVariants =
+    meta?.singleLine && meta.lineUnitPriceMinor != null
+      ? meta.variants.filter((v) => v.isActive && v.priceMinor === meta.lineUnitPriceMinor && v.id !== orderedVariantId)
+      : [];
+  const formReady =
+    !!meta &&
+    !windowClosed &&
+    !!reasonCode &&
+    evidenceReady &&
+    reason.trim().length >= 10 &&
+    (type === "return" || (meta.singleLine && !!replacementVariantId));
+
   const submit = async () => {
-    if (!orderNumber || reason.trim().length < 10) return;
+    if (!orderNumber || !formReady) return;
     setBusy(true);
     try {
-      await postJson(`/api/me/orders/${orderNumber}/return-request`, { type, reason: reason.trim() });
+      await postJson(`/api/me/orders/${orderNumber}/return-request`, {
+        type,
+        reason: reason.trim(),
+        reasonCode,
+        evidence: Object.entries(evidence).flatMap(([kind, medias]) => medias.map((media) => ({ kind, media }))),
+        ...(type === "exchange" ? { replacementVariantId } : {}),
+      });
       toast.success("Request sent to the seller", { description: "You'll be notified when they respond." });
       setOpen(false);
       setOrderNumber("");
       setReason("");
+      setReasonCode("");
+      setReplacementVariantId("");
+      setEvidence({});
       load();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not submit request");
+      if (e instanceof ApiFail && e.code === "EVIDENCE_REQUIRED") {
+        toast.error("Some required photos are missing", { description: e.message });
+      } else if (e instanceof ApiFail && e.code === "WINDOW_CLOSED") {
+        // The server re-evaluated the window at submit time — flip the dialog
+        // to the out-of-window escalation card.
+        setMeta((m) => (m ? { ...m, inWindow: false } : m));
+      } else {
+        // REASON_NOT_ALLOWED / RETURN_EXISTS / INVALID_STATUS … — the API
+        // envelope's message is already buyer-readable.
+        toast.error(e instanceof Error ? e.message : "Could not submit request");
+      }
     } finally {
       setBusy(false);
     }
@@ -189,11 +472,11 @@ export function BuyerReturnsPanel({ onBack }: { onBack: () => void }) {
                     {r.orderNumber} <span className="font-medium text-slate-400">· {r.storeName ?? ""}</span>
                   </p>
                   <p className="text-xs text-slate-500">
-                    <span className="capitalize">{r.type}</span> · opened {fmtDT(r.createdAt)}
+                    <span className="capitalize">{requestTypeLabel(r)}</span> · opened {fmtDT(r.createdAt)}
                   </p>
                 </div>
                 <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${STATUS_TONE[r.status] ?? "bg-slate-100 text-slate-600"}`}>
-                  {r.status.replace(/_/g, " ")}
+                  {statusBadgeLabel(r)}
                 </span>
               </div>
               <p className="mt-2 line-clamp-2 text-xs text-slate-500">{r.reason}</p>
@@ -213,11 +496,16 @@ export function BuyerReturnsPanel({ onBack }: { onBack: () => void }) {
         </ul>
       )}
 
-      {/* new request dialog */}
+      {/* new request dialog — strict inspection-gated policy flow: order →
+          window verdict → type/reason (server-gated) → required evidence →
+          exchange variant → description */}
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-h-[88dvh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Return or exchange request</DialogTitle>
+            <DialogDescription className="text-xs">
+              Return and exchange requests are reviewed by the seller within 48 hours.
+            </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
             <div className="space-y-1">
@@ -233,26 +521,106 @@ export function BuyerReturnsPanel({ onBack }: { onBack: () => void }) {
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-1">
-              <Label>Request type</Label>
-              <Select value={type} onValueChange={(v) => setType(v as "return" | "exchange")}>
-                <SelectTrigger aria-label="Type"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="return">Return (refund handled by the seller)</SelectItem>
-                  <SelectItem value="exchange">Exchange</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1">
-              <Label>What happened? (min 10 characters)</Label>
-              <Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Describe the issue — item condition, delivery problem…" />
-            </div>
+
+            {!orderNumber ? null : metaLoading ? (
+              <p className="flex items-center gap-2 py-3 text-sm text-slate-500">
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Checking this order&apos;s return window…
+              </p>
+            ) : metaError ? (
+              <p className="rounded-lg bg-rose-50 p-2.5 text-xs text-rose-700">{metaError}</p>
+            ) : meta && windowClosed ? (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs leading-relaxed text-amber-900">
+                {WINDOW_CLOSED_COPY}
+              </div>
+            ) : meta ? (
+              <>
+                <p className="text-[11px] text-slate-400">
+                  Return window closes {new Date(meta.windowDeadline).toLocaleDateString("en-MY", { dateStyle: "medium" })}
+                </p>
+                <div className="space-y-1">
+                  <Label>Request type</Label>
+                  <Select value={type} onValueChange={changeType}>
+                    <SelectTrigger aria-label="Type"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="return">Return (refund)</SelectItem>
+                      <SelectItem value="exchange">Exchange</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label>Reason</Label>
+                  <Select value={reasonCode} onValueChange={setReasonCode}>
+                    <SelectTrigger aria-label="Reason"><SelectValue placeholder="Choose what went wrong" /></SelectTrigger>
+                    <SelectContent className="max-h-64">
+                      {reasonOptions.map((r) => (
+                        <SelectItem key={r.code} value={r.code} disabled={!r.available}>
+                          {r.label}
+                          {!r.available && r.unavailableWhy ? ` — ${r.unavailableWhy}` : ""}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-2.5 rounded-lg bg-slate-50 p-3">
+                  <p className="text-[11px] leading-relaxed text-slate-500">
+                    Requests are reviewed by the seller within 48 hours. Photos of the item, the inner packaging and the outer parcel
+                    (waybill visible) are required. Refunds are released after the seller inspects the return.
+                  </p>
+                  {requiredEvidence.map((k) => (
+                    <EvidenceUploader
+                      key={k.kind}
+                      label={k.label}
+                      kind={k.kind}
+                      values={evidence[k.kind] ?? []}
+                      busy={busy || uploading === k.kind}
+                      onFiles={(files) => void addEvidence(k.kind, files)}
+                      onRemove={(i) => removeEvidence(k.kind, i)}
+                    />
+                  ))}
+                </div>
+
+                {type === "exchange" ? (
+                  !meta.singleLine ? (
+                    <p className="rounded-lg bg-slate-100 p-2.5 text-xs text-slate-600">
+                      Exchanges are currently available for single-item orders — contact the seller for multi-item orders.
+                    </p>
+                  ) : exchangeVariants.length === 0 ? (
+                    <p className="rounded-lg bg-slate-100 p-2.5 text-xs text-slate-600">
+                      No same-price variants are available to exchange right now — contact the seller for alternatives.
+                    </p>
+                  ) : (
+                    <div className="space-y-1">
+                      <Label>Replacement variant</Label>
+                      <Select value={replacementVariantId} onValueChange={setReplacementVariantId}>
+                        <SelectTrigger aria-label="Replacement variant"><SelectValue placeholder="Choose the replacement" /></SelectTrigger>
+                        <SelectContent className="max-h-64">
+                          {exchangeVariants.map((v) => (
+                            <SelectItem key={v.id} value={v.id}>
+                              {v.name}
+                              {v.optionValue ? ` (${v.optionValue})` : ""} — RM {(v.priceMinor / 100).toFixed(2)}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )
+                ) : null}
+
+                <div className="space-y-1">
+                  <Label>What happened? (min 10 characters)</Label>
+                  <Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Describe the issue — item condition, delivery problem…" />
+                </div>
+              </>
+            ) : null}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button onClick={submit} disabled={busy || !orderNumber || reason.trim().length < 10}>
-              {busy ? "Sending…" : "Send to seller"}
-            </Button>
+            {meta && !windowClosed ? (
+              <Button onClick={submit} disabled={busy || !formReady}>
+                {busy ? "Sending…" : "Send to seller"}
+              </Button>
+            ) : null}
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -261,7 +629,7 @@ export function BuyerReturnsPanel({ onBack }: { onBack: () => void }) {
       <Dialog open={!!active} onOpenChange={(o) => !o && setActive(null)}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>{active ? `${active.orderNumber} — ${active.type}` : ""}</DialogTitle>
+            <DialogTitle>{active ? `${active.orderNumber} — ${active.type === "cancel" ? "Cancellation" : active.type}` : ""}</DialogTitle>
           </DialogHeader>
           {active ? (
             <div className="space-y-3">

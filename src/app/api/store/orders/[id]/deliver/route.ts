@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { handle, ok, ApiError, transitionOrder, dispatchStoreWebhooks, notify, logActivity } from "@/lib/api";
 import { requireActiveSellerStore } from "@/lib/auth";
+import { assertNoCancellationFreeze } from "@/lib/fulfilment-guards";
 import { fastForwardDelivery, mockPodUrl, validateProofDataUrl } from "@/lib/shipping";
 import { approveAffiliateCommissionsForOrder } from "@/lib/affiliate";
 import type { DeliverBody, DeliverData } from "@/lib/types/api-contract";
@@ -30,6 +31,8 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   if (order.status !== "shipped") {
     throw new ApiError(409, "INVALID_STATUS", `Cannot mark order ${order.orderNumber} delivered from status '${order.status}'`);
   }
+  // Edge H freeze — an admin-review cancellation request freezes the order.
+  await assertNoCancellationFreeze(order.id);
 
   const now = new Date();
   const shipment = await db.shipment.findUnique({ where: { orderId: order.id } });
