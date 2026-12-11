@@ -23,14 +23,14 @@ type LatestOrder = SellerDashboardData["latestOrders"][number];
 /** Compact, restrained status pills for the orders table (reference tones:
  *  Paid = mint, Payment Expired = muted grey-blue — no oversized badges). */
 const STATUS_PILL: Record<string, { cls: string; label: string }> = {
-  paid: { cls: "bg-[#D9F4EC] text-[#0E9C8F]", label: "Paid" },
+  paid: { cls: "bg-teal-100 text-teal-700", label: "Paid" },
   payment_pending: { cls: "bg-[#EEF0F4] text-[#5B6172]", label: "Unpaid" },
   payment_expired: { cls: "bg-[#E9EAF2] text-[#5B6172]", label: "Payment Expired" },
   processing: { cls: "bg-[#FFF3D6] text-[#B25E09]", label: "Processing" },
-  shipped: { cls: "bg-[#D9F4EC] text-[#0E9C8F]", label: "Shipped" },
-  delivered: { cls: "bg-[#D9F4EC] text-[#0E9C8F]", label: "Delivered" },
-  received: { cls: "bg-[#D9F4EC] text-[#0E9C8F]", label: "Received" },
-  completed: { cls: "bg-[#D9F4EC] text-[#0E9C8F]", label: "Completed" },
+  shipped: { cls: "bg-teal-100 text-teal-700", label: "Shipped" },
+  delivered: { cls: "bg-teal-100 text-teal-700", label: "Delivered" },
+  received: { cls: "bg-teal-100 text-teal-700", label: "Received" },
+  completed: { cls: "bg-teal-100 text-teal-700", label: "Completed" },
   refunding: { cls: "bg-[#FFF3D6] text-[#B25E09]", label: "Refunding" },
   partially_refunded: { cls: "bg-[#E9EAF2] text-[#5B6172]", label: "Partly refunded" },
   refunded: { cls: "bg-[#E9EAF2] text-[#5B6172]", label: "Refunded" },

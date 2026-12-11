@@ -79,7 +79,7 @@ export function EmailVerificationBanner({ verified, onVerified }: { verified: bo
       aria-labelledby="seller-email-verify-title"
     >
       <div className="flex min-w-0 flex-1 items-center gap-4">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#1BC2AE] to-[#0FA396] text-white shadow-[0_4px_10px_rgba(20,184,166,0.30)]">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-gradient text-white shadow-[0_4px_10px_rgba(8,145,178,0.30)]">
           <ShieldCheck className="h-5 w-5" aria-hidden="true" />
         </span>
         <div className="min-w-0">
@@ -94,7 +94,7 @@ export function EmailVerificationBanner({ verified, onVerified }: { verified: bo
 
       {sent ? (
         <div className="flex w-full items-center gap-2 sm:w-auto sm:max-w-sm">
-          <span aria-hidden="true" className="hidden h-8 w-px shrink-0 bg-[#0FA396]/15 sm:block" />
+          <span aria-hidden="true" className="hidden h-8 w-px shrink-0 bg-teal-600/15 sm:block" />
           <label htmlFor="seller-email-code" className="sr-only">
             6-digit verification code
           </label>
@@ -110,7 +110,7 @@ export function EmailVerificationBanner({ verified, onVerified }: { verified: bo
           <Button
             onClick={() => void submitCode()}
             disabled={busy || code.length !== 6}
-            className="min-h-[44px] shrink-0 rounded-full bg-[#17B3A3] gap-1.5 text-white hover:bg-[#0FA396]"
+            className="min-h-[44px] shrink-0 rounded-full bg-[#00C4B4] gap-1.5 text-white hover:bg-[#0D9488]"
           >
             {busy ? <BadgeCheck className="h-4 w-4" aria-hidden="true" /> : null}
             {busy ? "Verifying…" : "Verify"}
@@ -126,11 +126,11 @@ export function EmailVerificationBanner({ verified, onVerified }: { verified: bo
         </div>
       ) : (
         <div className="flex shrink-0 items-center gap-3">
-          <span aria-hidden="true" className="hidden h-8 w-px bg-[#0FA396]/15 sm:block" />
+          <span aria-hidden="true" className="hidden h-8 w-px bg-teal-600/15 sm:block" />
           <Button
             onClick={() => void sendCode()}
             disabled={busy}
-            className="min-h-[44px] rounded-full bg-[#17B3A3] gap-2 px-5 text-white shadow-[0_4px_10px_rgba(23,179,163,0.30)] hover:bg-[#0FA396]"
+            className="min-h-[44px] rounded-full bg-[#00C4B4] gap-2 px-5 text-white shadow-[0_4px_10px_rgba(8,145,178,0.30)] hover:bg-[#0D9488]"
           >
             {busy ? "Sending…" : <Send className="h-4 w-4" aria-hidden="true" />}
             Send code

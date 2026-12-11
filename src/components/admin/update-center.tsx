@@ -221,7 +221,7 @@ function WaveLine({ className }: { className?: string }) {
             <defs>
               <linearGradient id="nmf-wave-g" x1="0" y1="0" x2="1" y2="0">
                 <stop offset="0%" stopColor="#5EEAD4" />
-                <stop offset="100%" stopColor="#38BDF8" />
+                <stop offset="100%" stopColor="#0891B2" />
               </linearGradient>
             </defs>
             <path d={wave} fill="none" stroke="url(#nmf-wave-g)" strokeWidth="2.5" strokeLinecap="round" opacity="0.9" />
@@ -298,7 +298,7 @@ function SectionCard({
     <section id={id} className={cn(CARD, "flex flex-col p-4 sm:p-5", className)}>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <div className="flex min-w-0 items-center gap-2.5">
-          <Icon className={cn("h-[22px] w-[22px] shrink-0", iconCls ?? "text-[#00BFAE]")} aria-hidden />
+          <Icon className={cn("h-[22px] w-[22px] shrink-0", iconCls ?? "text-[#00C4B4]")} aria-hidden />
           <h2 className="truncate text-[17px] font-extrabold tracking-tight text-[#10234F]">{title}</h2>
         </div>
         {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
@@ -337,7 +337,7 @@ function PillToggle({
         // Invisible hit-area extension (touch-target ≥44px without changing
         // the reference visual proportions).
         "before:absolute before:-inset-x-1 before:-inset-y-1.5 before:rounded-full before:content-['']",
-        "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#00BFAE]",
+        "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#00C4B4]",
         on ? "bg-[#22C55E]" : "bg-[#EF4444]",
         disabled || busy ? "cursor-not-allowed opacity-50" : "cursor-pointer"
       )}
@@ -473,7 +473,7 @@ function ServiceTile({
   return (
     <div className="flex flex-col rounded-2xl border border-[#E6EDF4] bg-white p-4 shadow-[0_1px_6px_rgba(25,60,120,0.04)] transition-shadow hover:shadow-[0_4px_14px_rgba(25,60,120,0.09)] sm:p-5">
       <div className="flex items-start justify-between gap-3">
-        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#DDFBF4] to-[#E4FAFC] text-[#00BFAE]">
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#DDFBF4] to-[#E4FAFC] text-[#00C4B4]">
           <Icon className="h-6 w-6" aria-hidden />
         </span>
         {right}
@@ -516,8 +516,8 @@ function HeadroomDonut({ pct }: { pct: number }) {
       <svg viewBox="0 0 120 120" className="h-full w-full" focusable="false">
         <defs>
           <linearGradient id="nmf-donut-g" x1="0%" y1="100%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#00BFAE" />
-            <stop offset="100%" stopColor="#38BDF8" />
+            <stop offset="0%" stopColor="#00C4B4" />
+            <stop offset="100%" stopColor="#0891B2" />
           </linearGradient>
         </defs>
         <circle cx="60" cy="60" r={r} fill="none" stroke="#E2EEF7" strokeWidth="13" />
@@ -1333,7 +1333,7 @@ export function UpdateCenterView() {
           </NoteBanner>
           {canDeploy ? (
             <Button
-              className="h-10 rounded-full bg-gradient-to-r from-[#00BFAE] to-[#0EA5E9] px-6 text-[13px] font-bold text-white hover:opacity-90"
+              className="h-10 rounded-full bg-gradient-to-r from-[#00C4B4] to-[#0891B2] px-6 text-[13px] font-bold text-white hover:opacity-90"
               onClick={() => void acknowledge()}
             >
               Acknowledge
@@ -1553,7 +1553,7 @@ export function UpdateCenterView() {
                     }
                     aria-label={check.safeMode ? "Pipeline is in drill mode — switch to LIVE (requires password and MFA)" : "Pipeline is LIVE — return to drill mode"}
                     className={cn(
-                      "mt-0.5 flex items-center gap-1.5 rounded-full border px-2.5 py-[3px] text-[11px] font-extrabold tracking-wide transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00BFAE]/40 disabled:cursor-not-allowed disabled:opacity-50",
+                      "mt-0.5 flex items-center gap-1.5 rounded-full border px-2.5 py-[3px] text-[11px] font-extrabold tracking-wide transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00C4B4]/40 disabled:cursor-not-allowed disabled:opacity-50",
                       check.safeMode
                         ? "border-[#FDE68A] bg-[#FEF3C7] text-[#B45309]"
                         : "border-[#A7F3D0] bg-[#D1FAE5] text-[#047857]"
@@ -1818,13 +1818,13 @@ export function UpdateCenterView() {
                   <div className="mt-4">
                     <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#E6EEF6]">
                       <div
-                        className="h-full rounded-full bg-gradient-to-r from-[#00BFAE] to-[#38BDF8] transition-all duration-700"
+                        className="h-full rounded-full bg-gradient-to-r from-[#00C4B4] to-[#0891B2] transition-all duration-700"
                         style={{ width: `${usedPct}%` }}
                       />
                     </div>
                     <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-[12px]">
                       <span className="flex items-center gap-1.5">
-                        <span aria-hidden className="h-2.5 w-2.5 rounded-full bg-gradient-to-r from-[#00BFAE] to-[#38BDF8]" />
+                        <span aria-hidden className="h-2.5 w-2.5 rounded-full bg-gradient-to-r from-[#00C4B4] to-[#0891B2]" />
                         <span className="font-bold text-[#10234F]">In Use</span>{" "}
                         <span className="text-[#8A94A6]">{fmtGB(memory.totalMb - memory.availableMb)}</span>
                       </span>
@@ -1909,7 +1909,7 @@ export function UpdateCenterView() {
               disabled={checking}
               className="flex h-9 items-center gap-2 rounded-full border border-[#E2E8F0] bg-white px-4 text-[12.5px] font-semibold text-[#10234F] shadow-[0_2px_6px_rgba(20,50,100,0.08)] transition-shadow hover:shadow-[0_4px_10px_rgba(20,50,100,0.14)] disabled:opacity-60"
             >
-              <RefreshCw className={cn("h-3.5 w-3.5 text-[#00BFAE]", checking && "animate-spin")} aria-hidden />
+              <RefreshCw className={cn("h-3.5 w-3.5 text-[#00C4B4]", checking && "animate-spin")} aria-hidden />
               {checking ? "Checking…" : "Check for Updates"}
             </button>
           }
@@ -1978,6 +1978,25 @@ export function UpdateCenterView() {
                     {(check.degradedReason ?? "GitHub comparison failed").replace(/\.$/, "")}. No update will be offered
                     while the check cannot complete reliably.
                   </p>
+                  {/* 2026-12-12 — disambiguate the most common (and benign)
+                      degraded cause: the running build's commit simply hasn't
+                      been pushed to the configured repository yet. The generic
+                      sentence read like a malfunction; this tells the admin
+                      exactly what to do. */}
+                  {check.degradedReason?.includes("not present in the configured repository history") && check.runningShortSha ? (
+                    <p className="mt-1.5">
+                      The running build{" "}
+                      <code className="rounded bg-[#FDF4E3] px-1 font-mono text-[11px]">{check.runningShortSha}</code>{" "}
+                      ({check.runningShaSource === "build-env"
+                        ? "stamped at boot"
+                        : check.runningShaSource === "git-head"
+                          ? "from the live checkout's git HEAD"
+                          : "active release"}) is not on {check.repo.branch} at {check.repo.owner}/{check.repo.name} yet.
+                      This usually means the newest local commits have not been pushed — push them to the repository, then
+                      re-check. This is a safety hold, not a malfunction: the updater refuses to compare against a history
+                      it cannot verify.
+                    </p>
+                  ) : null}
                 </NoteBanner>
               ) : !check.updateAvailable ? (
                 <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#E3F9EE] to-[#E9FBF5] p-4 sm:p-5">
@@ -2053,7 +2072,7 @@ export function UpdateCenterView() {
                           type="button"
                           onClick={() => setConfirmOpen(true)}
                           disabled={jobActive || !reviewedSha}
-                          className="flex h-11 items-center gap-2 rounded-full bg-gradient-to-r from-[#00BFAE] to-[#0EA5E9] px-6 text-[13.5px] font-bold text-white shadow-[0_6px_16px_rgba(0,191,174,0.35)] transition-all hover:shadow-[0_8px_20px_rgba(0,191,174,0.45)] disabled:cursor-not-allowed disabled:opacity-50"
+                          className="flex h-11 items-center gap-2 rounded-full bg-gradient-to-r from-[#00C4B4] to-[#0891B2] px-6 text-[13.5px] font-bold text-white shadow-[0_6px_16px_rgba(0,196,180,0.35)] transition-all hover:shadow-[0_8px_20px_rgba(0,196,180,0.45)] disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           <Rocket className="h-4 w-4" aria-hidden /> Deploy Update &amp; Restart Services
                         </button>
@@ -2333,7 +2352,7 @@ export function UpdateCenterView() {
                 <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white/75 shadow-[0_2px_10px_rgba(20,50,100,0.10)] backdrop-blur">
                   <FileText className="h-7 w-7 text-[#2388D8]" aria-hidden />
                 </div>
-                <span className="absolute -bottom-1.5 -right-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-[#00BFAE] shadow">
+                <span className="absolute -bottom-1.5 -right-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-[#00C4B4] shadow">
                   <Clock className="h-3.5 w-3.5 text-white" aria-hidden />
                 </span>
               </div>
@@ -2673,7 +2692,7 @@ export function UpdateCenterView() {
               Cancel
             </Button>
             <Button
-              className="rounded-full bg-[#00BFAE] font-bold text-white hover:bg-[#0D9488]"
+              className="rounded-full bg-[#00C4B4] font-bold text-white hover:bg-[#0D9488]"
               onClick={() => void applyPipelineMode("live")}
               disabled={modeBusy || !modePassword || modeCode.trim().length < 6}
             >
@@ -2755,7 +2774,7 @@ export function UpdateCenterView() {
               Cancel
             </Button>
             <Button
-              className="rounded-full bg-[#00BFAE] font-bold text-white hover:bg-[#0D9488]"
+              className="rounded-full bg-[#00C4B4] font-bold text-white hover:bg-[#0D9488]"
               onClick={() => void unlockLog()}
               disabled={unlocking || !unlockPassword || unlockCode.trim().length < 6}
             >

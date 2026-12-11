@@ -153,7 +153,7 @@ function SectionCard({
     <section id={id} className={cn(CARD, "flex flex-col p-4 sm:p-5", className)}>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <div className="flex min-w-0 items-center gap-2.5">
-          <Icon className={cn("h-[22px] w-[22px] shrink-0", iconCls ?? "text-[#00BFAE]")} aria-hidden />
+          <Icon className={cn("h-[22px] w-[22px] shrink-0", iconCls ?? "text-[#00C4B4]")} aria-hidden />
           <h2 className="truncate text-[17px] font-extrabold tracking-tight text-[#10234F]">{title}</h2>
         </div>
         {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
@@ -396,7 +396,7 @@ function StructureTab({
     });
   }, [stages, minFeeMinor]);
 
-  const segmentColors = ["bg-[#00BFAE]", "bg-[#38BDF8]", "bg-[#93C5FD]"];
+  const segmentColors = ["bg-[#00C4B4]", "bg-[#0891B2]", "bg-[#93C5FD]"];
   const segmentWidths = ["w-[30%]", "w-[42%]", "w-[28%]"];
 
   return (
@@ -439,7 +439,7 @@ function StructureTab({
                     const range = stageRange(stages, i);
                     return (
                       <div key={i} className="flex items-start gap-3 rounded-2xl border border-[#E6EDF4] bg-white p-3.5 shadow-[0_1px_6px_rgba(25,60,120,0.04)] transition-shadow hover:shadow-[0_4px_14px_rgba(25,60,120,0.09)]">
-                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#DDFBF4] to-[#E4FAFC] text-[#00BFAE]">
+                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#DDFBF4] to-[#E4FAFC] text-[#00C4B4]">
                           <Percent className="h-6 w-6" aria-hidden />
                         </div>
                         <div className="min-w-0">
@@ -511,7 +511,7 @@ function StructureTab({
               <button
                 type="button"
                 onClick={() => setCreateOpen(true)}
-                className="flex h-9 items-center gap-1.5 rounded-full bg-gradient-to-r from-[#00BFAE] to-[#0EA5E9] px-4 text-[12px] font-bold text-white shadow-[0_4px_12px_rgba(0,191,174,0.3)] transition-all hover:shadow-[0_6px_16px_rgba(0,191,174,0.45)]"
+                className="flex h-9 items-center gap-1.5 rounded-full bg-gradient-to-r from-[#00C4B4] to-[#0891B2] px-4 text-[12px] font-bold text-white shadow-[0_4px_12px_rgba(0,196,180,0.3)] transition-all hover:shadow-[0_6px_16px_rgba(0,196,180,0.45)]"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden /> New version
               </button>
@@ -661,7 +661,7 @@ function StructureTab({
           </div>
           <DialogFooter>
             <Button variant="outline" className="rounded-full" onClick={() => setCreateOpen(false)}>Cancel</Button>
-            <Button className="rounded-full bg-[#00BFAE] font-bold text-white hover:bg-[#0D9488]" onClick={() => void create()} disabled={createBusy}>
+            <Button className="rounded-full bg-[#00C4B4] font-bold text-white hover:bg-[#0D9488]" onClick={() => void create()} disabled={createBusy}>
               {createBusy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
               Create version
             </Button>
@@ -735,7 +735,7 @@ function StructureTab({
           <DialogFooter>
             <Button variant="outline" className="rounded-full" onClick={() => setActivateTarget(null)} disabled={actBusy}>Cancel</Button>
             <Button
-              className="rounded-full bg-[#00BFAE] font-bold text-white hover:bg-[#0D9488]"
+              className="rounded-full bg-[#00C4B4] font-bold text-white hover:bg-[#0D9488]"
               onClick={() => void activate()}
               disabled={actBusy || !actPassword || actCode.trim().length < 6}
             >
@@ -958,7 +958,7 @@ function CampaignsTab() {
           <button
             type="button"
             onClick={() => setOpen(true)}
-            className="flex h-9 items-center gap-1.5 rounded-full bg-gradient-to-r from-[#00BFAE] to-[#0EA5E9] px-4 text-[12px] font-bold text-white shadow-[0_4px_12px_rgba(0,191,174,0.3)] transition-all hover:shadow-[0_6px_16px_rgba(0,191,174,0.45)]"
+            className="flex h-9 items-center gap-1.5 rounded-full bg-gradient-to-r from-[#00C4B4] to-[#0891B2] px-4 text-[12px] font-bold text-white shadow-[0_4px_12px_rgba(0,196,180,0.3)] transition-all hover:shadow-[0_6px_16px_rgba(0,196,180,0.45)]"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden /> New campaign
           </button>
@@ -1075,7 +1075,7 @@ function CampaignsTab() {
           </div>
           <DialogFooter>
             <Button variant="outline" className="rounded-full" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button className="rounded-full bg-[#00BFAE] font-bold text-white hover:bg-[#0D9488]" onClick={() => void create()} disabled={busy || !form.startsAt || !form.endsAt}>
+            <Button className="rounded-full bg-[#00C4B4] font-bold text-white hover:bg-[#0D9488]" onClick={() => void create()} disabled={busy || !form.startsAt || !form.endsAt}>
               {busy ? "Creating…" : "Create campaign"}
             </Button>
           </DialogFooter>
@@ -1140,7 +1140,7 @@ function PspTab({ navigate }: { navigate: AdminNav["navigate"] }) {
 
       <SectionCard icon={Banknote} iconCls="text-[#10B981]" title="PSP processing estimates"
         actions={
-          <Button size="sm" className="rounded-full bg-[#00BFAE] font-bold text-white hover:bg-[#0D9488]" onClick={() => void save()} disabled={busy}>
+          <Button size="sm" className="rounded-full bg-[#00C4B4] font-bold text-white hover:bg-[#0D9488]" onClick={() => void save()} disabled={busy}>
             {busy ? "Saving…" : "Save schedule"}
           </Button>
         }>
@@ -1224,7 +1224,7 @@ function PspTab({ navigate }: { navigate: AdminNav["navigate"] }) {
           <button
             type="button"
             onClick={() => navigate("payment-gateway")}
-            className="flex h-10 shrink-0 items-center gap-2 rounded-full bg-gradient-to-r from-[#00BFAE] to-[#0EA5E9] px-4 text-[12.5px] font-bold text-white shadow-[0_4px_12px_rgba(0,191,174,0.3)] transition-transform hover:scale-[1.02]"
+            className="flex h-10 shrink-0 items-center gap-2 rounded-full bg-gradient-to-r from-[#00C4B4] to-[#0891B2] px-4 text-[12.5px] font-bold text-white shadow-[0_4px_12px_rgba(0,196,180,0.3)] transition-transform hover:scale-[1.02]"
           >
             <Webhook className="h-4 w-4" aria-hidden /> Open Payment Gateway
           </button>
@@ -1322,7 +1322,7 @@ function ReportsTab() {
               type="button"
               disabled={exporting}
               onClick={() => void createExport(Number(days))}
-              className="flex h-9 items-center gap-1.5 rounded-full bg-gradient-to-r from-[#00BFAE] to-[#0EA5E9] px-4 text-[12px] font-bold text-white shadow-[0_4px_12px_rgba(0,191,174,0.3)] transition-all hover:shadow-[0_6px_16px_rgba(0,191,174,0.45)] disabled:cursor-not-allowed disabled:opacity-60"
+              className="flex h-9 items-center gap-1.5 rounded-full bg-gradient-to-r from-[#00C4B4] to-[#0891B2] px-4 text-[12px] font-bold text-white shadow-[0_4px_12px_rgba(0,196,180,0.3)] transition-all hover:shadow-[0_6px_16px_rgba(0,196,180,0.45)] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden />}
               Export CSV
@@ -1362,7 +1362,7 @@ function ReportsTab() {
                       >
                         <span className="text-[9px] font-semibold tabular-nums text-[#8A94A6]">{(w.commissionMinor / 100).toFixed(0)}</span>
                         <div className="flex h-24 w-full items-end rounded-t bg-[#E6EEF6]">
-                          <div className="w-full rounded-t bg-gradient-to-t from-[#00BFAE] to-[#38BDF8] transition-all" style={{ height: `${hPct}%` }} />
+                          <div className="w-full rounded-t bg-gradient-to-t from-[#00C4B4] to-[#0891B2] transition-all" style={{ height: `${hPct}%` }} />
                         </div>
                         <span className="text-[9px] tabular-nums text-[#8A94A6]">{w.weekStart.slice(5)}</span>
                       </div>
@@ -1604,7 +1604,7 @@ function LegacyTab({ progressiveActive }: { progressiveActive: boolean }) {
 
           <SectionCard icon={CalendarClock} iconCls="text-[#2388D8]" title="Settlement policy — ACTIVE in both modes"
             actions={
-              <Button size="sm" className="rounded-full bg-[#00BFAE] font-bold text-white hover:bg-[#0D9488]" disabled={!dirty} onClick={() => setConfirmOpen(true)}>
+              <Button size="sm" className="rounded-full bg-[#00C4B4] font-bold text-white hover:bg-[#0D9488]" disabled={!dirty} onClick={() => setConfirmOpen(true)}>
                 {dirty ? "Save changes…" : "Saved"}
               </Button>
             }>
@@ -1659,7 +1659,7 @@ function LegacyTab({ progressiveActive }: { progressiveActive: boolean }) {
                       className={cn(
                         "min-h-[44px] rounded-xl border px-3 text-left text-[12.5px] font-semibold transition-colors",
                         releaseRule === v
-                          ? "border-[#00BFAE] bg-[#DDFBF4] text-[#0D9488]"
+                          ? "border-[#00C4B4] bg-[#DDFBF4] text-[#0D9488]"
                           : "border-[#E6EDF4] bg-white text-[#5A6B84] hover:bg-[#F7FAFD]"
                       )}
                     >
@@ -1861,7 +1861,7 @@ export function PlatformFeesView({ nav }: { nav: AdminNav }) {
               <a
                 href="#nmf-structure"
                 onClick={() => setTab("structure")}
-                className="flex h-12 items-center gap-2.5 rounded-full bg-gradient-to-r from-[#00BFAE] to-[#0EA5E9] pl-2.5 pr-4 text-white shadow-[0_6px_16px_rgba(0,191,174,0.35)] transition-transform hover:scale-[1.02]"
+                className="flex h-12 items-center gap-2.5 rounded-full bg-gradient-to-r from-[#00C4B4] to-[#0891B2] pl-2.5 pr-4 text-white shadow-[0_6px_16px_rgba(0,196,180,0.35)] transition-transform hover:scale-[1.02]"
                 aria-label="Manage the fee structure"
               >
                 <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/25">
@@ -1889,19 +1889,19 @@ export function PlatformFeesView({ nav }: { nav: AdminNav }) {
           aria-label="Platform fees sections"
           className="h-auto w-full justify-start gap-1 overflow-x-auto rounded-full border border-[#DCEAF3] bg-white p-1.5 sm:w-auto"
         >
-          <TabsTrigger value="structure" className="min-h-[44px] gap-1.5 rounded-full px-4 text-[12.5px] font-bold text-[#5A6B84] data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#00BFAE] data-[state=active]:to-[#0EA5E9] data-[state=active]:text-white data-[state=active]:shadow-[0_4px_12px_rgba(0,191,174,0.3)]">
+          <TabsTrigger value="structure" className="min-h-[44px] gap-1.5 rounded-full px-4 text-[12.5px] font-bold text-[#5A6B84] data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#00C4B4] data-[state=active]:to-[#0891B2] data-[state=active]:text-white data-[state=active]:shadow-[0_4px_12px_rgba(0,196,180,0.3)]">
             <Layers className="h-4 w-4" aria-hidden /> Fee Structure
           </TabsTrigger>
-          <TabsTrigger value="campaigns" className="min-h-[44px] gap-1.5 rounded-full px-4 text-[12.5px] font-bold text-[#5A6B84] data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#00BFAE] data-[state=active]:to-[#0EA5E9] data-[state=active]:text-white data-[state=active]:shadow-[0_4px_12px_rgba(0,191,174,0.3)]">
+          <TabsTrigger value="campaigns" className="min-h-[44px] gap-1.5 rounded-full px-4 text-[12.5px] font-bold text-[#5A6B84] data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#00C4B4] data-[state=active]:to-[#0891B2] data-[state=active]:text-white data-[state=active]:shadow-[0_4px_12px_rgba(0,196,180,0.3)]">
             <Sparkles className="h-4 w-4" aria-hidden /> Campaigns
           </TabsTrigger>
-          <TabsTrigger value="psp" className="min-h-[44px] gap-1.5 rounded-full px-4 text-[12.5px] font-bold text-[#5A6B84] data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#00BFAE] data-[state=active]:to-[#0EA5E9] data-[state=active]:text-white data-[state=active]:shadow-[0_4px_12px_rgba(0,191,174,0.3)]">
+          <TabsTrigger value="psp" className="min-h-[44px] gap-1.5 rounded-full px-4 text-[12.5px] font-bold text-[#5A6B84] data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#00C4B4] data-[state=active]:to-[#0891B2] data-[state=active]:text-white data-[state=active]:shadow-[0_4px_12px_rgba(0,196,180,0.3)]">
             <Banknote className="h-4 w-4" aria-hidden /> PSP Fees
           </TabsTrigger>
-          <TabsTrigger value="reports" className="min-h-[44px] gap-1.5 rounded-full px-4 text-[12.5px] font-bold text-[#5A6B84] data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#00BFAE] data-[state=active]:to-[#0EA5E9] data-[state=active]:text-white data-[state=active]:shadow-[0_4px_12px_rgba(0,191,174,0.3)]">
+          <TabsTrigger value="reports" className="min-h-[44px] gap-1.5 rounded-full px-4 text-[12.5px] font-bold text-[#5A6B84] data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#00C4B4] data-[state=active]:to-[#0891B2] data-[state=active]:text-white data-[state=active]:shadow-[0_4px_12px_rgba(0,196,180,0.3)]">
             <BarChart3 className="h-4 w-4" aria-hidden /> Reports &amp; Exports
           </TabsTrigger>
-          <TabsTrigger value="legacy" className="min-h-[44px] gap-1.5 rounded-full px-4 text-[12.5px] font-bold text-[#5A6B84] data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#00BFAE] data-[state=active]:to-[#0EA5E9] data-[state=active]:text-white data-[state=active]:shadow-[0_4px_12px_rgba(0,191,174,0.3)]">
+          <TabsTrigger value="legacy" className="min-h-[44px] gap-1.5 rounded-full px-4 text-[12.5px] font-bold text-[#5A6B84] data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#00C4B4] data-[state=active]:to-[#0891B2] data-[state=active]:text-white data-[state=active]:shadow-[0_4px_12px_rgba(0,196,180,0.3)]">
             <Archive className="h-4 w-4" aria-hidden /> Legacy &amp; Audit
           </TabsTrigger>
         </TabsList>

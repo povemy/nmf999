@@ -104,7 +104,7 @@ function AvailableWalletPanel({
       type="button"
       onClick={onOpen}
       aria-label={`Available e-wallet ${formatMinor(availableMinor)} — open wallet`}
-      className="relative flex min-h-[230px] w-full flex-col overflow-hidden rounded-[20px] bg-gradient-to-br from-[#1BC2AE] via-[#14B8A6] to-[#0E9C8F] p-5 text-left text-white shadow-[0_8px_24px_rgba(14,156,143,0.28)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_30px_rgba(14,156,143,0.38)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-300 focus-visible:ring-offset-2"
+      className="relative flex min-h-[230px] w-full flex-col overflow-hidden rounded-[20px] bg-brand-gradient p-5 text-left text-white shadow-[0_8px_24px_rgba(8,145,178,0.28)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_30px_rgba(8,145,178,0.38)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-300 focus-visible:ring-offset-2"
     >
       {/* subtle abstract tonal shapes (kept decorative-only, aria-hidden) */}
       <span aria-hidden="true" className="pointer-events-none absolute -right-10 -top-14 h-40 w-40 rounded-full bg-white/10 blur-2xl" />

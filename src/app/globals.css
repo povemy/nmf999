@@ -67,18 +67,23 @@
 }
 
 :root {
-  /* marketplace brand scale (unchanged NOMOFEE teal) */
-  --tq-50: #e6f7fb;
-  --tq-100: #cceef7;
-  --tq-200: #9fdcef;
-  --tq-300: #6cc9e4;
-  --tq-400: #2fb2d4;
-  --tq-500: #00a8c6;
-  --tq-600: #0093b4;
-  --tq-700: #00647a;
-  --tq-800: #004b5c;
-  --tq-900: #003947;
-  --tq-950: #002a34;
+  /* OFFICIAL BRAND SCALE (2026-12-12 recalibration) — unified platform-wide:
+   * the marketplace root now carries the SAME turquoise scale as the backend
+   * theme (body.backend-ui below), so every teal-* class, every shadcn
+   * primary button and every brand gradient renders identically on the
+   * marketplace, the Admin backend, the Seller backend and the Buyer Me-Hub.
+   * Official gradient: linear-gradient(135deg,#00c4b4 0%,#0891b2 100%). */
+  --tq-50: #ecfdf5;
+  --tq-100: #ccfbf1;
+  --tq-200: #99f6e4;
+  --tq-300: #5eead4;
+  --tq-400: #2dd4bf;
+  --tq-500: #14b8a6;
+  --tq-600: #0d9488;
+  --tq-700: #0f766e;
+  --tq-800: #115e59;
+  --tq-900: #134e4a;
+  --tq-950: #042f2e;
 
   --radius: 0.75rem;
   /* NOMOFEE Modern Gradient (DESIGN.md) */
@@ -88,65 +93,66 @@
   --card-foreground: #181c1e;
   --popover: #ffffff;
   --popover-foreground: #181c1e;
-  --primary: #004b5c;
+  --primary: #0d9488;
   --primary-foreground: #ffffff;
-  --secondary: #00687b;
+  --secondary: #0891b2;
   --secondary-foreground: #ffffff;
   --muted: #eef6f9;
   --muted-foreground: #55666c;
-  --accent: #d9f3fa;
-  --accent-foreground: #004b5c;
+  --accent: #ccfbf1;
+  --accent-foreground: #0f766e;
   --destructive: #ba1a1a;
   --border: #fafeff;
   --input: #cfe7ee;
-  --ring: #00a8c6;
-  --chart-1: #00647a;
-  --chart-2: #00a8c6;
-  --chart-3: #693705;
-  --chart-4: #ffb77e;
-  --chart-5: #62defe;
+  --ring: #00c4b4;
+  --chart-1: #00c4b4;
+  --chart-2: #0891b2;
+  --chart-3: #10b981;
+  --chart-4: #f59e0b;
+  --chart-5: #334155;
   --sidebar: #ffffff;
   --sidebar-foreground: #181c1e;
-  --sidebar-primary: #004b5c;
+  --sidebar-primary: #0d9488;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #d9f3fa;
-  --sidebar-accent-foreground: #004b5c;
+  --sidebar-accent: #ccfbf1;
+  --sidebar-accent-foreground: #0f766e;
   --sidebar-border: #fafeff;
-  --sidebar-ring: #00a8c6;
+  --sidebar-ring: #00c4b4;
 }
 
 .dark {
-  --background: #0b2229;
-  --foreground: #eff1f3;
-  --card: #12303a;
-  --card-foreground: #eff1f3;
-  --popover: #12303a;
-  --popover-foreground: #eff1f3;
-  --primary: #88d1ea;
-  --primary-foreground: #001f28;
-  --secondary: #1c4653;
-  --secondary-foreground: #aeecff;
-  --muted: #173a45;
-  --muted-foreground: #9db8c0;
-  --accent: #1c4653;
-  --accent-foreground: #aeecff;
+  /* dark variant of the unified brand scale (teal-dark surfaces) */
+  --background: #05201d;
+  --foreground: #eff5f3;
+  --card: #0b2b27;
+  --card-foreground: #eff5f3;
+  --popover: #0b2b27;
+  --popover-foreground: #eff5f3;
+  --primary: #5eead4;
+  --primary-foreground: #042f2e;
+  --secondary: #115e59;
+  --secondary-foreground: #99f6e4;
+  --muted: #0f342f;
+  --muted-foreground: #8fb5ae;
+  --accent: #134e4a;
+  --accent-foreground: #99f6e4;
   --destructive: #ffdad6;
-  --border: rgba(0, 168, 198, 0.22);
-  --input: rgba(0, 168, 198, 0.25);
-  --ring: #58d6f5;
-  --chart-1: #62defe;
-  --chart-2: #88d1ea;
+  --border: rgba(0, 196, 180, 0.22);
+  --input: rgba(0, 196, 180, 0.25);
+  --ring: #2dd4bf;
+  --chart-1: #2dd4bf;
+  --chart-2: #5eead4;
   --chart-3: #ffb77e;
   --chart-4: #ffdcc3;
-  --chart-5: #00a8c6;
-  --sidebar: #12303a;
-  --sidebar-foreground: #eff1f3;
-  --sidebar-primary: #88d1ea;
-  --sidebar-primary-foreground: #001f28;
-  --sidebar-accent: #1c4653;
-  --sidebar-accent-foreground: #aeecff;
-  --sidebar-border: rgba(0, 168, 198, 0.22);
-  --sidebar-ring: #58d6f5;
+  --chart-5: #14b8a6;
+  --sidebar: #0b2b27;
+  --sidebar-foreground: #eff5f3;
+  --sidebar-primary: #5eead4;
+  --sidebar-primary-foreground: #042f2e;
+  --sidebar-accent: #134e4a;
+  --sidebar-accent-foreground: #99f6e4;
+  --sidebar-border: rgba(0, 196, 180, 0.22);
+  --sidebar-ring: #2dd4bf;
 }
 
 @layer base {
@@ -162,35 +168,37 @@
   }
   /* Card surface: soft tinted shadow instead of heavy borders (DESIGN.md) */
   .bg-card {
-    box-shadow: 0 10px 25px -8px rgba(0, 100, 122, 0.1);
+    box-shadow: 0 10px 25px -8px rgba(15, 118, 110, 0.1);
   }
 }
 
 @layer utilities {
-  /* Primary brand gradient — 135deg, #00647A → #00A8C6 */
+  /* OFFICIAL BRAND GRADIENT (2026-12-12 recalibration) — 135deg,
+   * #00C4B4 → #0891B2. Identical on marketplace and backends; the
+   * body.backend-ui remaps below are kept in sync (same values). */
   .bg-brand-gradient {
-    background-image: linear-gradient(135deg, #00647a 0%, #00a8c6 100%);
+    background-image: linear-gradient(135deg, #00c4b4 0%, #0891b2 100%);
   }
   /* Darker CTA variant — safe contrast for white label text */
   .bg-brand-gradient-deep {
-    background-image: linear-gradient(135deg, #00556a 0%, #008aa8 100%);
+    background-image: linear-gradient(135deg, #0d9488 0%, #06b6d4 100%);
   }
   /* Translucent brand wash for chips/badges */
   .bg-brand-gradient-soft {
-    background-image: linear-gradient(135deg, rgba(0, 100, 122, 0.08) 0%, rgba(0, 168, 198, 0.16) 100%);
+    background-image: linear-gradient(135deg, rgba(0, 196, 180, 0.1) 0%, rgba(8, 145, 178, 0.16) 100%);
   }
   /* Gradient text */
   .text-brand-gradient {
-    background-image: linear-gradient(135deg, #00647a 0%, #00a8c6 60%, #35c4de 100%);
+    background-image: linear-gradient(135deg, #0f766e 0%, #00c4b4 55%, #06b6d4 100%);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
   }
   .shadow-soft {
-    box-shadow: 0 10px 25px -5px rgba(0, 100, 122, 0.1);
+    box-shadow: 0 10px 25px -5px rgba(15, 118, 110, 0.1);
   }
   .border-brand-subtle {
-    border-color: rgba(0, 168, 198, 0.28);
+    border-color: rgba(0, 196, 180, 0.28);
   }
 }
 

@@ -119,7 +119,7 @@ function SectionCard({
     <section id={id} className={cn(CARD, "flex flex-col p-4 sm:p-5", className)}>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <div className="flex min-w-0 items-center gap-2.5">
-          <Icon className={cn("h-[22px] w-[22px] shrink-0", iconCls ?? "text-[#00BFAE]")} aria-hidden />
+          <Icon className={cn("h-[22px] w-[22px] shrink-0", iconCls ?? "text-[#00C4B4]")} aria-hidden />
           <h2 className="truncate text-[17px] font-extrabold tracking-tight text-[#10234F]">{title}</h2>
         </div>
         {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
@@ -687,7 +687,7 @@ function StageCredentialDialog({
 
         <DialogFooter>
           <Button variant="outline" className="rounded-full" disabled={saving} onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button className="rounded-full bg-[#00BFAE] font-bold text-white hover:bg-[#0D9488]" disabled={saving} onClick={() => void submit()}>
+          <Button className="rounded-full bg-[#00C4B4] font-bold text-white hover:bg-[#0D9488]" disabled={saving} onClick={() => void submit()}>
             {saving ? "Encrypting & saving…" : existing ? "Replace key set" : "Stage key set"}
           </Button>
         </DialogFooter>
@@ -884,7 +884,7 @@ function AdapterCredentialsTab({ data, canEdit, onChanged }: { data: PaymentGate
 
               {canEdit ? (
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <Button size="sm" className="rounded-full bg-[#00BFAE] font-bold text-white hover:bg-[#0D9488]" onClick={() => openStage(meta.id, "sandbox")}>
+                  <Button size="sm" className="rounded-full bg-[#00C4B4] font-bold text-white hover:bg-[#0D9488]" onClick={() => openStage(meta.id, "sandbox")}>
                     Stage sandbox keys
                   </Button>
                   <Button size="sm" variant="outline" className="rounded-full" onClick={() => openStage(meta.id, "live")}>
@@ -1269,7 +1269,7 @@ function PayoutRailsTab({ data, navigate }: { data: PaymentGatewayData; navigate
           <button
             type="button"
             onClick={() => navigate("payouts")}
-            className="mt-4 flex h-10 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#00BFAE] to-[#0EA5E9] text-[13px] font-bold text-white shadow-[0_4px_12px_rgba(0,191,174,0.3)] transition-transform hover:scale-[1.01]"
+            className="mt-4 flex h-10 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#00C4B4] to-[#0891B2] text-[13px] font-bold text-white shadow-[0_4px_12px_rgba(0,196,180,0.3)] transition-transform hover:scale-[1.01]"
           >
             Open Payout Batches <ChevronRight className="h-4 w-4" aria-hidden />
           </button>
@@ -1472,7 +1472,7 @@ function RailsSettingsTab({ canEdit, onChanged }: { canEdit: boolean; onChanged:
         actions={
           <Button
             size="sm"
-            className="rounded-full bg-[#00BFAE] font-bold text-white hover:bg-[#0D9488]"
+            className="rounded-full bg-[#00C4B4] font-bold text-white hover:bg-[#0D9488]"
             disabled={!canEdit || saving || dirtyRows.length === 0}
             onClick={() => void save()}
           >
@@ -1658,7 +1658,7 @@ export function PaymentGatewayView({ nav }: { nav: AdminNav }) {
               <a
                 href="#nmf-gateway-status"
                 onClick={() => setTab("status")}
-                className="flex h-12 items-center gap-2.5 rounded-full bg-gradient-to-r from-[#00BFAE] to-[#0EA5E9] pl-2.5 pr-4 text-white shadow-[0_6px_16px_rgba(0,191,174,0.35)] transition-transform hover:scale-[1.02]"
+                className="flex h-12 items-center gap-2.5 rounded-full bg-gradient-to-r from-[#00C4B4] to-[#0891B2] pl-2.5 pr-4 text-white shadow-[0_6px_16px_rgba(0,196,180,0.35)] transition-transform hover:scale-[1.02]"
                 aria-label="Inspect the gateway status"
               >
                 <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/25">
@@ -1678,19 +1678,19 @@ export function PaymentGatewayView({ nav }: { nav: AdminNav }) {
           aria-label="Payment gateway sections"
           className="h-auto w-full justify-start gap-1 overflow-x-auto rounded-full border border-[#DCEAF3] bg-white p-1.5 sm:w-auto"
         >
-          <TabsTrigger value="status" className="min-h-[44px] gap-1.5 rounded-full px-4 text-[12.5px] font-bold text-[#5A6B84] data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#00BFAE] data-[state=active]:to-[#0EA5E9] data-[state=active]:text-white data-[state=active]:shadow-[0_4px_12px_rgba(0,191,174,0.3)]">
+          <TabsTrigger value="status" className="min-h-[44px] gap-1.5 rounded-full px-4 text-[12.5px] font-bold text-[#5A6B84] data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#00C4B4] data-[state=active]:to-[#0891B2] data-[state=active]:text-white data-[state=active]:shadow-[0_4px_12px_rgba(0,196,180,0.3)]">
             <Activity className="h-4 w-4" aria-hidden /> Gateway Status
           </TabsTrigger>
-          <TabsTrigger value="credentials" className="min-h-[44px] gap-1.5 rounded-full px-4 text-[12.5px] font-bold text-[#5A6B84] data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#00BFAE] data-[state=active]:to-[#0EA5E9] data-[state=active]:text-white data-[state=active]:shadow-[0_4px_12px_rgba(0,191,174,0.3)]">
+          <TabsTrigger value="credentials" className="min-h-[44px] gap-1.5 rounded-full px-4 text-[12.5px] font-bold text-[#5A6B84] data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#00C4B4] data-[state=active]:to-[#0891B2] data-[state=active]:text-white data-[state=active]:shadow-[0_4px_12px_rgba(0,196,180,0.3)]">
             <LockKeyhole className="h-4 w-4" aria-hidden /> Adapter Credentials
           </TabsTrigger>
-          <TabsTrigger value="split" className="min-h-[44px] gap-1.5 rounded-full px-4 text-[12.5px] font-bold text-[#5A6B84] data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#00BFAE] data-[state=active]:to-[#0EA5E9] data-[state=active]:text-white data-[state=active]:shadow-[0_4px_12px_rgba(0,191,174,0.3)]">
+          <TabsTrigger value="split" className="min-h-[44px] gap-1.5 rounded-full px-4 text-[12.5px] font-bold text-[#5A6B84] data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#00C4B4] data-[state=active]:to-[#0891B2] data-[state=active]:text-white data-[state=active]:shadow-[0_4px_12px_rgba(0,196,180,0.3)]">
             <Webhook className="h-4 w-4" aria-hidden /> Split Settlement
           </TabsTrigger>
-          <TabsTrigger value="payouts" className="min-h-[44px] gap-1.5 rounded-full px-4 text-[12.5px] font-bold text-[#5A6B84] data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#00BFAE] data-[state=active]:to-[#0EA5E9] data-[state=active]:text-white data-[state=active]:shadow-[0_4px_12px_rgba(0,191,174,0.3)]">
+          <TabsTrigger value="payouts" className="min-h-[44px] gap-1.5 rounded-full px-4 text-[12.5px] font-bold text-[#5A6B84] data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#00C4B4] data-[state=active]:to-[#0891B2] data-[state=active]:text-white data-[state=active]:shadow-[0_4px_12px_rgba(0,196,180,0.3)]">
             <Banknote className="h-4 w-4" aria-hidden /> Payout Rails
           </TabsTrigger>
-          <TabsTrigger value="settings" className="min-h-[44px] gap-1.5 rounded-full px-4 text-[12.5px] font-bold text-[#5A6B84] data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#00BFAE] data-[state=active]:to-[#0EA5E9] data-[state=active]:text-white data-[state=active]:shadow-[0_4px_12px_rgba(0,191,174,0.3)]">
+          <TabsTrigger value="settings" className="min-h-[44px] gap-1.5 rounded-full px-4 text-[12.5px] font-bold text-[#5A6B84] data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#00C4B4] data-[state=active]:to-[#0891B2] data-[state=active]:text-white data-[state=active]:shadow-[0_4px_12px_rgba(0,196,180,0.3)]">
             <Sliders className="h-4 w-4" aria-hidden /> Rails &amp; Settings
           </TabsTrigger>
         </TabsList>

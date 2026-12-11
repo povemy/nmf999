@@ -33,13 +33,13 @@ function productGlyphSvg(w: number, h: number): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
   <defs>
     <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#eef6f9"/>
-      <stop offset="100%" stop-color="#cfe7ee"/>
+      <stop offset="0%" stop-color="#f0fdfa"/>
+      <stop offset="100%" stop-color="#ccfbf1"/>
     </linearGradient>
   </defs>
   <rect width="${w}" height="${h}" fill="url(#g)"/>
-  <circle cx="${w * 0.82}" cy="${h * 0.2}" r="${Math.min(w, h) * 0.22}" fill="#00a8c6" opacity="0.06"/>
-  <circle cx="${w * 0.16}" cy="${h * 0.82}" r="${Math.min(w, h) * 0.26}" fill="#004b5c" opacity="0.05"/>
+  <circle cx="${w * 0.82}" cy="${h * 0.2}" r="${Math.min(w, h) * 0.22}" fill="#00c4b4" opacity="0.06"/>
+  <circle cx="${w * 0.16}" cy="${h * 0.82}" r="${Math.min(w, h) * 0.26}" fill="#0d9488" opacity="0.05"/>
   <g transform="translate(${cx} ${cy}) scale(${s})" fill="none" stroke="#55666c" stroke-width="9" stroke-linejoin="round" stroke-linecap="round" opacity="0.55">
     <path d="M-34 -20 h68 l6 64 h-80 z"/>
     <path d="M-16 -20 v-10 a16 16 0 0 1 32 0 v10"/>

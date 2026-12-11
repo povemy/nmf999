@@ -67,7 +67,7 @@ function SlideBody({
     <>
       <span
         className="absolute inset-0"
-        style={{ background: `linear-gradient(135deg, ${t?.gradientFrom ?? "#00647A"}, ${t?.gradientTo ?? "#00A8C6"})` }}
+        style={{ background: `linear-gradient(135deg, ${t?.gradientFrom ?? "#00C4B4"}, ${t?.gradientTo ?? "#0891B2"})` }}
         aria-hidden="true"
       />
       <span aria-hidden="true" className="pointer-events-none absolute -left-2 -top-4 select-none text-6xl opacity-20">
