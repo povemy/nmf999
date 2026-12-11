@@ -4978,6 +4978,11 @@ export interface SellerDashboardData {
     /** Buyer-filed after-sales requests (refund/return/exchange) awaiting the
      *  seller's first-line decision — "Customers waiting on a refund decision". */
     openAfterSalesRequests: number;
+    /** Cancelled/closed orders for this store (owner request 2026-12-12:
+     *  replaced the "Products in review" tile — cancellations matter more on
+     *  the overview than the moderation queue). Mirrors the Orders tab's
+     *  statusGroup("cancelled") = [cancelled, closed] filter. */
+    cancelledOrders?: number;
   };
 }
 /** GET /api/store/dashboard — seller dashboard response */

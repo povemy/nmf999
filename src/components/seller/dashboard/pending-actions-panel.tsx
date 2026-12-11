@@ -15,18 +15,20 @@
 //     exchange requests awaiting the seller's decision (2026-12-11 fix: the
 //     old counter only saw seller-filed Refund rows, so buyer requests were
 //     invisible — the owner-observed bug).
-//   • Products in review — productsPendingReview
+//   • Cancelled orders — cancelledOrders (2026-12-12 owner request: replaced
+//     "Products in review" — cancellations need the seller's eyes far more
+//     than the moderation queue; deep-links to Orders > Cancelled).
 // Every button deep-links to its real workflow via SellerNav.
 // ============================================================================
 
-import { ArrowRight, CircleAlert, ClipboardCheck, ClipboardList, Package, Undo2, type LucideIcon } from "lucide-react";
+import { ArrowRight, Ban, CircleAlert, ClipboardList, Package, Undo2, XCircle, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { SellerNav } from "../ui-bits";
 
 type PendingCounts = {
   unfulfilledPaidOrders: number;
   openAfterSalesRequests: number;
-  productsPendingReview: number;
+  cancelledOrders: number;
 };
 
 /** One action section. `tone` picks the accent: "red" (urgent fulfilment) or
@@ -117,7 +119,7 @@ export function PendingActionsPanel({
     >
       {/* header — teal checklist tile, title + subtitle, View all link */}
       <div className="flex flex-wrap items-center gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#17B3A3] text-white shadow-[0_4px_10px_rgba(23,179,163,0.30)]">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-gradient text-white shadow-[0_4px_10px_rgba(8,145,178,0.30)]">
           <ClipboardList className="h-5 w-5" aria-hidden="true" />
         </span>
         <div className="min-w-0">
@@ -165,14 +167,14 @@ export function PendingActionsPanel({
         </div>
         <div className="md:pl-6">
           <ActionSection
-            icon={ClipboardCheck}
-            count={pending.productsPendingReview}
-            title="Products in review"
-            description="Awaiting moderation before going live"
-            visual={ClipboardCheck}
+            icon={XCircle}
+            count={pending.cancelledOrders}
+            title="Cancelled orders"
+            description="Cancelled by buyers or the platform — money returned"
+            visual={Ban}
             tone="teal"
             actionLabel="View details"
-            onAction={() => onNavigate({ view: "products" })}
+            onAction={() => onNavigate({ view: "orders", orderTab: "cancelled" })}
           />
         </div>
       </div>

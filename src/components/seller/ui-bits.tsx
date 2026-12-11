@@ -125,7 +125,7 @@ export type AffiliateTab = "program" | "products" | "report";
  *  the dashboard's pending-action buttons deep-link straight to the right
  *  tab (2026-12-11 fix: "Refund requests" used to land on the default
  *  to-fulfil list, hiding the very queue it pointed at). */
-export type OrderTab = "to_fulfill" | "shipped" | "done" | "returns" | "complaints" | "fraud" | "refunds" | "all";
+export type OrderTab = "to_fulfill" | "shipped" | "done" | "cancelled" | "returns" | "complaints" | "fraud" | "refunds" | "all";
 
 export type SellerNav = {
   view: SellerViewName;

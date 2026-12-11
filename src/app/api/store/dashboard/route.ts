@@ -42,7 +42,7 @@ export const GET = handle(async () => {
   // flight instead of 1 + 6 back-to-back). The card loop moved after the
   // batch — output identical, dependencies unchanged (wallet summary reads
   // the memoized safeRefresh, not these rows).
-  const [paidOrders, lowStock, latestOrders, unfulfilled, refundRequests, pendingProducts, wallet, openAfterSales] = await Promise.all([
+  const [paidOrders, lowStock, latestOrders, unfulfilled, refundRequests, pendingProducts, wallet, openAfterSales, cancelledOrders] = await Promise.all([
     db.order.findMany({
       // TS1117 fix (R2-UI): the two `paidAt` keys were merged — Prisma ANDs the
       // conditions, so this is behavior-identical to the previous duplicate key.
@@ -77,6 +77,11 @@ export const GET = handle(async () => {
     db.returnRequest.count({
       where: { storeId: store.id, status: { in: ["requested", "info_requested"] } },
     }),
+    // 2026-12-12 — cancelled/closed order count for the overview's Pending
+    // actions tile (replaces "Products in review"). Same status set as the
+    // Orders page's "Cancelled" tab so the tile count always matches the
+    // list it deep-links to.
+    db.order.count({ where: { storeId: store.id, status: { in: ["cancelled", "closed"] } } }),
   ]);
 
   const cards: Record<string, SellerDashboardCard> = { today: { ...EMPTY }, "7d": { ...EMPTY }, "30d": { ...EMPTY } };
@@ -130,6 +135,7 @@ export const GET = handle(async () => {
       openRefundRequests: refundRequests,
       productsPendingReview: pendingProducts,
       openAfterSalesRequests: openAfterSales,
+      cancelledOrders,
     },
   };
   return ok(payload);

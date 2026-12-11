@@ -83,7 +83,7 @@ export default function SellerDashboard({ onNavigate }: { onNavigate: (n: Seller
         pending={{
           unfulfilledPaidOrders: data.pendingActions.unfulfilledPaidOrders,
           openAfterSalesRequests: data.pendingActions.openAfterSalesRequests ?? 0,
-          productsPendingReview: data.pendingActions.productsPendingReview,
+          cancelledOrders: data.pendingActions.cancelledOrders ?? 0,
         }}
         onNavigate={onNavigate}
       />

@@ -82,6 +82,7 @@ const TABS = [
   { key: "to_fulfill", label: "To fulfill" },
   { key: "shipped", label: "Shipped" },
   { key: "done", label: "Completed" },
+  { key: "cancelled", label: "Cancelled" },
   { key: "returns", label: "Refunds & Returns" },
   { key: "complaints", label: "Complaints" },
   { key: "fraud", label: "Fraud reports" },
@@ -92,8 +93,10 @@ const TABS = [
 /** Order-list tabs that fetch /api/store/orders (the after-sales panels fetch
  *  their own data). The "refunded" tab is an ORDER-STATUS filter (orders in
  *  refunding/partially_refunded/refunded) — distinct from the "Refunds &
- *  Returns" request queue. */
-const LIST_TABS = ["to_fulfill", "shipped", "done", "refunds", "all"];
+ *  Returns" request queue. The "cancelled" tab filters cancelled/closed
+ *  orders (owner request 2026-12-12: cancelled orders used to be visible
+ *  only under "All"). */
+const LIST_TABS = ["to_fulfill", "shipped", "done", "cancelled", "refunds", "all"];
 
 // ---------------------------------------------------------------- view
 
