@@ -363,6 +363,22 @@ export function notifyCartUpdated() {
 }
 
 // ---------------------------------------------------------------------------
+// Order-bucket plumbing — "nomofee:orders-changed" keeps every Me-hub badge
+// (To Pay / To Ship / To Receive / To Rate) in sync the instant an order
+// changes bucket anywhere on the device (cancel, payment, receive) — exact
+// same pattern as the cart event above. The Me-hub cache serves counts from
+// a 45s-freshness store, so without this nudge the badges stay stale until a
+// full page reload (owner report 2026-12-12: cancelled orders kept the To
+// Ship badge alive).
+// ---------------------------------------------------------------------------
+
+export const ORDERS_EVENT = "nomofee:orders-changed";
+
+export function notifyOrdersChanged() {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(ORDERS_EVENT));
+}
+
+// ---------------------------------------------------------------------------
 // Local order tracking — this device's order refs (email + orderNumber only,
 // hydrated through the ownership-safe /api/orders/lookup endpoint).
 // ---------------------------------------------------------------------------

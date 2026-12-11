@@ -129,6 +129,8 @@ import {
   patchJson,
   deleteJson,
   notifyCartUpdated,
+  notifyOrdersChanged,
+  ORDERS_EVENT,
   EmptyState,
   StatusBadge,
   Stars,
@@ -269,10 +271,16 @@ function useMeData(enabled: boolean) {
     // 2) revalidate in the background (skipped when a prefetch <45s old is
     //    already fresh) — data-bearing updates never flip a loading flag
     void refreshMeHub(shopperId).catch(() => {});
-    // 3) address CRUD (here or during checkout) must reflect instantly
+    // 3) address CRUD (here or during checkout) must reflect instantly; the
+    //    same force-refresh applies to order-bucket changes (cancel, payment,
+    //    receive) so Dashboard badges never trail the truth.
     const sync = () => void refreshMeHub(shopperId, { force: true }).catch(() => {});
     window.addEventListener("nomofee:addresses-changed", sync);
-    return () => window.removeEventListener("nomofee:addresses-changed", sync);
+    window.addEventListener(ORDERS_EVENT, sync);
+    return () => {
+      window.removeEventListener("nomofee:addresses-changed", sync);
+      window.removeEventListener(ORDERS_EVENT, sync);
+    };
   }, [enabled, shopperId]);
 
   const refresh = useCallback(async () => {
@@ -1749,6 +1757,7 @@ function PurchasesView({ ctx, onBack, initialTab, onGoReviews }: { ctx: ShopperC
       await postJson<ReceiveOrderData>(`/api/me/orders/${orderNumber}/receive`, {});
       toast.success("Order received", { description: `${orderNumber} moved to To Rate — rate it within 30 days to complete it.` });
       await load(tab, 1, true);
+      notifyOrdersChanged();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not confirm receipt");
     } finally {
@@ -1811,6 +1820,7 @@ function PurchasesView({ ctx, onBack, initialTab, onGoReviews }: { ctx: ShopperC
         });
       }
       await load(tab, 1, true);
+      notifyOrdersChanged();
       return true;
     } catch (e) {
       // 409 RETURN_EXISTS / INVALID_STATUS / WINDOW_CLOSED etc. — the API

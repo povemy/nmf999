@@ -23,7 +23,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { ArrowLeft } from "lucide-react";
-import { ApiFail, fetchEnvelope, postJson } from "./ui-bits";
+import { ApiFail, fetchEnvelope, postJson, notifyOrdersChanged } from "./ui-bits";
 
 /** Local SubHeader (same pattern as me-hub's — sticky frosted back bar). */
 function SubHeader({ title, onBack, action }: { title: string; onBack: () => void; action?: React.ReactNode }) {
@@ -476,6 +476,9 @@ export function BuyerReturnsPanel({ onBack }: { onBack: () => void }) {
       setOpen(false);
       setOrderNumber("");
       load();
+      // Me-hub badges (To Ship etc.) must drop this order immediately — the
+      // 45s-freshness cache store would otherwise serve the pre-cancel counts.
+      notifyOrdersChanged();
       return true;
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not cancel the order");

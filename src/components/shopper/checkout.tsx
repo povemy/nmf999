@@ -63,6 +63,7 @@ import {
   patchJson,
   deleteJson,
   notifyCartUpdated,
+  notifyOrdersChanged,
   trackOrderRef,
   readOrderRefs,
   useCart,
@@ -1967,6 +1968,8 @@ export function PayView({ ctx, paymentRef }: { ctx: ShopperCtx; paymentRef: stri
         }
         if (orderNumber && email) trackOrderRef(orderNumber, email);
         notifyCartUpdated();
+        // To Pay badge must clear the moment the payment lands.
+        notifyOrdersChanged();
         setPhase("success");
       } else {
         setPhase("failure");
@@ -2400,6 +2403,8 @@ export function OrderStatusView({ ctx, orderNumber }: { ctx: ShopperCtx; orderNu
         description: `Order ${res.orderNumber} moved to To Rate — rate it within 30 days to complete it.`,
       });
       await load();
+      // To Receive → To Rate badge handover must be immediate.
+      notifyOrdersChanged();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not confirm receipt");
     } finally {
