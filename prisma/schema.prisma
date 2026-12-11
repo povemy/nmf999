@@ -1200,6 +1200,19 @@ model Refund {
   /// refund AUTO-RESOLVES the linked request (status → resolved, refund ref in
   /// resolutionNote) — the coupling the audit demanded instead of a manual hop.
   returnRequestId         String?
+  // ---- PSP REFUND EXECUTION (2026-12-12 forward-compat, finance audit) -----
+  /// Provider-side refund reference once a REAL PSP adapter executes this
+  /// refund (ledger T5 books the money movement; this stores the provider's
+  /// own refund id for reconciliation, disputes and statements). Null while
+  /// refunds are ledger-only (sandbox / no real PSP — documented limitation F9).
+  pspRefundRef            String?
+  /// Fee charged by the PSP for EXECUTING the refund (distinct from the
+  /// original payment processing fee). Bearer: SELLER, same as the original
+  /// PSP charge (docs/finance/psp-and-fee-refund-policy.md — PSP charges are
+  /// not returned on refunds). Recorded here when the adapter reports it and
+  /// settled through PLATFORM:PSP_PASS_THROUGH (T8 family), never merged into
+  /// platform revenue.
+  pspRefundFeeMinor       Int?
   createdAt               DateTime  @default(now())
   updatedAt               DateTime  @updatedAt
   order                   Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)

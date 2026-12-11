@@ -1675,6 +1675,22 @@ export interface OrderDetailData {
    *  fix — the order page surfaces the live refund/return/exchange state;
    *  `effectiveType` classifies by lifecycle: pre-delivery → "refund"). */
   requests: MeOrderAfterSalesRequest[];
+  /** Refund records on this order, newest first (2026-12-12 finance audit
+   *  Gap 4 — the buyer now has a DURABLE money-back record with amount,
+   *  status and processing date, including the C1 instant-cancel system
+   *  refunds that previously left no buyer-visible trace beyond a toast). */
+  refunds: MeOrderRefund[];
+}
+
+/** GET /api/me/orders/[orderNumber] — refund row on the buyer order detail */
+export interface MeOrderRefund {
+  id: string;
+  amountMinor: number;
+  status: string;
+  reason: string | null;
+  requestedBy: string;
+  processedAt: string | null;
+  createdAt: string;
 }
 
 /** GET /api/me/orders/[orderNumber] — after-sales request row on the buyer order detail */

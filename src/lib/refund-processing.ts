@@ -42,22 +42,34 @@ import { releaseHoldIntoRefund } from "@/lib/collection-release";
  *  checkout (src/lib/commission.ts breakdown object). Only the fields needed
  *  to reconstruct the customer-paid gross per line are declared. */
 type StoredBreakdown = {
+  pricing_mode?: unknown;
   percent_part?: unknown;
   fixed_fee_allocated?: unknown;
+  line_fee_allocated?: unknown;
   discount_allocated?: unknown;
   shipping_allocated?: unknown;
 };
 
-/** Parse a stored breakdownJson. Returns null for legacy/absent snapshots —
- * callers fall back to the pre-FIN-3a single-item percent rule. */
+/** Parse a stored breakdownJson. Accepts BOTH snapshot formats written by
+ * commission.ts at checkout:
+ * - LEGACY percent mode: { percent_part, fixed_fee_allocated, … }
+ * - PROGRESSIVE mode (the ACTIVE launch pricing): { pricing_mode:
+ * "progressive", line_fee_allocated, order_fee_minor, … } — 2026-12-12
+ * finance audit Gap 1: progressive rows used to be rejected here, so every
+ * refund reversal for the active pricing mode fell through to the uncapped
+ * legacy-percent fallback (live counter-evidence NM-103708: reversal 194
+ * against a frozen commission of 178).
+ * Returns null for absent/foreign snapshots — callers fall back to the
+ * pre-FIN-3a single-item percent rule. */
 export function parseStoredBreakdown(json: string): StoredBreakdown | null {
   try {
     const v = JSON.parse(json) as StoredBreakdown;
     if (!v || typeof v !== "object" || Array.isArray(v)) return null;
     const num = (x: unknown) => typeof x === "number" && Number.isFinite(x);
-    return num(v.percent_part) && num(v.fixed_fee_allocated) && num(v.discount_allocated) && num(v.shipping_allocated)
-      ? v
-      : null;
+    if (!num(v.discount_allocated) || !num(v.shipping_allocated)) return null;
+    const legacy = num(v.percent_part) && num(v.fixed_fee_allocated);
+    const progressive = v.pricing_mode === "progressive" && num(v.line_fee_allocated);
+    return legacy || progressive ? v : null;
   } catch {
     return null;
   }
@@ -93,17 +105,29 @@ export function deriveCommissionReversal(input: {
   items: RefundItem[];
   /** Σ commissionReversalMinor of prior PROCESSED refunds on this order. */
   priorProcessedReversalMinor: number;
+  /** Receipted return-shipping fee folded into this refund (refund_topup) —
+   * NOT commissionable merchandise value, subtracted first (audit Gap 8:
+   * reversals used to derive from the full amount including fee top-ups). */
+  feeAllowanceMinor?: number;
 }): CommissionReversalDerivation {
-  const { refundAmountMinor, items, priorProcessedReversalMinor } = input;
-  if (items.length === 0) return { commissionReversalMinor: 0, rule: "single_item_percent_legacy" };
+  const { items, priorProcessedReversalMinor } = input;
+  const commissionableRefundMinor = Math.max(0, input.refundAmountMinor - Math.max(0, input.feeAllowanceMinor ?? 0));
+  if (items.length === 0 || commissionableRefundMinor <= 0) {
+    return { commissionReversalMinor: 0, rule: "single_item_percent_legacy" };
+  }
 
   const breakdowns = items.map((it) => parseStoredBreakdown(it.breakdownJson));
   const allSnapshotsValid = breakdowns.every((b) => b !== null);
 
   if (!allSnapshotsValid) {
     const item = items.find((it) => it.lineSubtotalMinor - it.refundedMinor > 0) ?? items[0];
+    const orderCommissionMinor = items.reduce((s, it) => s + it.commissionMinor, 0);
+    const remainingReversible = Math.max(0, orderCommissionMinor - priorProcessedReversalMinor);
+    // Legacy fallback — now capped like the snapshot path (the old uncapped
+    // percent rule could over-reverse past the commission ever charged).
+    const raw = Math.round((commissionableRefundMinor * item.commissionPercent) / 100);
     return {
-      commissionReversalMinor: Math.round((refundAmountMinor * item.commissionPercent) / 100),
+      commissionReversalMinor: Math.min(Math.max(0, raw), commissionableRefundMinor, remainingReversible),
       rule: "single_item_percent_legacy",
     };
   }
@@ -114,7 +138,7 @@ export function deriveCommissionReversal(input: {
     return Math.max(0, gross);
   });
 
-  const allocs = allocateProportionally(refundAmountMinor, grossArr);
+  const allocs = allocateProportionally(commissionableRefundMinor, grossArr);
 
   let total = 0;
   for (let i = 0; i < items.length; i++) {
@@ -124,7 +148,7 @@ export function deriveCommissionReversal(input: {
 
   const orderCommissionMinor = items.reduce((s, it) => s + it.commissionMinor, 0);
   const remainingReversible = Math.max(0, orderCommissionMinor - priorProcessedReversalMinor);
-  total = Math.min(Math.max(0, total), refundAmountMinor, remainingReversible);
+  total = Math.min(Math.max(0, total), commissionableRefundMinor, remainingReversible);
 
   return { commissionReversalMinor: total, rule: "breakdown_snapshot_proportional" };
 }
@@ -233,12 +257,56 @@ export async function processRefundCore(input: ProcessRefundCoreInput): Promise<
   // the owner-observed NM-103693 false-processed refund). Checking BEFORE
   // claiming means a degraded chain leaves the refund honestly "approved"
   // for the documented admin recovery (T6-adjust, then process).
+  //
+  // 2026-12-12 SELLER-SHARE BASIS (finance audit Gap 3): T5 debits the seller
+  // wallet ONLY the seller share (amount − commission reversal − affiliate
+  // reversal) — the commission reversal hits PLATFORM:REVENUE_COMMISSION and
+  // the affiliate reversal hits PLATFORM:AFFILIATE_LIABILITY/PAYOUT_CLEARING,
+  // both credited at T1 and reversed symmetrically. Guarding the FULL refund
+  // amount against the seller wallet was over-conservative in a way that
+  // broke the product: any seller without spare balance (i.e. every fresh
+  // seller — their held credit is net-of-commission) failed the check, so
+  // instant cancels silently degraded to seller-review, and the admin T6
+  // recovery topped up the FULL amount while T5 only debited the share,
+  // permanently gifting the difference to the wallet (Gap 2). Guarding the
+  // seller share is exactly sufficient for ledger integrity: the wallet can
+  // never go negative because T5's wallet debit IS the seller share.
   const truth = await walletTruth(input.walletId, tx);
-  if (truth.availableMinor < freshRefund.amountMinor) {
+
+  // Provisional commission reversal (pure derivation, reused after the claim
+  // so the guard and T5 can never disagree).
+  const priorProcessedReversalFresh = fresh.refunds
+    .filter((r) => r.id !== freshRefund.id && r.status === "processed")
+    .reduce((s, r) => s + r.commissionReversalMinor, 0);
+  const reversal = deriveCommissionReversal({
+    refundAmountMinor: freshRefund.amountMinor,
+    items: fresh.items,
+    priorProcessedReversalMinor: priorProcessedReversalFresh,
+    feeAllowanceMinor,
+  });
+  const commissionReversalMinor = reversal.commissionReversalMinor;
+
+  // Provisional affiliate reversal — UPPER BOUND of the mutating reversal
+  // (min(commissionable refund, remaining reversible pool)), so the guard is
+  // conservative: provisional seller share ≤ actual seller share.
+  const priorAffiliateReversalFresh = fresh.refunds
+    .filter((r) => r.id !== freshRefund.id && r.status === "processed")
+    .reduce((s, r) => s + r.affiliateReversalMinor, 0);
+  const orderAffiliatePool = fresh.items.reduce((s, it) => s + it.affiliatePoolMinor, 0);
+  const commissionableRefundMinor = Math.max(0, freshRefund.amountMinor - feeAllowanceMinor);
+  const affiliateUpperBound = Math.min(
+    commissionableRefundMinor,
+    Math.max(0, orderAffiliatePool - priorAffiliateReversalFresh)
+  );
+  const provisionalSellerShare = Math.max(
+    0,
+    freshRefund.amountMinor - commissionReversalMinor - affiliateUpperBound
+  );
+  if (truth.availableMinor < provisionalSellerShare) {
     throw new ApiError(
       409,
       "INSUFFICIENT_WALLET",
-      `Seller available balance (${formatMinor(truth.availableMinor, fresh.currency)}) cannot absorb this refund. Use Admin → Wallets → Adjust (T6) to add funds, then process again.`
+      `Seller available balance (${formatMinor(truth.availableMinor, fresh.currency)}) cannot absorb this refund's seller share (${formatMinor(provisionalSellerShare, fresh.currency)}). Note: non-refundable PSP charges on the order raise the share above the held payout. Use Admin → Wallets → Adjust (T6) to bridge the shortfall, then process again.`
     );
   }
 
@@ -250,28 +318,32 @@ export async function processRefundCore(input: ProcessRefundCoreInput): Promise<
   });
   if (claim.count === 0) throw new ApiError(409, "ALREADY_PROCESSED", "Refund already processed (concurrent update)");
 
-  // ---- Commission reversal from FRESH rows.
-  const priorProcessedReversalFresh = fresh.refunds
-    .filter((r) => r.id !== freshRefund.id && r.status === "processed")
-    .reduce((s, r) => s + r.commissionReversalMinor, 0);
-  const reversal = deriveCommissionReversal({
-    refundAmountMinor: freshRefund.amountMinor,
-    items: fresh.items,
-    priorProcessedReversalMinor: priorProcessedReversalFresh,
-  });
-  const commissionReversalMinor = reversal.commissionReversalMinor;
-
-  // ---- Affiliate reversal (same derivation family, clamped to the pool).
-  const priorAffiliateReversalFresh = fresh.refunds
-    .filter((r) => r.id !== freshRefund.id && r.status === "processed")
-    .reduce((s, r) => s + r.affiliateReversalMinor, 0);
+  // ---- Affiliate reversal (mutating — flips entries, coordinates payouts).
+  // Same derivation family as the commission reversal, clamped to the pool,
+  // and likewise excluding the receipted fee top-up from its base (Gap 8).
   const affiliateReversal = await reverseAffiliateForRefund(tx, {
     refundId: freshRefund.id,
     orderId: input.orderId,
     refundAmountMinor: freshRefund.amountMinor,
+    feeAllowanceMinor,
     items: fresh.items,
     priorAffiliateReversalMinor: priorAffiliateReversalFresh,
   });
+
+  // Safety net: the mutating affiliate reversal can only come in AT or BELOW
+  // the upper bound used by the guard, so this never trips in practice — but
+  // if it ever did, rolling the tx back is strictly safer than overdrafting.
+  const actualSellerShare = Math.max(
+    0,
+    freshRefund.amountMinor - commissionReversalMinor - affiliateReversal.affiliateReversalMinor
+  );
+  if (truth.availableMinor < actualSellerShare) {
+    throw new ApiError(
+      409,
+      "INSUFFICIENT_WALLET",
+      `Seller available balance (${formatMinor(truth.availableMinor, fresh.currency)}) cannot absorb this refund's seller share (${formatMinor(actualSellerShare, fresh.currency)}).`
+    );
+  }
 
   // ---- T5 — ledger refund (balanced), dedupKey `refund:refund:{refundId}`.
   const txn = await postRefund({

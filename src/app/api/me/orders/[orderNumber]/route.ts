@@ -52,6 +52,7 @@ export const GET = handle(async (_req: Request, ctx: { params: Promise<{ orderNu
       },
       disputes: { orderBy: { createdAt: "desc" }, select: { id: true, reason: true, status: true, resolution: true, createdAt: true } },
       returnRequests: { orderBy: { createdAt: "desc" }, select: { id: true, type: true, status: true, reason: true, createdAt: true, respondedAt: true, resolvedAt: true, responseDueAt: true, resolutionNote: true } },
+      refunds: { orderBy: { createdAt: "desc" }, select: { id: true, amountMinor: true, status: true, reason: true, requestedBy: true, processedAt: true, createdAt: true } },
     },
   });
   if (!order) throw new ApiError(404, "NOT_FOUND", "No order with that number on your account");
@@ -84,7 +85,8 @@ export const GET = handle(async (_req: Request, ctx: { params: Promise<{ orderNu
         history: { orderBy: { createdAt: "asc" }, select: { fromStatus: true, toStatus: true, actor: true, note: true, createdAt: true } },
         shipment: { include: { events: { orderBy: { occurredAt: "asc" } } } },
         disputes: { orderBy: { createdAt: "desc" }, select: { id: true, reason: true, status: true, resolution: true, createdAt: true } },
-      returnRequests: { orderBy: { createdAt: "desc" }, select: { id: true, type: true, status: true, reason: true, createdAt: true, respondedAt: true, resolvedAt: true, responseDueAt: true, resolutionNote: true } },
+        returnRequests: { orderBy: { createdAt: "desc" }, select: { id: true, type: true, status: true, reason: true, createdAt: true, respondedAt: true, resolvedAt: true, responseDueAt: true, resolutionNote: true } },
+        refunds: { orderBy: { createdAt: "desc" }, select: { id: true, amountMinor: true, status: true, reason: true, requestedBy: true, processedAt: true, createdAt: true } },
       },
     }))!;
   }
@@ -185,6 +187,19 @@ export const GET = handle(async (_req: Request, ctx: { params: Promise<{ orderNu
       resolvedAt: r.resolvedAt ? r.resolvedAt.toISOString() : null,
       responseDueAt: r.responseDueAt ? r.responseDueAt.toISOString() : null,
       resolutionNote: r.resolutionNote,
+    })),
+    // 2026-12-12 finance audit Gap 4 — the buyer's durable money-back record
+    // (amount + status + processing date). Covers the C1 instant-cancel system
+    // refunds, which create no ReturnRequest and previously vanished after
+    // the toast.
+    refunds: order.refunds.map((r) => ({
+      id: r.id,
+      amountMinor: r.amountMinor,
+      status: r.status,
+      reason: r.reason,
+      requestedBy: r.requestedBy,
+      processedAt: r.processedAt ? r.processedAt.toISOString() : null,
+      createdAt: r.createdAt.toISOString(),
     })),
   };
   return ok(payload);

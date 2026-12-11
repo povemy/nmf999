@@ -90,18 +90,33 @@ if cumulativeRefunded > order.totalMinor → 409 OVER_REFUND
 
 ```
 truth = walletTruth(walletId)   // recomputed from ledger lines, not cache
-if truth.availableMinor < refund.amountMinor → 409 INSUFFICIENT_WALLET
+sellerShare = amount − commissionReversal − affiliateReversal
+if truth.availableMinor < sellerShare → 409 INSUFFICIENT_WALLET
 ```
 
 - Checked BEFORE T5. On failure: no posting, no status flip (the transaction
   rolls back) — **negative seller balances are never silently created**.
-- The check is deliberately conservative: it requires the FULL refund amount
-  to be available even though T5 only debits the seller share (amount −
-  reversal) from the wallet. The wallet therefore always retains headroom and
-  can never be driven negative by concurrent reversals.
+- **2026-12-12 SELLER-SHARE BASIS (finance audit Gap 3 fix):** the guard now
+  requires the SELLER SHARE — exactly what T5 debits from the wallet — rather
+  than the full refund amount. The commission reversal debits
+  `PLATFORM:REVENUE_COMMISSION` and the affiliate reversal debits
+  `PLATFORM:AFFILIATE_LIABILITY`/`PAYOUT_CLEARING`, both credited at T1 and
+  reversed symmetrically, so they never draw on the seller wallet. The old
+  full-amount check was conservative in a way that broke the product: every
+  fresh seller (held credit is net-of-commission) failed it, so instant
+  cancels degraded to seller-review, and the T6 recovery path floated the
+  FULL amount while T5 only debited the share — stranding the reversal
+  portion in the wallet as phantom money (reclaimed for NM-103693 by
+  `scripts/finance-correction-2026-12-12.ts`). The share basis remains
+  sufficient for integrity: T5's wallet debit IS the seller share, so the
+  wallet can never go negative under this guard. Non-refundable PSP charges
+  (seller-borne per docs/finance/psp-and-fee-refund-policy.md §4) raise the
+  share above the held payout and still require spare balance or a T6 bridge
+  — that cost is genuinely the seller's, not a wiring defect.
 - Error message (actionable):
-  > Seller available balance (RM x.xx) cannot absorb this refund. Use Admin →
-  > Wallets → Adjust (T6) to add funds, then process again.
+  > Seller available balance (RM x.xx) cannot absorb this refund's seller
+  > share (RM y.yy). Use Admin → Wallets → Adjust (T6) to bridge the
+  > shortfall, then process again.
 
 ## 4. Pre-payout vs post-payout refunds
 

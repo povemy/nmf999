@@ -641,6 +641,10 @@ export async function reverseAffiliateForRefund(
     refundId: string;
     orderId: string;
     refundAmountMinor: number;
+    /** Receipted return-shipping fee folded into this refund (refund_topup) —
+     * excluded from the affiliate-bearing base (audit Gap 8, mirrors
+     * deriveCommissionReversal's feeAllowanceMinor). */
+    feeAllowanceMinor?: number;
     /** Fresh order items (with affiliate snapshots) under the lock. */
     items: { id: string; lineSubtotalMinor: number; refundedMinor: number; breakdownJson: string; affiliatePoolMinor: number }[];
     /** Σ affiliateReversalMinor of prior PROCESSED refunds on this order. */
@@ -649,6 +653,10 @@ export async function reverseAffiliateForRefund(
 ): Promise<{ affiliateReversalMinor: number; affiliateClearingMinor: number; rule: string }> {
   const attributed = input.items.filter((i) => i.affiliatePoolMinor > 0);
   if (attributed.length === 0) return { affiliateReversalMinor: 0, affiliateClearingMinor: 0, rule: "no_affiliate" };
+  const commissionableRefundMinor = Math.max(0, input.refundAmountMinor - Math.max(0, input.feeAllowanceMinor ?? 0));
+  if (commissionableRefundMinor <= 0) {
+    return { affiliateReversalMinor: 0, affiliateClearingMinor: 0, rule: "fee_only_refund" };
+  }
 
   // ---- C1.2 (Phase 2.2) pre-pass: load commissions + entries, then LOCK the
   // open AffiliatePayout rows BEFORE any entry write. Lock order is
@@ -736,18 +744,19 @@ export async function reverseAffiliateForRefund(
   });
   const allocs: number[] = [];
   {
-    // floor + remainder-to-largest (same as allocateProportionally)
+    // floor + remainder-to-largest (same as allocateProportionally) — on the
+    // COMMISSIONABLE portion only (fee top-ups are not product value).
     const totalGross = grossArr.reduce((s, v) => s + v, 0);
     if (totalGross <= 0) {
       attributed.forEach(() => allocs.push(0));
     } else {
       let allocated = 0;
       for (let i = 0; i < attributed.length; i++) {
-        const a = Math.floor((input.refundAmountMinor * grossArr[i]) / totalGross);
+        const a = Math.floor((commissionableRefundMinor * grossArr[i]) / totalGross);
         allocs.push(a);
         allocated += a;
       }
-      let rem = input.refundAmountMinor - allocated;
+      let rem = commissionableRefundMinor - allocated;
       while (rem > 0) {
         let maxIdx = 0;
         for (let i = 1; i < grossArr.length; i++) if (grossArr[i] > grossArr[maxIdx]) maxIdx = i;
@@ -771,7 +780,7 @@ export async function reverseAffiliateForRefund(
     perItem.push({ item: attributed[i], reversal: r });
     total += r;
   }
-  total = Math.min(Math.max(0, total), input.refundAmountMinor, remainingReversible);
+  total = Math.min(Math.max(0, total), commissionableRefundMinor, remainingReversible);
 
   // C1.2: cumulative per-payout adjustments for THIS refund.
   //   requested  → liability-side: T5 keeps debiting AFFILIATE_LIABILITY and

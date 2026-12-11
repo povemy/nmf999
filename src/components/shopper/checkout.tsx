@@ -39,6 +39,7 @@ import {
   Star,
   LogIn,
   Lock,
+  Banknote,
   LifeBuoy,
   Store,
 } from "lucide-react";
@@ -2599,6 +2600,52 @@ export function OrderStatusView({ ctx, orderNumber }: { ctx: ShopperCtx; orderNu
                             {open && rq.responseDueAt ? ` · seller responds by ${dateShort(rq.responseDueAt)}` : ""}
                           </p>
                           {rq.resolutionNote ? <p className="mt-1 text-[11px] font-medium text-teal-800">{rq.resolutionNote}</p> : null}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              ) : null}
+
+              {/* ------------------------------ refunds (2026-12-12 finance audit Gap 4) ------
+                  The buyer's durable money-back record: amount, status and
+                  processing date for every refund on the order — including the
+                  C1 instant-cancel auto-refunds, which previously left no
+                  buyer-visible trace after the toast. */}
+              {d.refunds && d.refunds.length > 0 ? (
+                <section className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-5 shadow-soft sm:p-6" aria-labelledby="os-refunds">
+                  <h2 id="os-refunds" className="flex items-center gap-2 pb-3 text-sm font-bold uppercase tracking-wide text-emerald-800">
+                    <Banknote className="h-4 w-4" aria-hidden /> Refunds
+                  </h2>
+                  <ul className="space-y-2.5">
+                    {d.refunds.map((rf) => {
+                      const statusLabel =
+                        rf.status === "processed"
+                          ? `Refunded to your original payment method · ${rf.processedAt ? dateShort(rf.processedAt) : ""}`
+                          : rf.status === "approved"
+                            ? "Approved — being processed"
+                            : rf.status === "rejected"
+                              ? "Refund rejected"
+                              : "Pending review";
+                      return (
+                        <li key={rf.id} className="rounded-xl border bg-card p-3.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-sm font-bold text-slate-900">{formatMinor(rf.amountMinor)}</p>
+                            <span
+                              className={
+                                rf.status === "processed"
+                                  ? "inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-emerald-800"
+                                  : "inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-800"
+                              }
+                            >
+                              {statusLabel}
+                            </span>
+                          </div>
+                          {rf.reason ? <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{rf.reason}</p> : null}
+                          <p className="mt-1 text-[11px] text-muted-foreground">
+                            Filed {dateShort(rf.createdAt)}
+                            {rf.requestedBy === "system" ? " · automatic refund on cancellation" : ""}
+                          </p>
                         </li>
                       );
                     })}

@@ -72,17 +72,34 @@ export type CancelRefundChainResult = {
   totalRefundedMinor: number | null;
 };
 
-/** Pre-check (outside any tx): can the wallet absorb a full refund, given the
- *  release-into-refund pre-step? Used by the buyer C1 path to fall back to
- *  the request path BEFORE cancelling (spec: "on shortfall do NOT cancel").
- *  Conservative and race-tolerant — processRefundCore re-checks under lock. */
+/** Pre-check (outside any tx): can the wallet absorb this refund's SELLER
+ *  SHARE, given the release-into-refund pre-step? Used by the buyer C1 path
+ *  to fall back to the request path BEFORE cancelling (spec: "on shortfall do
+ *  NOT cancel"). Conservative and race-tolerant — processRefundCore
+ *  re-checks under lock.
+ *
+ *  2026-12-12 SELLER-SHARE BASIS (finance audit Gap 3): T5 debits the seller
+ *  wallet only (amount − commission reversal − affiliate reversal); for a
+ *  full-order refund that equals totalMinor − Σ frozen commissionMinor −
+ *  Σ frozen affiliatePoolMinor. The held payout credit (sellerNet) covers it
+ *  exactly for orders without PSP charges, so instant cancels now work for
+ *  EVERY fresh seller — the old full-amount comparison failed whenever any
+ *  commission existed, silently degrading the buyer's instant refund into a
+ *  seller-review request. Non-refundable PSP charges (seller-borne by
+ *  policy) still require spare balance — that part is genuinely the seller's
+ *  cost, not a wiring defect. */
 export async function cancelRefundFeasible(orderId: string, walletId: string | null, totalMinor: number): Promise<boolean> {
   if (!walletId) return false;
-  const line = await findOrderPaidCreditLine(orderId);
+  const [line, items] = await Promise.all([
+    findOrderPaidCreditLine(orderId),
+    db.orderItem.findMany({ where: { orderId }, select: { commissionMinor: true, affiliatePoolMinor: true } }),
+  ]);
   const sentinelBoost = line && line.availableAt && line.availableAt.getTime() >= HOLD_SENTINEL_DATE.getTime() ? line.amountMinor : 0;
+  const reversalMinor = items.reduce((s, it) => s + it.commissionMinor + it.affiliatePoolMinor, 0);
+  const sellerShareMinor = Math.max(0, totalMinor - reversalMinor);
   const { walletTruth } = await import("@/lib/ledger");
   const truth = await walletTruth(walletId);
-  return truth.availableMinor + sentinelBoost >= totalMinor;
+  return truth.availableMinor + sentinelBoost >= sellerShareMinor;
 }
 
 export async function executeCancelRefundChain(input: CancelRefundChainInput): Promise<CancelRefundChainResult> {
