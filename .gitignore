@@ -122,3 +122,4 @@ dev.log*
 *.db-journal
 *.sqlite3
 .agent-state/
+.zscripts/dev.pid
