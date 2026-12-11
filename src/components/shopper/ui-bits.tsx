@@ -268,6 +268,18 @@ export type OrderDetailT = LookupResultT & {
     responseDueAt: string | null;
     resolutionNote: string | null;
   }[];
+  /** Refund records (amount/status/processedAt) — present on the account
+   *  detail payload (2026-12-12 finance audit Gap 4); optional so guest
+   *  lookup rows still fit. */
+  refunds?: {
+    id: string;
+    amountMinor: number;
+    status: string;
+    reason: string | null;
+    requestedBy: string;
+    processedAt: string | null;
+    createdAt: string;
+  }[];
 };
 
 // ---------------------------------------------------------------------------
