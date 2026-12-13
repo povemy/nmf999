@@ -4,6 +4,7 @@ import { requireCap } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
 import { readBody, reqStr } from "@/app/api/admin/_helpers";
 import { historyFromState, isTerminal, readDeploymentState, readHistory, writeDeploymentState, writeHistory } from "@/lib/update-center/state";
+import { acknowledgeDeploymentInDb } from "@/lib/update-center/durable-history";
 import type { UpdateAckBody, UpdateAckData } from "@/lib/types/api-contract";
 
 export const dynamic = "force-dynamic";
@@ -19,12 +20,13 @@ export const POST = handle(async (req: NextRequest) => {
   const jobId = reqStr(body, "jobId", "Job ID");
 
   const state = readDeploymentState();
+  const ackAt = new Date().toISOString();
   if (state && state.jobId === jobId) {
     if (!isTerminal(state.status)) {
       throw new ApiError(409, "NOT_TERMINAL", "The deployment is still running — acknowledge after it finishes");
     }
     if (!state.acknowledgedAt) {
-      state.acknowledgedAt = new Date().toISOString();
+      state.acknowledgedAt = ackAt;
       writeDeploymentState(state);
       // UPDATE the existing row in place — appending here DUPLICATED the
       // job's history entry (found while verifying the 2026-12-08 drill:
@@ -36,15 +38,22 @@ export const POST = handle(async (req: NextRequest) => {
       if (idx >= 0) history[idx] = row;
       else history.unshift(row);
       writeHistory(history);
+      // Durable copy survives reboots (2026-12-13 fix).
+      await acknowledgeDeploymentInDb(jobId, ackAt);
     }
   } else {
     // Historical job (already rotated out of the active state file)?
     const history = readHistory();
     const entry = history.find((h) => h.jobId === jobId);
-    if (!entry) throw new ApiError(404, "JOB_NOT_FOUND", "No deployment job with that id");
-    if (!entry.acknowledgedAt) {
-      entry.acknowledgedAt = new Date().toISOString();
+    if (!entry) {
+      // Post-reboot recovery: the file copy may have been wiped while the
+      // durable DB row survived — acknowledge the DB row directly.
+      const known = await acknowledgeDeploymentInDb(jobId, ackAt);
+      if (!known) throw new ApiError(404, "JOB_NOT_FOUND", "No deployment job with that id");
+    } else if (!entry.acknowledgedAt) {
+      entry.acknowledgedAt = ackAt;
       writeHistory(history);
+      await acknowledgeDeploymentInDb(jobId, ackAt);
     }
   }
 
@@ -57,6 +66,6 @@ export const POST = handle(async (req: NextRequest) => {
     entityId: jobId,
   }).catch(() => undefined);
 
-  const data: UpdateAckData = { jobId, acknowledgedAt: new Date().toISOString() };
+  const data: UpdateAckData = { jobId, acknowledgedAt: ackAt };
   return ok(data);
 });

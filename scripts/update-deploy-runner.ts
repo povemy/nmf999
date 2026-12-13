@@ -58,7 +58,9 @@ import { deploymentPaths, redactUrl, updateCenterConfig, type UpdateCenterConfig
 import {
   appendHistory,
   DeploymentState,
+  historyEntryToDbRow,
   historyFromState,
+  historyRowUpsertPayload,
   isTerminal,
   readActiveRelease,
   readDeploymentState,
@@ -67,6 +69,7 @@ import {
   writeActiveRelease,
   writeDeploymentState,
 } from "../src/lib/update-center/state";
+import type { UpdateHistoryEntry, UpdateStageId } from "../src/lib/types/api-contract";
 import { branchTip, fetchMirror } from "../src/lib/update-center/github";
 import { verificationSnapshot } from "../src/lib/update-center/health";
 import { noteDeploymentOutcomeOnHold, stopDevServer, devPortListening } from "../src/lib/update-center/dev-server";
@@ -74,7 +77,6 @@ import {
   noteDeploymentOutcomeOnServiceHolds,
   releaseServiceHoldsForRestart,
 } from "../src/lib/update-center/service-holds";
-import type { UpdateStageId } from "../src/lib/types/api-contract";
 
 /* ------------------------------------------------------------------ utils */
 
@@ -244,6 +246,25 @@ async function audit(action: string, meta: Record<string, unknown>): Promise<voi
   }
 }
 
+/** Durable deployment-history write (2026-12-13 fix): the history FILE at
+ *  <deployment-root>/state/update-history.json lives outside the project
+ *  tree and is WIPED by every platform reboot — which left the Admin Update
+ *  Center's "Deployment History" permanently empty. The remote
+ *  UpdateDeployment table survives reboots and is now the source of truth;
+ *  the file remains a fast local copy. Same upsert shape as the app's
+ *  lib/update-center/durable-history.ts (shared mapping in state.ts). */
+async function persistHistoryToDb(entry: UpdateHistoryEntry, source: string): Promise<void> {
+  try {
+    const { PrismaClient } = await import("@prisma/client");
+    const db = new PrismaClient();
+    const payload = historyRowUpsertPayload(historyEntryToDbRow(entry, source));
+    await db.updateDeployment.upsert(payload);
+    await db.$disconnect();
+  } catch {
+    /* best-effort — file + ActivityLog remain as fallbacks */
+  }
+}
+
 /** Terminal transition + history + lock release. */
 async function finish(status: DeploymentState["status"], reason: string | null): Promise<never> {
   const s = STATE!;
@@ -251,7 +272,10 @@ async function finish(status: DeploymentState["status"], reason: string | null):
   s.completedAt = new Date().toISOString();
   if (reason) s.failureReason = reason.slice(0, 500);
   writeDeploymentState(s);
-  appendHistory(historyFromState(s));
+  const terminalEntry = historyFromState(s);
+  appendHistory(terminalEntry);
+  // Durable copy — survives platform reboots (2026-12-13 fix).
+  await persistHistoryToDb(terminalEntry, "runner");
   // Dev-server hold contract (task: "will not restart until the deployment
   // success/failed noted"): release the hold with this job's terminal
   // OUTCOME — the supervisor then restarts :3002 on its next cycle. The
@@ -890,6 +914,7 @@ function statMtime(p: string): number {
 // released, then we exit non-zero so wrappers (selftest) see the crash.
 process.on("uncaughtException", (e) => {
   const msg = e instanceof Error ? (e.stack ?? e.message) : String(e);
+  let crashEntry: UpdateHistoryEntry | null = null;
   try {
     log(`FATAL (uncaughtException): ${msg}`);
     const s = readDeploymentState();
@@ -899,7 +924,8 @@ process.on("uncaughtException", (e) => {
       s.failureStage = s.failureStage ?? "fetching";
       s.failureReason = `Runner crashed: ${e instanceof Error ? e.message : String(e)}`.slice(0, 500);
       writeDeploymentState(s);
-      appendHistory(historyFromState(s));
+      crashEntry = historyFromState(s);
+      appendHistory(crashEntry);
       // The crash IS a terminal outcome — release the dev-server hold too.
       noteDeploymentOutcomeOnHold(JOB_ID, s.status, s.targetSha.slice(0, 7));
     }
@@ -907,7 +933,15 @@ process.on("uncaughtException", (e) => {
     /* nothing more we can do */
   }
   releaseDeploymentLock();
-  process.exit(1);
+  // Durable DB copy of the crash outcome — best-effort with a BOUNDED wait
+  // (3 s) so a slow database can never hang the crash exit path.
+  const exitNow = () => process.exit(1);
+  if (!crashEntry) exitNow();
+  const guard = setTimeout(exitNow, 3000);
+  void persistHistoryToDb(crashEntry, "runner").finally(() => {
+    clearTimeout(guard);
+    exitNow();
+  });
 });
 process.on("unhandledRejection", (e) => {
   throw e instanceof Error ? e : new Error(String(e));

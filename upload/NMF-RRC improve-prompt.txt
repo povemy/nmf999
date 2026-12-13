@@ -1,0 +1,1522 @@
+# NOMOFEE — FINANCIAL INTEGRITY HARDENING, DOUBLE-ENTRY LEDGER ENFORCEMENT & FINANCIAL INTEGRITY WATCHDOG
+
+## 1. PROJECT OBJECTIVE
+
+I want to significantly strengthen NOMOFEE's financial infrastructure and introduce a dedicated **Financial Integrity Watchdog**.
+
+This is a critical financial-system improvement, not merely an admin dashboard or a cosmetic UI project.
+
+The objective is to make sure NOMOFEE cannot silently lose money, incorrectly release seller funds, issue unauthorised refunds, duplicate financial transactions, miscalculate seller entitlements, or incorrectly report financial transactions as completed.
+
+The existing double-entry ledger has been reported as mathematically sound, with:
+
+- `ledgerInvariants.ok = true`
+- `hardDrift = 0`
+- No confirmed exploit in the audit that directly broke the double-entry balancing invariant.
+
+However, the RRC (Refund / Return / Cancellation) Full-Stack Verification audit discovered 11 live-confirmed exploits involving business-logic failures, incorrect payout-hold releases, duplicate operations, phantom inventory, exchange/refund double-dipping and other financial or operational weaknesses.
+
+This demonstrates an important architectural limitation:
+
+**A balanced double-entry ledger does NOT automatically mean the platform's financial operations are correct, authorised or safe.**
+
+For example, the system may correctly record RM95 being transferred into a seller's available wallet, with perfectly balanced debits and credits, even though the seller was not supposed to receive that money yet.
+
+The accounting entries are correct mathematically, but the financial decision was wrong.
+
+I therefore want NOMOFEE to have multiple independent financial protection layers.
+
+The primary objectives are:
+
+1. Strengthen the existing double-entry accounting system.
+2. Introduce independent financial business-logic verification.
+3. Build a dedicated Financial Integrity Watchdog.
+4. Introduce external PSP and payout reconciliation.
+5. Prevent incorrect financial movements before they happen.
+6. Detect discrepancies that escape the normal application controls.
+7. Provide controlled financial containment when suspicious activity is detected.
+8. Provide administrators with clear financial health monitoring and investigation tools.
+9. Establish automated financial integrity testing as part of ongoing development.
+
+IMPORTANT: Do not immediately start creating new services or duplicating existing ledger functionality. First inspect and understand the current architecture, existing financial modules, wallet implementation, transaction posting functions, refund engine, payout engine, PSP adapters, database schema, background workers and admin interface.
+
+Reuse and strengthen existing components wherever appropriate.
+
+Do not introduce a competing second ledger or multiple conflicting sources of financial truth.
+
+---
+
+# 2. THE THREE FUNDAMENTAL RESPONSIBILITIES
+
+The Financial Integrity Watchdog must cover ALL THREE responsibilities below.
+
+These are not optional features. They are the foundation of the entire system.
+
+## PILLAR A — DOUBLE-ENTRY ACCOUNTING VERIFICATION
+
+The first responsibility asks:
+
+"Where did the money come from, where did it go, and do the accounting entries balance?"
+
+The existing ledger must remain the accounting source of truth.
+
+Every financial transaction must have proper debit and credit entries.
+
+Examples include:
+
+- Buyer payment capture.
+- Seller entitlement creation.
+- Platform commission.
+- Platform fees.
+- PSP transaction fees.
+- Refunds.
+- Partial refunds.
+- Seller wallet credits.
+- Seller wallet debits.
+- Payout requests.
+- Payout approvals.
+- Payout execution.
+- Payout reversals.
+- Seller debt recovery.
+- Affiliate commissions.
+- Affiliate reversals.
+- Administrative wallet adjustments.
+- PSP fee recoveries.
+- Any other operation that changes financial ownership or obligations.
+
+### A.1 Transaction balancing
+
+For every posted journal transaction:
+
+Total Debits = Total Credits
+
+The rule must be enforced per currency.
+
+Do not allow a financial transaction to be partially posted or committed with an unbalanced journal.
+
+Every journal must have:
+
+- Unique transaction ID.
+- Transaction type.
+- Reference to the originating business event.
+- Currency.
+- Amount.
+- Debit and credit entries.
+- Creation timestamp.
+- Actor or initiating system.
+- Idempotency reference.
+- Relevant order, seller, refund or payout reference.
+- Transaction status.
+
+### A.2 Use integer minor units
+
+All financial calculations must use integer minor units.
+
+For MYR:
+
+RM1.00 = 100 minor units.
+
+Do not use JavaScript floating-point arithmetic as the source of truth for financial calculations.
+
+Reject invalid amounts, NaN, Infinity, fractional minor units and unsafe integer values.
+
+Validate every ledger line before posting.
+
+### A.3 Strengthen database-level constraints
+
+The previous audit identified L-13: missing database-level CHECK constraints on ledger lines.
+
+This was deferred during the previous audit.
+
+I want this addressed as part of the ledger-hardening project.
+
+Implement database-level protections wherever technically appropriate:
+
+- Reject invalid negative or zero values according to the accounting model.
+- Reject fractional minor-unit amounts.
+- Enforce valid currency codes.
+- Enforce valid journal and account references.
+- Prevent invalid relationships between ledger entries and transactions.
+- Prevent unauthorised modifications to posted journal entries.
+- Prevent deletion of posted financial entries.
+- Enforce transaction-level debit/credit balancing at the database boundary.
+
+IMPORTANT TECHNICAL DISTINCTION:
+
+A normal SQL CHECK constraint cannot independently guarantee that multiple rows belonging to one journal transaction balance against each other.
+
+For transaction-level enforcement, investigate an appropriate PostgreSQL implementation, such as deferred constraint triggers or a controlled database posting function, with proper concurrency protection.
+
+Do not pretend that individual row constraints alone enforce complete double-entry accounting.
+
+Keep the existing application-level validation as an additional layer.
+
+### A.4 Append-only accounting
+
+The ledger must be append-only after a transaction has been posted.
+
+Once posted:
+
+- No editing of original financial entries.
+- No deletion of original financial entries.
+- No silent modification of historical amounts.
+- No rewriting historical accounting records to hide mistakes.
+
+When a mistake occurs:
+
+1. Create a reversal journal.
+2. Reference the original transaction.
+3. Create the corrected transaction where appropriate.
+4. Preserve both the original and corrective records.
+5. Record the reason and authorising actor.
+
+Administrators must not have unrestricted permission to rewrite historical accounting records.
+
+All corrective financial operations must be auditable.
+
+### A.5 Wallet balances must be traceable to the ledger
+
+The ledger journal must remain the accounting source of truth.
+
+Any wallet balance, cached balance, summary table or precomputed financial projection must be independently reproducible from the posted ledger entries.
+
+The system should periodically calculate:
+
+Expected Wallet Balance = Sum of Relevant Posted Ledger Movements
+
+Then compare it with:
+
+Actual Stored Wallet Balance
+
+Any unexplained difference must be recorded as a financial integrity incident.
+
+Do not silently adjust balances to force them to match.
+
+Investigate the cause and use proper reversal/correction transactions.
+
+---
+
+## PILLAR B — BUSINESS-LOGIC FINANCIAL VERIFICATION
+
+The second responsibility asks:
+
+"Was this transaction allowed to happen, was the amount correct, and were all the conditions satisfied?"
+
+This is where the previous RRC exploits demonstrated the greatest weakness.
+
+A transaction can be mathematically balanced but still be financially unauthorised.
+
+The watchdog must therefore independently verify the business rules governing money movements.
+
+### B.1 Seller entitlement verification
+
+Independently calculate how much money a seller is legitimately entitled to receive.
+
+Do not blindly trust the seller's displayed wallet balance or the existing `availableBalance` figure.
+
+Verify:
+
+- Was the buyer's payment genuinely captured?
+- Was the order eligible for seller entitlement?
+- Was the relevant fulfilment condition satisfied?
+- Is the money still subject to a payout hold?
+- Are there outstanding refund obligations?
+- Are there valid seller deductions?
+- Has the money already been paid out?
+- Is the seller subject to a legitimate financial restriction?
+- Has the same financial entitlement already been consumed?
+
+The system must distinguish between:
+
+1. Pending seller entitlement.
+2. Reserved funds.
+3. Available funds.
+4. Funds already paid out.
+5. Valid seller debt or deductions.
+
+These financial states must have explicit definitions and must not overlap accidentally.
+
+### B.2 Refund eligibility verification
+
+Before a refund is processed, independently verify:
+
+- Whether the original payment was actually captured.
+- Whether the order is eligible for a refund.
+- Whether the cancellation or return request is valid.
+- Whether the relevant seller or admin decision exists.
+- Whether the refund amount is within the remaining refundable amount.
+- Whether any previous partial refunds have already consumed part of the entitlement.
+- Whether the linked return request is of the correct type.
+- Whether the refund is linked to an exchange incorrectly.
+- Whether the refund would release an inappropriate payout hold.
+- Whether the PSP can actually execute the refund.
+
+Never allow cumulative refunds to exceed the legitimate captured amount.
+
+Never allow a refund to be issued simply because an internal request record exists.
+
+A refund request, a refund approval, an internal ledger posting and a real PSP refund are different stages and must be represented accurately.
+
+### B.3 Payout eligibility verification
+
+Before approving or processing any seller payout, independently calculate the amount the seller is legitimately entitled to withdraw.
+
+Use a financially correct calculation based on the actual account classifications.
+
+Conceptually:
+
+Eligible Payout =
+Seller Entitlement
+- Outstanding Refund Reserves
+- Valid Financial Deductions
+- Amounts Already Paid or Committed to Payout
+
+Do not double-count reserves or deductions.
+
+The watchdog must not blindly trust the existing payout amount submitted by the seller or passed by an API route.
+
+Recalculate eligibility from the underlying financial records.
+
+The payout engine must reject any payout that exceeds independently verified eligibility.
+
+### B.4 Outstanding refund reserves
+
+The previous audit identified L-01: there was no proper payout reserve for open refunds.
+
+This allowed sellers to withdraw money that might later be needed for refunds, forcing the platform to absorb the financial shortfall without an appropriately recorded receivable.
+
+The previous audit reports that payout request, approval and batch processes now deduct an open-refund reserve from available seller funds.
+
+I want this strengthened and independently verified.
+
+The watchdog must:
+
+- Identify outstanding refund obligations.
+- Calculate the legitimate amount that needs to remain reserved.
+- Compare the required reserve with the actual recorded reserve.
+- Detect reserve underfunding.
+- Detect excessive or duplicated reserves.
+- Verify that partial refunds do not incorrectly release full payout holds.
+- Verify that a reserve is released only when the corresponding obligation is legitimately resolved.
+- Prevent sellers from withdrawing funds that are still required for legitimate obligations.
+
+Do not make the reserve calculation depend entirely on the same function that calculates the normal wallet balance.
+
+Use an independent calculation and verification path.
+
+### B.5 Hold-release protection
+
+A payout hold must never be released merely because a refund event exists.
+
+The watchdog must verify:
+
+- Original payment amount.
+- Remaining refundable amount.
+- Total prior refunds.
+- Current hold amount.
+- Seller entitlement.
+- Refund status.
+- Whether the refund is full or partial.
+- Whether the actual release is justified.
+
+Explicitly regression-test the previously discovered X-9 vulnerability:
+
+A RM0.01 partial refund must never release an entire RM36.00 payout hold simply because a refund was successfully recorded.
+
+### B.6 Duplicate financial operations
+
+Every financial operation must be protected against duplicate execution.
+
+Monitor:
+
+- Repeated refund requests.
+- Repeated payout instructions.
+- Replayed webhooks.
+- Repeated admin wallet adjustments.
+- Duplicate seller wallet credits.
+- Duplicate commission reversals.
+- Duplicate PSP fee charges.
+- Duplicate exchange dispatches.
+- Repeated background worker executions.
+- Retried requests following network timeouts.
+
+Use idempotency keys and database-enforced uniqueness where appropriate.
+
+A repeated request must return the original result or safely resume the original operation, not create another financial movement.
+
+### B.7 Business-state and concurrency protection
+
+Financial decisions must be checked against the latest authoritative database state.
+
+Use:
+
+- Compare-and-swap conditions.
+- Row-level locking where appropriate.
+- Atomic database transactions.
+- Conditional updates.
+- Transactional uniqueness constraints.
+- Idempotency enforcement.
+
+Do not rely exclusively on an earlier application-level status check.
+
+The financial condition must be enforced at the actual point where the transaction is committed.
+
+For example, a seller must not receive an inappropriate payout because the order was checked as eligible before another concurrent process changed its fulfilment or refund status.
+
+### B.8 Seller debt and PSP fee recovery
+
+The previous audit identified L-03, where PSP fee shortfall recovery could incorrectly cause the platform to absorb a seller-borne fee.
+
+Preserve the corrected behaviour:
+
+- Seller-borne PSP fees must be accounted for correctly.
+- A legitimate seller debt must not disappear silently.
+- Any negative seller wallet balance must be explicitly justified and recorded.
+- Only the permitted frozen PSP fee amount may be recovered through the relevant debt mechanism.
+- Do not use artificial wallet top-ups to make a shortfall disappear.
+- Do not allow arbitrary negative balances through ordinary wallet operations.
+
+Any exception must have an explicit accounting classification and auditable justification.
+
+### B.9 Refund and exchange separation
+
+Refunds and exchanges are different business operations.
+
+A buyer must not receive both a full refund and a replacement item for the same obligation unless a separately authorised and explicitly supported business rule permits it.
+
+Regression-test the previous X-10 exploit.
+
+The watchdog must detect:
+
+- Refunds improperly linked to exchange requests.
+- Exchanges resolved without replacement dispatch.
+- Returns resolved without required refund processing.
+- Duplicate restocking.
+- Duplicate replacement dispatch.
+- Financial credits issued against already-consumed entitlements.
+
+### B.10 Inventory-related financial risks
+
+Although inventory is not itself double-entry accounting, inventory errors can create financial losses.
+
+Include relevant checks:
+
+- One physical returned item must not be restocked multiple times.
+- One approved exchange must not generate multiple replacement dispatches.
+- Replacement dispatch must not create negative inventory.
+- Refund restocking must account for previous inspection restocking.
+- Cancelled orders must not continue through inappropriate fulfilment transitions.
+
+Verify the inventory movement against the actual return and exchange records.
+
+---
+
+## PILLAR C — FINANCIAL RECONCILIATION
+
+The third responsibility asks:
+
+"Does NOMOFEE's financial record agree with the actual payment provider, seller obligations, refunds, payouts and external settlements?"
+
+This pillar must compare internal financial records against external payment-provider and settlement records.
+
+The internal ledger cannot independently prove that a PSP actually received or returned money.
+
+### C.1 PSP payment reconciliation
+
+For every buyer payment:
+
+Compare:
+
+- NOMOFEE payment/order reference.
+- PSP transaction reference.
+- Captured amount.
+- Currency.
+- Capture status.
+- Provider response.
+- Payment timestamp.
+
+Do not treat an order as genuinely paid simply because an internal record claims that the payment succeeded.
+
+Use authenticated provider evidence.
+
+### C.2 PSP fee reconciliation
+
+The previous audit identified L-07: `pspFeeMinor` was outside the webhook HMAC signature scope.
+
+This was documented as deferred because the sandbox mock adapter did not send the field.
+
+Before real PSP integration:
+
+- Ensure the PSP fee data is authenticated.
+- Verify the actual fee against provider records.
+- Do not trust unsigned financial amounts.
+- Ensure the webhook signature covers relevant financial fields or obtain the fee through a separately authenticated provider record.
+- Compare the actual fee with NOMOFEE's recorded fee.
+- Flag unexplained differences.
+
+Do not assume that the absence of this field in the sandbox proves the real integration is safe.
+
+### C.3 PSP refund reconciliation
+
+A refund must have clearly separated states.
+
+For example:
+
+- Refund requested.
+- Refund approved.
+- Refund queued for provider execution.
+- Provider request submitted.
+- Provider accepted.
+- Provider confirmed successful.
+- Provider rejected.
+- Refund requires reconciliation.
+
+Do not mark an actual PSP refund as completed merely because NOMOFEE has recorded an internal refund transaction.
+
+Compare the provider refund reference, amount, currency and final status.
+
+The previous audit noted that real provider-side refund execution still requires the real PSP adapter.
+
+Preserve the fail-closed protection introduced under L-06: a ledger-only admin refund process must not claim that a real PSP refund has occurred when a live PSP is active and no genuine provider execution has taken place.
+
+### C.4 Seller payout reconciliation
+
+For every seller payout:
+
+Compare:
+
+- NOMOFEE payout ID.
+- Seller ID.
+- Approved payout amount.
+- Internal ledger debit.
+- PSP or bank transfer reference.
+- External execution status.
+- Actual transferred amount.
+- Currency.
+- Settlement or bank confirmation.
+
+A payout must not be considered successfully completed merely because NOMOFEE has debited the seller's wallet.
+
+It must be reconciled against the actual external transfer.
+
+Detect missing, duplicated, rejected, reversed and mismatched payouts.
+
+### C.5 Settlement reconciliation
+
+Build a process that can import and reconcile PSP settlement reports.
+
+Depending on the PSP's available capabilities, reconcile:
+
+- Gross transaction captures.
+- Refunds.
+- PSP processing fees.
+- Chargebacks.
+- Settlement adjustments.
+- Net settlement amounts.
+- Actual settlement receipts.
+
+Compare the settlement report against NOMOFEE's internal financial records.
+
+Unmatched records must enter an investigation queue.
+
+Do not automatically create compensating transactions to force mismatched amounts to balance.
+
+### C.6 Transactional outbox and external operations
+
+Database transactions cannot guarantee that an external PSP or bank operation was executed successfully.
+
+Introduce or strengthen a transactional outbox mechanism for external financial operations where necessary.
+
+The intended operation should first be recorded reliably within the database transaction.
+
+A worker then executes the provider operation using safe retry and idempotency mechanisms.
+
+The system must track the provider response and reconcile the final result.
+
+Prevent:
+
+- Lost payout instructions.
+- Duplicate refunds caused by worker retries.
+- Incorrect assumptions following network timeouts.
+- Inconsistent internal and external transaction states.
+
+---
+
+# 3. BUILD THE NOMOFEE FINANCIAL INTEGRITY WATCHDOG
+
+Now that the three financial responsibilities have been defined, build a dedicated watchdog subsystem that continuously verifies all three.
+
+This is a core NOMOFEE financial infrastructure component.
+
+It must not simply read the existing green/red status from `/api/health` or trust the normal wallet and refund services.
+
+The watchdog must independently perform its own financial integrity calculations.
+
+### 3.1 Architecture
+
+Create or strengthen an architecture similar to the following, adapting it to the actual existing codebase:
+
+**1. Double-Entry Ledger Verification**
+- Journal balancing.
+- Invalid entry detection.
+- Ledger immutability checks.
+- Wallet-to-ledger reconciliation.
+- Duplicate journal detection.
+
+**2. Financial Business-Logic Verification**
+- Seller entitlement verification.
+- Refund eligibility verification.
+- Payout eligibility verification.
+- Outstanding reserve verification.
+- Duplicate operation detection.
+- Hold-release validation.
+- Order/fulfilment/refund-state validation.
+
+**3. External Financial Reconciliation**
+- PSP payment reconciliation.
+- PSP fee reconciliation.
+- PSP refund reconciliation.
+- Seller payout reconciliation.
+- Settlement reconciliation.
+
+**4. Watchdog Orchestrator**
+- Schedules monitoring jobs.
+- Executes independent checks.
+- Collects findings.
+- Records incidents.
+- Calculates financial integrity status.
+- Issues alerts.
+- Initiates permitted containment actions.
+- Produces audit reports.
+
+Do not create three different financial ledgers.
+
+These are independent verification responsibilities operating against the existing financial architecture.
+
+### 3.2 Independent calculation requirement
+
+This requirement is extremely important.
+
+The watchdog should not simply call the same financial calculation function used by the application code it is auditing.
+
+If the original wallet-calculation function contains a mistake and the watchdog calls that exact same function, both systems may agree with each other while both are wrong.
+
+Use an independently implemented verification path.
+
+Where practical:
+
+- Use independent read-only SQL queries.
+- Derive expected financial amounts from underlying posted transactions and business records.
+- Reconstruct seller entitlements.
+- Recalculate outstanding reserves.
+- Verify refund consumption.
+- Compare actual state with expected state.
+- Avoid shared mutable calculation logic between the system under test and its watchdog.
+
+The watchdog must challenge the application's financial decisions, not merely repeat them.
+
+---
+
+# 4. WATCHDOG SECURITY AND FINANCIAL CONTAINMENT
+
+The watchdog must be designed with strict separation between detection and financial intervention.
+
+**The watchdog must be read-only by default.**
+
+It must not have unrestricted access to modify wallets, rewrite journal entries, invent credits, delete transactions or silently adjust balances.
+
+### 4.1 Detection permissions
+
+The watchdog should be capable of:
+
+- Reading relevant financial records.
+- Running independent database checks.
+- Comparing financial states.
+- Creating integrity findings.
+- Creating investigation records.
+- Generating alerts.
+- Recording evidence.
+- Maintaining its own audit history.
+
+It should not have unrestricted financial posting privileges.
+
+Use read-only database credentials or equivalent restricted database permissions for its verification operations wherever practical.
+
+### 4.2 Restricted containment permissions
+
+Create a separate, tightly controlled financial safety mechanism.
+
+Depending on the severity and confidence of the finding, it may:
+
+- Temporarily pause a specific seller's payout.
+- Hold a suspicious payout batch.
+- Flag a particular order for financial review.
+- Pause a specific refund operation.
+- Restrict a particular financial operation.
+- Activate a global payout pause for a genuine system-wide integrity incident.
+
+Containment must be narrowly scoped.
+
+Do not freeze every seller or every financial operation because of one isolated discrepancy.
+
+Every containment action must record:
+
+- Incident ID.
+- Affected seller/order/payout.
+- Reason.
+- Detected financial discrepancy.
+- Amount at risk.
+- Detection timestamp.
+- Triggering rule.
+- Automated or human action.
+- Authorising administrator, where applicable.
+- Release decision.
+- Release timestamp.
+
+A temporary hold must have a review deadline and escalation procedure.
+
+The watchdog must not silently release a restriction simply because a later scan returns green.
+
+Likewise, it must not leave legitimate seller funds frozen indefinitely without investigation.
+
+### 4.3 Human authorisation
+
+The watchdog must never automatically invent financial corrections.
+
+For example:
+
+If it detects an RM500 discrepancy, it must not automatically credit RM500 to a wallet to make the balances match.
+
+It should:
+
+1. Record the discrepancy.
+2. Gather supporting financial evidence.
+3. Determine the affected transactions.
+4. Create an investigation incident.
+5. Apply permitted containment when justified.
+6. Request authorised human review.
+7. Allow proper reversal or corrective posting through the existing approved accounting process.
+
+All corrective financial actions must remain auditable.
+
+---
+
+# 5. WATCHDOG ALERT CLASSIFICATION
+
+Implement a clear severity system.
+
+### CRITICAL
+
+Examples:
+
+- A seller has withdrawn money exceeding their legitimate entitlement.
+- A serious ledger imbalance is detected.
+- A financial transaction is duplicated.
+- A refund exceeds the captured payment amount.
+- A payout is issued against funds that should have been reserved.
+- The system discovers widespread unauthorised financial releases.
+
+Response:
+
+- Immediately create a critical incident.
+- Apply appropriate scoped financial containment.
+- Notify authorised administrators.
+- Preserve investigation evidence.
+- Prevent further affected operations where safe.
+- Require explicit human investigation and resolution.
+
+### HIGH
+
+Examples:
+
+- A hold was released without sufficient justification.
+- Refund and exchange obligations overlap.
+- PSP records indicate a missing or duplicated financial movement.
+- Seller payout eligibility does not match independently reconstructed entitlement.
+- External payout confirmation contradicts NOMOFEE's records.
+
+Response:
+
+- Create an alert.
+- Restrict the affected operation where justified.
+- Notify administrators.
+- Require review before the affected transaction proceeds.
+
+### MEDIUM
+
+Examples:
+
+- PSP reconciliation mismatch.
+- Outstanding refund reserve discrepancy.
+- Missing provider reference.
+- A financial reconciliation job is delayed.
+- Unexpected financial status transition.
+
+Response:
+
+- Flag the issue.
+- Create an investigation record.
+- Retry safe reconciliation operations where appropriate.
+- Notify administrators.
+
+### LOW
+
+Examples:
+
+- Delayed background scan.
+- Non-critical missing metadata.
+- Reconciliation retry required.
+- Non-financial audit warning.
+
+Response:
+
+- Log and report.
+- Retry safely.
+- Escalate if the issue remains unresolved.
+
+Never classify an unverified financial state as healthy.
+
+---
+
+# 6. WATCHDOG MONITORING AND SCAN SCHEDULES
+
+Implement both scheduled verification and event-triggered verification.
+
+### Event-triggered checks
+
+Run relevant integrity checks when:
+
+- Buyer payment is captured.
+- Seller entitlement is created.
+- An order changes fulfilment status.
+- A refund is requested.
+- A refund is approved.
+- A refund is processed.
+- A payout is requested.
+- A payout is approved.
+- A payout is executed.
+- An admin wallet adjustment occurs.
+- A PSP webhook is received.
+- A return or exchange is approved, inspected or dispatched.
+- A seller debt is created or recovered.
+
+Event-triggered checks should be coordinated with the underlying transaction so that they cannot race against uncommitted data.
+
+Where a check must occur after a transaction commits, use reliable event delivery or the transactional outbox pattern.
+
+### Scheduled checks
+
+Introduce configurable scheduled checks, for example:
+
+- Frequent lightweight ledger and wallet integrity checks.
+- Regular seller entitlement verification.
+- Regular outstanding refund reserve verification.
+- Regular payout reconciliation.
+- Scheduled full financial integrity scans.
+- Daily PSP settlement reconciliation when settlement files become available.
+
+The schedule must be configurable.
+
+Prevent overlapping scans and duplicate worker executions.
+
+Each run must have a unique ID, start time, completion time, status, scan scope and result summary.
+
+The watchdog must report when its last successful scan occurred.
+
+A crashed or stalled watchdog must not continue showing a green status based on an old successful scan.
+
+---
+
+# 7. FINANCIAL INTEGRITY ADMIN CENTER
+
+Create a dedicated Admin module named:
+
+**Financial Integrity Center**
+
+This should be integrated into the existing NOMOFEE Admin interface.
+
+Do not create a disconnected or redundant financial dashboard.
+
+Use the current admin design language, existing components and responsive layout patterns.
+
+Keep the UI professional, minimalist, compact and operationally useful.
+
+Avoid oversized cards, unnecessary gradients, excessive decorative elements or a vibe-coded appearance.
+
+### 7.1 Overall financial integrity status
+
+At the top, show distinct health indicators for:
+
+1. Double-entry ledger integrity.
+2. Business-logic financial verification.
+3. PSP and external reconciliation.
+4. Watchdog operational health.
+5. Open critical financial incidents.
+
+Each indicator must display its actual state.
+
+Suggested states:
+
+- HEALTHY
+- WARNING
+- CRITICAL
+- DEGRADED
+- UNKNOWN
+- SCAN OVERDUE
+- NOT CONFIGURED
+
+IMPORTANT:
+
+Do not display an overall GREEN or HEALTHY status simply because `ledgerInvariants.ok = true`.
+
+The overall system must not be healthy if business-logic verification fails, external reconciliation is overdue, or the watchdog itself is not operating.
+
+An unavailable or unverified component must be reported as UNKNOWN or DEGRADED, never silently treated as passed.
+
+### 7.2 Financial monitoring cards
+
+Show meaningful metrics such as:
+
+- Ledger transactions checked.
+- Balanced transactions.
+- Ledger discrepancies.
+- Wallet balance discrepancies.
+- Seller entitlement discrepancies.
+- Outstanding refund reserve discrepancies.
+- Payout eligibility violations.
+- Duplicate financial operations.
+- PSP payment mismatches.
+- PSP fee mismatches.
+- Refund reconciliation discrepancies.
+- Settlement mismatches.
+- Unresolved financial incidents.
+
+Every metric must come from actual monitoring results.
+
+Do not populate the dashboard with fabricated or placeholder success data in production.
+
+### 7.3 Financial incidents and investigation queue
+
+Create a searchable investigation table.
+
+Columns should include:
+
+- Incident ID.
+- Severity.
+- Incident category.
+- Seller or affected account.
+- Order/payout/transaction reference.
+- Amount involved.
+- Expected amount.
+- Actual amount.
+- Detection time.
+- Incident status.
+- Containment status.
+- Assigned administrator.
+
+Suggested incident statuses:
+
+- NEW
+- INVESTIGATING
+- CONTAINED
+- AWAITING ADMIN
+- RESOLVED
+- FALSE POSITIVE
+- ESCALATED
+
+Opening an incident should show its complete evidence and financial timeline.
+
+### 7.4 Transaction investigation
+
+Provide the ability to trace a financial movement from beginning to end.
+
+For example:
+
+Buyer Payment
+→ PSP Capture
+→ Order
+→ Seller Entitlement
+→ Platform Fee
+→ PSP Fee
+→ Seller Reserve
+→ Available Seller Balance
+→ Payout Request
+→ Payout Approval
+→ External Transfer
+→ Settlement Confirmation
+
+For refunds:
+
+Original Payment
+→ Refund Request
+→ Seller/Admin Decision
+→ Refund Eligibility Check
+→ Reserve Adjustment
+→ Internal Ledger Posting
+→ PSP Refund Execution
+→ Provider Confirmation
+→ Final Reconciliation
+
+All related records should be traceable through their references.
+
+### 7.5 Audit trail
+
+Record all administrator actions inside the Financial Integrity Center.
+
+Include:
+
+- Viewing and investigating incidents.
+- Assigning incidents.
+- Applying containment.
+- Releasing containment.
+- Approving corrections.
+- Resolving alerts.
+- Marking false positives.
+- Changing watchdog configuration.
+- Enabling or disabling monitoring components.
+
+Sensitive operations must follow existing RBAC, session security, CSRF protection and MFA requirements.
+
+Do not grant all admin roles unrestricted financial incident or PII access.
+
+---
+
+# 8. STRENGTHEN THE EXISTING FINANCIAL ARCHITECTURE
+
+Before adding new functionality, inspect the existing implementation and verify that the following areas are already correct.
+
+Preserve previously implemented protections.
+
+Do not regress the existing audit fixes.
+
+### 8.1 Ledger core
+
+Verify:
+
+- Balanced journal posting.
+- Single-writer financial posting architecture where applicable.
+- Transactional posting.
+- Idempotency enforcement.
+- Savepoint-protected replay handling where currently used.
+- Refund claim and associated ledger operations are atomic.
+- Order and wallet locks serialize refund versus payout operations.
+- Negative or fractional ledger values are rejected.
+- Affiliate reversal amounts cannot exceed the amount originally applied.
+- Wallet lifetime metrics correctly reflect credits minus debits.
+- Corrective transactions preserve the historical accounting trail.
+
+### 8.2 Refund and cancellation engine
+
+Verify:
+
+- CAS-based status transitions.
+- Strict refund eligibility.
+- Cumulative over-refund protection under lock.
+- Partial refunds do not incorrectly release entire payout holds.
+- Duplicate refund requests are prevented.
+- Refund processing and ledger posting are appropriately atomic.
+- Audit records are committed with the relevant financial transaction.
+- PSP execution and internal accounting are clearly separated.
+- Fail-closed behaviour when a real PSP is active but actual provider execution is unavailable.
+
+### 8.3 Payout engine
+
+Verify:
+
+- Seller payout requests reserve funds correctly.
+- Open-refund reserves are deducted.
+- Approval cannot exceed independently verified payout eligibility.
+- Payout batch creation cannot duplicate obligations.
+- Repeated approval requests are idempotent.
+- Seller balances cannot be withdrawn twice.
+- External execution failure does not incorrectly mark a payout as completed.
+- Payout status reconciles against actual provider evidence.
+
+### 8.4 Admin wallet adjustments
+
+Preserve:
+
+- Row locking.
+- Atomic posting.
+- Atomic audit logging.
+- Idempotency-key protection.
+- Safe-integer validation.
+- Appropriate amount caps.
+- Explicit negative-balance permission.
+- No silent truncation of decimal inputs.
+- Proper transaction history.
+
+Every new administrative financial operation must follow an equivalent security standard.
+
+### 8.5 PSP integration
+
+Verify:
+
+- Webhook signature validation.
+- Replay protection.
+- Provider transaction uniqueness.
+- Authenticated financial data.
+- Idempotent payment capture.
+- Idempotent refunds.
+- Reliable external-operation tracking.
+- PSP status reconciliation.
+- Correct seller/platform fee allocation.
+
+Do not assume sandbox mock adapter behaviour is equivalent to real PSP behaviour.
+
+---
+
+# 9. REGRESSION TESTING AGAINST THE PREVIOUS RRC AUDIT
+
+The previous audit identified 46 findings, 11 live-confirmed exploits and 33 fixes.
+
+The report also listed six deferred findings.
+
+However, 33 fixed plus six deferred accounts for only 39 of the reported 46 findings.
+
+Before declaring the audit fully closed, produce a complete finding-by-finding disposition register.
+
+Identify whether the remaining seven are duplicated, overlapping, previously verified, otherwise excluded or still unresolved.
+
+Do not silently assume all 46 findings have been resolved.
+
+### Explicitly regression-test these previously discovered vulnerabilities:
+
+**X-1 — Instant auto-refund on an already-packed order**
+
+A cancellation must not win after fulfilment has legitimately progressed.
+
+Verify the fulfilment condition inside the atomic database transition.
+
+**X-2 — Duplicate open refund/return requests**
+
+Concurrent requests must not generate multiple valid open requests for the same underlying obligation.
+
+**X-3 — Multiple replacement dispatches**
+
+A single approved exchange must not dispatch multiple replacements or create negative stock.
+
+**X-4 — Replayable admin wallet adjustments**
+
+Repeated or concurrent requests must not create duplicate wallet adjustments.
+
+**X-9 — RM0.01 refund releasing an entire RM36 hold**
+
+Only the legitimately releasable amount may be released.
+
+**X-10 — Exchange and refund double-dip**
+
+A replacement and a full refund must not both be granted against the same obligation.
+
+**N-1 — Phantom inventory**
+
+Inspection and refund restocking must not restock the same physical item multiple times.
+
+**N-2 — Duplicate disputes**
+
+Concurrent escalations must not create multiple dispute records.
+
+**X-11 / C-02 — Escalation lifting seller fulfilment freeze**
+
+Admin-review and escalated cancellation states must retain their appropriate fulfilment protections.
+
+**L-01 — Missing seller refund reserves**
+
+Open refund obligations must be included in payout eligibility.
+
+**L-02 — Degraded cancellation releasing holds**
+
+The financial guard must execute before the hold is released.
+
+**L-03 — PSP fee shortfall recovery**
+
+A seller-borne PSP fee must not silently become a platform expense.
+
+**L-04 — Admin wallet adjustment replay**
+
+Verify complete transaction and audit atomicity.
+
+**L-05 — PSP charge and order freeze transaction split**
+
+Ledger posting and related financial state updates must not permit duplicate seller debits.
+
+**L-06 — Ledger-only admin refund against a real PSP**
+
+Fail closed unless legitimate provider-side refund execution is available.
+
+**L-07 — Unsigned PSP fee field**
+
+Verify the real integration authenticates `pspFeeMinor`.
+
+**L-13 — Missing database ledger constraints**
+
+Implement and test appropriate database-level protections.
+
+Also inspect R-04, R-06, R-07, T-03, T-04, T-09, C-04 and the other audit findings for regressions or incomplete behaviour.
+
+Produce a traceability matrix showing:
+
+- Original finding ID.
+- Original issue.
+- Existing fix.
+- Current verification result.
+- Additional hardening performed.
+- Remaining risk.
+- Final disposition.
+
+---
+
+# 10. AUTOMATED FINANCIAL INTEGRITY TESTING
+
+I want financial integrity to be continuously tested, not merely checked once during development.
+
+Create an automated test suite that deliberately attempts to violate the financial rules.
+
+### 10.1 Concurrency testing
+
+Simulate:
+
+- Multiple simultaneous refunds against one order.
+- Refund versus payout execution.
+- Multiple payout approvals.
+- Multiple seller wallet adjustments.
+- Multiple webhook deliveries.
+- Concurrent exchange dispatches.
+- Concurrent return inspections.
+- Concurrent seller fulfilment and buyer cancellation.
+
+The objective is to prove that race conditions cannot create unauthorised financial movements.
+
+### 10.2 Fault-injection testing
+
+Simulate:
+
+- Database transaction interruption.
+- Process crashes after internal posting.
+- Network timeout after a PSP request.
+- Repeated background worker execution.
+- Duplicate and out-of-order webhooks.
+- Partial job completion.
+- PSP rejection.
+- Missing provider confirmation.
+- Reconciliation interruption.
+
+Verify that the system recovers safely without duplicated credits, debits, refunds or payouts.
+
+### 10.3 Property-based and invariant testing
+
+Introduce automated financial tests that generate different combinations of orders, payments, partial refunds, returns, cancellations, seller reserves and payouts.
+
+After every generated sequence, verify:
+
+1. Every posted journal balances.
+2. No unauthorised financial transaction exists.
+3. No refund exceeds its remaining legitimate entitlement.
+4. No seller withdraws more than legitimately available.
+5. No reserve is released without justification.
+6. No transaction is posted twice.
+7. No financial correction deletes the historical record.
+8. No external PSP operation is falsely recorded as successfully completed.
+9. Every wallet projection agrees with the relevant posted ledger movements.
+10. Every financial obligation can be traced to its originating event.
+
+The tests must verify actual financial outcomes, not merely HTTP response codes.
+
+A response of HTTP 200 does not prove that a financial operation was correct.
+
+### 10.4 Repeatable audit reports
+
+Generate a Markdown report after each complete financial integrity audit.
+
+Include:
+
+- Date and environment.
+- Components inspected.
+- Number of tests executed.
+- Number passed.
+- Number failed.
+- Critical findings.
+- High findings.
+- Medium findings.
+- Low findings.
+- Previously discovered exploit regression results.
+- Ledger integrity status.
+- Business-logic integrity status.
+- PSP reconciliation status.
+- Watchdog health.
+- Remaining unresolved issues.
+
+Do not report an untested component as passed.
+
+---
+
+# 11. SECURITY, PERFORMANCE AND OPERATIONAL REQUIREMENTS
+
+The watchdog is important, but it must not create excessive database load or become another source of instability.
+
+Inspect the existing VPS, database pooling, background workers, cron infrastructure and application architecture before implementing monitoring schedules.
+
+Requirements:
+
+- Use indexed, efficient database queries.
+- Avoid unnecessarily scanning the entire financial database every few seconds.
+- Use incremental checks where appropriate.
+- Use bounded batches.
+- Prevent concurrent execution of the same scan.
+- Use safe retries with backoff.
+- Avoid holding database locks during lengthy external PSP operations.
+- Do not block ordinary checkout operations unnecessarily.
+- Ensure watchdog workers cannot exhaust the normal application's database connection pool.
+- Avoid excessive database connection-pool increases.
+- Maintain appropriate timeouts.
+- Record worker failures and stale scans.
+- Protect internal watchdog endpoints.
+- Restrict sensitive investigation data through RBAC.
+
+The watchdog should be isolated sufficiently that a failure in the watchdog does not disable the entire marketplace.
+
+However, if the watchdog is unavailable, the platform must not falsely claim that all financial operations are verified.
+
+Define appropriate degraded-operation policies for critical financial operations.
+
+For example, if the platform cannot verify seller payout eligibility, affected payouts should fail safely until verification is restored.
+
+Do not automatically disable all ordinary marketplace activity merely because a non-critical monitoring job has failed.
+
+---
+
+# 12. IMPLEMENTATION PHASES
+
+Implement the work in the following order.
+
+Do not skip the initial architecture inspection.
+
+## PHASE 1 — Existing Architecture Inspection
+
+Inspect:
+
+- Ledger implementation.
+- Ledger posting functions.
+- Account structure.
+- Wallet projections.
+- Refund engine.
+- Cancellation engine.
+- Return and exchange engine.
+- Payout engine.
+- PSP adapters.
+- Webhooks.
+- Settlement records.
+- Financial background workers.
+- Database schema and migrations.
+- Existing audit logs.
+- Admin RBAC and MFA.
+- Existing monitoring endpoints.
+
+Produce an architecture inventory.
+
+Identify components that can be strengthened without replacement.
+
+Identify existing duplicate or conflicting financial logic.
+
+Produce a gap analysis against this specification.
+
+## PHASE 2 — Double-Entry Ledger Hardening
+
+Implement:
+
+- Database-level financial constraints.
+- Transaction-level balancing enforcement.
+- Append-only posted journals.
+- Correct reversal mechanisms.
+- Wallet-to-ledger reconciliation.
+- Improved financial audit trails.
+- Mandatory idempotency.
+- Financial account classification validation.
+
+Preserve existing accounting history.
+
+Do not perform destructive migrations.
+
+## PHASE 3 — Independent Business-Logic Verification
+
+Implement the independent financial verification engine.
+
+Prioritise:
+
+- Seller entitlement.
+- Refund eligibility.
+- Refund reserves.
+- Payout eligibility.
+- Hold releases.
+- Duplicate operations.
+- Seller debts.
+- Exchange/refund separation.
+- Financial state transitions.
+
+Ensure that the verification engine is independent of the application calculations it audits.
+
+## PHASE 4 — Financial Integrity Watchdog
+
+Build the watchdog orchestrator.
+
+Implement:
+
+- Read-only verification.
+- Event-triggered scans.
+- Scheduled scans.
+- Independent calculations.
+- Financial finding records.
+- Incident classification.
+- Alert creation.
+- Monitoring history.
+- Scan health and failure monitoring.
+
+## PHASE 5 — Restricted Financial Containment
+
+Implement restricted containment functionality.
+
+Allow appropriate temporary payout or transaction restrictions, but do not grant the watchdog unrestricted wallet or ledger modification permissions.
+
+Require authorised review for financial corrections and release of high-risk restrictions.
+
+## PHASE 6 — PSP and External Reconciliation
+
+Implement or strengthen:
+
+- Authenticated payment evidence.
+- PSP fee verification.
+- PSP refund status reconciliation.
+- Seller payout reconciliation.
+- Settlement reconciliation.
+- Transactional outbox handling.
+- External-operation idempotency.
+- Reconciliation exception queues.
+
+Clearly identify anything that cannot be completed until a real PSP adapter or provider settlement report is available.
+
+## PHASE 7 — Financial Integrity Center
+
+Build the Admin interface.
+
+Integrate actual monitoring results.
+
+Provide incident investigation, audit history and controlled containment actions.
+
+Do not introduce fake operational data.
+
+## PHASE 8 — Full Exploit and Stress Verification
+
+Re-run the previous exploit tests.
+
+Execute concurrency tests, fault-injection tests, financial invariant checks and PSP simulation tests.
+
+Verify that all fixes remain effective.
+
+## PHASE 9 — Final Audit Report
+
+Produce a detailed Markdown implementation report.
+
+Clearly separate:
+
+- Implemented.
+- Verified in sandbox.
+- Verified against simulated PSP.
+- Verified against a real PSP.
+- Requires production verification.
+- Deferred.
+- Blocked.
+- Not implemented.
+
+Include the database migrations, important files modified, testing evidence and remaining risks.
+
+---
+
+# 13. NON-NEGOTIABLE ENGINEERING RULES
+
+These requirements apply throughout implementation.
+
+1. Do not replace the existing double-entry ledger unnecessarily.
+2. Do not create a competing second ledger.
+3. Do not trust displayed wallet balances as proof of seller entitlement.
+4. Do not allow business-logic checks to exist only in the frontend.
+5. Do not rely on stale database reads for financial authorisation.
+6. Do not silently adjust balances to hide discrepancies.
+7. Do not automatically create money to correct accounting differences.
+8. Do not delete posted financial records.
+9. Do not allow a repeated request to create another financial transaction.
+10. Do not mark a PSP refund or payout successful without appropriate provider confirmation.
+11. Do not allow partial refunds to release unrelated or excessive payout reserves.
+12. Do not allow exchange and refund obligations to overlap incorrectly.
+13. Do not let watchdog failure appear as a healthy financial state.
+14. Do not allow a read-only watchdog to gain unrestricted financial posting privileges.
+15. Do not introduce unnecessary database connection-pool increases.
+16. Do not break existing buyer, seller, admin, checkout, wallet, refund or payout functionality.
+17. Do not remove existing security protections to make tests pass.
+18. Do not run destructive migrations against production.
+19. Do not perform actual refunds, seller payouts or other real-money operations during sandbox tests.
+20. Do not claim that real PSP reconciliation is verified when only mock PSP testing has been performed.
+
+Whenever an existing feature already satisfies a requirement, preserve it and provide verification evidence rather than rebuilding it.
+
+If a feature cannot be implemented safely without a business or accounting decision, document the issue and present the exact decision required instead of inventing an accounting policy.
+
+---
+
+# 14. FINAL ACCEPTANCE CRITERIA
+
+I want NOMOFEE to reach a point where all three financial pillars operate together.
+
+**DOUBLE-ENTRY ACCOUNTING**
+
+The platform knows where every recorded amount came from, where it went, and whether every journal balances.
+
+**BUSINESS-LOGIC FINANCIAL VERIFICATION**
+
+The platform independently verifies whether a financial transaction was allowed, whether its amount was correct and whether every required condition was satisfied.
+
+**FINANCIAL RECONCILIATION**
+
+The platform verifies that its internal payment, refund, seller obligation, reserve, fee, payout and settlement records agree with actual external financial evidence.
+
+**FINANCIAL INTEGRITY WATCHDOG**
+
+The watchdog continuously examines all three pillars, identifies discrepancies, creates evidence-backed incidents and applies carefully restricted financial containment when necessary.
+
+A green ledger alone must never be sufficient to declare NOMOFEE financially healthy.
+
+The overall Financial Integrity Center should only report HEALTHY when:
+
+- Ledger verification passes.
+- Business-logic verification passes.
+- Required financial reconciliation is current and passes.
+- There are no unresolved critical incidents.
+- The watchdog itself is operating correctly.
+- No mandatory financial verification component is silently unavailable.
+
+Where a real PSP or bank integration is not yet available, the relevant external reconciliation status must explicitly show NOT CONFIGURED, SIMULATED or PENDING REAL PROVIDER VERIFICATION rather than claiming a full production pass.
+
+---
+
+# 15. FINAL INSTRUCTION TO THE AI IDE
+
+Approach this as a financial infrastructure and risk-control engineering project.
+
+Do not treat it as an ordinary feature request.
+
+I am building NOMOFEE as a marketplace, and protecting buyer payments, seller entitlements, platform revenue and payout obligations is fundamental to the business.
+
+I do not want an elaborate system that simply displays green indicators. I want a system that can independently detect when the platform's financial logic is wrong, even when every individual ledger transaction appears mathematically correct.
+
+The most important architectural principle is:
+
+**The ledger records the money. The business-logic controls validate the decision. The reconciliation system validates the real-world movement. The Financial Integrity Watchdog independently verifies that all three agree.**
+
+Inspect first, identify what already exists, then strengthen and implement systematically.
+
+Prioritise financial correctness, data integrity, auditability, security and safe failure over implementation speed or UI appearance.
+
+Do not declare success merely because lint, TypeScript and browser checks pass.
+
+Success means demonstrating through repeatable tests that NOMOFEE cannot silently create, release, duplicate, misallocate or lose money through the financial workflows covered by this project.
+
+Deliver a complete implementation, a clear Admin Financial Integrity Center and a detailed evidence-based final audit report.

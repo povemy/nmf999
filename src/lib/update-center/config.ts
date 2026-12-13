@@ -11,9 +11,14 @@
  *   • NEVER log remote URLs or tokens (the origin remote embeds a PAT in
  *     this sandbox; the mirror clone carries it inside .git/config with
  *     0600 perms and is never printed).
- *   • The deployment root lives OUTSIDE the project tree by default so a
- *     platform reboot's git-snapshot restore cannot wipe active runtime
- *     state (the same reason .next-preview is rebuilt, not trusted).
+ *   • The deployment root lives OUTSIDE the project tree. NOTE (2026-12-13):
+ *     this does NOT make it survive platform reboots — the sandbox restore
+ *     wipes everything outside the project checkout, INCLUDING this root
+ *     (observed 07:40 UTC reboot → empty root at 07:43). Anything that must
+ *     outlive a reboot (deployment HISTORY, audit rows) therefore lives in
+ *     the remote database — see durable-history.ts + UpdateDeployment.
+ *     The root only holds reboot-tolerant working state (mirror, releases,
+ *     logs) that the pipeline can rebuild on demand.
  */
 import { existsSync, mkdirSync } from "node:fs";
 import { execSync } from "node:child_process";

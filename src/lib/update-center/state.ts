@@ -194,6 +194,96 @@ export function historyFromState(s: DeploymentState): UpdateHistoryEntry {
   };
 }
 
+/* ------------------------------------------------- durable DB history row */
+// 2026-12-13 fix ("Deployment history always empty after server re-run"):
+// the history FILE lives outside the project tree and is wiped by every
+// platform reboot, so terminal outcomes are ALSO upserted into the remote
+// UpdateDeployment table (survives reboots). The pure mapping below is
+// shared by the app (lib/update-center/durable-history.ts) AND the detached
+// runner (scripts/update-deploy-runner.ts), which cannot import @/lib/db —
+// keeping both writers byte-identical.
+
+export interface UpdateDeploymentRow {
+  jobId: string;
+  status: string;
+  targetSha: string;
+  previousSha: string | null;
+  installedSha: string | null;
+  startedAt: Date | null;
+  completedAt: Date | null;
+  durationMs: number | null;
+  failureStage: string | null;
+  failureReason: string | null;
+  rollbackStatus: string;
+  restoredSha: string | null;
+  commitCount: number;
+  safeMode: boolean;
+  acknowledgedAt: Date | null;
+  entryJson: string;
+  source: string;
+}
+
+function toDbDate(iso: string | null | undefined): Date | null {
+  if (!iso || typeof iso !== "string") return null;
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** History entry → UpdateDeployment DB row (pure; no DB imports). */
+export function historyEntryToDbRow(entry: UpdateHistoryEntry, source: string): UpdateDeploymentRow {
+  return {
+    jobId: entry.jobId,
+    status: entry.status,
+    targetSha: entry.targetSha,
+    previousSha: entry.previousSha ?? null,
+    installedSha: entry.installedSha ?? null,
+    startedAt: toDbDate(entry.startedAt),
+    completedAt: toDbDate(entry.completedAt),
+    durationMs:
+      typeof entry.durationMs === "number" && Number.isFinite(entry.durationMs)
+        ? Math.max(0, Math.floor(entry.durationMs))
+        : null,
+    failureStage: entry.failureStage ?? null,
+    failureReason: entry.failureReason ?? null,
+    rollbackStatus: entry.rollbackStatus ?? "none",
+    restoredSha: entry.restoredSha ?? null,
+    commitCount: Number.isFinite(entry.commitCount) ? Math.max(0, Math.floor(entry.commitCount)) : 0,
+    safeMode: entry.safeMode === true,
+    acknowledgedAt: toDbDate(entry.acknowledgedAt),
+    entryJson: JSON.stringify(entry),
+    source,
+  };
+}
+
+/** Upsert payload for a history row (create = full row; update = everything
+ *  except the immutable jobId/createdAt). Shared shape for both writers. */
+export function historyRowUpsertPayload(row: UpdateDeploymentRow): {
+  where: { jobId: string };
+  create: UpdateDeploymentRow;
+  update: Record<string, unknown>;
+} {
+  return {
+    where: { jobId: row.jobId },
+    create: row,
+    update: {
+      status: row.status,
+      installedSha: row.installedSha ?? undefined,
+      startedAt: row.startedAt ?? undefined,
+      completedAt: row.completedAt ?? undefined,
+      durationMs: row.durationMs ?? undefined,
+      failureStage: row.failureStage ?? undefined,
+      failureReason: row.failureReason ?? undefined,
+      rollbackStatus: row.rollbackStatus,
+      restoredSha: row.restoredSha ?? undefined,
+      commitCount: row.commitCount,
+      safeMode: row.safeMode,
+      acknowledgedAt: row.acknowledgedAt ?? undefined,
+      entryJson: row.entryJson,
+      source: row.source,
+    },
+  };
+}
+
 export function durationOf(s: DeploymentState): number | null {
   if (!s.startedAt || !s.completedAt) return null;
   return Math.max(0, new Date(s.completedAt).getTime() - new Date(s.startedAt).getTime());

@@ -1216,6 +1216,11 @@ model Refund {
   createdAt               DateTime  @default(now())
   updatedAt               DateTime  @updatedAt
   order                   Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  // FININT (2026-12-13): openRefundReserveMinor scans this table by
+  // (orderId, status) on every payout authorization path; the missing index
+  // made it an Order-relation hop + status filter per open refund.
+  @@index([orderId, status])
 }
 
 // LATE-PAYMENT RECONCILIATION (mission: final operational gaps, Phase 2).
@@ -1856,6 +1861,47 @@ model ActivityLog {
   entityId   String?
   metaJson   String?
   createdAt  DateTime @default(now())
+}
+
+/// Update Center — DURABLE deployment history (2026-12-13 fix: "Deployment
+/// history always empty after server re-run"). The previous design stored
+/// history ONLY in <deployment-root>/state/update-history.json, which lives
+/// OUTSIDE the project tree — every platform reboot's snapshot restore WIPES
+/// it (observed 2026-12-13 07:40 UTC: root recreated empty at 07:43). The
+/// remote database survives reboots, so it is now the source of truth:
+///   • the detached runner upserts a row at every terminal outcome;
+///   • the acknowledge route mirrors acknowledgedAt here;
+///   • the history API merges DB rows with the local file (self-healing);
+///   • historical rows were backfilled from ActivityLog system.update.*.
+model UpdateDeployment {
+  id             String    @id @default(cuid())
+  /// Runner job id (job-<base36 ts>-<rand>) — natural dedup key.
+  jobId          String    @unique
+  /// succeeded | failed | failed_rolled_back | rollback_failed | cancelled.
+  status         String
+  targetSha      String
+  previousSha    String?
+  installedSha   String?
+  startedAt      DateTime?
+  completedAt    DateTime?
+  durationMs     Int?
+  failureStage   String?
+  failureReason  String?
+  rollbackStatus String    @default("none")
+  restoredSha    String?
+  commitCount    Int       @default(0)
+  safeMode       Boolean   @default(false)
+  acknowledgedAt DateTime?
+  /// Full UpdateHistoryEntry JSON snapshot (forward-compatible: the API can
+  /// surface new fields without a migration).
+  entryJson      String
+  /// Which writer produced the row: runner | acknowledge | backfill | selfheal.
+  source         String    @default("runner")
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([completedAt(sort: Desc)])
+  @@index([status])
 }
 
 model NotificationTemplate {
@@ -2601,4 +2647,130 @@ model DataSubjectRequest {
 
   @@index([userId])
   @@index([createdAt])
+}
+
+// ============================================================================
+// FINANCIAL INTEGRITY WATCHDOG (2026-12-13, NMF-RRC hardening project).
+//
+// Three pillars, one watchdog (docs/finance/2026-12-13-finint-*.md):
+//   A. Double-entry ledger verification        → lib/finint/verify.ts
+//   B. Independent business-logic verification → lib/finint/verify.ts
+//   C. External (PSP) reconciliation           → lib/finint/reconcile.ts
+// Orchestrated by lib/finint/watchdog.ts (scheduled scans via the
+// /api/cron/finint-watch rail + event-triggered post-commit checks), surfaced
+// to admins in the Financial Integrity Center. The watchdog is READ-ONLY for
+// financial data: it records findings and (only through the separate,
+// tightly-scoped containment mechanism below) may pause specific operations.
+// It can never post, edit or delete ledger entries, wallets or payouts.
+// ============================================================================
+
+/// One watchdog scan run (scheduled, manual or event-triggered). Unique per
+/// start; single-flight is enforced by the watchdog orchestrator (conditional
+/// Setting-row claim), so two rows never overlap in "running" state.
+model FinScan {
+  id            String    @id @default(cuid())
+  /// "scheduled" | "manual" | "event"
+  trigger       String    @default("scheduled")
+  /// "full" | "ledger" | "business" | "reconciliation"
+  scope         String    @default("full")
+  /// "running" | "completed" | "failed"
+  status        String    @default("running")
+  startedAt     DateTime  @default(now())
+  completedAt   DateTime?
+  durationMs    Int?
+  /// Per-pillar + per-check summary JSON (counts only — details live on
+  /// FinFinding rows).
+  resultJson    String?
+  /// Non-throwing check errors (a check that itself failed must NEVER be
+  /// reported as a pass — it is recorded here and degrades the pillar).
+  errorsJson    String?
+  findingsOpen  Int       @default(0)
+  findingsNew   Int       @default(0)
+  findings      FinFinding[]
+
+  @@index([startedAt(sort: Desc)])
+  @@index([status])
+}
+
+/// A single financial-integrity finding / investigation incident. Findings
+/// are DEDUPED by (code, subjectType, subjectId): a still-open finding is
+/// refreshed (lastSeenAt, occurrenceCount++) instead of duplicated, so a
+/// persistent problem stays ONE incident with rising confidence.
+model FinFinding {
+  id               String    @id @default(cuid())
+  scanId           String?
+  scan             FinScan?  @relation(fields: [scanId], references: [id])
+  /// Stable finding code, e.g. WALLET_CACHE_DRIFT, OVER_REFUND, HOLD_RELEASE_UNJUSTIFIED.
+  code             String
+  /// "critical" | "high" | "medium" | "low"
+  severity         String
+  /// "ledger" | "business" | "reconciliation"
+  pillar           String
+  /// Human-readable one-liner for the investigation queue.
+  title            String
+  /// "wallet" | "order" | "refund" | "payout" | "return" | "payment_group" | "seller" | "global"
+  subjectType      String
+  /// Row id (or "" for global) the finding points at.
+  subjectId        String
+  /// Display label (seller email, order number, payout referenceNo…).
+  subjectLabel     String?
+  /// Expected vs actual financial state, minor units (null = not a delta).
+  expectedMinor    Int?
+  actualMinor      Int?
+  /// Money at risk if the discrepancy is real (≤ |expected-actual|).
+  amountAtRiskMinor Int?
+  /// Evidence document: SQL snapshots, ledger refs, decision inputs. Append-only.
+  evidenceJson     String
+  /// "open" | "resolved" | "false_positive" | "escalated"
+  status           String    @default("open")
+  occurrenceCount  Int       @default(1)
+  firstSeenAt      DateTime  @default(now())
+  lastSeenAt       DateTime  @default(now())
+  resolvedAt       DateTime?
+  resolvedBy       String?
+  resolutionNote   String?
+  /// Auto-escalation: severity is never silently lowered while open.
+  escalatedAt      DateTime?
+  /// Containments created because of this finding (usually 0-1).
+  containments     FinContainment[]
+
+  @@unique([code, subjectType, subjectId, status])
+  @@index([status, severity])
+  @@index([pillar, status])
+  @@index([lastSeenAt])
+}
+
+/// Restricted financial containment — the ONLY intervention the watchdog may
+/// trigger, and even then narrowly scoped + time-boxed. Blocking checks run
+/// at the point of authorization (payout request/approve/batch, refund
+/// process). Release ALWAYS requires an authorised admin action; expiry only
+/// escalates (severity/notifications), never silently re-enables money flow.
+model FinContainment {
+  id              String   @id @default(cuid())
+  /// "seller_payouts" | "order_refunds" | "global_payouts" | "payout_batch"
+  scopeType       String
+  /// sellerId / orderId / batchId ("" for global_payouts).
+  scopeId         String
+  /// Display label for the scoped subject.
+  scopeLabel      String?
+  /// Rule / finding code that justified containment.
+  ruleCode        String
+  reason          String
+  findingId       String?
+  amountAtRiskMinor Int?
+  /// "active" | "released" | "superseded"
+  status          String   @default("active")
+  /// Containment MUST be reviewed by this deadline (escalation, not release).
+  reviewDueAt     DateTime
+  /// "watchdog" | admin email
+  createdBy       String
+  createdAt       DateTime @default(now())
+  releasedAt      DateTime?
+  releasedBy      String?
+  releaseNote     String?
+  finding         FinFinding? @relation(fields: [findingId], references: [id])
+
+  @@index([status, scopeType])
+  @@index([scopeType, scopeId, status])
+  @@index([reviewDueAt])
 }
