@@ -127,6 +127,13 @@ export function evaluateReturnWindow(order: WindowAnchorRow, windowDays: number,
   if (order.deliveredAt) {
     anchor = order.deliveredAt;
     anchorSource = "deliveredAt";
+  } else if (order.receivedAt && order.shippedAt) {
+    // T-13 fix: receivedAt is written by the BUYER's tap — an unpunctual tap
+    // must not extend the window. When deliveredAt is missing (legacy/import
+    // rows), the anchor is the EARLIER of the buyer tap and the ship date so
+    // the fallback is genuinely conservative.
+    anchor = order.receivedAt < order.shippedAt ? order.receivedAt : order.shippedAt;
+    anchorSource = "receivedAt";
   } else if (order.receivedAt) {
     anchor = order.receivedAt;
     anchorSource = "receivedAt";
@@ -185,7 +192,7 @@ export type EvidenceValidation = {
 
 export function validateEvidence(
   raw: unknown,
-  opts: { requiresSerial: boolean; alreadyShippedBack?: boolean }
+  opts: { requiresSerial: boolean; alreadyShippedBack?: boolean; missingItem?: boolean }
 ): EvidenceValidation {
   const errors: Record<string, string> = {};
   if (!Array.isArray(raw)) {
@@ -234,9 +241,15 @@ export function validateEvidence(
   // Required kinds at creation (§5.4): fault_item ≥ 1, outer_parcel, inner_packaging
   // (+ batch_serial when required). shipping_receipt accepted at creation when
   // the buyer already shipped the item back, otherwise appended later.
+  // T-10 fix: `missing_item` means NOTHING arrived — there is no outer parcel
+  // or inner packaging to photograph. Only the fault-item description applies
+  // there (the buyer documents the empty delivery, e.g. the unopened box or
+  // the delivery slip); requiring packaging photos blocked legitimate
+  // missing-item claims at the door.
+  const missingItem = opts.missingItem === true;
   if (!byKind.has("fault_item") || (byKind.get("fault_item") ?? []).length < 1) errors.fault_item = "EVIDENCE_MISSING";
-  if (!byKind.has("outer_parcel")) errors.outer_parcel = "EVIDENCE_MISSING";
-  if (!byKind.has("inner_packaging")) errors.inner_packaging = "EVIDENCE_MISSING";
+  if (!missingItem && !byKind.has("outer_parcel")) errors.outer_parcel = "EVIDENCE_MISSING";
+  if (!missingItem && !byKind.has("inner_packaging")) errors.inner_packaging = "EVIDENCE_MISSING";
   if (opts.requiresSerial && !byKind.has("batch_serial")) errors.batch_serial = "EVIDENCE_MISSING";
 
   const normalized: EvidenceItem[] = [];
@@ -292,6 +305,10 @@ export function validateFeeDecision(input: {
   // One-directional generosity: seller → buyer flip on seller-fault codes is rejected.
   if (def === "seller" && bearer === "buyer") return "FEE_BEARER_TOO_LOW";
   for (const fee of [input.returnFeeMinor, input.redeliveryFeeMinor]) {
+    // X-5 fix: NaN fails every comparison (NaN < 0 and NaN > max are both
+    // false), so a non-numeric fee used to pass this gate silently. Reject
+    // non-finite/non-integer values explicitly.
+    if (fee != null && !Number.isSafeInteger(fee)) return "FEE_INVALID";
     if (fee != null && (fee < 0 || fee > input.maxFeeMinor)) return "FEE_ABOVE_CAP";
   }
   return null;

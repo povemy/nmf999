@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { handle, ok } from "@/lib/api";
-import { requireAdmin } from "@/lib/auth";
+import { requireAnyCap } from "@/lib/auth";
 import { eligibleForAdminCancel, loadFulfilmentPolicyConfig, lateCollectionDueAt } from "@/lib/fulfilment-policy";
 import { isRealPspActive } from "@/lib/psp-availability";
 import { getBoolSetting } from "@/lib/setting-read";
@@ -26,7 +26,10 @@ export const dynamic = "force-dynamic";
 // ============================================================================
 
 export const GET = handle(async () => {
-  await requireAdmin();
+  // T-08/C-08 fix: cap-gate the queue views — any admin role used to read buyer
+  // emails + full after-sales conversations here while the resolve actions
+  // required refunds/disputes caps (read > write privilege inversion).
+  await requireAnyCap("refunds.manage", "disputes.manage");
   const now = new Date();
   const cfg = await loadFulfilmentPolicyConfig();
 

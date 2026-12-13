@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { handle, ok, ApiError, auditAdmin, notify } from "@/lib/api";
 import { requireCap } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { postPayoutInitiated, buildLedgerStatementFromLedger, walletTruth, refreshWalletCache } from "@/lib/ledger";
+import { postPayoutInitiated, buildLedgerStatementFromLedger, walletTruth, refreshWalletCache, openRefundReserveMinor } from "@/lib/ledger";
 import { assertTransition } from "@/lib/payout-state";
 import { rateLimit } from "@/lib/ratelimit";
 import type { AdminPayoutRow } from "@/lib/types/api-contract";
@@ -107,7 +107,12 @@ export const POST = handle(async (req: NextRequest, ctx: Ctx) => {
     const sellerNow = await tx.seller.findUnique({ where: { id: payout.sellerId }, select: { id: true } });
     if (!sellerNow) throw new ApiError(404, "NOT_FOUND", "Seller not found");
     const truth = await walletTruth(payout.walletId, tx);
-    if (truth.availableMinor < payout.amountMinor) {
+    // L-01 fix: net the OPEN-refund reserve off the available balance — an
+    // approved-but-unprocessed return refund must not be payable out from
+    // under the buyer (the seller could withdraw everything and the platform
+    // would then fund the refund).
+    const reserve = await openRefundReserveMinor(payout.walletId, tx);
+    if (truth.availableMinor - reserve < payout.amountMinor) {
       // Defensive revert of the claim inside the same tx before failing. The
       // throw below aborts the transaction, which rolls the claim back anyway —
       // this explicit revert documents intent and keeps the invariant intact
@@ -119,7 +124,7 @@ export const POST = handle(async (req: NextRequest, ctx: Ctx) => {
       throw new ApiError(
         409,
         "INSUFFICIENT_BALANCE",
-        `Seller available balance (${(truth.availableMinor / 100).toFixed(2)} MYR) no longer covers this request (${(payout.amountMinor / 100).toFixed(2)} MYR) — reject it instead`
+        `Seller available balance (${(truth.availableMinor / 100).toFixed(2)} MYR) minus the open-refund reserve (${(reserve / 100).toFixed(2)} MYR) no longer covers this request (${(payout.amountMinor / 100).toFixed(2)} MYR) — reject it instead`
       );
     }
 

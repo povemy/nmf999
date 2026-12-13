@@ -20,7 +20,9 @@ export const BUCKETS: Record<string, string[]> = {
   to_receive: ["shipped", "delivered"],
   to_rate: ["received"],
   completed: ["completed"],
-  cancelled: ["cancelled", "refunding", "partially_refunded", "refunded", "closed"],
+  // C-05 fix: `payment_expired` orders used to be invisible to the buyer (in
+  // NO bucket) — an expired checkout vanished from My Purchases entirely.
+  cancelled: ["cancelled", "refunding", "partially_refunded", "refunded", "closed", "payment_expired"],
 };
 const ALL_STATUSES = Object.values(BUCKETS).flat();
 

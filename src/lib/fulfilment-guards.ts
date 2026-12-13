@@ -24,11 +24,17 @@ import type { Prisma } from "@prisma/client";
 import { ApiError } from "@/lib/api";
 import { computeFulfilmentDueAt, loadFulfilmentPolicyConfig } from "@/lib/fulfilment-policy";
 
-/** 409 CANCELLATION_UNDER_REVIEW when an admin-review cancel request is open
- *  on the order (the freeze, edge H). Call BEFORE any seller transition. */
+/** 409 CANCELLATION_UNDER_REVIEW when a cancel-type request is open under
+ *  platform review (`admin_review`) or mediation (`escalated`) on the order
+ *  (the freeze, edge H). Call BEFORE any seller transition.
+ *
+ *  C-02 fix: the freeze used to match `admin_review` ONLY — a buyer escalating
+ *  the request rewrote the status to `escalated`, which silently LIFTED the
+ *  freeze mid-mediation and let the seller ship the very order under cancel
+ *  review. Both mediation states now freeze. */
 export async function assertNoCancellationFreeze(orderId: string): Promise<void> {
   const open = await db.returnRequest.findFirst({
-    where: { orderId, status: "admin_review" },
+    where: { orderId, type: "cancel", status: { in: ["admin_review", "escalated"] } },
     select: { id: true },
   });
   if (open) {

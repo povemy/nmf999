@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { handle, ok } from "@/lib/api";
-import { requireAdmin } from "@/lib/auth";
+import { requireAnyCap } from "@/lib/auth";
 
 // ============================================================================
 // GET /api/admin/returns (requireAdmin) — platform-wide returns/exchanges
@@ -9,7 +9,10 @@ import { requireAdmin } from "@/lib/auth";
 // ============================================================================
 
 export const GET = handle(async (req: Request) => {
-  await requireAdmin();
+  // T-08/C-08 fix: cap-gate the queue views — any admin role used to read buyer
+  // emails + full after-sales conversations here while the resolve actions
+  // required refunds/disputes caps (read > write privilege inversion).
+  await requireAnyCap("refunds.manage", "disputes.manage");
   const url = new URL(req.url);
   const status = url.searchParams.get("status");
 

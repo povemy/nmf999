@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { handle, ok, ApiError, logActivity, notify } from "@/lib/api";
 import { requireShopper } from "@/lib/auth";
+import { rateLimit } from "@/lib/rate-limit";
 import { eligibleForAdminCancel } from "@/lib/fulfilment-policy";
 import { cancelRefundFeasible, executeCancelRefundChain, resolveAutoProcessGrant } from "@/lib/cancel-refund-chain";
 
@@ -47,9 +48,14 @@ const BLOCKING_SHIPMENT_STATUSES = ["PENDING_BOOKING", "BOOKED", "PICKED_UP", "I
 /** Configurable first-response SLA for sellers (hours) — C4a requests. */
 const SELLER_RESPONSE_SLA_HOURS = 48;
 
-export const POST = handle(async (_req: Request, ctx: { params: Promise<{ orderNumber: string }> }) => {
+export const POST = handle(async (req: Request, ctx: { params: Promise<{ orderNumber: string }> }) => {
   const me = await requireShopper();
   const { orderNumber } = await ctx.params;
+
+  // X-7/R-13 fix: throttle the cancel endpoint (it drives instant auto-refunds
+  // and the seller bears a per-payment PSP fee — unbounded retries also made
+  // the X-1 race free to spam). 10 cancels per shopper per 10 minutes.
+  rateLimit(req, "order-cancel", 10, 600_000);
 
   const order = await db.order.findFirst({
     where: { orderNumber: orderNumber.trim().toUpperCase(), shopperId: me.id },
@@ -104,8 +110,9 @@ export const POST = handle(async (_req: Request, ctx: { params: Promise<{ orderN
     const grant = await resolveAutoProcessGrant();
 
     // Wallet-shortfall pre-check (spec C3 valve 2): feasible = wallet truth +
-    // sentinel-hold release-into-refund covers the full refund. On shortfall
-    // do NOT cancel — fall through to the request path below.
+    // sentinel-hold release-into-refund (+ the frozen PSP-fee tolerance) covers
+    // the full refund. On shortfall do NOT cancel — fall through to the request
+    // path below.
     const feasible = await cancelRefundFeasible(order.id, order.store.seller?.wallet?.id ?? null, order.totalMinor);
     if (feasible) {
       const result = await executeCancelRefundChain({
@@ -124,6 +131,14 @@ export const POST = handle(async (_req: Request, ctx: { params: Promise<{ orderN
         allowAutoProcess: grant.allow,
         degradeReason: grant.reason ?? undefined,
         walletId: order.store.seller?.wallet?.id ?? null,
+        // X-1 fix: the strict C1 gate lives INSIDE the chain CAS — the route-level
+        // c1GatePasses read above is stale by the time the chain runs (multiple
+        // DB round-trips for grant + feasibility). A concurrent seller fulfil
+        // moves the order to `processing`; this CAS then loses and the buyer is
+        // routed to the seller-review request path instead of receiving an
+        // instant auto-refund on an already-packed order (live-confirmed race).
+        casStatuses: ["paid"],
+        requireUnfulfilled: true,
       });
 
       if (result.cancelled) {
@@ -202,25 +217,39 @@ export const POST = handle(async (_req: Request, ctx: { params: Promise<{ orderN
   );
 
   if (adminEligible) {
-    const created = await db.returnRequest.create({
-      data: {
-        orderId: order.id,
-        orderNumber: order.orderNumber,
-        storeId: order.storeId,
-        shopperId: me.id,
-        type: "cancel",
-        reason: "Order delayed — seller missed the fulfilment deadline (buyer-initiated cancellation)",
-        status: "admin_review",
-        responseDueAt: null, // no seller SLA — the admin queue owns it
-        messages: {
-          create: {
-            senderType: "shopper",
-            senderName: me.fullName || me.email,
-            body: "Order delayed — seller missed the fulfilment deadline (buyer-initiated cancellation)",
+    // X-2/C-03 fix: the duplicate guard + create are serialized on the order
+    // row — two concurrent submits can no longer both pass the stale
+    // open-request pre-read and create duplicate `admin_review` rows.
+    const created = await db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${order.id} FOR UPDATE`;
+      const open = await tx.returnRequest.findFirst({
+        where: { orderId: order.id, status: { in: OPEN_REQUEST_STATUSES } },
+        select: { id: true },
+      });
+      if (open) return null;
+      return tx.returnRequest.create({
+        data: {
+          orderId: order.id,
+          orderNumber: order.orderNumber,
+          storeId: order.storeId,
+          shopperId: me.id,
+          type: "cancel",
+          reason: "Order delayed — seller missed the fulfilment deadline (buyer-initiated cancellation)",
+          status: "admin_review",
+          responseDueAt: null, // no seller SLA — the admin queue owns it
+          messages: {
+            create: {
+              senderType: "shopper",
+              senderName: me.fullName || me.email,
+              body: "Order delayed — seller missed the fulfilment deadline (buyer-initiated cancellation)",
+            },
           },
         },
-      },
+      });
     });
+    if (!created) {
+      throw new ApiError(409, "RETURN_EXISTS", "There is already an open request for this order");
+    }
     await logActivity({
       actorType: "shopper",
       actorId: me.id,
@@ -247,25 +276,37 @@ export const POST = handle(async (_req: Request, ctx: { params: Promise<{ orderN
   }
 
   const responseDueAt = new Date(Date.now() + SELLER_RESPONSE_SLA_HOURS * 3_600_000);
-  const created = await db.returnRequest.create({
-    data: {
-      orderId: order.id,
-      orderNumber: order.orderNumber,
-      storeId: order.storeId,
-      shopperId: me.id,
-      type: "cancel",
-      reason: "Buyer cancellation request (order already processed)",
-      status: "requested",
-      responseDueAt,
-      messages: {
-        create: {
-          senderType: "shopper",
-          senderName: me.fullName || me.email,
-          body: "Buyer cancellation request (order already processed)",
+  // X-2/C-03 fix: same order-row serialization as the C4b path above.
+  const created = await db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${order.id} FOR UPDATE`;
+    const open = await tx.returnRequest.findFirst({
+      where: { orderId: order.id, status: { in: OPEN_REQUEST_STATUSES } },
+      select: { id: true },
+    });
+    if (open) return null;
+    return tx.returnRequest.create({
+      data: {
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        storeId: order.storeId,
+        shopperId: me.id,
+        type: "cancel",
+        reason: "Buyer cancellation request (order already processed)",
+        status: "requested",
+        responseDueAt,
+        messages: {
+          create: {
+            senderType: "shopper",
+            senderName: me.fullName || me.email,
+            body: "Buyer cancellation request (order already processed)",
+          },
         },
       },
-    },
+    });
   });
+  if (!created) {
+    throw new ApiError(409, "RETURN_EXISTS", "There is already an open request for this order");
+  }
   await logActivity({
     actorType: "shopper",
     actorId: me.id,

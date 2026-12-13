@@ -36,7 +36,7 @@ import { ApiError, transitionOrder } from "@/lib/api";
 import { postRefund, walletTruth } from "@/lib/ledger";
 import { reverseAffiliateForRefund } from "@/lib/affiliate";
 import { allocateProportionally, divHalfUp, formatMinor } from "@/lib/money";
-import { releaseHoldIntoRefund } from "@/lib/collection-release";
+import { releaseHoldIntoRefund, findOrderPaidCreditLine, HOLD_SENTINEL_DATE } from "@/lib/collection-release";
 
 /** Shape of the M09 commission snapshot stored on OrderItem.breakdownJson at
  *  checkout (src/lib/commission.ts breakdown object). Only the fields needed
@@ -134,7 +134,12 @@ export function deriveCommissionReversal(input: {
 
   const grossArr = items.map((it, i) => {
     const bd = breakdowns[i] as StoredBreakdown;
-    const gross = it.lineSubtotalMinor - (bd.discount_allocated as number) + (bd.shipping_allocated as number);
+    // R-04 fix: weights follow REMAINING (not-yet-refunded) merchandise value —
+    // the same basis as the money split below — so an item-specific partial
+    // refund reverses THAT item's commission instead of spreading across items
+    // that keep their value (mixed per-line effective rates made the spread
+    // misattribute the reversal).
+    const gross = it.lineSubtotalMinor - (bd.discount_allocated as number) + (bd.shipping_allocated as number) - it.refundedMinor;
     return Math.max(0, gross);
   });
 
@@ -212,7 +217,13 @@ export async function processRefundCore(input: ProcessRefundCoreInput): Promise<
   // return with seller-borne settlement (refund_topup) legitimately exceeds
   // the order total by the receipted return-shipping fee — the cap widens by
   // exactly that fee. Every other refund stays capped at the order total.
+  // BUYER-BORNE DEDUCTION (T-03 fix): a refund_deduction settlement (buyer
+  // pays the return fee) LOWERS the ceiling by the fee — the buyer's refund
+  // nets the fee off, so the fee stays with the seller and is recorded as
+  // settled when the refund lands. Previously the deduction was recorded but
+  // never enforced (the buyer received the gross amount).
   let feeAllowanceMinor = 0;
+  let feeDeductionMinor = 0;
   if (freshRefund.returnRequestId) {
     const linked = await tx.returnRequest.findUnique({
       where: { id: freshRefund.returnRequestId },
@@ -221,32 +232,51 @@ export async function processRefundCore(input: ProcessRefundCoreInput): Promise<
     if (linked?.status === "approved" && linked.feeSettlement === "refund_topup") {
       feeAllowanceMinor = Math.max(0, linked.returnFeeMinor ?? 0);
     }
+    if (linked?.status === "approved" && linked.feeSettlement === "refund_deduction") {
+      feeDeductionMinor = Math.max(0, linked.returnFeeMinor ?? 0);
+    }
   }
   const priorCommitted = fresh.refunds
     .filter((r) => r.id !== freshRefund.id && (r.status === "approved" || r.status === "processed"))
     .reduce((s, r) => s + r.amountMinor, 0);
   const cumulativeRefunded = priorCommitted + freshRefund.amountMinor;
-  if (cumulativeRefunded > fresh.totalMinor + feeAllowanceMinor) {
+  if (cumulativeRefunded > fresh.totalMinor + feeAllowanceMinor - feeDeductionMinor) {
     throw new ApiError(
       409,
       "OVER_REFUND",
-      `Over-refund blocked: cumulative refunds (${formatMinor(cumulativeRefunded, fresh.currency)}) would exceed the order total${feeAllowanceMinor > 0 ? " + receipted return-shipping fee" : ""} (${formatMinor(fresh.totalMinor + feeAllowanceMinor, fresh.currency)})`
+      `Over-refund blocked: cumulative refunds (${formatMinor(cumulativeRefunded, fresh.currency)}) would exceed the order total${feeAllowanceMinor > 0 ? " + receipted return-shipping fee" : ""}${feeDeductionMinor > 0 ? " − buyer-borne return fee (refund_deduction nets the fee off)" : ""} (${formatMinor(fresh.totalMinor + feeAllowanceMinor - feeDeductionMinor, fresh.currency)})`
     );
   }
 
   // ---- Serialize against every other wallet-affecting flow.
   await tx.$queryRaw`SELECT id FROM "Wallet" WHERE id = ${input.walletId} FOR UPDATE`;
 
-  // ---- RELEASE-INTO-REFUND pre-step (2026-12-12 policy): a still-sentinel
-  // payout hold matures INTO the refund, so the T5 debit nets against the
-  // held credit — shortfall impossible for pre-release cancellations and the
-  // seller's other funds are never touched. No-op for time-based/already-
-  // released holds (legacy orders keep the plain wallet check below).
+  // ---- FULL-REMAINING detection + RELEASE-INTO-REFUND pre-step (X-09/R-01/
+  // L-02 fix). The hold may ONLY mature into a refund that refunds the ENTIRE
+  // remaining merchandise value — a partial refund must NEVER release the
+  // seller's payout hold (the old pre-step released the whole hold for ANY
+  // refund amount: a RM0.01 partial refund made 100% of the held payout
+  // spendable before delivery). The guard runs BEFORE the release so a
+  // degraded refund leaves the hold intact (previously the release committed
+  // even when the wallet check then failed).
+  const merchandiseRefunded = priorCommitted + Math.max(0, freshRefund.amountMinor - feeAllowanceMinor);
+  const isFullRemainingRefund = merchandiseRefunded >= fresh.totalMinor;
   let holdReleasedIntoRefund = false;
-  if (input.releaseHold !== false) {
-    const release = await releaseHoldIntoRefund({ orderId: input.orderId, tx, actor: "refund_processor" });
-    holdReleasedIntoRefund = release.released;
+  let sentinelBoost = 0;
+  if (isFullRemainingRefund && input.releaseHold !== false) {
+    const line = await findOrderPaidCreditLine(input.orderId, tx);
+    if (line && line.availableAt && line.availableAt.getTime() >= HOLD_SENTINEL_DATE.getTime()) {
+      sentinelBoost = line.amountMinor;
+    }
   }
+
+  // PSP-FEE TOLERANCE (L-03 fix): the seller-borne non-refundable PSP charge is
+  // the ONE legitimate shortfall source on a full refund — the held credit is
+  // net of the fee while the seller share is not. The wallet may go negative
+  // by EXACTLY the frozen fee (recorded seller indebtedness that offsets
+  // future earnings), never by more, and never as a platform-funded T6 top-up
+  // (the old recovery path made the platform absorb a seller-borne fee).
+  const pspFeeTolerance = Math.max(0, fresh.pspFeeMinor ?? 0);
 
   // ---- Wallet sufficiency BEFORE the processed-claim (2026-12-11 fix).
   // The claim used to run FIRST, which was safe for the admin route (an
@@ -272,7 +302,6 @@ export async function processRefundCore(input: ProcessRefundCoreInput): Promise<
   // seller share is exactly sufficient for ledger integrity: the wallet can
   // never go negative because T5's wallet debit IS the seller share.
   const truth = await walletTruth(input.walletId, tx);
-
   // Provisional commission reversal (pure derivation, reused after the claim
   // so the guard and T5 can never disagree).
   const priorProcessedReversalFresh = fresh.refunds
@@ -302,12 +331,19 @@ export async function processRefundCore(input: ProcessRefundCoreInput): Promise<
     0,
     freshRefund.amountMinor - commissionReversalMinor - affiliateUpperBound
   );
-  if (truth.availableMinor < provisionalSellerShare) {
+  if (truth.availableMinor + sentinelBoost + pspFeeTolerance < provisionalSellerShare) {
     throw new ApiError(
       409,
       "INSUFFICIENT_WALLET",
-      `Seller available balance (${formatMinor(truth.availableMinor, fresh.currency)}) cannot absorb this refund's seller share (${formatMinor(provisionalSellerShare, fresh.currency)}). Note: non-refundable PSP charges on the order raise the share above the held payout. Use Admin → Wallets → Adjust (T6) to bridge the shortfall, then process again.`
+      `Seller available balance (${formatMinor(truth.availableMinor, fresh.currency)}) cannot absorb this refund's seller share (${formatMinor(provisionalSellerShare, fresh.currency)}).`
     );
+  }
+
+  // Release the sentinel hold INTO this full-remaining refund (only now — after
+  // the guard passed, so a degraded refund never releases the hold).
+  if (sentinelBoost > 0) {
+    const release = await releaseHoldIntoRefund({ orderId: input.orderId, tx, actor: "refund_processor" });
+    holdReleasedIntoRefund = release.released;
   }
 
   // ---- Conditional claim (FIN-2a atomic-claim pattern) — only after the
@@ -337,7 +373,7 @@ export async function processRefundCore(input: ProcessRefundCoreInput): Promise<
     0,
     freshRefund.amountMinor - commissionReversalMinor - affiliateReversal.affiliateReversalMinor
   );
-  if (truth.availableMinor < actualSellerShare) {
+  if (truth.availableMinor + sentinelBoost + pspFeeTolerance < actualSellerShare) {
     throw new ApiError(
       409,
       "INSUFFICIENT_WALLET",
@@ -346,6 +382,10 @@ export async function processRefundCore(input: ProcessRefundCoreInput): Promise<
   }
 
   // ---- T5 — ledger refund (balanced), dedupKey `refund:refund:{refundId}`.
+  // R-10 fix: the GATEWAY credit is capped at the commissionable portion — the
+  // fee top-up never passed through the payment gateway, so crediting it to
+  // GATEWAY would overstate the provider receivable. The top-up credits
+  // PLATFORM:BANK_MAIN (platform cash out, funded by the seller-payable debit).
   const txn = await postRefund({
     orderId: input.orderId,
     orderNumber: input.orderNumber,
@@ -355,6 +395,7 @@ export async function processRefundCore(input: ProcessRefundCoreInput): Promise<
     commissionReversalMinor,
     affiliateReversalMinor: affiliateReversal.affiliateReversalMinor,
     affiliateClearingMinor: affiliateReversal.affiliateClearingMinor,
+    feeAllowanceMinor,
     refundId: freshRefund.id,
     tx,
   });
@@ -426,6 +467,22 @@ export async function processRefundCore(input: ProcessRefundCoreInput): Promise<
       if (!it.variantId) continue;
       restockCap.set(it.variantId, (restockCap.get(it.variantId) ?? 0) + it.qty);
     }
+    // N-1/T-02/R-03 fix: the cap subtracts EVERY prior restock on this order —
+    // refund restocks AND return-inspection restocks. Previously inspection
+    // restocks were invisible here, so the documented flow (inspect pass →
+    // file the refund with the default restock=true) restocked each returned
+    // unit TWICE (phantom sellable inventory).
+    const rrIds = (await tx.returnRequest.findMany({ where: { orderId: input.orderId }, select: { id: true } })).map((r) => r.id);
+    if (rrIds.length > 0) {
+      const inspectLogs = await tx.inventoryLog.findMany({
+        where: { reason: "return_inspection", refId: { in: rrIds } },
+        select: { variantId: true, delta: true },
+      });
+      for (const l of inspectLogs) {
+        if (!l.variantId) continue;
+        restockCap.set(l.variantId, (restockCap.get(l.variantId) ?? 0) - l.delta);
+      }
+    }
     const processedRefundIds = fresh.refunds
       .filter((r) => r.id !== freshRefund.id && r.status === "processed")
       .map((r) => r.id);
@@ -467,17 +524,27 @@ export async function processRefundCore(input: ProcessRefundCoreInput): Promise<
   }
 
   // ---- RETURNS LINK (audit F6): processing a refund filed on an APPROVED
-  // return request auto-resolves it — the coupling the audit demanded. Manual
-  // resolve stays as the fallback for every other shape.
+  // RETURN-type request auto-resolves it — the coupling the audit demanded.
+  // Manual resolve stays as the fallback for every other shape. EXCHANGE
+  // requests are never auto-resolved by a refund (X-10/T-01 fix: an exchange
+  // with a dispatched replacement must not be closable by a refund — that
+  // was the double-dip: buyer keeps replacement + original + money).
   if (freshRefund.returnRequestId) {
     await tx.returnRequest.updateMany({
-      where: { id: freshRefund.returnRequestId, status: "approved" },
+      where: { id: freshRefund.returnRequestId, status: "approved", type: "return" },
       data: {
         status: "resolved",
         resolvedAt: new Date(),
         resolutionNote: `Refund processed (${formatMinor(freshRefund.amountMinor, fresh.currency)} · refund ${freshRefund.id})`,
       },
     });
+    // T-03: a buyer-borne return fee netted off this refund is now settled.
+    if (feeDeductionMinor > 0) {
+      await tx.returnRequest.updateMany({
+        where: { id: freshRefund.returnRequestId, feeSettledAt: null },
+        data: { feeSettledAt: new Date() },
+      });
+    }
   }
 
   return {

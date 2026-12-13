@@ -3,7 +3,7 @@ import { Prisma, type Payout } from "@prisma/client";
 import { handle, ok, ApiError, auditAdmin, logActivity } from "@/lib/api";
 import { requireAdmin, requireCap } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { refreshWalletCache, postPayoutInitiated, buildLedgerStatementFromLedger, walletTruth } from "@/lib/ledger";
+import { refreshWalletCache, postPayoutInitiated, buildLedgerStatementFromLedger, walletTruth, openRefundReserveMinor } from "@/lib/ledger";
 import { rateLimit } from "@/lib/ratelimit";
 import { parseMaybeJson, readBody, optBool, daysAgo } from "@/app/api/admin/_helpers";
 import type {
@@ -234,11 +234,13 @@ export const POST = handle(async (req: NextRequest) => {
             // concurrent batch/refund may have moved the balance since preview.
             // F1: truth READ transactional; cache WRITE deferred to post-commit.
             const truth = await walletTruth(w.id, tx);
-            if (truth.availableMinor < row.amountMinor) {
+            // L-01 fix: net the open-refund reserve before authorizing the batch.
+            const reserve = await openRefundReserveMinor(w.id, tx);
+            if (truth.availableMinor - reserve < row.amountMinor) {
               throw new ApiError(
                 409,
                 "INSUFFICIENT_BALANCE",
-                `Available balance (${(truth.availableMinor / 100).toFixed(2)} MYR) no longer covers the payout (${(row.amountMinor / 100).toFixed(2)} MYR) — wallet skipped`
+                `Available balance (${(truth.availableMinor / 100).toFixed(2)} MYR) minus open-refund reserve (${(reserve / 100).toFixed(2)} MYR) no longer covers the payout (${(row.amountMinor / 100).toFixed(2)} MYR) — wallet skipped`
               );
             }
 

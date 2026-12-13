@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { handle, ok, ApiError, notify } from "@/lib/api";
 import { requireActiveSellerStore } from "@/lib/auth";
-import { walletTruth, refreshWalletCache, parseStatement } from "@/lib/ledger";
+import { walletTruth, refreshWalletCache, parseStatement, openRefundReserveMinor } from "@/lib/ledger";
 import { parseMaybeJson } from "@/app/api/admin/_helpers";
 import type { SellerPayoutWithStatement, SellerPayoutRequestBody, SellerPayoutRequestData, SellerPayoutRow } from "@/lib/types/api-contract";
 
@@ -154,8 +154,11 @@ async function createPayoutRequestTx(input: { walletId: string; sellerId: string
       // while authorization stays exact — it uses the freshly computed truth,
       // never the cache.
       const truth = await walletTruth(input.walletId, tx);
-      if (input.amountMinor > truth.availableMinor) {
-        throw new ApiError(400, "INSUFFICIENT_BALANCE", `Available balance is ${(truth.availableMinor / 100).toFixed(2)} MYR`);
+      // L-01 fix: open refunds (requested/approved, unprocessed) reserve their
+      // seller share — the request cannot drain money a buyer refund needs.
+      const reserve = await openRefundReserveMinor(input.walletId, tx);
+      if (input.amountMinor > truth.availableMinor - reserve) {
+        throw new ApiError(400, "INSUFFICIENT_BALANCE", `Available balance is ${(truth.availableMinor / 100).toFixed(2)} MYR (open-refund reserve ${(reserve / 100).toFixed(2)} MYR)`);
       }
 
       const counter = await tx.counter.upsert({

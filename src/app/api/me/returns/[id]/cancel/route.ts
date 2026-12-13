@@ -14,6 +14,15 @@ export const POST = handle(async (_req: Request, ctx: { params: Promise<{ id: st
     throw new ApiError(409, "STATE_INVALID", `Cannot cancel a request in status '${rr.status}'`);
   }
 
-  await db.returnRequest.update({ where: { id }, data: { status: "cancelled", resolvedAt: new Date(), resolutionNote: "Cancelled by buyer" } });
+  // T-12 fix: CAS on the read status — a seller approve landing between the
+  // read above and this write used to be silently overwritten to `cancelled`
+  // (the seller saw "approved", the row said "cancelled").
+  const claim = await db.returnRequest.updateMany({
+    where: { id, status: { in: ["requested", "info_requested"] } },
+    data: { status: "cancelled", resolvedAt: new Date(), resolutionNote: "Cancelled by buyer" },
+  });
+  if (claim.count === 0) {
+    throw new ApiError(409, "STATE_INVALID", "The request changed state — refresh and re-check");
+  }
   return ok({ status: "cancelled" });
 });

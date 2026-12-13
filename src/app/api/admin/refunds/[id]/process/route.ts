@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { handle, ok, ApiError, auditAdmin, notify, dispatchStoreWebhooks } from "@/lib/api";
+import { handle, ok, ApiError, notify, dispatchStoreWebhooks } from "@/lib/api";
 import { requireCap } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { processRefundCore, parseStoredBreakdown } from "@/lib/refund-processing";
@@ -69,6 +69,19 @@ export const POST = handle(async (req: NextRequest, ctx: Ctx) => {
   const wallet = order.store.seller?.wallet;
   if (!wallet) throw new ApiError(400, "NO_WALLET", "Seller has no wallet");
 
+  // L-06 fix (Amendment A alignment): with a REAL PSP active, "processing" a
+  // refund ledger-only would mark the buyer refunded while no provider refund
+  // exists — the books become factually wrong (documented limitation F9).
+  // Fail closed: refuse the ledger-only process while a real PSP is live.
+  const { isRealPspActive } = await import("@/lib/psp-availability");
+  if (await isRealPspActive()) {
+    throw new ApiError(
+      409,
+      "PSP_INTERLOCK",
+      "A real payment provider is active — ledger-only refund processing is disabled. Refunds must be executed through the provider refund adapter (record the obligation via the reconciliation flow)."
+    );
+  }
+
   // ---- Fast-fail cumulative cap on the stale read (re-validated under the
   // lock inside the core). RETURNS FEE TOP-UP (§5.6): a refund linked to an
   // APPROVED return with seller-borne settlement may exceed the order total
@@ -94,8 +107,8 @@ export const POST = handle(async (req: NextRequest, ctx: Ctx) => {
     );
   }
 
-  const result = await db.$transaction((tx) =>
-    processRefundCore({
+  const result = await db.$transaction(async (tx) => {
+    const core = await processRefundCore({
       refundId: refund.id,
       orderId: order.id,
       orderNumber: order.orderNumber,
@@ -103,8 +116,33 @@ export const POST = handle(async (req: NextRequest, ctx: Ctx) => {
       orderStatusMode: "refunded_status",
       actor: `admin:${admin.email}`,
       tx,
-    })
-  );
+    });
+    // R-11 fix: the admin audit trail commits INSIDE the money-move transaction.
+    // It used to run after commit — a crash in between left a processed refund
+    // with no audit row, and the ALREADY_PROCESSED 409 then made the trail
+    // permanently unrecoverable.
+    await tx.adminAuditLog.create({
+      data: {
+        adminId: admin.id,
+        adminEmail: admin.email,
+        action: "refund.process",
+        entityType: "refund",
+        entityId: id,
+        beforeJson: JSON.stringify({ status: refund.status, orderStatus: order.status, amountMinor: refund.amountMinor }),
+        afterJson: JSON.stringify({
+          status: "processed",
+          orderStatus: core.fullyRefunded ? "refunded" : "partially_refunded",
+          totalRefundedMinor: core.totalRefunded,
+          commissionReversalMinor: core.commissionReversalMinor,
+          reversalRule: core.reversalRule,
+          restocked: refund.restock,
+          txnId: core.txnId,
+          holdReleasedIntoRefund: core.holdReleasedIntoRefund,
+        }),
+      },
+    });
+    return core;
+  });
 
   // ---- Post-commit side effects (log-only; a failure here does not move
   // money — same semantics as before, just after an atomic commit).
@@ -144,24 +182,7 @@ export const POST = handle(async (req: NextRequest, ctx: Ctx) => {
   // product data is stale — bust (TTL 30–45 s remains the safety net).
   if (refund.restock) bustPublicProductCache();
 
-  await auditAdmin({
-    adminId: admin.id,
-    adminEmail: admin.email,
-    action: "refund.process",
-    entityType: "refund",
-    entityId: id,
-    before: { status: refund.status, orderStatus: order.status, amountMinor: refund.amountMinor },
-    after: {
-      status: "processed",
-      orderStatus: result.fullyRefunded ? "refunded" : "partially_refunded",
-      totalRefundedMinor: result.totalRefunded,
-      commissionReversalMinor: result.commissionReversalMinor,
-      reversalRule: result.reversalRule,
-      restocked: refund.restock,
-      txnId: result.txnId,
-      holdReleasedIntoRefund: result.holdReleasedIntoRefund,
-    },
-  });
+  // (Audit trail now commits inside the money-move transaction — R-11 fix.)
 
   const payload: AdminRefundProcessData = {
     refund: {

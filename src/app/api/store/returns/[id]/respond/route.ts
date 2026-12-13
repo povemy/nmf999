@@ -36,6 +36,33 @@ import { executeCancelRefundChain, resolveAutoProcessGrant } from "@/lib/cancel-
 const ACTIONS = ["approve", "reject", "request_info", "resolve", "mark_received", "inspect", "dispatch_replacement", "mark_fee_settled", "close"] as const;
 type Action = (typeof ACTIONS)[number];
 
+/** T-05 fix: the buyer is notified of EVERY seller decision on their request.
+ * The old code notified only on the terminal `close` action — approve, reject
+ * (the most consequential outcome), info requests, inspection results and
+ * replacement dispatch were all silent, forcing the buyer to poll. */
+async function notifyBuyerOfDecision(action: string, shopperId: string, orderNumber: string, returnRequestId: string): Promise<void> {
+  const buyer = await db.shopperUser.findUnique({ where: { id: shopperId }, select: { email: true } });
+  if (!buyer) return;
+  const labels: Record<string, string> = {
+    approve: "approved",
+    reject: "rejected",
+    request_info: "seller requested more info",
+    resolve: "resolved",
+    mark_received: "return parcel received",
+    inspect: "inspected",
+    dispatch_replacement: "replacement dispatched",
+    mark_fee_settled: "fee recorded",
+    close: "closed",
+  };
+  await notify({
+    event: `return.${action}`,
+    channel: "email",
+    recipient: buyer.email,
+    subject: `Your ${orderNumber} request: ${labels[action] ?? action}`,
+    dedupKey: `return_${action}:${returnRequestId}`,
+  }).catch(() => undefined);
+}
+
 export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: string }> }) => {
   const { me, store } = await requireActiveSellerStore();
   const { id } = await ctx.params;
@@ -56,6 +83,11 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   if ((action === "reject" || action === "close") && note.length < 4) {
     throw new ApiError(400, "VALIDATION", "A short explanation is required when rejecting or closing a request");
   }
+  // T-11 fix: bound the note (it lands in ReturnMessage bodies and
+  // resolutionNote, rendered on every after-sales surface).
+  if (note.length > 2000) {
+    throw new ApiError(400, "VALIDATION", "Notes are limited to 2000 characters");
+  }
 
   const rr = await db.returnRequest.findUnique({
     where: { id },
@@ -69,7 +101,12 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   if (rr.status === "admin_review") {
     throw new ApiError(409, "ADMIN_REVIEW", "This request is with NOMOFEE after-sales — only an admin can resolve it");
   }
-  if (rr.escalatedAt || rr.status === "escalated") {
+  // Escalated requests are with platform mediation — but an APPROVED exchange
+  // that was escalated after approval must still be able to complete its
+  // physical legs (dispatch the replacement / record the fee). Only the
+  // DECISION actions are blocked while escalated (T-09 fix — the old blanket
+  // block dead-ended every approved exchange the buyer escalated).
+  if ((rr.escalatedAt || rr.status === "escalated") && !["dispatch_replacement", "mark_fee_settled"].includes(action)) {
     throw new ApiError(409, "ESCALATED", "This request is with platform mediation — await admin resolution");
   }
   if (["resolved", "rejected", "cancelled"].includes(rr.status)) {
@@ -142,6 +179,27 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
     case "resolve":
       if (rr.status !== "approved") throw new ApiError(409, "STATE_INVALID", "Only approved requests can be resolved");
       if (note.length < 4) throw new ApiError(400, "VALIDATION", "A short resolution note is required");
+      // T-04 fix: a RETURN may only be resolved once the buyer actually got
+      // their money (a processed refund linked to this request). The old path
+      // let the seller close an approved return with just a note — zero
+      // payout, and the buyer permanently lost the right to escalate.
+      // An EXCHANGE may only be resolved once the replacement was dispatched.
+      if (rr.type === "return") {
+        const paidRefund = await db.refund.findFirst({
+          where: { returnRequestId: rr.id, status: "processed" },
+          select: { id: true },
+        });
+        if (!paidRefund) {
+          throw new ApiError(
+            409,
+            "REFUND_REQUIRED",
+            "A return can only be resolved after the buyer's refund has been processed. File the refund from the order (link it to this request) and wait for processing."
+          );
+        }
+      }
+      if (rr.type === "exchange" && !rr.replacementDispatchedAt) {
+        throw new ApiError(409, "DISPATCH_REQUIRED", "An exchange can only be resolved after the replacement has been dispatched");
+      }
       break;
     case "close":
       if (rr.status !== "awaiting_return") throw new ApiError(409, "STATE_INVALID", "Only requests awaiting the buyer's return can be closed (no-show)");
@@ -243,8 +301,16 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
     // seller-fault codes; amounts ≤ returns.max_fee_minor.
     const maxFeeMinor = await getMaxFeeMinor();
     const requestedBearer = (body.feeBearer === "seller" || body.feeBearer === "buyer" ? body.feeBearer : null) as FeeBearer | null;
-    const returnFeeMinor = body.returnFeeMinor == null ? null : Math.round(Number(body.returnFeeMinor));
-    const redeliveryFeeMinor = body.redeliveryFeeMinor == null ? null : Math.round(Number(body.redeliveryFeeMinor));
+    // X-5 fix: reject non-numeric fees up front — Math.round(NaN) is NaN, which
+    // used to pass the range gate (NaN comparisons are false) and die later as
+    // a Prisma Int error (or silently coerce to NULL — a lost fee).
+    const parsedReturnFee = body.returnFeeMinor == null ? null : Number(body.returnFeeMinor);
+    const parsedRedeliveryFee = body.redeliveryFeeMinor == null ? null : Number(body.redeliveryFeeMinor);
+    if ((parsedReturnFee != null && !Number.isSafeInteger(parsedReturnFee)) || (parsedRedeliveryFee != null && !Number.isSafeInteger(parsedRedeliveryFee))) {
+      throw new ApiError(400, "VALIDATION", "Fee amounts must be whole numbers (minor units)");
+    }
+    const returnFeeMinor = parsedReturnFee;
+    const redeliveryFeeMinor = parsedRedeliveryFee;
     const feeError = validateFeeDecision({
       reasonCode: rr.reasonCode,
       requestedBearer,
@@ -258,6 +324,9 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
     }
     if (feeError === "FEE_ABOVE_CAP") {
       throw new ApiError(409, "FEE_POLICY", `Fees are capped at RM ${(maxFeeMinor / 100).toFixed(2)} per leg`);
+    }
+    if (feeError === "FEE_INVALID") {
+      throw new ApiError(400, "VALIDATION", "Fee amounts must be whole numbers (minor units)");
     }
     const bearer = requestedBearer ?? (rr.feeBearer as FeeBearer | null) ?? "seller";
     const settlement = settlementFor(rr.type as "return" | "exchange", bearer);
@@ -307,6 +376,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
       entityId: rr.id,
       meta: { orderNumber: rr.orderNumber, status: nextStatus, feeBearer: bearer, returnFeeMinor, redeliveryFeeMinor, feeSettlement: settlement },
     });
+    await notifyBuyerOfDecision("approve", rr.shopperId, rr.orderNumber, rr.id);
     return ok({ id: rr.id, status: updated?.status, feeBearer: bearer, feeSettlement: settlement });
   }
 
@@ -338,6 +408,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
       entityId: rr.id,
       meta: { orderNumber: rr.orderNumber, status: updated?.status },
     });
+    await notifyBuyerOfDecision(action, rr.shopperId, rr.orderNumber, rr.id);
     return ok({ id: rr.id, status: updated?.status });
   }
 
@@ -363,6 +434,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
       entityId: rr.id,
       meta: { orderNumber: rr.orderNumber },
     });
+    await notifyBuyerOfDecision("mark_received", rr.shopperId, rr.orderNumber, rr.id);
     return ok({ id: rr.id, status: updated?.status });
   }
 
@@ -373,8 +445,10 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
     // units back with a dedicated InventoryLog reason.
     const restock = body.restock !== false;
     const updated = await db.$transaction(async (tx) => {
-      await tx.returnRequest.update({
-        where: { id: rr.id },
+      // CAS on the inspecting status — two concurrent inspect-pass calls both
+      // restocked under the old unconditional update (N-1 multiplier).
+      const claim = await tx.returnRequest.updateMany({
+        where: { id: rr.id, status: "inspecting" },
         data: {
           status: pass ? "approved" : "rejected",
           inspectedAt: now,
@@ -383,13 +457,45 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
           resolutionNote: pass ? note || null : `Inspection failed: ${note}`,
         },
       });
+      if (claim.count === 0) {
+        throw new ApiError(409, "STATE_INVALID", "The request changed state — refresh and re-check");
+      }
       if (pass && restock) {
+        // N-1 fix: cap the restock by EVERY prior restock on this order —
+        // refund restocks AND other inspections on the same order. Duplicate
+        // request rows (now blocked at creation) used to multiply this: each
+        // duplicate inspected-pass added the full quantity again.
+        const restockedAlready = new Map<string, number>();
+        const priorLogs = await tx.inventoryLog.findMany({
+          where: {
+            OR: [
+              { reason: "return_inspection" },
+              { reason: "refund_restock" },
+            ],
+          },
+          select: { variantId: true, delta: true, refId: true },
+        });
+        const orderRRIds = new Set(
+          (await tx.returnRequest.findMany({ where: { orderId: rr.orderId }, select: { id: true } })).map((r) => r.id)
+        );
+        const refundIds = new Set(
+          (await tx.refund.findMany({ where: { orderId: rr.orderId }, select: { id: true } })).map((r) => r.id)
+        );
+        for (const l of priorLogs) {
+          if (!l.variantId || !l.refId) continue;
+          if (orderRRIds.has(l.refId) || refundIds.has(l.refId)) {
+            restockedAlready.set(l.variantId, (restockedAlready.get(l.variantId) ?? 0) + l.delta);
+          }
+        }
         const items = await tx.orderItem.findMany({ where: { orderId: rr.orderId }, select: { variantId: true, qty: true } });
         for (const it of items) {
           if (!it.variantId || it.qty <= 0) continue;
-          await tx.productVariant.update({ where: { id: it.variantId }, data: { stock: { increment: it.qty } } });
+          const already = restockedAlready.get(it.variantId) ?? 0;
+          const units = Math.max(0, it.qty - already);
+          if (units <= 0) continue;
+          await tx.productVariant.update({ where: { id: it.variantId }, data: { stock: { increment: units } } });
           await tx.inventoryLog.create({
-            data: { variantId: it.variantId, delta: it.qty, reason: "return_inspection", refId: rr.id },
+            data: { variantId: it.variantId, delta: units, reason: "return_inspection", refId: rr.id },
           });
         }
       }
@@ -409,6 +515,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
       entityId: rr.id,
       meta: { orderNumber: rr.orderNumber, restock: pass ? restock : undefined },
     });
+    await notifyBuyerOfDecision("inspect", rr.shopperId, rr.orderNumber, rr.id);
     return ok({ id: rr.id, status: updated?.status, inspectionNote: note || null });
   }
 
@@ -431,6 +538,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
       entityId: rr.id,
       meta: { orderNumber: rr.orderNumber },
     });
+    await notifyBuyerOfDecision("mark_fee_settled", rr.shopperId, rr.orderNumber, rr.id);
     return ok({ id: rr.id, status: updated?.status, feeSettledAt: now.toISOString() });
   }
 
@@ -439,21 +547,27 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
     // replacement sold out between approval and dispatch.
     if (!rr.replacementVariantId) throw new ApiError(409, "STATE_INVALID", "No replacement variant on this request");
     const updated = await db.$transaction(async (tx) => {
-      const replacement = await tx.productVariant.findUnique({
-        where: { id: rr.replacementVariantId! },
-        select: { id: true, stock: true, isActive: true },
+      // X-3 fix: claim the dispatch with a CAS — concurrent double-clicks both
+      // passed the stale pre-read guard and decremented stock 6× for one
+      // exchange (live-confirmed negative stock). The stock decrement is also
+      // conditional (stock >= 1) so it can never drive a negative level.
+      const dispatchClaim = await tx.returnRequest.updateMany({
+        where: { id: rr.id, replacementDispatchedAt: null },
+        data: { replacementDispatchedAt: now },
       });
-      if (!replacement || !replacement.isActive || replacement.stock <= 0) {
+      if (dispatchClaim.count === 0) {
+        throw new ApiError(409, "STATE_INVALID", "The replacement was already dispatched");
+      }
+      const stockClaim = await tx.productVariant.updateMany({
+        where: { id: rr.replacementVariantId!, isActive: true, stock: { gte: 1 } },
+        data: { stock: { decrement: 1 } },
+      });
+      if (stockClaim.count === 0) {
         throw new ApiError(409, "OUT_OF_STOCK", "The replacement variant sold out since approval — restock it or agree on an alternative with the buyer");
       }
-      // The approval→dispatch race is accepted because dispatch is a
-      // seller-controlled moment (spec §5.5) — the decrement below is the
-      // single inventory mutation, logged with its own reason.
-      await tx.productVariant.update({ where: { id: replacement.id }, data: { stock: { decrement: 1 } } });
       await tx.inventoryLog.create({
-        data: { variantId: replacement.id, delta: -1, reason: "exchange_replacement", refId: rr.id },
+        data: { variantId: rr.replacementVariantId!, delta: -1, reason: "exchange_replacement", refId: rr.id },
       });
-      await tx.returnRequest.update({ where: { id: rr.id }, data: { replacementDispatchedAt: now } });
       if (note) {
         await tx.returnMessage.create({
           data: { returnRequestId: rr.id, senderType: "seller", senderName: me.displayName || me.fullName, body: note },
@@ -470,15 +584,21 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
       entityId: rr.id,
       meta: { orderNumber: rr.orderNumber, replacementVariantId: rr.replacementVariantId },
     });
+    await notifyBuyerOfDecision("dispatch_replacement", rr.shopperId, rr.orderNumber, rr.id);
     return ok({ id: rr.id, status: updated?.status, replacementDispatchedAt: now.toISOString() });
   }
 
   if (action === "resolve") {
     const updated = await db.$transaction(async (tx) => {
-      await tx.returnRequest.update({
-        where: { id: rr.id },
+      // CAS on approved — a concurrent buyer escalation between the guard and
+      // this write must not be overwritten.
+      const claim = await tx.returnRequest.updateMany({
+        where: { id: rr.id, status: "approved" },
         data: { status: "resolved", resolvedAt: now, resolutionNote: note },
       });
+      if (claim.count === 0) {
+        throw new ApiError(409, "STATE_INVALID", "The request changed state — refresh and re-check");
+      }
       await tx.returnMessage.create({
         data: { returnRequestId: rr.id, senderType: "seller", senderName: me.displayName || me.fullName, body: note },
       });
@@ -493,6 +613,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
       entityId: rr.id,
       meta: { orderNumber: rr.orderNumber },
     });
+    await notifyBuyerOfDecision("resolve", rr.shopperId, rr.orderNumber, rr.id);
     return ok({ id: rr.id, status: updated?.status });
   }
 

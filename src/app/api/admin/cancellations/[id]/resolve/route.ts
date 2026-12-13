@@ -99,9 +99,11 @@ export const POST = handle(async (req: Request, ctx: Ctx) => {
   // REJECT — buyer informed, pointed at the return flow on delivery.
   // ==========================================================================
   if (outcome === "reject") {
-    await db.$transaction(async (tx) => {
-      await tx.returnRequest.update({
-        where: { id: rr.id },
+    // C-04 fix: CAS on the pre-read status (a concurrent cancel_refund must
+    // not be overwritten to rejected — contradictory records + double emails).
+    const rejected = await db.$transaction(async (tx) => {
+      const claim = await tx.returnRequest.updateMany({
+        where: { id: rr.id, status: { in: ["admin_review", "requested", "info_requested"] } },
         data: {
           status: "rejected",
           resolvedAt: now,
@@ -109,6 +111,7 @@ export const POST = handle(async (req: Request, ctx: Ctx) => {
           resolutionNote: `Rejected by NOMOFEE after-sales: ${note}`,
         },
       });
+      if (claim.count === 0) return false;
       await tx.returnMessage.create({
         data: {
           returnRequestId: rr.id,
@@ -117,7 +120,11 @@ export const POST = handle(async (req: Request, ctx: Ctx) => {
           body: `${note}\n\nIf your order arrives and something is wrong, you can open a return from the order page within 7 days of delivery.`,
         },
       });
+      return true;
     });
+    if (!rejected) {
+      throw new ApiError(409, "STATE_INVALID", "The request changed state — refresh and re-verify");
+    }
     await notify({
       event: "cancel.rejected",
       channel: "email",
@@ -180,13 +187,23 @@ export const POST = handle(async (req: Request, ctx: Ctx) => {
     allowAutoProcess: true,
     walletId: order.store.seller?.wallet?.id ?? null,
     returnRequestId: rr.id,
+    // C-01/C-10 fix: the admin queue lists shipped-but-uncollected orders as
+    // eligible, but the chain CAS accepted paid|processing only — a shipped
+    // order could never actually be cancelled (the admin's only working
+    // outcome was reject; the error even claimed the order "moved"). The
+    // admin actor may cancel from shipped, but ONLY while the parcel is still
+    // uncollected — re-checked inside the CAS, not on this stale read.
+    casStatuses: ["paid", "processing", "shipped"],
+    requireUncollected: true,
   });
   if (!result.cancelled) {
-    throw new ApiError(409, "STATE_INVALID", `The order moved to '${result.alreadyMoved}' before the resolution landed — refresh and re-verify`);
+    throw new ApiError(409, "STATE_INVALID", `The order moved to '${result.alreadyMoved}' (or the parcel was collected) before the resolution landed — refresh and re-verify`);
   }
 
-  await db.returnRequest.update({
-    where: { id: rr.id },
+  // C-04 fix: CAS on the pre-read status — a concurrent reject (or a second
+  // admin resolve) must not be overwritten by this unconditional update.
+  const rrClaim = await db.returnRequest.updateMany({
+    where: { id: rr.id, status: { in: ["admin_review", "requested", "info_requested"] } },
     data: {
       status: "resolved",
       resolvedAt: new Date(),
@@ -194,6 +211,9 @@ export const POST = handle(async (req: Request, ctx: Ctx) => {
       resolutionNote: `Cancelled with refund ${result.refundStatus === "processed" ? "processed" : "filed (awaiting admin processing)"} · refund ${result.refundId}`,
     },
   });
+  if (rrClaim.count === 0) {
+    throw new ApiError(409, "STATE_INVALID", "The request changed state — refresh and re-verify");
+  }
 
   await notify({
     event: "cancel.approved",

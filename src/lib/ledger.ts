@@ -155,6 +155,17 @@ export async function postTransaction(input: {
     if (debit !== credit || debit === 0) {
       throw new Error(`LEDGER_UNBALANCED debit=${debit} credit=${credit} txn=${input.txnType}`);
     }
+    // R-16/L-08 fix: per-line sanity — a negative or fractional line could
+    // balance while silently inverting its meaning (a negative debit IS a
+    // credit). Money is integer minor units on every line; zero-amount lines
+    // (a legitimate "no commission to reverse" case) are dropped — they
+    // contribute nothing to either side.
+    for (const l of input.lines) {
+      if (!Number.isSafeInteger(l.amountMinor) || l.amountMinor < 0) {
+        throw new Error(`LEDGER_LINE_INVALID amountMinor=${l.amountMinor} account=${l.accountCode} txn=${input.txnType}`);
+      }
+    }
+    input = { ...input, lines: input.lines.filter((l) => l.amountMinor > 0) };
     for (const l of input.lines) await ensureAccountTx(l.accountCode, l.walletId ?? null, tx);
     // With a dedupKey we may need to RECOVER from a unique violation inside
     // this (possibly caller-provided) transaction. Postgres aborts the whole
@@ -220,6 +231,27 @@ export type WalletTruth = {
   lifetimeCommissionMinor: number;
 };
 
+/** L-01 fix: reserve for OPEN refunds (requested + approved, not yet
+ *  processed/rejected) on the seller's orders. A seller with an approved
+ *  return refund could previously withdraw the ENTIRE available balance
+ *  (payout authorization only checked availableMinor >= amount) and leave
+ *  nothing for the refund's seller share — the platform then funded the
+ *  refund via a T6 top-up with no receivable from the seller recorded.
+ *  Payout authorization must net this reserve off the available balance.
+ *  Conservative upper bound: the full refund amount (the actual seller share
+ *  is amount − commission − affiliate reversals, computed at process time). */
+export async function openRefundReserveMinor(walletId: string, tx?: Prisma.TransactionClient): Promise<number> {
+  const client = tx ?? db;
+  const rows = await client.refund.findMany({
+    where: {
+      status: { in: ["requested", "approved"] },
+      order: { store: { seller: { walletId } } },
+    },
+    select: { amountMinor: true },
+  });
+  return rows.reduce((s, r) => s + r.amountMinor, 0);
+}
+
 /** Compute wallet balances from ledger lines (the source of truth). */
 export async function walletTruth(walletId: string, tx?: Prisma.TransactionClient): Promise<WalletTruth> {
   const payable = ACCOUNTS.sellerPayable(walletId);
@@ -238,16 +270,28 @@ export async function walletTruth(walletId: string, tx?: Prisma.TransactionClien
       totalDebits += l.amountMinor;
     }
   }
-  // lifetime commission from revenue account lines tagged with this wallet? simpler: from txns T1 memo — use commission revenue lines with walletId
-  const commissionLines = await client.ledgerLine.findMany({
+  // L-11 fix: lifetime commission = NET commission actually retained by the
+  // platform for this seller (credited at T1, debited back at T5 refunds).
+  // The old metric summed credits only (ignored refund reversals) and then
+  // double-subtracted it from payable credits that are ALREADY net of
+  // commission — lifetimeEarned came out wrong after any refund.
+  const commissionCreditLines = await client.ledgerLine.findMany({
     where: { accountCode: ACCOUNTS.revenueCommission(), walletId, direction: "credit" },
     select: { amountMinor: true },
   });
-  lifetimeCommission = commissionLines.reduce((s, l) => s + l.amountMinor, 0);
+  const commissionDebitLines = await client.ledgerLine.findMany({
+    where: { accountCode: ACCOUNTS.revenueCommission(), walletId, direction: "debit" },
+    select: { amountMinor: true },
+  });
+  const commissionCredited = commissionCreditLines.reduce((s, l) => s + l.amountMinor, 0);
+  const commissionReversed = commissionDebitLines.reduce((s, l) => s + l.amountMinor, 0);
+  lifetimeCommission = commissionCredited - commissionReversed;
   return {
     pendingMinor: totalCredits - maturedCredits,
     availableMinor: maturedCredits - totalDebits,
-    lifetimeEarnedMinor: totalCredits - lifetimeCommission,
+    // Payable credits are already net of commission — lifetimeEarned is the
+    // gross merchandise value the seller sold (credits + net commission kept).
+    lifetimeEarnedMinor: totalCredits + lifetimeCommission,
     lifetimeCommissionMinor: lifetimeCommission,
   };
 }
@@ -602,6 +646,12 @@ export async function postRefund(input: {
    *  negative and the clearing account nets to zero across T-A3 / this line /
    *  T-A4(-f) at the adjusted payout amount. Must be ≤ affiliateReversalMinor. */
   affiliateClearingMinor?: number;
+  /** Receipted return-shipping fee folded into this refund (refund_topup).
+   *  R-10 fix: this portion never passed through the payment gateway, so it
+   *  must NOT credit GATEWAY (that would overstate the provider receivable
+   *  beyond what T1 ever debited). It credits PLATFORM:BANK_MAIN instead —
+   *  platform cash out, funded by the seller-payable debit. */
+  feeAllowanceMinor?: number;
   /** The Refund row driving this posting — required for its dedup key. */
   refundId: string;
   tx?: Prisma.TransactionClient;
@@ -609,7 +659,9 @@ export async function postRefund(input: {
   const affiliateReversal = Math.max(0, input.affiliateReversalMinor ?? 0);
   const affiliateClearing = Math.min(Math.max(0, input.affiliateClearingMinor ?? 0), affiliateReversal);
   const affiliateLiability = affiliateReversal - affiliateClearing;
-  const sellerShare = input.amountMinor - input.commissionReversalMinor - affiliateReversal;
+  const sellerShare = Math.max(0, input.amountMinor - input.commissionReversalMinor - affiliateReversal);
+  const feeAllowance = Math.min(Math.max(0, input.feeAllowanceMinor ?? 0), input.amountMinor);
+  const gatewayCredit = input.amountMinor - feeAllowance;
   const lines: LedgerLineInput[] = [
     { accountCode: ACCOUNTS.sellerPayable(input.walletId), direction: "debit", amountMinor: sellerShare, walletId: input.walletId, memo: `Refund seller share ${input.orderNumber}` },
     { accountCode: ACCOUNTS.revenueCommission(), direction: "debit", amountMinor: input.commissionReversalMinor, walletId: input.walletId, memo: `Commission reversal ${input.orderNumber}` },
@@ -623,7 +675,12 @@ export async function postRefund(input: {
     // account negative; take it from the clearing account instead.
     lines.push({ accountCode: ACCOUNTS.payoutClearing(), direction: "debit", amountMinor: affiliateClearing, memo: `Affiliate reversal (in-flight payout) ${input.orderNumber}` });
   }
-  lines.push({ accountCode: ACCOUNTS.gateway(input.provider), direction: "credit", amountMinor: input.amountMinor, memo: `Refund ${input.orderNumber}` });
+  if (gatewayCredit > 0) {
+    lines.push({ accountCode: ACCOUNTS.gateway(input.provider), direction: "credit", amountMinor: gatewayCredit, memo: `Refund ${input.orderNumber}` });
+  }
+  if (feeAllowance > 0) {
+    lines.push({ accountCode: ACCOUNTS.BANK_MAIN, direction: "credit", amountMinor: feeAllowance, memo: `Return-fee top-up ${input.orderNumber} (seller-funded, off-gateway)` });
+  }
   const t = await postTransaction({
     txnType: "refund",
     refType: "order",
@@ -638,14 +695,18 @@ export async function postRefund(input: {
 }
 
 /** T6 — admin adjustment: DR/CR SELLER:PAYABLE vs PLATFORM:REVENUE_ADJUST.
- *  Deliberately NO dedupKey: corrections are legitimately repeatable (each
- *  is a distinct business event). */
+ *  Dedup: NONE by default (corrections are legitimately repeatable — each is a
+ *  distinct business event). L-04 fix: the route passes an idempotency key
+ *  derived from the client's Idempotency-Key header so a double-click/retry
+ *  can never post the same adjustment twice. */
 export async function postAdminAdjustment(input: {
   walletId: string;
   direction: "credit" | "debit"; // credit = add to seller balance
   amountMinor: number;
   reason: string;
   adminEmail: string;
+  /** Optional idempotency key (double-click/retry protection). */
+  idempotencyKey?: string | null;
   tx?: Prisma.TransactionClient;
 }) {
   const payable = ACCOUNTS.sellerPayable(input.walletId);
@@ -664,6 +725,7 @@ export async function postAdminAdjustment(input: {
     refType: "wallet",
     refId: input.walletId,
     description: `Manual adjustment by ${input.adminEmail}: ${input.reason}`,
+    dedupKey: input.idempotencyKey ?? null,
     lines,
     tx: input.tx,
   });

@@ -304,7 +304,10 @@ export const POST = handle(async (req: Request) => {
   return ok(stats);
 });
 
-export const GET = handle(async () => {
+export const GET = handle(async (req: Request) => {
+  // C-07 fix: the GET observability surface had NO auth (every other cron GET
+  // is assertCronAuth-gated) — it leaked scheduler state/timing unauthenticated.
+  assertCronAuth(req);
   const row = await db.setting.findUnique({ where: { key: LAST_RUN_KEY } });
   return ok({ last: row ? JSON.parse(row.valueJson) : null });
 });

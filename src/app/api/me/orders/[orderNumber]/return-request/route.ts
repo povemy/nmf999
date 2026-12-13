@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { handle, ok, ApiError, logActivity, notify } from "@/lib/api";
 import { requireShopper } from "@/lib/auth";
+import { rateLimit } from "@/lib/rate-limit";
 import {
   RETURNABLE_STATUSES,
   evaluateReasonGate,
@@ -52,12 +53,22 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ orderNu
   const { orderNumber } = await ctx.params;
   const body = (await req.json().catch(() => ({}))) as ReturnRequestBody & { evidence?: unknown; replacementVariantId?: unknown };
 
+  // X-2 fix: throttle return creation (evidence payloads are large; the
+  // duplicate guard below is transactional, but a per-shopper limit also
+  // stops 6 MB-per-request storage spam). 5 requests per shopper per 10 min.
+  rateLimit(req, "return-request", 5, 600_000);
+
   const reason = String(body.reason ?? "").trim();
   const type = body.type == null || String(body.type).trim() === "" ? "return" : String(body.type).trim().toLowerCase();
   const reasonCode = body.reasonCode == null || String(body.reasonCode).trim() === "" ? null : String(body.reasonCode).trim();
 
   if (reason.length < 10) {
     throw new ApiError(400, "VALIDATION", "Please describe the issue (at least 10 characters)");
+  }
+  // T-11 fix: bound the free-text description (it is copied into the message
+  // thread and rendered on every after-sales surface).
+  if (reason.length > 2000) {
+    throw new ApiError(400, "VALIDATION", "Please keep the description under 2000 characters");
   }
   if (!["return", "exchange"].includes(type)) {
     throw new ApiError(400, "VALIDATION", "type must be 'return' or 'exchange'");
@@ -130,7 +141,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ orderNu
 
   // --- Guard 5: the evidence gate (§5.4).
   const requiresSerial = order.items.some((i) => i.product?.requiresSerialEvidence === true);
-  const evidenceCheck = validateEvidence(body.evidence, { requiresSerial });
+  const evidenceCheck = validateEvidence(body.evidence, { requiresSerial, missingItem: reasonCode === "missing_item" });
   if (!evidenceCheck.ok) {
     throw new ApiError(400, "EVIDENCE_REQUIRED", "Photos of the item, the inner packaging and the outer parcel are required", evidenceCheck.errors);
   }
@@ -169,30 +180,46 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ orderNu
   const redeliveryOnly = type === "exchange" && reasonCode === "missing_item";
 
   const responseDueAt = new Date(Date.now() + SELLER_RESPONSE_SLA_HOURS * 3_600_000);
-  const created = await db.returnRequest.create({
-    data: {
-      orderId: order.id,
-      orderNumber: order.orderNumber,
-      storeId: order.storeId,
-      shopperId: me.id,
-      type: type as "return" | "exchange",
-      reason,
-      reasonCode: meta.code,
-      faultParty: meta.faultParty,
-      feeBearer: defaultFeeBearer(meta.code),
-      evidenceJson: JSON.stringify(evidenceCheck.normalized),
-      replacementVariantId,
-      status: "requested",
-      responseDueAt,
-      messages: {
-        create: {
-          senderType: "shopper",
-          senderName: me.fullName || me.email,
-          body: reason,
+  // X-2/T-06 fix: the open-request duplicate guard + create are serialized on
+  // the order row (SELECT … FOR UPDATE). The old findFirst-then-create pair
+  // had no transaction and no unique constraint — 6 concurrent submits all
+  // passed the stale guard and created 6 duplicate `requested` rows (live-
+  // confirmed), which then multiplied restocks and queue counters downstream.
+  const created = await db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${order.id} FOR UPDATE`;
+    const open = await tx.returnRequest.findFirst({
+      where: { orderId: order.id, status: { in: ["requested", "info_requested", "escalated", "admin_review", "awaiting_return", "inspecting"] } },
+      select: { id: true },
+    });
+    if (open) return null;
+    return tx.returnRequest.create({
+      data: {
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        storeId: order.storeId,
+        shopperId: me.id,
+        type: type as "return" | "exchange",
+        reason,
+        reasonCode: meta.code,
+        faultParty: meta.faultParty,
+        feeBearer: defaultFeeBearer(meta.code),
+        evidenceJson: JSON.stringify(evidenceCheck.normalized),
+        replacementVariantId,
+        status: "requested",
+        responseDueAt,
+        messages: {
+          create: {
+            senderType: "shopper",
+            senderName: me.fullName || me.email,
+            body: reason,
+          },
         },
       },
-    },
+    });
   });
+  if (!created) {
+    throw new ApiError(409, "RETURN_EXISTS", "There is already an open request for this order");
+  }
 
   await logActivity({
     actorType: "shopper",

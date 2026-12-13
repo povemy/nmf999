@@ -21,7 +21,9 @@ export function statusGroup(group: string): string[] {
     case "refunds":
       return ["refunding", "partially_refunded", "refunded"];
     case "cancelled":
-      return ["cancelled", "closed"];
+      // C-05 fix: group expiries land in `payment_expired` — include it in the
+      // seller Cancelled tab (previously visible only under "all").
+      return ["cancelled", "closed", "payment_expired"];
     default:
       return [];
   }

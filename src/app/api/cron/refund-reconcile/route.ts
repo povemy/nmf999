@@ -80,24 +80,43 @@ export const POST = handle(async (req: Request) => {
 
   for (const c of candidates) {
     const adapter = resolveRefundAdapter(c.provider);
+    // R-02 fix: skipped rows used to keep their old lastAttemptAt/updatedAt and
+    // stayed at the HEAD of the queue forever (orderBy updatedAt asc, take 25) —
+    // once 25 no-adapter/exhausted cases accumulated, newer obligations were
+    // never examined. Every skip now stamps lastAttemptAt so the backoff
+    // window rotates them out of the candidate set.
+    const stampSkip = () =>
+      db.paymentReconciliation.update({
+        where: { id: c.id },
+        data: { lastAttemptAt: new Date() },
+      });
     if (!adapter) {
       stats.skippedNoAdapter++;
+      await stampSkip();
       continue; // obligation stays `requested` — surfaced via GET/admin as awaitingOperator
     }
     if (adapter.sandboxOnly && process.env.NODE_ENV === "production" && !(await mockPspAllowed())) {
       stats.skippedSandboxDisabled++;
+      await stampSkip();
       continue; // mock rails disabled in production — operator runbook applies
     }
     if (c.attempts >= MAX_ATTEMPTS) {
       stats.skippedExhausted++;
+      await stampSkip();
       continue; // bounded retries exhausted — visible operator item, never silently dropped
     }
     try {
-      // 1) Durable attempt intent BEFORE the provider call.
-      await db.paymentReconciliation.update({
-        where: { id: c.id },
+      // 1) Durable attempt intent BEFORE the provider call — a CONDITIONAL
+      // claim: overlapping ticks can no longer both flip the row to processing
+      // and both call the provider.
+      const claim = await db.paymentReconciliation.updateMany({
+        where: { id: c.id, status: { in: [...OPEN_STATUSES] }, attempts: { lt: MAX_ATTEMPTS } },
         data: { status: "processing", attempts: { increment: 1 }, lastAttemptAt: new Date(), lastError: null },
       });
+      if (claim.count === 0) {
+        stats.skippedBackoff++;
+        continue; // another tick claimed this case
+      }
       stats.attempted++;
 
       // 2) Provider interaction — OUTSIDE any transaction, idempotent by key.

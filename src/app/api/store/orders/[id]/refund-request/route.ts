@@ -12,7 +12,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   const body = (await req.json().catch(() => ({}))) as RefundRequestBody;
 
   const amountMinor = Math.round(Number(body.amountMinor));
-  if (!Number.isFinite(amountMinor) || amountMinor <= 0) {
+  if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) {
     throw new ApiError(400, "VALIDATION", "amountMinor must be a positive integer");
   }
 
@@ -27,14 +27,36 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   // to it (processing auto-resolves the request), and the §5.6 fee settlement
   // widens the amount ceiling: refund_topup (seller-borne) = item refund +
   // receipted return-shipping fee — the fee was already capped at approval.
-  const linkedReturn = body.returnRequestId
+  //
+  // X-10/T-01 fix: the link accepts RETURN-type requests only. An approved
+  // EXCHANGE used to be a valid refund target — the seller could dispatch the
+  // replacement AND refund the full order value against the same request
+  // (live-confirmed double-dip: buyer keeps replacement + original + money).
+  // R-08 fix: when the seller does not pass returnRequestId but the order HAS
+  // an approved return-type request, the refund auto-links to it — the F6
+  // auto-resolve coupling was unreachable from the seller UI (it never sends
+  // the id), so sellers resolved requests manually without any refund link.
+  let linkedReturn = body.returnRequestId
     ? await db.returnRequest.findFirst({
         where: { id: String(body.returnRequestId).trim(), orderId: order.id, storeId: store.id, status: "approved" },
-        select: { id: true, feeBearer: true, returnFeeMinor: true, feeSettlement: true },
+        select: { id: true, type: true, feeBearer: true, returnFeeMinor: true, feeSettlement: true },
       })
     : null;
   if (body.returnRequestId && !linkedReturn) {
     throw new ApiError(404, "NOT_FOUND", "No approved return request with that id for this order");
+  }
+  if (linkedReturn && linkedReturn.type === "exchange") {
+    throw new ApiError(
+      409,
+      "VALIDATION",
+      "Refunds cannot be linked to an exchange request — dispatch the replacement to complete the exchange, or reject it and file a standalone refund."
+    );
+  }
+  if (!linkedReturn) {
+    linkedReturn = await db.returnRequest.findFirst({
+      where: { orderId: order.id, storeId: store.id, status: "approved", type: "return" },
+      select: { id: true, type: true, feeBearer: true, returnFeeMinor: true, feeSettlement: true },
+    });
   }
 
   const refundableStatuses = ["paid", "processing", "shipped", "delivered", "received", "completed"];
@@ -44,7 +66,10 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
 
   const alreadyRequested = order.refunds.filter((r) => r.status !== "rejected").reduce((s, r) => s + r.amountMinor, 0);
   const feeAllowance = linkedReturn?.feeSettlement === "refund_topup" ? Math.max(0, linkedReturn.returnFeeMinor ?? 0) : 0;
-  if (amountMinor > order.totalMinor + feeAllowance - alreadyRequested) {
+  // T-03 mirror: a buyer-borne fee (refund_deduction) LOWERS the ceiling —
+  // the core enforces it under the lock; the request-time check matches.
+  const feeDeduction = linkedReturn?.feeSettlement === "refund_deduction" ? Math.max(0, linkedReturn.returnFeeMinor ?? 0) : 0;
+  if (amountMinor > order.totalMinor + feeAllowance - feeDeduction - alreadyRequested) {
     throw new ApiError(409, "INVALID_AMOUNT", "Refund amount exceeds refundable balance");
   }
 

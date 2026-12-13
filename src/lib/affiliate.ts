@@ -810,6 +810,11 @@ export async function reverseAffiliateForRefund(
   const remainingByPayout = new Map<string, number>();
   for (const p of payoutById.values()) remainingByPayout.set(p.id, p.amountMinor);
   let clearingTotal = 0;
+  // L-09/R-17 fix: the ledger debit must equal what the entry sub-ledger ACTUALLY
+  // applied. The old code returned the pre-application `total` while per-entry
+  // caps/floors and missing commission rows could apply less — the liability
+  // debit then exceeded the recorded entry reversals.
+  let appliedTotal = 0;
 
   // Apply to the commission + entries (proportional split within each pool).
   if (total > 0) {
@@ -835,6 +840,7 @@ export async function reverseAffiliateForRefund(
         if (!entry || share <= 0) continue;
         const newReversed = Math.min(entry.amountMinor, entry.reversedMinor + share);
         const actualApplied = newReversed - entry.reversedMinor;
+        appliedTotal += actualApplied;
         await tx.affiliateCommissionEntry.update({
           where: { id: entry.id },
           data: {
@@ -935,7 +941,7 @@ export async function reverseAffiliateForRefund(
     }
   }
 
-  return { affiliateReversalMinor: total, affiliateClearingMinor: clearingTotal, rule: "breakdown_snapshot_proportional" };
+  return { affiliateReversalMinor: appliedTotal, affiliateClearingMinor: clearingTotal, rule: "breakdown_snapshot_proportional" };
 }
 export async function requestAffiliatePayout(affiliateId: string): Promise<{ payoutId: string; amountMinor: number }> {
   const settings = await getAffiliateSettings();

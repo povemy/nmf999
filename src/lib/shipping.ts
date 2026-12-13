@@ -564,6 +564,14 @@ export async function syncTracking(shipmentId: string): Promise<ShipmentSnapshot
   if (!ACTIVE_SHIPMENT_STATUSES.includes(shipment.status as (typeof ACTIVE_SHIPMENT_STATUSES)[number])) {
     return shapeShipment(shipment);
   }
+  // C-06 fix: a BOOKED shipment whose order was cancelled (the ship booking
+  // raced the cancel CAS and lost) must not keep advancing — the mock courier
+  // used to stamp collectedAt on the cancelled order (PICKED_UP) and email the
+  // buyer a "Delivered" notice for a cancelled order. Only live fulfilment
+  // statuses may advance.
+  if (!["processing", "shipped", "delivered"].includes(shipment.order.status)) {
+    return shapeShipment(shipment);
+  }
 
   const next = TRACK_FLOW[shipment.status];
   const now = new Date();
