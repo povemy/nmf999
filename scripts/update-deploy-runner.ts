@@ -69,7 +69,7 @@ import {
 } from "../src/lib/update-center/state";
 import { branchTip, fetchMirror } from "../src/lib/update-center/github";
 import { verificationSnapshot } from "../src/lib/update-center/health";
-import { noteDeploymentOutcomeOnHold } from "../src/lib/update-center/dev-server";
+import { noteDeploymentOutcomeOnHold, stopDevServer, devPortListening } from "../src/lib/update-center/dev-server";
 import {
   noteDeploymentOutcomeOnServiceHolds,
   releaseServiceHoldsForRestart,
@@ -690,6 +690,27 @@ async function main(): Promise<void> {
   const devRequired = CFG.verifyDevOffline;
   let verified = false;
   let lastDetail = "";
+  // DEV-OFFLINE GUARANTEE (2026-12-13 fix, first live deployment a188699):
+  // verification requires :3002 OFFLINE (verifyDevOffline, default on), but
+  // NOTHING in the runner ever took the dev hold — the requirement could only
+  // pass if an admin had manually stopped dev beforehand. Under healthy
+  // memory the dev server stayed up through the whole deployment and the
+  // verify loop timed out with dev=RUNNING (all real indicators green: app,
+  // chat, scheduler, pointer, bundle). Take the hold HERE, unconditionally
+  // when the policy requires it: stopDevServer links the hold to THIS
+  // in-flight job, and finish() releases it with the terminal outcome — the
+  // supervisor then revives :3002 for the dev loop (both on success and
+  // failure).
+  if (devRequired) {
+    try {
+      if (await devPortListening()) {
+        const stopped = await stopDevServer("update-center@deploy", `verification requires the dev server offline (job ${JOB_ID})`);
+        log(`[verifying] dev server held for verification — wasRunning=${stopped.wasRunning} killedPids=${stopped.killedPids.join(",") || "none"}`);
+      }
+    } catch (e) {
+      log(`[verifying] WARN: dev-server hold failed (${e instanceof Error ? e.message : e}) — verification may fail on dev=RUNNING`);
+    }
+  }
   while (!forcedVerifyFail && Date.now() < verificationDeadline) {
     const snap = await verificationSnapshot();
     const active = readActiveRelease();
