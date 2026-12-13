@@ -88,9 +88,17 @@ async function failStaleScans(): Promise<void> {
   });
 }
 
+export interface ScanOptions {
+  trigger?: "scheduled" | "manual" | "event";
+  scope?: "full" | "ledger" | "business" | "reconciliation";
+  /** Event-triggered scans only: the coalesced event kinds that fired this
+   *  scan (recorded into resultJson for the audit trail). */
+  events?: { kind: string; count: number }[];
+}
+
 /** Run a full watchdog scan. Single-flight per process AND per database
  *  (a second scan while one is running returns a skip result). */
-export function runWatchdogScan(opts?: { trigger?: "scheduled" | "manual" | "event"; scope?: "full" | "ledger" | "business" | "reconciliation" }): Promise<ScanResult> {
+export function runWatchdogScan(opts?: ScanOptions): Promise<ScanResult> {
   if (g.__finintScanInFlight) return g.__finintScanInFlight;
   const p = runWatchdogScanInner(opts).finally(() => {
     g.__finintScanInFlight = null;
@@ -99,7 +107,7 @@ export function runWatchdogScan(opts?: { trigger?: "scheduled" | "manual" | "eve
   return p;
 }
 
-async function runWatchdogScanInner(opts?: { trigger?: "scheduled" | "manual" | "event"; scope?: "full" | "ledger" | "business" | "reconciliation" }): Promise<ScanResult> {
+async function runWatchdogScanInner(opts?: ScanOptions): Promise<ScanResult> {
   const t0 = Date.now();
   const trigger = opts?.trigger ?? "scheduled";
   const scope = opts?.scope ?? "full";
@@ -220,6 +228,7 @@ async function runWatchdogScanInner(opts?: { trigger?: "scheduled" | "manual" | 
           checks: outcomes.map((o) => ({ check: o.check, pillar: o.pillar, findings: o.findings.length, examined: o.examined, errored: !!o.errored, durationMs: o.durationMs })),
           containmentsCreated,
           escalated: escalated.length,
+          ...(opts?.events && opts.events.length > 0 ? { triggeredEvents: opts.events } : {}),
         }),
         errorsJson: errored.length > 0 ? JSON.stringify(errored.map((o) => ({ check: o.check, error: o.error }))) : null,
       },
@@ -277,6 +286,7 @@ export interface FinintHealth {
   overall: PillarStatus;
   ledger: PillarStatus;
   business: PillarStatus;
+  /** Reconciliation PILLAR status (honest mode-aware label). */
   reconciliation: PillarStatus;
   watchdog: PillarStatus;
   openCritical: number;
@@ -285,19 +295,31 @@ export interface FinintHealth {
   lastScanStatus: string | null;
   scanIntervalMs: number;
   reasons: string[];
-  reconciliation: ReconciliationStatus;
+  /** Detailed per-surface reconciliation posture (payments/fees/refunds/…). */
+  reconciliationDetail: ReconciliationStatus;
   containment: { activeCount: number; overdueCount: number; globalPause: boolean };
 }
 
 /** Compute the honest health model from actual scan history + open findings.
  *  NEVER derives health from /api/health or the application's own green
- *  status — only from the watchdog's own recorded results. */
+ *  status — only from the watchdog's own recorded results.
+ *
+ *  Pillar recency is SCOPE-AWARE: the last completed scan whose scope
+ *  covered the pillar (full | <pillar>) provides that pillar's evidence — a
+ *  business-only event scan never falsely proves the ledger pillar (and
+ *  vice versa). Open findings drive severity: any CRITICAL open finding on a
+ *  pillar → CRITICAL; otherwise any open finding → WARNING. */
 export async function finintHealth(): Promise<FinintHealth> {
   const cfg = await watchdogConfig();
-  const [lastCompleted, openFindings, openCritical, containment] = await Promise.all([
+  const [lastCompleted, lastLedgerScan, lastBusinessScan, lastScheduledScan, openByPillarSeverity, containment] = await Promise.all([
     db.finScan.findFirst({ where: { status: "completed" }, orderBy: { startedAt: "desc" } }),
-    db.finFinding.count({ where: { status: { in: ["open", "escalated"] } } }),
-    db.finFinding.count({ where: { status: { in: ["open", "escalated"] }, severity: "critical" } }),
+    db.finScan.findFirst({ where: { status: "completed", scope: { in: ["full", "ledger"] } }, orderBy: { startedAt: "desc" } }),
+    db.finScan.findFirst({ where: { status: "completed", scope: { in: ["full", "business"] } }, orderBy: { startedAt: "desc" } }),
+    // Scheduled-rail liveness probe: the cron rail (not an admin, not an
+    // event burst) must have completed a scan — a dead scheduler is a
+    // watchdog operational fault even if event scans keep firing.
+    db.finScan.findFirst({ where: { status: "completed", trigger: "scheduled" }, orderBy: { startedAt: "desc" } }),
+    db.finFinding.groupBy({ by: ["pillar", "severity"], where: { status: { in: ["open", "escalated"] } }, _count: true }),
     (async () => {
       const [active, overdue] = await Promise.all([
         db.finContainment.count({ where: { status: "active" } }),
@@ -309,35 +331,45 @@ export async function finintHealth(): Promise<FinintHealth> {
   ]);
   const recon = await reconciliationStatus();
 
+  const openFor = (pillar: string, severity?: string): number =>
+    openByPillarSeverity
+      .filter((g) => g.pillar === pillar && (severity == null || g.severity === severity))
+      .reduce((sum, g) => sum + g._count, 0);
+  const openCritical = openFor("ledger", "critical") + openFor("business", "critical") + openFor("reconciliation", "critical");
+  const openFindings = openFor("ledger") + openFor("business") + openFor("reconciliation");
+
   const reasons: string[] = [];
   const scanAge = lastCompleted ? Date.now() - lastCompleted.startedAt.getTime() : null;
   const scanOverdue = scanAge != null && scanAge > 3 * cfg.intervalMs;
 
-  const pillarFromScan = (pillar: "ledger" | "business"): PillarStatus => {
-    if (!lastCompleted) return "UNKNOWN";
-    const result = safeParse(lastCompleted.resultJson ?? "{}") as { checks?: { check: string; pillar: string; findings: number; errored: boolean }[] };
+  const pillarFromScan = (scan: typeof lastLedgerScan, pillar: "ledger" | "business"): PillarStatus => {
+    if (!scan) return "UNKNOWN";
+    const result = safeParse(scan.resultJson ?? "{}") as { checks?: { check: string; pillar: string; findings: number; errored: boolean }[] };
     const checks = (result.checks ?? []).filter((c) => c.pillar === pillar);
     if (checks.length === 0) return "UNKNOWN";
     if (checks.some((c) => c.errored)) return "DEGRADED";
-    // Open findings on this pillar (from any scan) drive the status.
     return "HEALTHY";
   };
 
-  let ledger = pillarFromScan("ledger");
-  let business = pillarFromScan("business");
-  const openByPillar = await db.finFinding.groupBy({ by: ["pillar"], where: { status: { in: ["open", "escalated"] } }, _count: true });
-  const ledgerOpen = openByPillar.find((p) => p.pillar === "ledger")?._count ?? 0;
-  const businessOpen = openByPillar.find((p) => p.pillar === "business")?._count ?? 0;
-  const reconOpen = openByPillar.find((p) => p.pillar === "reconciliation")?._count ?? 0;
-  if (ledger === "HEALTHY" && ledgerOpen > 0) ledger = "CRITICAL";
-  if (business === "HEALTHY" && businessOpen > 0) business = businessCriticalOpen() ? "CRITICAL" : "WARNING";
+  const pillarStatus = (scan: typeof lastLedgerScan, pillar: "ledger" | "business"): PillarStatus => {
+    let s = pillarFromScan(scan, pillar);
+    if (s === "HEALTHY") {
+      const openTotal = openFor(pillar);
+      if (openFor(pillar, "critical") > 0) s = "CRITICAL";
+      else if (openTotal > 0) s = "WARNING";
+    }
+    if (s === "HEALTHY" && scanOverdue) s = "SCAN_OVERDUE";
+    return s;
+  };
+
+  const ledger = pillarStatus(lastLedgerScan, "ledger");
+  const business = pillarStatus(lastBusinessScan, "business");
   if (scanOverdue) {
-    ledger = ledger === "HEALTHY" ? "SCAN_OVERDUE" : ledger;
-    business = business === "HEALTHY" ? "SCAN_OVERDUE" : business;
     reasons.push(`Last successful scan is ${Math.round((scanAge ?? 0) / 60000)} min old (interval ${Math.round(cfg.intervalMs / 60000)} min).`);
   }
 
   // Reconciliation: honest mode-based status — never a pass on mock evidence.
+  const reconOpen = openFor("reconciliation");
   let reconciliation: PillarStatus = "HEALTHY";
   if (reconOpen > 0) reconciliation = "CRITICAL";
   else if (recon.payments === "SIMULATED" || recon.refunds === "SIMULATED" || recon.payouts === "SIMULATED") reconciliation = "SIMULATED";
@@ -356,6 +388,12 @@ export async function finintHealth(): Promise<FinintHealth> {
   } else if (lastCompleted.errorsJson) {
     watchdog = "DEGRADED";
     reasons.push("The last scan recorded check errors — those checks are NOT passes.");
+  }
+  // Scheduled-rail liveness: event/manual scans prove the engine works, but
+  // a silent cron rail means unattended verification is NOT happening.
+  if (watchdog === "HEALTHY" && (!lastScheduledScan || Date.now() - lastScheduledScan.startedAt.getTime() > 3 * cfg.intervalMs)) {
+    watchdog = "DEGRADED";
+    reasons.push("The scheduled scan rail has not completed a scan recently — only event/manual scans are running (the cron scheduler may be down).");
   }
   if (!cfg.enabled) {
     watchdog = "NOT_CONFIGURED";
@@ -395,71 +433,89 @@ export async function finintHealth(): Promise<FinintHealth> {
     lastScanStatus: lastCompleted?.status ?? null,
     scanIntervalMs: cfg.intervalMs,
     reasons,
-    reconciliation: recon,
+    reconciliationDetail: recon,
     containment,
   };
-
-  function businessCriticalOpen(): boolean {
-    return openByPillar.find((p) => p.pillar === "business")?._count != null && businessCriticalCount > 0;
-  }
-  // computed once for the helper above
-  var businessCriticalCount = openByPillar.find((p) => p.pillar === "business")?._count ?? 0;
 }
 
 /* ------------------------------------------------- event-triggered hooks */
 
 export type FinintEventKind = "payment_captured" | "refund_processed" | "payout_approved" | "payout_paid" | "wallet_adjusted" | "psp_charge";
 
+export interface FinintEvent {
+  kind: FinintEventKind;
+  /** Subject references (any subset — used for the scan's audit record). */
+  orderId?: string;
+  refundId?: string;
+  payoutId?: string;
+  walletId?: string;
+}
+
+/** Debounce window: bursts (payment storms, payout batches, refund sweeps)
+ *  collapse into ONE targeted scan scheduled this far out. */
+const EVENT_DEBOUNCE_MS = 20_000;
+/** Hard floor between two event-triggered scan STARTS — sustained event
+ *  storms can never push the watchdog past this cadence (spec §11: no
+ *  full-DB sweeps every few seconds). */
+const EVENT_MIN_GAP_MS = 60_000;
+/** Pending-event ring cap (memory bound under storms). */
+const EVENT_MAX_PENDING = 200;
+
+const gEvt = globalThis as unknown as {
+  __finintPendingEvents?: FinintEvent[];
+  __finintEventTimer?: ReturnType<typeof setTimeout> | null;
+  __finintLastEventScanAt?: number;
+};
+
 /**
- * Event-triggered verification (spec §6): cheap, targeted, post-commit.
- * Runs only the checks whose subject the event touched, then records
- * findings exactly like a scan (shared dedup path). Best-effort: NEVER
- * throws into the parent money flow.
+ * Event-triggered verification (spec §6) — LIGHTWEIGHT post-commit tripwire.
+ *
+ * The previous draft ran the FULL verification suite synchronously inside
+ * every money event (payment captured, refund processed, payout approved…):
+ * 17 aggregate SQL queries on the request path, per event. This version does
+ * ZERO database work in the money flow:
+ *
+ *   1. Append the event to a bounded in-process pending list (pure memory).
+ *   2. If no scan is scheduled, schedule ONE debounced background scan
+ *      (≥ EVENT_DEBOUNCE_MS out, and ≥ EVENT_MIN_GAP_MS after the last
+ *      event-scan start).
+ *   3. When the timer fires, the coalesced event kinds are handed to
+ *      runWatchdogScan({ trigger: "event" }) — the SAME single-flight,
+ *      DB-guarded, dedup-path scan the scheduler uses, with the triggering
+ *      events recorded into the scan's resultJson for the audit trail.
+ *
+ * Synchronous, never throws, never awaits: the parent money transaction has
+ * already committed, and the watchdog failure modes (skip, error, crash)
+ * can never break the parent flow (spec §11 isolation).
  */
-export async function finintPostCommitHook(event: { kind: FinintEventKind; orderId?: string; refundId?: string; payoutId?: string; walletId?: string }): Promise<void> {
+export function finintPostCommitHook(event: FinintEvent): void {
   try {
-    const cfg = await watchdogConfig();
-    if (!cfg.enabled) return;
-    const outcomes = await runVerificationChecks();
-    const relevant = outcomes.filter((o) => o.findings.length > 0);
-    // Only record findings that touch this event's subject — the scheduled
-    // scan owns the full sweep; the hook is an early-warning tripwire.
-    for (const outcome of relevant) {
-      for (const draft of outcome.findings) {
-        const touches =
-          (event.orderId != null && (draft.subjectId === event.orderId || draft.evidence?.orderId === event.orderId)) ||
-          (event.refundId != null && draft.subjectId === event.refundId) ||
-          (event.payoutId != null && draft.subjectId === event.payoutId) ||
-          (event.walletId != null && draft.subjectId === event.walletId);
-        if (!touches) continue;
-        const existing = await db.finFinding.findFirst({
-          where: { code: draft.code, subjectType: draft.subjectType, subjectId: draft.subjectId, status: { in: ["open", "escalated"] } },
-        });
-        if (!existing) {
-          const created = await db.finFinding.create({
-            data: {
-              trigger: undefined,
-              code: draft.code,
-              severity: draft.severity,
-              pillar: draft.pillar,
-              title: draft.title.slice(0, 300),
-              subjectType: draft.subjectType,
-              subjectId: draft.subjectId,
-              subjectLabel: draft.subjectLabel ?? null,
-              expectedMinor: draft.expectedMinor ?? null,
-              actualMinor: draft.actualMinor ?? null,
-              amountAtRiskMinor: draft.amountAtRiskMinor ?? null,
-              evidenceJson: JSON.stringify({ first: draft.evidence, eventTrigger: event.kind }),
-            },
-          });
-          if ((SEVERITY_RANK[draft.severity] ?? 0) >= SEVERITY_RANK.high) {
-            await autoContainForFinding({ ...draft, id: created.id }, { enabled: cfg.autoContainment });
-          }
-        }
-      }
-    }
+    gEvt.__finintPendingEvents = [...(gEvt.__finintPendingEvents ?? []), event].slice(-EVENT_MAX_PENDING);
+    if (gEvt.__finintEventTimer != null) return; // a scan is already scheduled — this event joins the batch
+
+    const waitMs = Math.max(
+      EVENT_DEBOUNCE_MS,
+      EVENT_MIN_GAP_MS - (Date.now() - (gEvt.__finintLastEventScanAt ?? 0))
+    );
+    const timer = setTimeout(() => {
+      gEvt.__finintEventTimer = null;
+      const events = gEvt.__finintPendingEvents ?? [];
+      gEvt.__finintPendingEvents = [];
+      if (events.length === 0) return;
+      gEvt.__finintLastEventScanAt = Date.now();
+      const byKind = new Map<string, number>();
+      for (const e of events) byKind.set(e.kind, (byKind.get(e.kind) ?? 0) + 1);
+      void runWatchdogScan({
+        trigger: "event",
+        scope: "full",
+        events: [...byKind.entries()].map(([kind, count]) => ({ kind, count })),
+      }).catch(() => undefined);
+    }, waitMs);
+    // Never let a pending debounce timer hold the process open on shutdown.
+    (timer as unknown as { unref?: () => void }).unref?.();
+    gEvt.__finintEventTimer = timer;
   } catch {
-    /* best-effort by contract */
+    /* best-effort by contract — the tripwire must never break a money flow */
   }
 }
 
