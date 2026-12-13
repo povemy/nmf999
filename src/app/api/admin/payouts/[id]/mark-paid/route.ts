@@ -3,6 +3,7 @@ import { handle, ok, ApiError, auditAdmin, notify } from "@/lib/api";
 import { requireCap } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { postPayoutConfirmed } from "@/lib/ledger";
+import { finintPostCommitHook } from "@/lib/finint/watchdog";
 import { assertTransition } from "@/lib/payout-state";
 import { rateLimit } from "@/lib/ratelimit";
 import { readBody, reqStr, type Body } from "@/app/api/admin/_helpers";
@@ -60,6 +61,11 @@ export const POST = handle(async (req: NextRequest, ctx: Ctx) => {
     });
     return t;
   });
+
+  // FININT event tripwire (§6): T4 committed — external transfer confirmation
+  // is exactly the event the payout-reconciliation surface wants to re-verify.
+  // Pure memory append; never breaks the committed money path.
+  finintPostCommitHook({ kind: "payout_paid", payoutId: payout.id, walletId: payout.walletId });
 
   // FIN-3b (3b.1) — dedupKey pattern (see approve route): stable
   // `{event}.{channel}:{payoutId}` keys so webhook/ops replays converge on the

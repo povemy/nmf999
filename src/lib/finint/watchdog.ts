@@ -24,7 +24,6 @@
  *   • Open critical findings → overall CRITICAL.
  */
 import { db } from "@/lib/db";
-import type { Prisma } from "@prisma/client";
 import { runVerificationChecks, type CheckOutcome, type FinFindingDraft, type FinSeverity } from "./verify";
 import { runReconciliationChecks, reconciliationStatus, type ReconciliationStatus } from "./reconcile";
 import { autoContainForFinding, escalateOverdueContainments } from "./containment";
@@ -549,4 +548,3 @@ export async function finintMetrics() {
 
 /** Type re-exports for routes. */
 export type { FinSeverity, CheckOutcome };
-export type FinFindingRow = Prisma.FinFindingGetPayload<{}>;

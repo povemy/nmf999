@@ -3,6 +3,7 @@ import { handle, ok, ApiError, auditAdmin } from "@/lib/api";
 import { requireCap } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { postAdminAdjustment, refreshWalletCache, walletTruth } from "@/lib/ledger";
+import { finintPostCommitHook } from "@/lib/finint/watchdog";
 import { readBody, reqNum, reqStr, type Body } from "@/app/api/admin/_helpers";
 import type { AdminWalletAdjustBody, AdminWalletAdjustData, AdminWalletRow } from "@/lib/types/api-contract";
 
@@ -88,6 +89,11 @@ export const POST = handle(async (req: NextRequest, ctx: Ctx) => {
   });
 
   const fresh = await db.wallet.findUnique({ where: { id } });
+
+  // FININT event tripwire (§6): T6 committed — the watchdog independently
+  // re-verifies wallet↔ledger agreement + negative-balance justification on
+  // the next debounced scan. Pure memory; never breaks the committed path.
+  finintPostCommitHook({ kind: "wallet_adjusted", walletId: id });
 
   const walletPayload: AdminWalletRow | null = fresh
     ? { ...fresh, createdAt: fresh.createdAt.toISOString(), updatedAt: fresh.updatedAt.toISOString() }

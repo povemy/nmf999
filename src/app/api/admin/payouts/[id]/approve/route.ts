@@ -3,6 +3,8 @@ import { handle, ok, ApiError, auditAdmin, notify } from "@/lib/api";
 import { requireCap } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { postPayoutInitiated, buildLedgerStatementFromLedger, walletTruth, refreshWalletCache, openRefundReserveMinor } from "@/lib/ledger";
+import { assertPayoutsAllowed } from "@/lib/finint/containment";
+import { finintPostCommitHook } from "@/lib/finint/watchdog";
 import { assertTransition } from "@/lib/payout-state";
 import { rateLimit } from "@/lib/ratelimit";
 import type { AdminPayoutRow } from "@/lib/types/api-contract";
@@ -50,6 +52,11 @@ export const POST = handle(async (req: NextRequest, ctx: Ctx) => {
     },
   });
   if (!seller) throw new ApiError(404, "NOT_FOUND", "Seller not found");
+
+  // FININT CONTAINMENT GATE (Phase 5): approval is a payout authorization —
+  // an active seller_payouts / global_payouts containment must 423 here, with
+  // the payout left in "requested" (the claim never runs).
+  await assertPayoutsAllowed(payout.sellerId, seller.store?.name ?? seller.displayName);
 
   // Statement period: since the seller's previous PAID payout (fallback:
   // wallet creation). Ledger-derived numbers only — INTEGRITY RULE.
@@ -152,6 +159,10 @@ export const POST = handle(async (req: NextRequest, ctx: Ctx) => {
   } catch (e) {
     console.error(`[wallet-cache] post-commit refresh failed for ${payout.walletId} (benign, self-heals):`, e instanceof Error ? e.message : e);
   }
+
+  // FININT event tripwire (§6): T3 committed — a debounced targeted watchdog
+  // scan follows. Pure memory here; never breaks the committed money path.
+  finintPostCommitHook({ kind: "payout_approved", payoutId: payout.id, walletId: payout.walletId });
 
   // FIN-3b (3b.1) — dedupKey pattern: each notification carries a stable
   // `{event}.{channel}:{payoutId}` key; the FIN-1 unique index on

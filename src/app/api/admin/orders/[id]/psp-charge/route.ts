@@ -4,6 +4,7 @@ import { handle, ok, ApiError } from "@/lib/api";
 import { requireCap } from "@/lib/auth";
 import { readBody, reqNum, str } from "@/app/api/admin/_helpers";
 import { postPspCharge, walletTruth } from "@/lib/ledger";
+import { finintPostCommitHook } from "@/lib/finint/watchdog";
 import { allocateProportionally } from "@/lib/money";
 import { toJson } from "@/lib/json";
 
@@ -92,6 +93,10 @@ export const POST = handle(async (req: NextRequest, ctx: { params: Promise<{ id:
     });
     return { txn, prevFee, sequence };
   });
+
+  // FININT event tripwire (§6): T8 committed — the watchdog re-verifies the
+  // L-05 single-debit shape + fee allocation on the next debounced scan.
+  finintPostCommitHook({ kind: "psp_charge", orderId: order.id });
 
   const truth = await walletTruth(wallet.id);
   return ok({

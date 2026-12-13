@@ -98,7 +98,7 @@ export function checkPaymentCaptureReconciliation(): Promise<CheckOutcome> {
         LEFT JOIN "LedgerLine" l ON l."txnId" = t.id
         WHERE o."paidAt" IS NOT NULL
         GROUP BY o.id, o."orderNumber", o."totalMinor"
-        HAVING COUNT(t.id) != 1
+        HAVING COUNT(DISTINCT t.id) != 1
             OR COALESCE(SUM(CASE WHEN l.direction='debit' AND l."accountCode" LIKE 'GATEWAY:%' THEN l."amountMinor" ELSE 0 END), 0) != o."totalMinor"
         LIMIT 50`);
       const findings: FinFindingDraft[] = rows.map((r) => ({

@@ -62,11 +62,18 @@ async function ddl(name: string, ...statements: string[]): Promise<void> {
   }
 }
 
-/** Count rows violating a predicate; -1 on query failure. */
+/** Count rows violating a predicate; -1 on query failure.
+ *  Prisma $queryRaw returns ROW OBJECTS ({count: 0n}), not scalars — extract
+ *  the first column value so the gate is a real number (the previous shape
+ *  made every pre-check NaN, which slipped through both threshold branches). */
 async function countViolations(sql: string): Promise<number> {
   try {
-    const rows = await db.$queryRawUnsafe<bigint[]>(sql);
-    return rows.length > 0 ? Number(rows[0]) : 0;
+    const rows = await db.$queryRawUnsafe<unknown[]>(sql);
+    if (rows.length === 0) return 0;
+    const first = rows[0] as bigint | { [k: string]: unknown };
+    const value = typeof first === "object" && first !== null ? Object.values(first)[0] : first;
+    const n = Number(value ?? 0);
+    return Number.isFinite(n) ? n : -1;
   } catch {
     return -1;
   }
@@ -104,15 +111,21 @@ async function main(): Promise<void> {
     `CREATE OR REPLACE FUNCTION finint_assert_txn_balanced() RETURNS trigger AS $fn$
      BEGIN
        -- Per-journal double-entry invariant at COMMIT time (deferred).
+       -- REGRESSION A4 NOTE (2026-12-13): every identifier must stay QUOTED —
+       -- Postgres folds unquoted identifiers to lowercase while the Prisma
+       -- columns are mixed-case ("amountMinor", "txnId"), so the first draft
+       -- (unquoted) made EVERY ledger commit fail with "column amountminor
+       -- does not exist" instead of raising the balance exception. Caught by
+       -- scripts/finint/regression.ts A4.
        IF EXISTS (
          SELECT 1 FROM (
            SELECT
-             COALESCE(SUM(CASE WHEN direction = 'debit'  THEN amountMinor ELSE 0 END), 0) AS d,
-             COALESCE(SUM(CASE WHEN direction = 'credit' THEN amountMinor ELSE 0 END), 0) AS c
-           FROM "LedgerLine" WHERE txnId = NEW.txnId
+             COALESCE(SUM(CASE WHEN direction = 'debit'  THEN "amountMinor" ELSE 0 END), 0) AS d,
+             COALESCE(SUM(CASE WHEN direction = 'credit' THEN "amountMinor" ELSE 0 END), 0) AS c
+           FROM "LedgerLine" WHERE "txnId" = NEW."txnId"
          ) s WHERE s.d IS DISTINCT FROM s.c
        ) THEN
-         RAISE EXCEPTION 'LEDGER_TXN_UNBALANCED: journal % has debits <> credits at commit', NEW.txnId
+         RAISE EXCEPTION 'LEDGER_TXN_UNBALANCED: journal % has debits <> credits at commit', NEW."txnId"
            USING ERRCODE = 'check_violation';
        END IF;
        RETURN NULL;
@@ -245,6 +258,41 @@ async function main(): Promise<void> {
     `"amountMinor" > 0`,
     `SELECT COUNT(*) FROM "Payout" WHERE "amountMinor" <= 0`
   );
+
+  /* ---------------- 4. FinFinding open-dedup (partial unique index) --------
+   * The app-level dedup (watchdog findFirst open|escalated) is primary; this
+   * partial unique index is the DB backstop across processes/instances: at
+   * most ONE open-or-escalated finding per (code, subjectType, subjectId).
+   * Resolved/false-positive rows are EXCLUDED from the index, so a recurring
+   * finding can be re-opened and re-resolved any number of times (the old
+   * full-table unique on (code,subject,status) made the SECOND resolve collide
+   * with the historical resolved row — unresolvable forever).
+   * Pre-check: existing duplicate open pairs are reported, never auto-fixed.
+   */
+  {
+    const dupOpen = await countViolations(
+      `SELECT COUNT(*) FROM (
+         SELECT "code","subjectType","subjectId" FROM "FinFinding"
+         WHERE status IN ('open','escalated')
+         GROUP BY "code","subjectType","subjectId" HAVING COUNT(*) > 1
+       ) d`
+    );
+    if (dupOpen === 0) {
+      await ddl(
+        "index:FinFinding_open_dedup",
+        `DROP INDEX IF EXISTS "FinFinding_open_dedup"`,
+        `CREATE UNIQUE INDEX "FinFinding_open_dedup"
+           ON "FinFinding"("code","subjectType","subjectId")
+           WHERE status IN ('open','escalated')`
+      );
+    } else {
+      results.push({
+        name: "index:FinFinding_open_dedup",
+        status: "skipped",
+        detail: `${dupOpen} set(s) of duplicate open findings exist — resolve the duplicates before applying`,
+      });
+    }
+  }
 
   /* ---------------- Report -------------------------------------------------- */
   let failed = 0;

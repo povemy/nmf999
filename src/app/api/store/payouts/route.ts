@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { handle, ok, ApiError, notify } from "@/lib/api";
 import { requireActiveSellerStore } from "@/lib/auth";
 import { walletTruth, refreshWalletCache, parseStatement, openRefundReserveMinor } from "@/lib/ledger";
+import { assertPayoutsAllowed } from "@/lib/finint/containment";
 import { parseMaybeJson } from "@/app/api/admin/_helpers";
 import type { SellerPayoutWithStatement, SellerPayoutRequestBody, SellerPayoutRequestData, SellerPayoutRow } from "@/lib/types/api-contract";
 
@@ -56,6 +57,12 @@ export const POST = handle(async (req: Request) => {
 
   const wallet = await db.wallet.findUnique({ where: { sellerId: me.id } });
   if (!wallet) throw new ApiError(404, "NOT_FOUND", "Wallet not found");
+
+  // FININT CONTAINMENT GATE (Phase 5): an active seller_payouts / global_payouts
+  // containment must block the request at the authorization point — 423
+  // FININT_PAYOUT_HELD, never a silent pass. Reads committed containments on
+  // the plain client (pre-tx, no lock interaction with the Serializable path).
+  await assertPayoutsAllowed(me.id, store?.name ?? me.email);
 
   // Amount-vs-setting and bank-account checks don't race — keep them outside
   // the Serializable tx so the critical section stays as short as possible.

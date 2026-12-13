@@ -34,6 +34,7 @@ import { db } from "@/lib/db";
 import type { Prisma } from "@prisma/client";
 import { ApiError, transitionOrder } from "@/lib/api";
 import { postRefund, walletTruth } from "@/lib/ledger";
+import { assertRefundsAllowed } from "@/lib/finint/containment";
 import { reverseAffiliateForRefund } from "@/lib/affiliate";
 import { allocateProportionally, divHalfUp, formatMinor } from "@/lib/money";
 import { releaseHoldIntoRefund, findOrderPaidCreditLine, HOLD_SENTINEL_DATE } from "@/lib/collection-release";
@@ -194,6 +195,12 @@ export type ProcessRefundCoreResult = {
  */
 export async function processRefundCore(input: ProcessRefundCoreInput): Promise<ProcessRefundCoreResult> {
   const { tx } = input;
+
+  // ---- FININT CONTAINMENT GATE (Phase 5): an active order_refunds containment
+  // for this order blocks EVERY refund money move on it — 423 propagates up and
+  // the caller's tx rolls back. Runs FIRST (committed-state read on the plain
+  // client — no lock interaction with the row locks taken below).
+  await assertRefundsAllowed(input.orderId, input.orderNumber);
 
   // ---- Serialize concurrent refund processing per order.
   await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${input.orderId} FOR UPDATE`;

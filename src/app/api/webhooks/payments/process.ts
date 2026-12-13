@@ -40,6 +40,7 @@ import { loadFulfilmentPolicyConfig, computeCancelEligibleAt, computeAcknowledge
 import { holdUntilForNewOrder, type HoldReleaseRule } from "@/lib/collection-release";
 import { divHalfUp } from "@/lib/money";
 import { postOrderPaid, postGatewaySettlement, postPayoutConfirmed, postPayoutFailed, refreshWalletCache, AUTO_SETTLE_SETTING_KEY } from "@/lib/ledger";
+import { finintPostCommitHook } from "@/lib/finint/watchdog";
 import { postAffiliateCommissionsForOrder } from "@/lib/affiliate";
 import { assertTransition } from "@/lib/payout-state";
 import { withSerializableTxRetry } from "@/lib/tx-retry";
@@ -564,7 +565,10 @@ export async function processPaymentWebhook(input: {
     await db.paymentWebhookLog.update({ where: { id: log.id }, data: { processed: true } });
 
     // POST-COMMIT fan-out (see F1 note above) — non-transactional side effects.
+    // FININT event tripwire (§6): T1 committed per captured order — the
+    // debounce coalesces a multi-order payment group into ONE targeted scan.
     for (const { order, sellerEmail } of postedOrders) {
+      finintPostCommitHook({ kind: "payment_captured", orderId: order.id });
       try {
         await dispatchStoreWebhooks({
           storeId: order.storeId,
@@ -912,7 +916,9 @@ export async function processPaymentWebhook(input: {
   await db.paymentWebhookLog.update({ where: { id: log.id }, data: { processed: true } });
 
   // POST-COMMIT fan-out (see group-path F1 note) — non-transactional side effects.
+  // FININT event tripwire (§6): T1 committed — same tripwire as the group path.
   for (const { order, sellerEmail } of postedOrderRef) {
+    finintPostCommitHook({ kind: "payment_captured", orderId: order.id });
     try {
       await dispatchStoreWebhooks({
         storeId: order.storeId,
@@ -1104,6 +1110,11 @@ async function processPayoutEvent(args: {
     // OUTSIDE the Serializable tx. Stable per-event dedupKeys make a redelivery
     // converge; a failure here is logged and non-financial (never rolls back
     // committed ledger work).
+    // FININT event tripwire (§6): T4 committed by the PROVIDER path — the
+    // payout-reconciliation surface re-verifies it on the next debounced scan.
+    if (toStatus === "paid") {
+      finintPostCommitHook({ kind: "payout_paid", payoutId: payout.id, walletId: payout.walletId });
+    }
     try {
       await notify({ event: toStatus === "paid" ? "payout.paid" : "payout.failed", channel: "email", recipient: seller.email, subject, dedupKey });
       await notify({ event: toStatus === "paid" ? "payout.paid" : "payout.failed", channel: "inapp", recipient: seller.email, subject, dedupKey });

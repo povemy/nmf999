@@ -45,6 +45,13 @@ export const ADMIN_CAPS: Record<string, string[]> = {
    *  requireAdmin surface (every admin role incl. moderator); this cap gates
    *  ONLY the destructive actions (task §7: moderator must NOT deploy). */
   "system.update": ["superadmin", "ops"],
+  /** Financial Integrity Center (finint spec §7.5): view watchdog health,
+   *  findings + evidence, scan history; run manual scans; resolve/false-positive
+   *  findings; assign investigations; RELEASE containments (the only operation
+   *  that re-enables paused money flow, so it is deliberately as narrow as
+   *  payouts.manage). Same tier as the other money caps — an ops moderator or
+   *  any non-finance role gets NO financial incident access by default. */
+  "finance.integrity": ["superadmin", "finance"],
 };
 
 export type AdminCap = keyof typeof ADMIN_CAPS;
@@ -77,6 +84,9 @@ export const MFA_REQUIRED_CAPS: AdminCap[] = [
   // admin must not be able to trigger one (defense in depth: superadmin/ops
   // already hold money caps and are gated by those anyway).
   "system.update",
+  // Releasing a financial containment re-enables paused money flow — same
+  // mandatory-TOTP tier as every other money-moving capability.
+  "finance.integrity",
 ];
 
 /** True when `role` holds any money-moving capability → MFA enrollment is

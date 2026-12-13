@@ -82,7 +82,7 @@ const ALERT_RING = 50;
 const STATE_FILE = `${import.meta.dir}/state.json`;
 const PROJECT_ENV = "/home/z/my-project/.env";
 
-type Kind = "expiry" | "refund" | "analytics" | "affiliate" | "sessions" | "orders" | "webhook" | "health" | "reviews" | "fulfilment";
+type Kind = "expiry" | "refund" | "analytics" | "affiliate" | "sessions" | "orders" | "webhook" | "health" | "reviews" | "fulfilment" | "finint";
 type EndpointState = {
   lastTickAt: string | null;
   lastSuccessAt: string | null;
@@ -150,7 +150,7 @@ function freshState(): State {
     service: "expiry-scheduler",
     startedAt: new Date().toISOString(),
     intervalMs: INTERVAL_MS,
-    endpoints: { expiry: freshEndpoint(), refund: freshEndpoint(), analytics: freshEndpoint(), affiliate: freshEndpoint(), sessions: freshEndpoint(), orders: freshEndpoint(), webhook: freshEndpoint(), health: freshEndpoint(), reviews: freshEndpoint(), fulfilment: freshEndpoint() },
+    endpoints: { expiry: freshEndpoint(), refund: freshEndpoint(), analytics: freshEndpoint(), affiliate: freshEndpoint(), sessions: freshEndpoint(), orders: freshEndpoint(), webhook: freshEndpoint(), health: freshEndpoint(), reviews: freshEndpoint(), fulfilment: freshEndpoint(), finint: freshEndpoint() },
     alerts: [],
   };
 }
@@ -167,7 +167,7 @@ try {
       startedAt: new Date().toISOString(),
       intervalMs: INTERVAL_MS,
       alerts: raw.alerts ?? [],
-      endpoints: { ...raw.endpoints, analytics: raw.endpoints.analytics ?? freshEndpoint(), affiliate: raw.endpoints.affiliate ?? freshEndpoint(), sessions: raw.endpoints.sessions ?? freshEndpoint(), orders: raw.endpoints.orders ?? freshEndpoint(), webhook: raw.endpoints.webhook ?? freshEndpoint(), health: raw.endpoints.health ?? freshEndpoint(), reviews: raw.endpoints.reviews ?? freshEndpoint(), fulfilment: raw.endpoints.fulfilment ?? freshEndpoint() },
+      endpoints: { ...raw.endpoints, analytics: raw.endpoints.analytics ?? freshEndpoint(), affiliate: raw.endpoints.affiliate ?? freshEndpoint(), sessions: raw.endpoints.sessions ?? freshEndpoint(), orders: raw.endpoints.orders ?? freshEndpoint(), webhook: raw.endpoints.webhook ?? freshEndpoint(), health: raw.endpoints.health ?? freshEndpoint(), reviews: raw.endpoints.reviews ?? freshEndpoint(), fulfilment: raw.endpoints.fulfilment ?? freshEndpoint(), finint: raw.endpoints.finint ?? freshEndpoint() },
     };
   }
 } catch {
@@ -255,6 +255,13 @@ const ROUTES: Record<Kind, string> = {
   // every tick here keeps it durable. NEVER transitions orders, never
   // touches requests/refunds, never moves money (frozen invariants).
   fulfilment: `${APP_BASE}/api/cron/fulfilment-watch`,
+  // Financial-integrity watchdog rail (finint spec §6 scheduled checks): runs
+  // the three-pillar verification sweep (ledger / business / reconciliation),
+  // records deduped findings, applies the auto-containment policy and
+  // escalates overdue containments. The route self-throttles to the
+  // configured finint.scan_interval_ms (default 5 min); every tick here keeps
+  // the scheduled-rail heartbeat durable. Read-only verification by design.
+  finint: `${APP_BASE}/api/cron/finint-watch`,
 };
 
 /** Extract one {ok, detail?} check verdict from a tick outcome (G4.6 —
@@ -316,6 +323,18 @@ async function tick(kind: Kind) {
         if (live.ok === false) parts.push(`live: ${live.detail ?? "not ok"}`);
         if (ready.ok === false) parts.push(`ready: ${ready.detail ?? "not ok"}`);
         if (parts.length > 0) alert("HEALTH_DEGRADED", `health-watch degraded — ${parts.join(" | ")}`);
+      } else if (kind === "finint") {
+        // finint spec §5 CRITICAL response: open critical financial incidents
+        // must notify authorised administrators — the route answers HTTP 200
+        // with the verdict inside the payload, so PAGE here (throttled ring).
+        const openCritical = Number(st.lastOutcome?.openCritical ?? 0);
+        if (openCritical > 0) {
+          alert("FININT_CRITICAL", `financial-integrity watchdog: ${openCritical} open CRITICAL incident(s) — Admin → Financial Integrity (containments applied; payouts held where policy requires)`);
+        }
+        const errored = st.lastOutcome?.errored === true;
+        if (errored) {
+          alert("FININT_DEGRADED", "financial-integrity watchdog scan recorded check errors — an errored check is NOT a pass (Admin → Financial Integrity)");
+        }
       }
       // analytics tick: no special alerting — outcome (purged/remaining/queue)
       // is visible in lastOutcome + the tick records cron.analytics.last.
@@ -538,6 +557,7 @@ async function pushMetricsSnapshot(): Promise<void> {
       await tick("health");
       await tick("reviews");
       await tick("fulfilment");
+      await tick("finint");
     }
   } else {
     // First boot ever — establish the recurring invocation immediately.
@@ -551,6 +571,7 @@ async function pushMetricsSnapshot(): Promise<void> {
     await tick("health");
     await tick("reviews");
     await tick("fulfilment");
+    await tick("finint");
   }
   setInterval(() => {
     tick("expiry");
@@ -563,6 +584,7 @@ async function pushMetricsSnapshot(): Promise<void> {
     tick("health");
     tick("reviews");
     tick("fulfilment");
+    tick("finint");
     monitor();
     // G4.6: metrics push on every 2nd tick (≈60 s at the default cadence).
     // Inert unless METRICS_PUSH_URL + METRICS_TOKEN are both configured.
@@ -588,7 +610,7 @@ Bun.serve({
           // persisted state copies (TS2783: duplicate-key overwrite warning)
           ...state,
           service: "expiry-scheduler",
-          role: "recurring invocation for /api/cron/expiry-sweep + /api/cron/refund-reconcile + /api/cron/analytics-tick + /api/cron/affiliate-tick + /api/cron/order-maintenance + /api/cron/webhook-delivery + /api/cron/health-watch",
+          role: "recurring invocation for /api/cron/expiry-sweep + /api/cron/refund-reconcile + /api/cron/analytics-tick + /api/cron/affiliate-tick + /api/cron/order-maintenance + /api/cron/webhook-delivery + /api/cron/health-watch + /api/cron/finint-watch",
           appBase: APP_BASE,
           intervalMs: INTERVAL_MS,
           secretConfigured: Boolean(CRON_SECRET), // the secret itself is never exposed

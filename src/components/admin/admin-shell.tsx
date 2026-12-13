@@ -26,6 +26,7 @@ import {
   PackageSearch,
   PartyPopper,
   Percent,
+  Radar,
   RefreshCw,
   Rocket,
   RotateCcw,
@@ -96,6 +97,7 @@ import { SupportView } from "./support";
 import { ReportsView } from "./reports";
 import { SettingsView, AuditView, ActivityView, NotificationsView, HealthView, PdpaRequestsView } from "./system";
 import { UpdateCenterView } from "./update-center";
+import { FinintCenterView } from "./finint-center";
 import { MfaCard } from "./mfa-card";
 
 /* ------------------------------------------------------------ nav tree */
@@ -162,6 +164,11 @@ const NAV_GROUPS: NavGroup[] = [
       { view: "ledger", label: "Ledger Explorer", icon: BookOpen },
       { view: "payouts", label: "Payout Batches", icon: Banknote },
       { view: "banks", label: "Bank Verification", icon: Landmark, caps: ["sellers.approve", "payouts.manage"] },
+      // Financial Integrity Center (finint §7): the watchdog console — health
+      // board, investigation queue, containments + scan history. Nav caps mirror
+      // the SERVER guards (finance.integrity — superadmin/finance only: this is
+      // sensitive financial investigation data, not a requireAdmin surface).
+      { view: "finint", label: "Financial Integrity", icon: Radar, caps: ["finance.integrity"] },
     ],
   },
   {
@@ -245,6 +252,7 @@ const VIEW_MAP: Record<string, ComponentType<{ nav: AdminNav }>> = {
   ledger: LedgerView,
   payouts: PayoutsView,
   banks: BanksView,
+  finint: FinintCenterView,
   banners: BannersView,
   campaigns: CampaignsView,
   homepage: HomepageLayoutView,

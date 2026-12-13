@@ -8950,3 +8950,176 @@ export interface UpdateAckData {
   jobId: string;
   acknowledgedAt: string;
 }
+
+/* ==================== FINANCIAL INTEGRITY CENTER (finint) ====================
+ * Contract types for /api/admin/finint/* + /api/cron/finint-watch (spec §7).
+ * Dates are ISO strings at the boundary; every metric comes from ACTUAL
+ * watchdog results — no fabricated green data (§7.2 honesty rules). */
+
+/** GET /api/admin/finint/status — the §7.1 health board + §7.2 metric cards. */
+export interface FinintStatusData {
+  health: {
+    overall: string;
+    ledger: string;
+    business: string;
+    reconciliation: string;
+    watchdog: string;
+    openCritical: number;
+    openFindings: number;
+    lastScanAt: string | null;
+    lastScanStatus: string | null;
+    scanIntervalMs: number;
+    reasons: string[];
+    reconciliationDetail: {
+      payments: string;
+      fees: string;
+      refunds: string;
+      payouts: string;
+      settlement: string;
+      realPspActive: boolean;
+      payoutMode: string;
+    };
+    containment: { activeCount: number; overdueCount: number; globalPause: boolean };
+  };
+  metrics: {
+    ledgerTxnCount: number;
+    lastScanChecks: number;
+    lastScanErrored: number;
+    lastScanAt: string | null;
+    walletsMonitored: number;
+    openBySeverity: Record<string, number>;
+    scansLast7d: number;
+    findingsLast30d: number;
+    containmentsLast30d: number;
+  };
+}
+
+/** POST /api/admin/finint/scan — manual scan result (§7 audit trail). */
+export interface FinintScanData {
+  scanId: string;
+  skipped?: string | null;
+  findingsNew: number;
+  findingsOpen: number;
+  containmentsCreated: number;
+  escalated: number;
+  durationMs: number;
+  degraded: boolean;
+  checks: { check: string; pillar: string; findings: number; examined: number | null; errored: boolean; durationMs: number | null }[];
+}
+
+/** GET /api/admin/finint/findings — investigation queue row (§7.3). */
+export interface FinintFindingRow {
+  id: string;
+  scanId: string | null;
+  code: string;
+  severity: string;
+  pillar: string;
+  title: string;
+  subjectType: string;
+  subjectId: string;
+  subjectLabel: string | null;
+  expectedMinor: number | null;
+  actualMinor: number | null;
+  amountAtRiskMinor: number | null;
+  status: string;
+  occurrenceCount: number;
+  assignedTo: string | null;
+  assignedAt: string | null;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  resolvedAt: string | null;
+  resolvedBy: string | null;
+  resolutionNote: string | null;
+  escalatedAt: string | null;
+}
+
+/** GET /api/admin/finint/findings/[id] — full evidence + financial timeline. */
+export interface FinintFindingDetailData extends FinintFindingRow {
+  evidence: unknown;
+  timeline: { at: string; actor: string; action: string; detail?: unknown }[];
+  containments: {
+    id: string;
+    scopeType: string;
+    scopeId: string;
+    scopeLabel: string | null;
+    ruleCode: string;
+    reason: string;
+    status: string;
+    reviewDueAt: string;
+    amountAtRiskMinor: number | null;
+    createdBy: string;
+    releasedAt: string | null;
+    releasedBy: string | null;
+    releaseNote: string | null;
+  }[];
+  ledgerTxns: { id: string; txnType: string; refType: string | null; refId: string | null; description: string | null; occurredAt: string | null }[];
+}
+
+/** POST /api/admin/finint/findings/[id] — investigate action body (§7.5). */
+export interface FinintInvestigateBody {
+  /** assign | resolve | false_positive (escalation is automated-only). */
+  action: "assign" | "resolve" | "false_positive";
+  /** Required for resolve/false_positive (the justification is audited);
+   * for assign: the admin email taking the investigation. */
+  note?: string;
+}
+
+/** POST /api/admin/finint/findings/[id] — result. */
+export interface FinintInvestigateData {
+  id: string;
+  status: string;
+  assignedTo: string | null;
+  resolvedBy: string | null;
+  resolutionNote: string | null;
+  actedAt: string;
+}
+
+/** GET /api/admin/finint/containments — row (incl. released history). */
+export interface FinintContainmentRow {
+  id: string;
+  scopeType: string;
+  scopeId: string;
+  scopeLabel: string | null;
+  ruleCode: string;
+  reason: string;
+  findingId: string | null;
+  amountAtRiskMinor: number | null;
+  status: string;
+  reviewDueAt: string;
+  createdBy: string;
+  createdAt: string;
+  releasedAt: string | null;
+  releasedBy: string | null;
+  releaseNote: string | null;
+}
+
+/** POST /api/admin/finint/containments/[id]/release — body. */
+export interface FinintReleaseBody {
+  /** Mandatory justification (audited; the only operation that re-enables
+   *  paused money flow — §4.2/§7.5). */
+  note: string;
+}
+
+/** POST /api/admin/finint/containments/[id]/release — result. */
+export interface FinintReleaseData {
+  id: string;
+  status: string;
+  releasedAt: string;
+  releasedBy: string;
+  releaseNote: string;
+}
+
+/** GET /api/admin/finint/scans — row (§6 "each run has a unique ID…"). */
+export interface FinintScanRow {
+  id: string;
+  trigger: string;
+  scope: string;
+  status: string;
+  startedAt: string;
+  completedAt: string | null;
+  durationMs: number | null;
+  findingsOpen: number;
+  findingsNew: number;
+  checks: { check: string; pillar: string; findings: number; errored: boolean }[];
+  errors: { check?: string; error?: string }[] | null;
+}

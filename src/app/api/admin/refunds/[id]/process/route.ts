@@ -3,6 +3,7 @@ import { handle, ok, ApiError, notify, dispatchStoreWebhooks } from "@/lib/api";
 import { requireCap } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { processRefundCore, parseStoredBreakdown } from "@/lib/refund-processing";
+import { finintPostCommitHook } from "@/lib/finint/watchdog";
 import { bustPublicProductCache } from "@/lib/public-cache";
 import type { AdminRefundProcessData } from "@/lib/types/api-contract";
 
@@ -146,6 +147,10 @@ export const POST = handle(async (req: NextRequest, ctx: Ctx) => {
 
   // ---- Post-commit side effects (log-only; a failure here does not move
   // money — same semantics as before, just after an atomic commit).
+  // FININT event tripwire (§6): T5 committed — the watchdog re-verifies
+  // cumulative-refund entitlement + hold-release justification on the next
+  // debounced scan. Pure memory; never breaks the committed money path.
+  finintPostCommitHook({ kind: "refund_processed", refundId: id, orderId: order.id });
   const processed = await db.refund.findUnique({ where: { id } });
   if (!processed) throw new ApiError(404, "NOT_FOUND", "Refund not found");
 

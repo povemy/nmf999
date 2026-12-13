@@ -4,6 +4,8 @@ import { handle, ok, ApiError, auditAdmin, logActivity } from "@/lib/api";
 import { requireAdmin, requireCap } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { refreshWalletCache, postPayoutInitiated, buildLedgerStatementFromLedger, walletTruth, openRefundReserveMinor } from "@/lib/ledger";
+import { assertPayoutsAllowed } from "@/lib/finint/containment";
+import { finintPostCommitHook } from "@/lib/finint/watchdog";
 import { rateLimit } from "@/lib/ratelimit";
 import { parseMaybeJson, readBody, optBool, daysAgo } from "@/app/api/admin/_helpers";
 import type {
@@ -244,6 +246,12 @@ export const POST = handle(async (req: NextRequest) => {
               );
             }
 
+            // FININT CONTAINMENT GATE (Phase 5) — the authorization point, per
+            // seller, inside the per-payout tx. A contained seller is SKIPPED
+            // (the catch below turns the 423 into skipReason + activity log —
+            // one isolated incident must never abort the whole batch).
+            await assertPayoutsAllowed(w.seller.id, w.seller.store?.name ?? w.seller.displayName);
+
             await postPayoutInitiated({
               walletId: w.id,
               payoutId: row.id,
@@ -285,6 +293,9 @@ export const POST = handle(async (req: NextRequest) => {
     } catch (e) {
       console.error(`[wallet-cache] post-commit refresh failed for ${w.id} (benign, self-heals):`, e instanceof Error ? e.message : e);
     }
+    // FININT event tripwire (§6): this payout's T3 committed — the debounce
+    // coalesces a whole batch into ONE targeted scan soon after the loop.
+    finintPostCommitHook({ kind: "payout_approved", payoutId: created.id, walletId: w.id });
     createdPayouts.push(created);
   }
 

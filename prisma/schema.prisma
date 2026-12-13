@@ -2731,13 +2731,24 @@ model FinFinding {
   resolutionNote   String?
   /// Auto-escalation: severity is never silently lowered while open.
   escalatedAt      DateTime?
+  /// Investigation assignment (§7.3) — the admin email currently owning the
+  /// investigation. Set/cleared via the investigate action; audited.
+  assignedTo       String?
+  assignedAt       DateTime?
   /// Containments created because of this finding (usually 0-1).
   containments     FinContainment[]
 
-  @@unique([code, subjectType, subjectId, status])
+  /// NOT a unique: a full-table unique on (code,subject,status) made a
+  /// RECURRING finding unresolvable forever (the second resolve would collide
+  /// with the historical resolved row). Dedup is enforced by the app-level
+  /// findFirst(open|escalated) + single-flight scans, BACKED by the partial
+  /// unique index FinFinding_open_dedup (open/escalated only) applied by
+  /// scripts/apply-finint-db-constraints.ts — resolved rows never collide.
+  @@index([code, subjectType, subjectId, status])
   @@index([status, severity])
   @@index([pillar, status])
   @@index([lastSeenAt])
+  @@index([assignedTo])
 }
 
 /// Restricted financial containment — the ONLY intervention the watchdog may
