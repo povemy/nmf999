@@ -1,0 +1,45 @@
+three-stage STAGE 2 integration probes — 2026-12-13T14-12-33 — target http://127.0.0.1:3002
+
+=== PHASE I — strict money validation (fractional minor units rejected) ===
+  PASS — refund-request fractional amountMinor → 400 VALIDATION (never silently rounded) (status=400 VALIDATION)
+  PASS — refund-request negative amountMinor → 400 VALIDATION (status=400)
+  PASS — variant priceMinor over the RM1,000,000 cap → 400 VALIDATION (status=400)
+  PASS — variant fractional priceMinor → 400 VALIDATION (no silent rounding) (status=400)
+  PASS — no probe variant rows leaked past the validators (leaked=0)
+
+=== PHASE II — previously-404 routes now wired (R1-D) ===
+  PASS — webhook endpoint fixture exists (cmvxvsky80)
+  PASS — webhook test route answers 200 with an honest delivery outcome + durable row (status=200 deliveries=8->9 outcome=pending code=500)
+  PASS — export download serves the stored snapshot as text/csv (status=200 type=text/csv; charset=utf-8 bytes=530)
+  PASS — export download enforces commission.manage (moderator 403) (status=403)
+  PASS — admin domain re-verify activates the domain with audit (status=200 domain=stage2-2026-12-13T12-25-)
+
+=== PHASE III — admin money/PII tiering (moderator blocked, superadmin passes) ===
+  PASS — moderator 403 on refunds list (status=403 FORBIDDEN)
+  PASS — moderator 403 on disputes list (status=403 FORBIDDEN)
+  PASS — moderator 403 on ledger accounts (status=403 FORBIDDEN)
+  PASS — moderator 403 on orders list (status=403 FORBIDDEN)
+  PASS — moderator 403 on payouts list (status=403 FORBIDDEN)
+  PASS — superadmin 200 on refunds list (money family passes) (status=200)
+
+=== PHASE IV — free-shipping order: EasyParcel finalization must complete ===
+  PASS — free-shipping checkout created (status=201 )
+  PASS — locked snapshot: shippingMinor === 0 (free over subtotal ≥ RM100) (shipping=0 subtotal=15900)
+  PASS — payment captured → order paid (status=200 order=paid)
+  PASS — fulfilment paid → processing (CAS) (status=200)
+  PASS — free-shipping booking FINALIZES (no post-booking throw) (status=200 )
+  PASS — shipment BOOKED + reconciledAt stamped + order shipped (shipment=BOOKED reconciled=true actual=550)
+  PASS — SHIPPING_CLEARING nets ZERO for the free-shipping shipment (shortfall carries the actual) (net=0)
+
+=== PHASE V — stuck booking claim blocks a re-booking attempt (W1-3) ===
+  PASS — retry on a stuck PENDING_BOOKING claim → 409 BOOKING_PENDING_RECONCILIATION (no second provider order) (status=409 BOOKING_PENDING_RECONCILIATION)
+  PASS — the stuck claim row is intact (query-before-retry preserved the evidence) (status=PENDING_BOOKING)
+  PASS — probe shipment cleaned (test-owned data only)
+
+=== PHASE VI — payout due + batch dry-run coherency ===
+  PASS — payouts/due responds with netted availability per wallet (status=200 rows=3)
+  PASS — dueTotalMinor === Σ row availability (internal coherency) (total=54336 Σ=54336)
+  PASS — batch dry-run preview: dryRun flag honored, totals coherent (status=200 eligible=3 total=54336 Σ=54336)
+
+STAGE 2 INTEGRATION RESULT: 29 passed, 0 failed
+Evidence class: SANDBOX VERIFIED — live HTTP against the dev server; no real PSP money moved.

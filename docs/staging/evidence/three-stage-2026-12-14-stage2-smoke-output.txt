@@ -1,0 +1,99 @@
+
+NOMOFEE payment-routing vertical smoke test — 2026-12-13T14-08-30
+target: http://127.0.0.1:3002 (live dev server)
+
+
+=== PHASE 0 — fixture & provider-rail activation (sandbox toggles) ===
+  PASS — sandbox provider test rails activated (psp.curlec.test_mode + easyparcel.test_mode)
+  PASS — fixtures: seller wallet cmvizi0ms000zq7niql6b3csg, bank cmvizi1g…, variants Brass Incense Holder (RM29) + Brass Incense Holder (RM29)
+
+=== PHASE 1 — checkout, authoritative pricing, Curlec order creation ===
+  PASS — checkout create (fpx_curlec) 200/201 (status=201 )
+  PASS — PaymentGroup created in requires_payment state on the curlec rail (method id fpx_curlec)
+  PASS — Curlec provider order id mapped onto PaymentGroup.providerOrderRef (test world order created via adapter)
+  PASS — order created in payment_pending
+  PASS — locked financial snapshot: item price from DB + quoted shipping RM8.00 (sen) (subtotal=2900 shipping=800)
+  PASS — total payable = item_subtotal − discount + quoted_shipping (RM108-style identity)
+  PASS — no client-submitted amount was trusted (request body carried no price/total fields)
+  PASS — idempotent replay: same ref, no second PaymentGroup (status=201)
+  PASS — exactly ONE PaymentGroup per Idempotency-Key (groups=1)
+
+=== PHASE 2 — Curlec payment capture (native two-stage verification) + T1 allocation ===
+  PASS — simulate drives the Curlec test world → native verification → paid (status=200)
+  PASS — order paid + settlement mode snapshot stamped
+  PASS — T1 posted exactly once (dedupKey order_paid:order:{id})
+  PASS — T1 balances exactly to the captured payment (DR GATEWAY:CURLEC = Σ credits) (D=3700 C=3700 total=3700)
+  PASS — allocation: seller entitlement + platform commission classified in the journal (fee=100)
+  PASS — webhook log row recorded with signatureValid=true (native x-razorpay-signature)
+  PASS — replayed capture: duplicate:true, ZERO new journals (txnDelta=0)
+  PASS — T1 still exactly once after replay
+  PASS — invalid x-razorpay-signature rejected (400 BAD_SIGNATURE) (status=400 code=BAD_SIGNATURE)
+  PASS — correctly-signed event for UNKNOWN provider order fails CLOSED (502 PSP_EVIDENCE_UNAVAILABLE) (status=502 code=PSP_EVIDENCE_UNAVAILABLE)
+  PASS — stale signed event rejected (400 STALE_EVENT) (status=400 code=STALE_EVENT)
+  PASS — provider amount ≠ locked total rejected (409 AMOUNT_MISMATCH) (status=409 code=AMOUNT_MISMATCH)
+  PASS — payment.failed marks the group failed (no money, no T1) (status=200 t1=0)
+
+=== PHASE 3 — seller fulfilment, EasyParcel master-account booking, cost reconciliation ===
+  PASS — seller fulfilment paid → processing (CAS) (status=200 )
+  PASS — quote endpoint returns easyparcel rates (server-side quotation) (rates=6)
+  PASS — two-phase EasyParcel booking → order shipped + AWB (status=200 )
+  PASS — Shipment BOOKED with providerRef + unique AWB + quote snapshot
+  PASS — quoted/actual shipping locked on the shipment (cost reconciliation inputs) (quoted=800 actual=550 rate=550)
+  PASS — reconciliation completed (reconciledAt stamped)
+  PASS — T-EP postings exist (charge + settlement; exact-cost case nets zero)
+  PASS — SHIPPING_CLEARING nets exactly ZERO for the shipment (no unexplained residual) (net=0 sen)
+  PASS — concurrent duplicate booking: exactly ONE wins (ALREADY_BOOKED/DUPLICATE_AWB on the loser) (ok=1 fail=1 codes=|ALREADY_BOOKED)
+  PASS — exactly ONE shipment row for the order
+
+=== PHASE 3b — actual-vs-quoted cost cases (spec §6.4 CASE 1 / CASE 2) ===
+  PASS — CASE A — actual below quoted (unused returned to seller): booking + reconciliation landed (status=200)
+  PASS — CASE A — actual below quoted (unused returned to seller): diff posting (shipping_diff_return) exists
+  PASS — CASE A — actual below quoted (unused returned to seller): clearing still nets ZERO (net=0)
+  PASS — CASE B — actual above quoted (shortfall collected per policy): booking + reconciliation landed (status=200)
+  PASS — CASE B — actual above quoted (shortfall collected per policy): diff posting (shipping_shortfall) exists
+  PASS — CASE B — actual above quoted (shortfall collected per policy): clearing still nets ZERO (net=0)
+  PASS — timeout recovery: recoverBooking returns the SAME booking (never re-books blind) (awb=EP70985966586)
+  PASS — timeout recovery: unknown op returns null (honest unknown — no fabrication)
+
+=== PHASE 4 — EasyParcel delivery webhook (Stage B verification) ===
+  PASS — DELIVERED with provider tracking NOT confirming → rejected (409 TRACKING_NOT_CONFIRMED) (status=409 code=TRACKING_NOT_CONFIRMED)
+  PASS — order NOT delivered on the unconfirmed event
+  PASS — independently-verified delivery → order delivered + deliveredAt set once (status=200)
+  PASS — duplicate delivery webhook ignored (terminal guard) — deliveredAt NOT reset
+  PASS — forged shipping webhook rejected (400 BAD_SIGNATURE)
+  PASS — stale tracking event rejected (400 STALE_EVENT)
+  PASS — webhook for unknown AWB rejected (404 NOT_FOUND)
+
+=== PHASE 5 — delivery-gated settlement maturity worker (Route D2) ===
+  PASS — order stamped settlementMode=delivery_gated at capture (mode=delivery_gated)
+  PASS — concurrent maturity sweeps both safe (200 + no double release) (200/200 )
+  PASS — hold released exactly once (payoutReleasedAt stamped)
+  PASS — seller entitlement matured into available funds (ledger truth) (Δ=3000 sen)
+  PASS — dispute window honoured: delivered TODAY (1-day window) ⇒ T1 credit still FUTURE-dated (funds held) (availableAt=2026-12-14T14:10:27.679Z)
+
+=== PHASE 6 — seller withdrawal guards + provider-settlement double-pay guard ===
+  (pre-clean: 1 residue containment(s) released — conditions verified healed)
+  PASS — wallet truth available > payout minimum (RM10) (available=30187 sen)
+  PASS — withdrawal above available rejected (INSUFFICIENT_BALANCE) (status=400 code=INSUFFICIENT_BALANCE)
+  PASS — zero amount rejected (400 BAD_AMOUNT)
+  PASS — negative amount rejected
+  PASS — fractional sen rejected
+  PASS — unauthenticated withdrawal rejected (401/403) (status=401)
+  PASS — concurrent withdrawal requests: exactly ONE created (ok=1 codes=REQUEST_PENDING|)
+  PASS — order stamped settlementMode=psp_split at capture
+  PASS — Curlec Route transfer created in the provider test world (on-hold) (status=200 )
+  PASS — transfer released at the provider (evidence: processed + not on-hold) (status=200 )
+  PASS — maturity worker reconciled the provider transfer (MODE A) (status=200 )
+  PASS — providerSettled markers stamped (T7 evidence) (minor=15093)
+  PASS — T7 journal posted exactly once
+  PASS — T7 removed the settled amount from withdrawable funds (anti-double-pay by double-entry) (Δ=15093 expected=15093)
+  PASS — withdrawal of already-settled entitlement blocked (ledger truth excludes it) (status=400 code=INSUFFICIENT_BALANCE)
+
+=== PHASE 7 — ledger invariants + RM108-style snapshot reconciliation ===
+  PASS — ledger invariants: no unbalanced transactions, hardDrift = 0 (problems=0 hardDrift=0)
+  PASS — snapshot reconciliation identity holds (gross = allocation = total, no residual)
+
+================================================================
+SMOKE RESULT: 71 passed, 0 failed
+Evidence class: SANDBOX VERIFIED + SIMULATED PSP VERIFIED (spec §16)
+No real PSP transaction executed; no destructive residue; all rows auditable.

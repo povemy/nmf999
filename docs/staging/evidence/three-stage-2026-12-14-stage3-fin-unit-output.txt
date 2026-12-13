@@ -1,0 +1,54 @@
+
+[1] ROUNDING BOUNDARIES — divHalfUp at exact .5 sen edges
+  ✓ divHalfUp(150,100)=2, divHalfUp(250,100)=3 (2.5 rounds UP)
+  ✓ divHalfUp half-up symmetry: negatives round away from zero
+  ✓ divHalfUp(0,n)=0 and b=0 returns 0 (never throws)
+  ✓ commissionOf legacy chain: 1% of RM0.50 → RM0.01 (half-up at .5)
+
+[2] FRACTIONAL-CENT RESULTS — 5,000 randomized cases vs BigInt oracle
+  ✓ divHalfUp matches the BigInt oracle on 5,000 random pairs
+
+[3] OVERFLOW / SAFE-INTEGER DISCIPLINE at the primitives
+  ✓ divHalfUp is exact at safe-integer boundaries (no float drift)
+
+[4] LARGE TRANSACTION VOLUMES — 10,000 allocations, Σ ≡ amount
+  ✓ allocateProportionally: parts sum EXACTLY to amount (10k random cases)
+  ✓ allocateProportionally: zero weights + all-zero edge stays exact
+
+[5] PROGRESSIVE ENGINE — integer bps, one final rounding
+  ✓ rawProgressiveFeeMinor matches the BigInt oracle (boundary + random)
+  ✓ marginal continuity: RM100.00 → RM2.00, RM100.01 → RM2.00 (no threshold jump)
+  ✓ stage parts sum exactly to the raw fee
+  ✓ computePlatformFee ordering: raw → min → campaign cap (never below cap)
+
+[6] OPTION B SPLIT — Σ seller net + Σ commission ≡ buyer total
+  ✓ synthetic split: allocateProportionally-based Option B invariant holds
+
+[7] INPUT/OUTPUT EXACTNESS — integer rates, exact parsing
+  ✓ percentToBps exactness guard: 0.125% rejected (never silently rounded)
+  ✓ percentStrToBps regex: 3+ decimals and garbage rejected
+  ✓ formatBps/formatPermille: integer-only labels
+  ✓ effective rate consistency: 1125 permille → 113 bps (half-up of 112.5)
+  ✓ toMinor: input-boundary parse (display layer only)
+
+[8] FLOAT-FREE GUARDRAIL — known float traps produce integers
+  ✓ 0.1+0.2 and 1.005×100 traps never enter payable math
+
+[9] STAGE PARSE — canonical + legacy shapes, fail-safe defaults
+  ✓ parseStages: canonical bps shape round-trips sorted
+  ✓ parseStages: legacy float percent converts ONCE, exactly (2% → 200 bps)
+  ✓ parseStages: legacy percent not exactly bps-representable is dropped per-stage
+  ✓ parseStages: garbage falls back to launch defaults
+
+[10] REFUND ATTRIBUTION — proportional largest-remainder allocator
+  ✓ refund-shaped allocation: remaining-value weights, remainder to largest
+  ✓ single-line refund: full amount to the one line
+
+[11] SNAPSHOT EXPORT — byte-stable header for a fixed snapshot
+  ✓ snapshotToCsv: stable output for a fixed input
+
+[12] DISPLAY — formatMinor integer-only rendering
+  ✓ formatMinor: negatives, zero, and thousands separators
+
+=== RESULT: 27 passed, 0 failed ===
+M-FIN-1 precision invariants hold (independent BigInt oracle verified).

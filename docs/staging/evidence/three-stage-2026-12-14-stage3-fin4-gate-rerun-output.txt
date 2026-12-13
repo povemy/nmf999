@@ -1,0 +1,50 @@
+FIN-4 VERIFICATION GATE — 2026-12-13T14:35:45.249Z (run 2026-12-13T14-35-45)
+admin session OK (superadmin)
+
+--- A — Payment webhook idempotency ---
+  checkout ref=ref_02056dec06807388
+PASS — A1 first /simulate 200 (status=200)
+PASS — A2 order(s) paid after 1st delivery (NM-104014:paid)
+PASS — A2b first delivery posted exactly one T1 (1 txn / 3 lines) (txns 643→644, lines 1577→1580)
+PASS — A3 second /simulate 200 (replay-safe, response shape preserved) (status=200)
+PASS — A4 ledger unchanged after duplicate /simulate (txns 644→644, lines 1580→1580)
+PASS — A5 duplicate webhook delivery → duplicate=true (status=200 duplicate=true)
+PASS — A6 ledger unchanged after duplicate webhook delivery (txns 644→644, lines 1580→1580)
+
+--- B — Payout lifecycle (atomic claim, exactly-once T4, notify dedup) ---
+PASS — B0 wallet top-up via audited admin adjust (T6) (credited 102656 minor → available 13944→116600)
+FAIL — B1 seller payout request created (status=423 ref=? amount=100000)
+FAIL — B section completed (Error: payout request failed)
+
+--- C — Refund guards (reuse residue where possible) ---
+  NM-100036 residue not reusable this run — created fresh checkout NM-104015 via ref=ref_ad2cfd963613d70c
+PASS — C1 order paid via /simulate (status=200 order=NM-104015)
+PASS — C2 seller refund-request (full amount) 201 (status=201 refund=cmxly5aof00twrf8iu2715c9t)
+PASS — C3 approve 200 + replay approve 409 (statuses=200/409 code=CONFLICT)
+PASS — C4 process 200 (T5 posted) (status=200 code= )
+PASS — C5 T5 (refund) exactly once (dedupKey count=1)
+PASS — C6 second refund-request blocked 409 (status=409 code=INVALID_STATUS)
+PASS — C8 process replay → 409, ledger byte-identical (status=409 code=ALREADY_PROCESSED txns 647→647, lines 1588→1588)
+PASS — C9 fresh zero-balance-seller order paid (ref=ref_83112cc05b0602ab orders=paid)
+  drain: reserved 9611 minor via payout PO-100049 (approve 200) — available is now 0
+PASS — C10 refund of a just-paid order is covered by its OWN sentinel hold (drained available does not block it — seller-share guard semantics) (approve=200 process=200 T5posted=true availableAfter=0 (wallet never negative))
+PASS — C11 T5 posted exactly once and the refund processed cleanly (status=processed)
+PASS — C12 cumulative amount-cap → 409 (guard), no new refund row (status=409 code=INVALID_STATUS rows 1→1)
+  drain release: fail=200 → available=9611 (T4f audited)
+
+--- D — Reconciliation (sync + idempotent sweep) ---
+FAIL — D1 payout sync (skipped — Section B failed) (no paid payout id)
+PASS — D2 sweep run 1 invariants PASS (status=200 stuckScanned=3 newlyAlerted=0)
+PASS — D3 sweep run 2 idempotent (no NEW stuck alerts, invariants PASS) (newlyAlerted=0 stuckSubset=true invOk=true)
+
+--- E — Rate limiting (12-burst on /simulate) ---
+PASS — E1 burst of 12 /simulate → at least one 429 (statuses=200,200,200,200,200,200,200,200,429,429,429,429 → 4× 429)
+
+--- F — Invariants (spawn verify-ledger + finance-preflight) ---
+  verify-ledger exit=0 | ledger txns: 651, lines: 1598 | FINANCIAL-GATE: ALL PASS
+PASS — F1 verify-ledger gate PASS (exit=0)
+  finance-preflight exit=0 | dedupKey coverage: 633/651 rows populated (18 legacy rows — run with --backfill after db push) | FIN-PREFLIGHT: PASS
+PASS — F2 finance-preflight gate PASS (exit=0)
+
+ledger after run: 651 txns / 1598 lines (all movements above are balanced, real-API residue)
+FIN-4-GATE: 3 FAILURES

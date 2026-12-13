@@ -8,6 +8,25 @@ import { cancelRefundFeasible, executeCancelRefundChain, resolveAutoProcessGrant
 export const dynamic = "force-dynamic";
 
 // ============================================================================
+// S3-F2 (three-stage regression, 2026-12-14): Prisma pool/transaction
+// errors are TRANSIENT system conditions, never business outcomes — every
+// layer of the C1 path below converts them to the graceful 409 CANCEL_IN_FLIGHT
+// conflict instead of a raw 500. NOTE: the error CODE (P2024/P2028/P2034)
+// lives in the `code` property — the human message does NOT always contain
+// it (e.g. "Unable to start a transaction in the given time."), so the test
+// below checks both. S3-F3 adds the admission-control lock on top: see the
+// C1 gate below.
+const TRANSIENT_DB_ERROR =
+  /Transaction already closed|transaction.*expired|Unable to start a transaction|Timed out fetching|connection pool|write conflict|deadlock|could not obtain lock/i;
+function isTransientDbError(e: unknown): boolean {
+  if (e != null && typeof e === "object") {
+    const code = (e as { code?: unknown }).code;
+    if (code === "P2024" || code === "P2028" || code === "P2034") return true;
+  }
+  const msg = e instanceof Error ? e.message : String(e);
+  return TRANSIENT_DB_ERROR.test(msg);
+}
+
 // POST /api/me/orders/[orderNumber]/cancel — the buyer's single Cancel action,
 // SERVER-DECIDED PATH (returns spec §5.1 C2, amended 2026-12-12 with C4b):
 //
@@ -109,11 +128,73 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ orderNu
     // state is the condition — fail-closed, never mutates the setting).
     const grant = await resolveAutoProcessGrant();
 
+    // S3-F3 (three-stage regression, 2026-12-14) — convoy admission control.
+    // A 6-way concurrent-cancel convoy used to have EVERY member run the
+    // expensive walletTruth feasibility scan AND open its own chain
+    // transaction simultaneously: the DB pool saturated, the leader's own
+    // chain starved mid-transaction and expired, and the order ended up with
+    // NO cancel at all plus raw 500s (R-X2a). The C4b/C4a paths below already
+    // serialize rivals on the order row (the X-2/C-03 fix); the C1 path now
+    // does the same, but with NOWAIT so followers fail FAST (a lock-only
+    // rejection costs nothing) instead of stacking load: at most ONE member
+    // becomes the leader and proceeds to feasibility + chain; everyone else
+    // gets the graceful conflict immediately. The chain's internal CAS
+    // (casStatuses: ["paid"]) remains the ultimate correctness guard — the
+    // lock is admission control, not the safety mechanism itself.
+    let leader = false;
+    try {
+      leader = await db.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${order.id} FOR UPDATE NOWAIT`;
+        const fresh = await tx.order.findUnique({ where: { id: order.id }, select: { status: true } });
+        return fresh?.status === "paid";
+      }, { timeout: 10_000 });
+    } catch (e) {
+      if (isTransientDbError(e)) {
+        throw new ApiError(
+          409,
+          "CANCEL_IN_FLIGHT",
+          "Another cancellation attempt for this order is still completing — refresh your order to see its current state"
+        );
+      }
+      throw e;
+    }
+    if (!leader) {
+      // The lock was ours but the order was no longer C1-eligible (a rival
+      // seller fulfil won between the route read and the lock) — re-read fresh
+      // state and fall through to the C4b/C4a request paths below.
+      const fresh = await db.order.findUnique({
+        where: { id: order.id },
+        include: { shipment: { select: { status: true } } },
+      });
+      if (fresh) {
+        order.status = fresh.status;
+        order.fulfilledAt = fresh.fulfilledAt;
+        order.shipment = fresh.shipment;
+      }
+    } else {
     // Wallet-shortfall pre-check (spec C3 valve 2): feasible = wallet truth +
     // sentinel-hold release-into-refund (+ the frozen PSP-fee tolerance) covers
     // the full refund. On shortfall do NOT cancel — fall through to the request
     // path below.
-    const feasible = await cancelRefundFeasible(order.id, order.store.seller?.wallet?.id ?? null, order.totalMinor);
+    //
+    // S3-F2: under a concurrent-cancel convoy the walletTruth aggregates
+    // inside cancelRefundFeasible can exhaust the Prisma pool's wait budget
+    // (P2024 "Timed out fetching a new connection") — this pre-check
+    // previously threw a raw 500 with no request created; converted to the
+    // same graceful conflict as the chain below so the client retries.
+    let feasible: boolean;
+    try {
+      feasible = await cancelRefundFeasible(order.id, order.store.seller?.wallet?.id ?? null, order.totalMinor);
+    } catch (e) {
+      if (isTransientDbError(e)) {
+        throw new ApiError(
+          409,
+          "CANCEL_IN_FLIGHT",
+          "Another cancellation attempt for this order is still completing — refresh your order to see its current state"
+        );
+      }
+      throw e;
+    }
     if (feasible) {
       let result: Awaited<ReturnType<typeof executeCancelRefundChain>>;
       try {
@@ -144,12 +225,16 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ orderNu
         });
       } catch (e) {
         // 3-stage regression fix (S3-F1): under a concurrent-cancel convoy the
-        // interactive transaction can still expire (P2028 "Transaction already
-        // closed") even with the extended budget — surface a GRACEFUL conflict
-        // (the DB state is safe; a rival may have completed the cancel) instead
-        // of a raw 500 with no request created.
-        const msg = e instanceof Error ? e.message : String(e);
-        if (/Transaction already closed|transaction.*expired|P2028|P2034|write conflict|deadlock/i.test(msg)) {
+        // interactive transaction can still expire (P2028) even with the
+        // extended budget — surface a GRACEFUL conflict (the DB state is safe;
+        // a rival may have completed the cancel) instead of a raw 500 with no
+        // request created.
+        // S3-F2: the same convoy can also exhaust the connection pool's wait
+        // budget before the chain even opens its transaction (P2024), or fail
+        // to open the transaction at all (P2028 "Unable to start a transaction
+        // in the given time." — the message does NOT contain the code, hence
+        // the shared code-aware helper). Same graceful conflict, same reason.
+        if (isTransientDbError(e)) {
           throw new ApiError(
             409,
             "CANCEL_IN_FLIGHT",
@@ -220,6 +305,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ orderNu
         order.shipment = fresh.shipment;
       }
     }
+    } // end S3-F3 leader path (feasibility + chain run by the elected leader only)
   }
 
   // ==========================================================================
