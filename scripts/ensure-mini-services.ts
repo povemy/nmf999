@@ -51,6 +51,24 @@ function log(msg: string): void {
 }
 
 function portAnswering(port: number): Promise<boolean> {
+  // 3-stage audit fix (W1-1): a single 600 ms probe false-negatived under load
+  // and re-fired a healer BESIDE the live instance (the duplicate-scheduler
+  // incident's ignition). Probe up to 3 times with short gaps before a verdict
+  // — a dark verdict must only follow a CONSISTENTLY unanswering port.
+  return probeOnce(port).then(async (up) => {
+    if (up) return true;
+    await sleep(500);
+    if (await probeOnce(port)) return true;
+    await sleep(700);
+    return probeOnce(port);
+  });
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+function probeOnce(port: number): Promise<boolean> {
   return new Promise((resolve) => {
     const sock = createConnection({ host: "127.0.0.1", port, timeout: 600 });
     sock.once("connect", () => {

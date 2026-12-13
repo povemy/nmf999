@@ -1,0 +1,1533 @@
+# NOMOFEE — AUTOMATED THREE-STAGE POST-SMOKE-TEST VERIFICATION, REVERSE-ENGINEERING SECURITY AUDIT, ISSUE REMEDIATION & FINAL SYSTEM SAFETY REPORT
+
+## ROLE & OBJECTIVE
+
+You are acting as NOMOFEE's Principal Software Architect, Fintech Security Engineer, Senior QA Automation Engineer, Backend Systems Auditor and Adversarial Testing Specialist.
+
+The initial payment-routing and financial smoke test has already been completed.
+
+Your next task is to execute THREE additional testing stages, sequentially and automatically, without requiring me to instruct you to proceed to the next stage.
+
+The three required stages are:
+
+1. **SANITY TEST** — Targeted Logic Check.
+2. **INTEGRATION / E2E TEST** — Functional and Integration Testing of the Core Inner Logic.
+3. **REGRESSION TEST** — Full System Safety Net.
+
+This is not simply a request to run three test commands.
+
+I want you to actively investigate NOMOFEE, reverse-engineer its actual application behaviour, identify weaknesses that ordinary testing might overlook, reproduce confirmed issues, fix them, and re-verify the complete system.
+
+Your objective is to discover and eliminate:
+
+- Broken business logic.
+- Incorrect financial calculations.
+- Route miswiring.
+- API inconsistencies.
+- Unauthorised financial operations.
+- Database inconsistencies.
+- Race conditions.
+- Duplicate transactions.
+- Missing idempotency protection.
+- Incorrect state transitions.
+- Authentication and authorisation weaknesses.
+- Cross-tenant access vulnerabilities.
+- Refund and payout loopholes.
+- Payment allocation discrepancies.
+- Shipping and fulfilment inconsistencies.
+- Background worker failures.
+- Webhook vulnerabilities.
+- Unhandled failure scenarios.
+- UI/backend mismatches.
+- Hidden dependencies between modules.
+- Existing bugs that are not immediately visible through normal UI interactions.
+
+**IMPORTANT: Do not wait for me to ask you to start the second or third testing stage. You must automatically proceed from Stage 1 to Stage 2 to Stage 3, including remediation and verification between stages.**
+
+At the end, produce a comprehensive Markdown report documenting everything discovered, tested, fixed, verified and still unresolved.
+
+---
+
+# 1. EXECUTION RULES — NON-NEGOTIABLE
+
+## 1.1 Automatic sequential execution
+
+Execute the stages in this exact order:
+
+SANITY TEST
+→ FINDINGS AND REMEDIATION
+→ SANITY RETEST
+→ INTEGRATION / E2E TEST
+→ FINDINGS AND REMEDIATION
+→ INTEGRATION / E2E RETEST
+→ REGRESSION TEST
+→ FINDINGS AND REMEDIATION
+→ FULL REGRESSION RETEST
+→ FINAL AUDIT REPORT.
+
+You must continue automatically.
+
+Do not stop after completing one stage to ask whether you should proceed.
+
+Do not ask for permission to run the next stage.
+
+Do not ask me to manually approve ordinary bug fixes that are clearly necessary, safe and within the existing product requirements.
+
+Where an issue is confirmed and its correction is technically unambiguous, implement the correction and test it.
+
+Where a business-policy decision, external provider permission or unavailable credential prevents a safe correction, document the exact blocker and continue testing all other accessible components.
+
+## 1.2 Work against the correct environment
+
+Before executing anything, establish the current environment.
+
+Identify:
+
+- Development environment.
+- Sandbox environment.
+- Test database.
+- Application origin.
+- API origin.
+- Background worker configuration.
+- Scheduled worker configuration.
+- Payment provider adapter.
+- Shipping provider adapter.
+- Current deployment or preview configuration.
+
+All destructive, adversarial and mutation-based testing must occur in an isolated test or sandbox environment.
+
+NEVER:
+
+- Run destructive exploit probes against production.
+- Execute genuine buyer payments.
+- Execute genuine seller payouts.
+- Issue genuine refunds.
+- Generate real customer shipping bookings.
+- Charge the real Master EasyParcel account.
+- Modify real seller balances.
+- Delete production financial records.
+- Perform destructive production migrations.
+- Use real customer accounts for mutation-based exploit tests.
+
+Use dedicated test accounts, isolated fixtures, mocked providers or official provider sandbox credentials.
+
+If the environment cannot be confidently identified as non-production, restrict testing to safe inspection and read-only probes until a safe test target is established.
+
+## 1.3 Preserve the existing implementation
+
+Before changing any code:
+
+- Inspect the current Git status.
+- Identify existing uncommitted changes.
+- Identify the files changed by the previous smoke-test implementation.
+- Inspect any existing test reports.
+- Preserve unrelated work.
+- Do not overwrite user modifications.
+- Do not perform an unnecessary architectural rewrite.
+
+The previous smoke test has already been completed. Inspect its implementation, results and associated files.
+
+Use its findings as the starting point for these three additional verification stages.
+
+## 1.4 Test the actual system
+
+Do not rely exclusively on unit tests.
+
+A clean TypeScript compilation does not prove that an API works.
+
+A successful API response does not prove that the database was updated correctly.
+
+A balanced ledger does not prove that the financial operation was authorised.
+
+A successful browser rendering does not prove that the underlying business logic is correct.
+
+Whenever possible, inspect:
+
+1. Actual HTTP request and response.
+2. Application execution path.
+3. Database changes.
+4. Ledger journal entries.
+5. Wallet projections.
+6. Order and fulfilment state.
+7. Background worker execution.
+8. External provider adapter operations.
+9. Audit records.
+10. Final financial invariants.
+
+The objective is to verify real application behaviour, not merely test whether individual functions return expected values.
+
+---
+
+# 2. CROSS-STAGE REVERSE-ENGINEERING REQUIREMENT
+
+This requirement applies to ALL THREE testing stages.
+
+I specifically want you to reverse-engineer NOMOFEE both vertically and omnidirectionally.
+
+Do not inspect only the obvious user-facing routes.
+
+Do not assume that the visible UI accurately represents the actual application architecture.
+
+Discover how the system really works by following its routes, dependencies, data, execution paths, permissions and state transitions.
+
+## 2.1 Vertical reverse engineering — end-to-end tracing
+
+Trace individual operations through their complete lifecycle.
+
+For example:
+
+BUYER ACTION
+→ FRONTEND HANDLER
+→ API ROUTE
+→ AUTHENTICATION
+→ AUTHORISATION
+→ VALIDATION
+→ BUSINESS LOGIC
+→ DATABASE QUERY
+→ TRANSACTION
+→ LEDGER POSTING
+→ WALLET PROJECTION
+→ BACKGROUND EVENT
+→ EXTERNAL PROVIDER
+→ PROVIDER RESPONSE
+→ WEBHOOK
+→ DATABASE UPDATE
+→ FINAL UI STATE.
+
+Perform equivalent vertical tracing for:
+
+- Checkout.
+- Payment creation.
+- Payment capture.
+- Seller allocation.
+- Platform fee calculation.
+- PSP fee accounting.
+- Seller fulfilment.
+- EasyParcel booking.
+- AWB generation.
+- Shipping cost reconciliation.
+- Delivery tracking.
+- Cancellation.
+- Refund requests.
+- Refund approval.
+- Refund execution.
+- Return inspections.
+- Exchanges.
+- Seller settlement.
+- Payout requests.
+- Payout approvals.
+- Payout execution.
+- Affiliate commissions.
+- Wallet adjustments.
+- Seller debt recovery.
+- Admin financial operations.
+
+For every vertical flow, identify where the request enters the system, which functions it invokes, what state it changes, and what subsequent operations depend on it.
+
+Discover whether an apparently correct UI operation bypasses another required backend step.
+
+Identify unreachable functions, duplicated handlers, stale legacy routes and inconsistent state transitions.
+
+## 2.2 Omnidirectional reverse engineering — multi-dimensional system exploration
+
+Inspect the same business operations from multiple directions.
+
+Do not limit the investigation to a single API route or frontend component.
+
+Examine these dimensions:
+
+**A. Route dimension**
+
+- API endpoints.
+- Route handlers.
+- Legacy routes.
+- Internal API calls.
+- Webhook endpoints.
+- Admin endpoints.
+- Seller endpoints.
+- Buyer endpoints.
+- Cron endpoints.
+- Background job entry points.
+
+**B. Role and permission dimension**
+
+- Unauthenticated visitor.
+- Buyer.
+- Seller.
+- Different sellers in different shops.
+- Admin.
+- Moderator.
+- Finance-authorised administrator.
+- Internal worker.
+- Webhook provider.
+
+Check whether each role has exactly the intended permissions.
+
+**C. Data and database dimension**
+
+- Database tables.
+- Foreign keys.
+- Unique constraints.
+- Transactions.
+- Row locks.
+- CAS conditions.
+- Wallet projections.
+- Ledger journals.
+- Database triggers.
+- Migration history.
+- Indexes.
+- JSON fields.
+- Audit records.
+
+Look for missing constraints and incorrect relationships.
+
+**D. Financial dimension**
+
+- Debits.
+- Credits.
+- Seller entitlements.
+- Platform revenue.
+- PSP fees.
+- Shipping reserves.
+- Refund obligations.
+- Seller debts.
+- Available balances.
+- Pending balances.
+- Payout reservations.
+- External settlement records.
+
+Check whether amounts remain consistent across different modules.
+
+**E. Asynchronous execution dimension**
+
+- Background workers.
+- Cron jobs.
+- Event queues.
+- Transactional outbox.
+- Scheduled retries.
+- Webhook processing.
+- Notification jobs.
+- Reconciliation jobs.
+- Worker recovery after crashes.
+
+Look for operations that succeed through the UI but fail later in an asynchronous process.
+
+**F. External integration dimension**
+
+- Curlec.
+- Curlec Route.
+- EasyParcel.
+- Other configured PSP adapters.
+- Shipping adapters.
+- External payout mechanisms.
+
+Identify whether the system assumes a provider operation succeeded without verified evidence.
+
+**G. Frontend and backend consistency dimension**
+
+Compare:
+
+- UI status.
+- API response.
+- Persisted database status.
+- Ledger state.
+- Provider state.
+
+Check whether the frontend displays an operation as completed when the backend has only submitted a pending request.
+
+**H. Infrastructure and routing dimension**
+
+Inspect:
+
+- Reverse proxy behaviour.
+- Application origin.
+- Port routing.
+- Cached GET responses.
+- Webhook forwarding.
+- Authentication middleware.
+- CSRF protections.
+- Session handling.
+- Cron authentication.
+- Internal service communication.
+
+Distinguish edge gateway responses from actual application-origin enforcement.
+
+## 2.3 Look for invisible vulnerabilities
+
+Actively look for weaknesses that a normal functional test may not discover.
+
+Examples:
+
+- A frontend button calls the wrong API route.
+- An API route points to a legacy financial handler.
+- A newer UI displays the correct balance while an older endpoint can still mutate the same balance incorrectly.
+- A background worker performs an operation without the same validation as the original API route.
+- A route checks ownership but another downstream function does not.
+- Two independently safe operations become unsafe when executed simultaneously.
+- A webhook is authenticated but its business references are not validated.
+- A payout is correctly approved but the final provider execution can be replayed.
+- A refund is recorded in the ledger but the real PSP refund never happens.
+- An EasyParcel booking succeeds externally but the internal database transaction fails.
+- An order is cancelled but a delayed background event subsequently marks it completed.
+- A cached response makes a security probe appear successful while the origin remains vulnerable.
+
+These are examples of investigation targets, not assumptions that these defects currently exist.
+
+Every finding must be supported by actual code inspection, test evidence or observable behaviour.
+
+---
+
+# 3. STAGE 1 — SANITY TEST
+## Targeted Logic Check
+
+### Objective
+
+Perform a focused examination of the most important logic, calculations, validations and individual operations.
+
+This is the first testing stage.
+
+Before moving into full integration testing, establish that the fundamental components behave correctly in isolation.
+
+This stage should be targeted rather than indiscriminately testing the entire application.
+
+However, do not limit it to happy-path examples.
+
+Test normal conditions, boundary conditions, invalid inputs, edge cases and unexpected states.
+
+## 3.1 Inspect existing test infrastructure
+
+Identify:
+
+- Test framework.
+- Existing unit tests.
+- Existing integration tests.
+- Test fixtures.
+- Database test setup.
+- Mocking infrastructure.
+- Financial calculation tests.
+- Test commands.
+- Existing coverage reports.
+
+Do not create unnecessary duplicate test suites.
+
+Use the current conventions and extend them appropriately.
+
+## 3.2 Financial calculation sanity checks
+
+Test all relevant monetary calculations.
+
+Include:
+
+- Product subtotal.
+- Quantity multiplication.
+- Bundle pricing.
+- Discounts.
+- Platform progressive fee.
+- Minimum platform fee.
+- Fixed platform fee.
+- Gateway fee.
+- Seller net entitlement.
+- Shipping quotation.
+- Shipping buffer.
+- Shipping shortfall.
+- Refund amount.
+- Partial refund amount.
+- Seller reserve.
+- Payout eligibility.
+- Affiliate commission.
+- Affiliate reversal.
+- Seller debt.
+- Wallet adjustment.
+
+Use integer minor units.
+
+Verify that:
+
+- No floating-point discrepancies occur.
+- No fractional sen is introduced.
+- Invalid values are rejected.
+- Negative values are rejected where not permitted.
+- Safe-integer limits are respected.
+- Amount caps are enforced.
+- Repeated calculations produce consistent results.
+- Historical order snapshots remain unchanged when platform settings change.
+
+Test unusually small and large values.
+
+Test zero, one sen, minimum permitted values, exact boundaries, maximum permitted amounts and one unit above or below boundaries.
+
+## 3.3 Ledger sanity checks
+
+Verify:
+
+- Every journal balances.
+- No invalid ledger line can be posted.
+- No fractional minor-unit value is accepted.
+- Invalid accounts are rejected.
+- Duplicate journal references are prevented.
+- Reversals preserve the original transaction.
+- Posted transactions cannot be silently modified or deleted.
+- Wallet projections match relevant journal movements.
+- Ledger posting is atomic.
+
+Test intentionally invalid journal constructions and verify that the system rejects them.
+
+Do not change historical financial records merely to make the test pass.
+
+## 3.4 Business-logic sanity checks
+
+Verify:
+
+- A buyer cannot cancel an order through an invalid cancellation path.
+- A seller cannot fulfil an unpaid order.
+- A seller cannot operate on another seller's order.
+- A partial refund cannot release an unrelated full payout hold.
+- A refund cannot exceed the remaining refundable entitlement.
+- A return cannot be resolved without required financial processing.
+- An exchange cannot be treated as a refund.
+- A payout cannot consume pending or reserved funds.
+- A seller debt cannot be bypassed.
+- A duplicate operation cannot create a second financial obligation.
+- Invalid state transitions are rejected.
+
+## 3.5 Input validation sanity checks
+
+Test:
+
+- Missing parameters.
+- Null values.
+- Empty strings.
+- Malformed JSON.
+- Incorrect types.
+- Unexpected arrays.
+- Unexpected objects.
+- Boolean values where numbers are expected.
+- Numeric strings.
+- Negative numbers.
+- Decimal values.
+- NaN.
+- Infinity.
+- Unsafe integers.
+- Excessively long strings.
+- Invalid IDs.
+- Invalid currency codes.
+- Malformed references.
+
+Check validation consistency between related routes.
+
+## 3.6 Authentication and permission sanity checks
+
+Verify:
+
+- Public endpoints expose no protected information.
+- Buyer permissions are correctly restricted.
+- Seller permissions are correctly restricted.
+- Admin permissions respect RBAC.
+- MFA requirements are enforced for sensitive operations.
+- Cron endpoints are authenticated.
+- Webhook routes use the correct provider authentication.
+- Internal-only operations cannot be invoked by ordinary clients.
+- Cross-tenant references are rejected.
+
+## 3.7 Sanity test evidence
+
+For every failed test, record:
+
+- Test ID.
+- Component.
+- Expected result.
+- Actual result.
+- Root cause.
+- Severity.
+- Affected files.
+- Financial or operational impact.
+- Proposed correction.
+
+### Stage 1 exit criteria
+
+Before moving to Stage 2:
+
+- All confirmed safe-to-fix findings must be corrected.
+- Targeted tests must be rerun.
+- No previously passing targeted test may be broken by a fix.
+- All unresolved issues must be documented.
+
+If a blocker remains, continue testing other available components and mark the affected area appropriately.
+
+Automatically proceed to Stage 2.
+
+---
+
+# 4. STAGE 2 — INTEGRATION / E2E TEST
+## Functional and Integration Testing — Core Inner Logic
+
+### Objective
+
+Test whether individual components work correctly together.
+
+Unlike the first stage, this is not about checking individual calculations or functions.
+
+The objective is to verify that the different parts of NOMOFEE communicate correctly, exchange the correct data, update the correct records and produce the correct final business and financial outcomes.
+
+Test the actual application routes, database operations, internal services and background workers using isolated test data.
+
+## 4.1 End-to-end checkout and payment integration
+
+Test:
+
+BUYER
+→ CHECKOUT
+→ DATABASE ORDER
+→ FINANCIAL SNAPSHOT
+→ CURLEC ORDER CREATION
+→ PAYMENT VERIFICATION
+→ PAYMENT CAPTURE
+→ SELLER ALLOCATION
+→ PLATFORM FEE ALLOCATION
+→ SHIPPING RESERVE.
+
+Verify that the values remain identical and correctly classified across every component.
+
+Test:
+
+- Correct payment.
+- Incorrect payment amount.
+- Incorrect currency.
+- Wrong provider order reference.
+- Duplicate payment webhook.
+- Delayed payment webhook.
+- Forged payment event.
+- Provider API timeout.
+- Payment capture after order expiry.
+- Repeated checkout submission.
+
+Verify the final database and ledger state.
+
+## 4.2 Seller and inventory integration
+
+Test:
+
+BUYER ORDER
+→ SELLER ORDER LIST
+→ SELLER ORDER DETAIL
+→ FULFILMENT ELIGIBILITY
+→ INVENTORY VALIDATION
+→ INVENTORY MOVEMENT
+→ SHIPMENT CREATION.
+
+Verify that buyer, seller and admin interfaces show consistent information.
+
+Check for:
+
+- Incorrect stock deduction.
+- Duplicate stock release.
+- Negative inventory.
+- Duplicate order visibility.
+- Wrong seller ownership.
+- Incorrect order status.
+- Delayed worker effects.
+
+## 4.3 EasyParcel integration
+
+Test:
+
+SHIPPING QUOTE
+→ LOCKED SHIPPING SNAPSHOT
+→ SELLER FULFILMENT
+→ EASYPARCEL BOOKING
+→ EASYPARCEL PAYMENT
+→ AWB GENERATION
+→ TRACKING REFERENCE
+→ SHIPPING COST RECONCILIATION.
+
+Use the existing EasyParcel sandbox adapter or controlled mock responses.
+
+Verify:
+
+- Quoted shipping amount.
+- Actual shipping amount.
+- Difference calculation.
+- Shipping reserve.
+- Cost-bearer policy.
+- Seller debt, where legitimate.
+- AWB uniqueness.
+- Shipment state.
+- Tracking state.
+- Retry behaviour.
+
+Test network failures between each external operation and the associated database update.
+
+## 4.4 Refund / Return / Exchange integration
+
+Test complete workflows across all relevant actors.
+
+Buyer requests cancellation.
+→ Seller review.
+→ Admin review, where applicable.
+→ Refund eligibility.
+→ Refund processing.
+→ Ledger posting.
+→ PSP refund execution simulation.
+→ Buyer-facing status.
+
+Return workflow:
+
+Buyer return request.
+→ Seller decision.
+→ Evidence review.
+→ Item inspection.
+→ Restock or reject.
+→ Refund processing.
+→ Final order/return status.
+
+Exchange workflow:
+
+Buyer exchange request.
+→ Seller approval.
+→ Replacement validation.
+→ Stock deduction.
+→ Replacement dispatch.
+→ Tracking.
+→ Final resolution.
+
+Verify that the UI, backend, financial records and inventory agree.
+
+Pay particular attention to flows where one operation triggers several other operations.
+
+## 4.5 Payout integration
+
+Test:
+
+SELLER ENTITLEMENT
+→ REFUND RESERVE
+→ PAYOUT ELIGIBILITY
+→ PAYOUT REQUEST
+→ ADMIN APPROVAL, IF REQUIRED
+→ PAYOUT BATCH
+→ PROVIDER EXECUTION
+→ PROVIDER CONFIRMATION
+→ FINAL WALLET AND LEDGER STATE.
+
+Verify the complete payout lifecycle.
+
+Ensure that a payment allocated through Curlec Route is not paid again by a separate platform-managed withdrawal flow.
+
+Test repeated submissions, concurrent approval and provider timeouts.
+
+## 4.6 Admin operations integration
+
+Test:
+
+- Wallet adjustments.
+- PSP charge operations.
+- Refund approvals.
+- Cancellation reviews.
+- Return reviews.
+- Dispute management.
+- Payout approvals.
+- Payout batches.
+- Financial incident investigations.
+- Restricted payout containment.
+- Audit history.
+
+Verify RBAC, MFA, atomicity, financial journals and audit records.
+
+## 4.7 Background worker and cron integration
+
+Inspect and test all important workers.
+
+For example:
+
+- Refund reconciliation.
+- Fulfilment monitoring.
+- Payout processing.
+- Payout batch jobs.
+- Delivery tracking synchronisation.
+- Settlement reconciliation.
+- Financial Integrity Watchdog.
+- Notification workers.
+- Scheduled cleanup tasks.
+
+Verify:
+
+- Authentication.
+- Worker ownership.
+- Locking.
+- Retry logic.
+- Idempotency.
+- Backoff.
+- Failure recovery.
+- Duplicate prevention.
+- Database connection usage.
+- Stale job detection.
+
+An operation must remain safe even when a worker crashes halfway through execution.
+
+## 4.8 Frontend/backend integration
+
+Perform browser-based checks where appropriate.
+
+Compare:
+
+- Buyer order state.
+- Seller order state.
+- Admin order state.
+- Wallet balances.
+- Refund records.
+- Shipment status.
+- Payout status.
+- Financial incident state.
+
+Identify situations where:
+
+- Frontend displays a successful operation but backend processing failed.
+- Backend records success but frontend remains stuck.
+- A refresh produces a different status.
+- Browser navigation loses critical state.
+- Repeated clicks cause duplicated requests.
+- Different interfaces show contradictory balances.
+
+## 4.9 Integration reverse-engineering
+
+During this stage, inspect the internal connections between modules.
+
+Pay particular attention to:
+
+- Functions called by multiple routes.
+- Shared helpers with inconsistent callers.
+- Legacy modules.
+- Event listeners.
+- Webhook-to-worker handoffs.
+- Database triggers.
+- Outbox processing.
+- State changes triggered indirectly.
+- Hidden financial side effects.
+
+Discover whether a seemingly harmless operation triggers unintended activity elsewhere.
+
+### Stage 2 exit criteria
+
+Before moving to Stage 3:
+
+- Core integration flows must be completed successfully or clearly classified as blocked.
+- Every confirmed high-impact issue must be remediated where safe.
+- All affected integration tests must be rerun.
+- No duplicate financial obligations may remain.
+- Financial and operational state must reconcile.
+- Unresolved external provider dependencies must be explicitly documented.
+
+Automatically proceed to Stage 3.
+
+---
+
+# 5. STAGE 3 — REGRESSION TEST
+## Full System Safety Net
+
+### Objective
+
+Perform a comprehensive system-wide safety verification after the previous two stages and all identified fixes.
+
+This is the broadest testing stage.
+
+Its purpose is to ensure that fixing one problem has not broken another part of NOMOFEE.
+
+It must also discover old problems that were not detected during the targeted and integration stages.
+
+Do not limit the regression test to recently modified files.
+
+Test the complete application within the available test environment.
+
+## 5.1 Full test-suite execution
+
+Discover and execute the complete relevant test suite.
+
+Include:
+
+- Unit tests.
+- Component tests.
+- Integration tests.
+- API route tests.
+- Database tests.
+- Financial invariant tests.
+- Browser tests.
+- End-to-end tests.
+- Background worker tests.
+- Webhook tests.
+- Security tests.
+- Existing exploit-prober tests.
+
+Discover actual commands in the repository.
+
+Do not assume test filenames or script names without inspection.
+
+Run:
+
+- Lint checks.
+- TypeScript checks.
+- Production build checks, where safe.
+- Database schema/migration validation.
+- Relevant automated test suites.
+
+Record all commands and actual exit statuses.
+
+## 5.2 Previous NOMOFEE RRC regression
+
+Revisit the previously documented Refund / Return / Cancellation audit.
+
+At minimum, verify that the following vulnerabilities remain fixed:
+
+- X-1: Instant auto-refund on an already-packed order.
+- X-2: Duplicate open cancellation/return requests.
+- X-3: Multiple replacement dispatches creating negative inventory.
+- X-4: Replayable admin wallet adjustment.
+- X-9: RM0.01 refund releasing an entire RM36.00 payout hold.
+- X-10: Exchange and refund double-dip.
+- N-1: Phantom inventory from duplicate inspections.
+- N-2: Duplicate disputes from concurrent escalation.
+- X-11/C-02: Escalation lifting the seller fulfilment freeze.
+- L-01: Missing payout reserve for open refunds.
+- L-02: Degraded cancellation releasing financial holds.
+- L-03: Seller-borne PSP fee incorrectly absorbed by platform.
+- L-04: Admin wallet adjustment replay and audit atomicity.
+- L-05: PSP charge and order freeze transaction inconsistency.
+- L-06: Ledger-only admin refund misrepresenting real PSP execution.
+- L-07: PSP fee data outside authenticated webhook scope.
+- L-13: Missing database-level ledger constraints.
+
+Also recheck related cancellation, refund, return, exchange, payout and inventory logic.
+
+Do not assume a previous fix is still effective merely because the corresponding code file has not changed.
+
+Test its actual behaviour again.
+
+## 5.3 Payment-routing regression
+
+Recheck:
+
+- Checkout amount calculation.
+- Locked financial snapshots.
+- Curlec order creation.
+- Payment capture.
+- Webhook signature validation.
+- Payment reference mapping.
+- Seller allocation.
+- Platform fee allocation.
+- PSP fee accounting.
+- Transfer state.
+- Payment idempotency.
+- Payout eligibility.
+- Provider reconciliation.
+
+Test both supported settlement modes where implemented.
+
+Verify that platform-managed payout and Curlec Route transfer paths do not pay the same seller entitlement twice.
+
+## 5.4 EasyParcel regression
+
+Recheck:
+
+- Shipping rate quotation.
+- Shipping quote expiration.
+- Courier selection.
+- Shipping amount locking.
+- Seller fulfilment.
+- Master account authentication.
+- Booking submission.
+- AWB generation.
+- Duplicate AWB protection.
+- Actual shipping cost.
+- Shipping buffer allocation.
+- Seller debt handling.
+- Tracking synchronisation.
+- Delivery verification.
+- Shipment cancellation.
+- Delayed webhooks.
+- Out-of-order tracking events.
+
+## 5.5 Security regression
+
+Perform another comprehensive security review.
+
+Check:
+
+**Authentication**
+- Session validation.
+- Session expiry.
+- Privilege changes.
+- Authentication bypass.
+- CSRF protections.
+
+**Authorisation**
+- RBAC.
+- MFA.
+- Seller ownership.
+- Buyer ownership.
+- Admin permission boundaries.
+- Internal worker permissions.
+
+**API security**
+- IDOR.
+- Route miswiring.
+- Request validation.
+- Rate limiting.
+- Information disclosure.
+- Replay attacks.
+- Duplicate operations.
+- Incorrect caching.
+
+**Webhook security**
+- Signature validation.
+- Raw-body handling.
+- Replay protection.
+- Provider reference matching.
+- Wrong amount.
+- Wrong currency.
+- Out-of-order events.
+
+**Financial security**
+- Duplicate credits.
+- Duplicate debits.
+- Excessive refunds.
+- Invalid seller withdrawals.
+- Payout reserve bypass.
+- Incorrect settlement.
+- Wallet projection mismatch.
+- Unauthorised financial adjustments.
+
+**Database security**
+- Missing unique constraints.
+- Weak foreign-key relationships.
+- Incomplete transactions.
+- Unsafe update operations.
+- Unintended cascade deletion.
+- Historical financial record modification.
+
+## 5.6 Concurrency and race-condition regression
+
+Repeat important concurrent-operation tests.
+
+Test:
+
+- Simultaneous checkout submissions.
+- Simultaneous payment webhook processing.
+- Refund versus payout.
+- Fulfilment versus cancellation.
+- Multiple AWB requests.
+- Duplicate return requests.
+- Multiple exchange dispatches.
+- Payout approval versus debt creation.
+- Repeated admin wallet adjustments.
+- Concurrent cron executions.
+- Duplicate outbox processing.
+- Concurrent reconciliation jobs.
+
+Verify both API outcomes and actual persisted state.
+
+There must be no duplicated financial movement, unintended negative inventory or invalid final business state.
+
+## 5.7 Fault recovery regression
+
+Simulate:
+
+- Worker crashes.
+- Database timeouts.
+- Provider timeouts.
+- Provider acceptance with lost response.
+- Duplicate events.
+- Delayed events.
+- Partial job completion.
+- Process restarts.
+- Retry exhaustion.
+- Reconciliation interruptions.
+
+Verify that the system remains recoverable and does not invent success or repeat irreversible external operations.
+
+## 5.8 Cross-module regression
+
+Test whether a change in one module has unintended consequences in another.
+
+Examples:
+
+- Changing a platform fee setting must not alter historical order snapshots.
+- Issuing a partial refund must not incorrectly alter seller payout reserves.
+- Processing an exchange must not produce a refund.
+- Cancelling an order must not allow shipment progression.
+- Updating a seller's wallet must not corrupt lifetime financial metrics.
+- Processing a PSP fee must not unexpectedly debit another seller.
+- A payout failure must not permanently consume seller entitlement.
+- A watchdog containment action must not block unrelated sellers.
+- A worker retry must not issue repeated buyer notifications or financial transactions.
+- A tracking event must not overwrite a more recent order state.
+
+Explore combinations that are likely to expose hidden integration defects.
+
+### Stage 3 exit criteria
+
+- Every previously passing relevant test remains passing.
+- New functionality remains correct.
+- Previous exploit protections remain effective.
+- No critical or high-severity security finding remains unresolved without an explicit documented containment decision.
+- All financial invariants remain valid.
+- All unresolved failures are classified.
+- Final test results are evidence-backed.
+
+---
+
+# 6. CONTINUOUS FIND-AND-FIX REMEDIATION PROTOCOL
+
+Finding issues is only part of this assignment.
+
+You must also fix confirmed issues and verify that the corrections work.
+
+Follow this protocol for every finding.
+
+## 6.1 Identify
+
+Determine:
+
+- What failed.
+- Where it failed.
+- Which route or function is responsible.
+- Which other modules depend on it.
+- Whether it affects money, users, data, stock, security or operational reliability.
+
+## 6.2 Reproduce
+
+Create a reliable reproduction.
+
+Capture:
+
+- Input.
+- Execution path.
+- Expected behaviour.
+- Actual behaviour.
+- Database state before.
+- Database state after.
+- Ledger changes, if any.
+- Relevant log evidence.
+
+Do not classify speculation as a confirmed vulnerability.
+
+## 6.3 Determine root cause
+
+Investigate why the defect occurred.
+
+Avoid patching only the visible symptom.
+
+Check whether the underlying issue exists in:
+
+- Shared functions.
+- Alternative routes.
+- Legacy endpoints.
+- Workers.
+- Database constraints.
+- Frontend handlers.
+- Provider adapters.
+
+A fix to one endpoint is not sufficient if another endpoint can still trigger the same underlying defect.
+
+## 6.4 Fix safely
+
+Implement the smallest correct architectural fix.
+
+Prefer:
+
+- Shared authoritative business rules.
+- Atomic transactions.
+- Compare-and-swap.
+- Row-level locking.
+- Database constraints.
+- Idempotency enforcement.
+- Explicit state-transition validation.
+- Correct financial account classification.
+- Reliable outbox processing.
+- Proper authentication and authorisation.
+
+Do not introduce unnecessary duplication.
+
+Do not weaken existing protections to make a test pass.
+
+Do not silently change business or accounting policy.
+
+## 6.5 Retest
+
+Immediately rerun:
+
+1. The original failing test.
+2. The relevant edge cases.
+3. Related integration tests.
+4. Relevant security probes.
+5. The affected stage's broader test suite.
+
+Where a fix touches shared financial infrastructure, rerun all financial tests that depend on it.
+
+## 6.6 Cross-impact verification
+
+Investigate whether the fix has created a different problem elsewhere.
+
+For example, adding a payout reserve might accidentally block legitimate withdrawals.
+
+Adding a stricter fulfilment check might incorrectly block already-authorised exchanges.
+
+Adding stronger idempotency might cause a legitimate retry to remain stuck.
+
+Verify the intended behaviour as well as the negative case.
+
+## 6.7 Finding status
+
+Every finding must finish with one of these statuses:
+
+- FIXED AND VERIFIED.
+- FIXED BUT NOT FULLY VERIFIED.
+- MITIGATED.
+- DEFERRED.
+- BLOCKED.
+- CONFIRMED FALSE POSITIVE.
+
+A finding must not be marked FIXED AND VERIFIED simply because code was modified.
+
+It must pass a relevant retest.
+
+---
+
+# 7. SEVERITY AND RISK CLASSIFICATION
+
+Classify all discoveries consistently.
+
+**CRITICAL**
+
+- Actual unauthorised financial loss.
+- Seller funds released or withdrawn incorrectly.
+- Major authentication bypass.
+- Direct ledger corruption.
+- Unauthorised access to sensitive financial operations.
+- Repeatable exploit affecting multiple accounts.
+- System-wide payment integrity compromise.
+
+Required response: immediate remediation and appropriate financial containment.
+
+**HIGH**
+
+- Refund or payout manipulation.
+- Cross-tenant access.
+- Duplicate financial obligations.
+- Significant race conditions.
+- Unauthorised fulfilment or settlement.
+- Provider reconciliation failure with material financial exposure.
+- Administrative privilege bypass.
+
+Required response: remediation before considering the system ready for release.
+
+**MEDIUM**
+
+- Limited business-logic bypass.
+- Inconsistent wallet projection.
+- Weak idempotency on a lower-risk operation.
+- Incomplete failure recovery.
+- Incorrect workflow state.
+- Non-critical reconciliation mismatch.
+
+Required response: fix where safe and in scope; otherwise document a justified mitigation.
+
+**LOW**
+
+- Minor edge-case inconsistency.
+- Non-critical validation weakness.
+- Recoverable UI/backend mismatch.
+- Limited auditability issue.
+
+Required response: fix where appropriate or document.
+
+**INFORMATIONAL**
+
+- Improvement recommendations.
+- Architectural observations.
+- Non-exploitable weaknesses.
+- Code quality concerns.
+
+Do not inflate severity simply to make a report look comprehensive.
+
+Do not downgrade an actual financial exposure because the UI still looks correct.
+
+---
+
+# 8. TEST AUTOMATION AND EXECUTION QUALITY
+
+Use the existing test framework and infrastructure.
+
+Where appropriate, build reusable utilities for:
+
+- Test account creation.
+- Order creation.
+- Financial fixtures.
+- Provider mocks.
+- Webhook signing.
+- Concurrent request execution.
+- Database snapshots.
+- Ledger verification.
+- Wallet reconciliation.
+- Time control.
+- Worker simulation.
+- Failure injection.
+
+Avoid brittle tests based only on hardcoded response text.
+
+Test meaningful business outcomes.
+
+Ensure tests are repeatable and deterministic.
+
+Use isolated test records and clean up only test-owned data.
+
+Never delete existing legitimate user or financial records as part of test cleanup.
+
+Ensure tests do not depend on their execution order unless an explicit shared lifecycle is being tested.
+
+Capture the actual command, execution result, exit status and relevant evidence.
+
+If a test fails because of an existing environment limitation, distinguish an environment failure from an application defect.
+
+Do not convert unexplained failures into passes.
+
+---
+
+# 9. FINAL DOCUMENTATION — MANDATORY MARKDOWN REPORT
+
+After all three stages, produce a comprehensive Markdown report in the repository.
+
+Suggested filename:
+
+`reports/NOMOFEE-POST-SMOKE-THREE-STAGE-VERIFICATION-REPORT.md`
+
+If the project has an existing reporting directory or naming convention, follow it.
+
+The report must be detailed enough for a founder or another engineer to understand what happened without reading all raw test logs.
+
+## 9.1 Executive summary
+
+Include:
+
+- Testing period.
+- Environment.
+- Scope.
+- Stages completed.
+- Total tests executed.
+- Passed tests.
+- Failed tests.
+- Skipped tests.
+- Blocked tests.
+- Findings discovered.
+- Findings fixed.
+- Findings deferred.
+- Critical unresolved issues.
+- Overall assessment.
+
+## 9.2 Stage-by-stage results
+
+Create separate sections for:
+
+### Stage 1 — Sanity Test
+- Scope.
+- Components tested.
+- Commands executed.
+- Findings.
+- Fixes.
+- Retest results.
+- Exit status.
+
+### Stage 2 — Integration / E2E Test
+- Functional flows tested.
+- Route connections inspected.
+- Database integrations verified.
+- Provider simulations.
+- Background worker tests.
+- Findings.
+- Fixes.
+- Retest results.
+- Exit status.
+
+### Stage 3 — Regression Test
+- Full suites executed.
+- Historical vulnerabilities retested.
+- Security checks.
+- Concurrency checks.
+- Fault recovery.
+- Cross-module regression.
+- Findings.
+- Fixes.
+- Retest results.
+- Exit status.
+
+## 9.3 Reverse-engineering findings
+
+Include the vertical flow maps and multidimensional discovery results.
+
+Identify:
+
+- Actual routes discovered.
+- Important internal execution paths.
+- Shared financial helpers.
+- Background worker connections.
+- Legacy routes discovered.
+- Unreachable or miswired code.
+- Unexpected side effects.
+- Hidden dependencies.
+- Provider integration limitations.
+- Infrastructure-level observations.
+
+Do not include unnecessary secrets or sensitive personal information.
+
+## 9.4 Findings and remediation register
+
+Create a table containing:
+
+| ID | Severity | Component | Finding | Root Cause | Fix | Retest | Status |
+|---|---|---|---|---|---|---|---|
+
+Include every confirmed issue.
+
+Do not omit fixed findings from the final register.
+
+## 9.5 Security and exploit report
+
+Document:
+
+- Exploit attempts.
+- Successful exploit reproductions.
+- Blocked exploit attempts.
+- Authentication and authorisation results.
+- IDOR results.
+- Replay results.
+- Race-condition results.
+- Financial leakage attempts.
+- Webhook security results.
+- Route miswiring findings.
+- Remaining security exposure.
+
+Distinguish an attempted exploit from a confirmed exploitable vulnerability.
+
+## 9.6 Financial integrity report
+
+Include:
+
+- Ledger invariant results.
+- Debit/credit balancing.
+- Wallet-to-ledger reconciliation.
+- Seller entitlement verification.
+- Refund eligibility verification.
+- Refund reserve verification.
+- Payout eligibility verification.
+- Duplicate financial-operation detection.
+- PSP reconciliation status.
+- EasyParcel reconciliation status.
+- Financial Integrity Watchdog health.
+
+Never report an external reconciliation as passed if it was tested only with mocks.
+
+## 9.7 Files modified
+
+List:
+
+- File path.
+- Reason for modification.
+- Related finding ID.
+- Nature of change.
+- Tests performed.
+
+Distinguish newly created files from modified files.
+
+## 9.8 Remaining risks and blockers
+
+Document:
+
+- Unresolved defects.
+- Deferred improvements.
+- External provider dependencies.
+- Missing sandbox capabilities.
+- Business-policy decisions.
+- Untested production-only functionality.
+- Known technical debt.
+- Any component that could not be verified.
+
+Explain the practical impact of every important remaining risk.
+
+## 9.9 Final system readiness assessment
+
+Provide one honest overall status:
+
+- PASS — all required verification criteria satisfied.
+- PASS WITH LIMITATIONS — critical checks pass but documented non-critical limitations remain.
+- CONDITIONAL — unresolved material issues or external dependencies require action.
+- FAIL — critical or high-impact defects remain unresolved.
+
+Never declare production readiness solely because the three test stages completed.
+
+---
+
+# 10. EXECUTION CHECKLIST
+
+Use this as the sequential execution checklist.
+
+Do not skip a stage.
+
+- [ ] Inspect Git status and current smoke-test results.
+- [ ] Identify the sandbox/test environment.
+- [ ] Discover existing test infrastructure and commands.
+- [ ] Reverse-engineer relevant vertical application flows.
+- [ ] Perform multidimensional/omnidirectional system inspection.
+- [ ] Execute Stage 1 Sanity Test.
+- [ ] Record Stage 1 findings.
+- [ ] Fix confirmed Stage 1 issues.
+- [ ] Rerun affected sanity tests.
+- [ ] Automatically proceed to Stage 2.
+- [ ] Execute Stage 2 Integration / E2E Test.
+- [ ] Verify database, API, ledger and provider interactions.
+- [ ] Probe asynchronous and hidden dependencies.
+- [ ] Record Stage 2 findings.
+- [ ] Fix confirmed Stage 2 issues.
+- [ ] Rerun affected integration tests.
+- [ ] Automatically proceed to Stage 3.
+- [ ] Execute Stage 3 Regression Test.
+- [ ] Rerun previous RRC exploit tests.
+- [ ] Rerun payment-routing and EasyParcel tests.
+- [ ] Perform security and concurrency regression.
+- [ ] Perform cross-module and fault-recovery regression.
+- [ ] Fix newly discovered defects where safe.
+- [ ] Rerun all affected regression suites.
+- [ ] Verify final financial invariants.
+- [ ] Verify no unintended test data or financial mutations remain.
+- [ ] Generate the complete Markdown report.
+- [ ] Verify that the report exists and contains actual execution evidence.
+
+---
+
+# 11. FINAL INSTRUCTION — DO NOT STOP AFTER EACH TEST
+
+I want you to behave like an autonomous senior engineering and QA team executing a complete post-smoke-test verification cycle.
+
+You must proceed through all three testing stages sequentially.
+
+Do not finish after the Sanity Test.
+
+Do not finish after the Integration / E2E Test.
+
+Do not wait for me to ask you to run the Regression Test.
+
+When a defect is found, investigate it, reproduce it, fix it where safe, and rerun the relevant tests.
+
+When a problem cannot be fixed safely, record the blocker and continue with everything else that can be tested.
+
+During this entire process, continuously reverse-engineer NOMOFEE both vertically and across multiple system dimensions.
+
+Do not limit yourself to the obvious visible UI or recently modified files.
+
+Look for the problems that ordinary functional testing misses.
+
+The final objective is not to obtain three green test reports.
+
+The objective is to establish whether NOMOFEE's actual application behaviour, financial infrastructure, database operations, APIs, background processes, external provider integrations, security boundaries and user-facing workflows are working together correctly.
+
+**A passing test suite is evidence. It is not an excuse to stop investigating.**
+
+Execute all three stages, find and fix issues, perform complete retesting, and deliver the final evidence-based Markdown report.
+
+Begin with the existing smoke-test results and proceed automatically through the complete execution sequence.

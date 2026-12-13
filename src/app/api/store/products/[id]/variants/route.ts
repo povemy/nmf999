@@ -13,9 +13,12 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   const product = await ownProduct(store.id, id);
   const body = (await req.json().catch(() => ({}))) as SellerVariantCreateBody;
 
-  const priceMinor = Math.round(Number(body.priceMinor));
-  if (!Number.isFinite(priceMinor) || priceMinor < 0) {
-    throw new ApiError(400, "VALIDATION", "priceMinor must be >= 0");
+  // 3-stage audit fix (M1-5): strict integer + RM1M cap — matches the
+  // pricing/preview + admin wallet-adjust policy (a float silently rounded
+  // and an unbounded price × qty could exceed safe-integer assumptions).
+  const priceMinor = Number(body.priceMinor);
+  if (!Number.isSafeInteger(priceMinor) || priceMinor < 0 || priceMinor > 100_000_000) {
+    throw new ApiError(400, "VALIDATION", "priceMinor must be an integer between 0 and 100,000,000 (RM 1,000,000.00)");
   }
 
   const variant = await db.productVariant.create({

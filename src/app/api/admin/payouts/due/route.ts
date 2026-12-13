@@ -1,8 +1,8 @@
 import { NextRequest } from "next/server";
 import { handle, ok } from "@/lib/api";
-import { requireAdmin } from "@/lib/auth";
+import { requireAnyCap } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { refreshWalletCache } from "@/lib/ledger";
+import { refreshWalletCache, openRefundReserveMinor } from "@/lib/ledger";
 import { parseMaybeJson } from "@/app/api/admin/_helpers";
 import type { AdminPayoutsDueData } from "@/lib/types/api-contract";
 
@@ -14,7 +14,11 @@ export const dynamic = "force-dynamic";
 // batch run does, so this panel always matches what "Run payout batch" would
 // sweep. The dashboard card and this page can never disagree again.
 export const GET = handle(async (_req: NextRequest) => {
-  await requireAdmin();
+  // 3-stage audit fix (R1-B6): money/PII financial read was on bare requireAdmin
+  // (any admin role incl. moderator) — inconsistent with the cap matrix tiering
+  // set by /api/admin/export (reports.export) for the same data class. Tiered to
+  // the money-cap family: ops/finance/superadmin pass, moderator is blocked.
+  await requireAnyCap("refunds.manage", "disputes.manage", "payouts.manage", "commission.manage", "affiliate.finance");
 
   const [minSetting, modeSetting] = await Promise.all([
     db.setting.findUnique({ where: { key: "payout.min_minor" } }),
@@ -40,11 +44,18 @@ export const GET = handle(async (_req: NextRequest) => {
   const refreshed: {
     w: (typeof wallets)[number];
     truth: Awaited<ReturnType<typeof refreshWalletCache>>;
+    reserveMinor: number;
   }[] = [];
   for (const w of wallets) {
     const truth = await refreshWalletCache(w.id);
-    refreshed.push({ w, truth });
+    // 3-stage audit fix (M1-6): net the L-01 open-refund reserve on the due
+    // REPORTING surface (this panel drives "Run payout batch" decisions) —
+    // previously it showed raw availableMinor while execution netted the
+    // reserve, overstating what a batch would actually pay.
+    const reserveMinor = await openRefundReserveMinor(w.id);
+    refreshed.push({ w, truth, reserveMinor });
   }
+  const netAvailable = (r: (typeof refreshed)[number]): number => r.truth.availableMinor - r.reserveMinor;
 
   // last paid payout per wallet for the "last paid" column
   const lastPaid = await db.payout.findMany({
@@ -77,8 +88,8 @@ export const GET = handle(async (_req: NextRequest) => {
     accounts.find((b) => b.verified) ?? accounts[0] ?? null;
 
   const due: AdminPayoutsDueData["due"] = refreshed
-    .filter(({ truth }) => truth.availableMinor >= minMinor)
-    .map(({ w, truth }) => {
+    .filter(({ truth, reserveMinor }) => truth.availableMinor - reserveMinor >= minMinor)
+    .map(({ w, truth, reserveMinor }) => {
       const bank = bankOf(w.seller.bankAccounts);
       const last = lastPaidByWallet.get(w.id) ?? null;
       const req = requestedByWallet.get(w.id) ?? null;
@@ -87,7 +98,7 @@ export const GET = handle(async (_req: NextRequest) => {
         sellerId: w.seller.id,
         sellerName: w.seller.displayName,
         storeName: w.seller.store?.name ?? null,
-        availableMinor: truth.availableMinor,
+        availableMinor: truth.availableMinor - reserveMinor,
         requestedMinor: req?.amountMinor ?? 0,
         requestedRef: req?.referenceNo ?? null,
         bank: bank
@@ -99,7 +110,7 @@ export const GET = handle(async (_req: NextRequest) => {
     .sort((a, b) => b.availableMinor - a.availableMinor);
 
   const pendingTotalMinor = refreshed.reduce((s, { truth }) => s + truth.pendingMinor, 0);
-  const belowMin = refreshed.filter(({ truth }) => truth.availableMinor > 0 && truth.availableMinor < minMinor);
+  const belowMin = refreshed.filter((r) => netAvailable(r) > 0 && netAvailable(r) < minMinor);
   const requestedTotalMinor = [...requestedByWallet.values()].reduce((s, r) => s + r.amountMinor, 0);
 
   const payload: AdminPayoutsDueData = {
@@ -112,7 +123,7 @@ export const GET = handle(async (_req: NextRequest) => {
     requestedTotalMinor,
     pendingTotalMinor,
     belowMinCount: belowMin.length,
-    belowMinTotalMinor: belowMin.reduce((s, { truth }) => s + truth.availableMinor, 0),
+    belowMinTotalMinor: belowMin.reduce((s, r) => s + netAvailable(r), 0),
   };
   return ok(payload);
 });

@@ -1,13 +1,16 @@
 import { NextRequest } from "next/server";
 import { Prisma } from "@prisma/client";
 import { handle, okPaged, getPagination } from "@/lib/api";
-import { requireAdmin } from "@/lib/auth";
+import { requireAnyCap } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { AdminRefundsData } from "@/lib/types/api-contract";
 
 // GET /api/admin/refunds?status=&page=&size=
 export const GET = handle(async (req: NextRequest) => {
-  await requireAdmin();
+  // 3-stage audit fix (R1-B4): money/PII refund list was on bare requireAdmin —
+  // a moderator could read it while sibling returns/cancellations list routes
+  // required money caps. Aligned to the SAME family cap as the siblings.
+  await requireAnyCap("refunds.manage", "disputes.manage");
   const url = new URL(req.url);
   const { page, size, skip, take } = getPagination(url);
   const status = url.searchParams.get("status");

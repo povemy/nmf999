@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { handle, ok } from "@/lib/api";
-import { requireAdmin } from "@/lib/auth";
+import { requireAnyCap } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { AdminPayoutRequest, AdminPayoutRequestsData } from "@/lib/types/api-contract";
 
@@ -9,7 +9,11 @@ import type { AdminPayoutRequest, AdminPayoutRequestsData } from "@/lib/types/ap
 // (requested → needs approve/reject) and "recent" history (processing /
 // paid / failed / rejected) so the admin payouts page can render both.
 export const GET = handle(async (_req: NextRequest) => {
-  await requireAdmin();
+  // 3-stage audit fix (R1-B6): money/PII financial read was on bare requireAdmin
+  // (any admin role incl. moderator) — inconsistent with the cap matrix tiering
+  // set by /api/admin/export (reports.export) for the same data class. Tiered to
+  // the money-cap family: ops/finance/superadmin pass, moderator is blocked.
+  await requireAnyCap("refunds.manage", "disputes.manage", "payouts.manage", "commission.manage", "affiliate.finance");
 
   const rows = await db.payout.findMany({
     where: { method: "seller_request" },

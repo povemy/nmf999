@@ -67,9 +67,11 @@ export function validateVariants(raw: unknown): VariantInput[] {
   }
   return raw.map((v) => {
     const vv = v as Record<string, unknown>;
-    const priceMinor = Math.round(Number(vv.priceMinor));
-    if (!Number.isFinite(priceMinor) || priceMinor < 0) {
-      throw new ApiError(400, "VALIDATION", "Each variant needs a valid priceMinor >= 0");
+    // 3-stage audit fix (M1-5): strict integer + RM1M cap (same policy as
+    // the variants route — floats rejected, never silently rounded).
+    const priceMinor = Number(vv.priceMinor);
+    if (!Number.isSafeInteger(priceMinor) || priceMinor < 0 || priceMinor > 100_000_000) {
+      throw new ApiError(400, "VALIDATION", "Each variant needs an integer priceMinor between 0 and 100,000,000 (RM 1,000,000.00)");
     }
     const stock = Math.max(0, Math.round(Number(vv.stock ?? 0)) || 0);
     return {

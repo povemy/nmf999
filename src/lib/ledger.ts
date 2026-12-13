@@ -904,6 +904,47 @@ export async function postShippingDiffReturn(input: {
 }
 
 /**
+ * T-EP2R — unused shipping retained by the platform (`platform_retain` policy):
+ * DR SHIPPING_CLEARING | CR REVENUE_ADJUST. Actual courier cost BELOW the
+ * quoted reserve and the operator explicitly chose retention over returning
+ * the difference to the seller: the surplus is recognized as platform-side
+ * income in a VISIBLE journal — never silent, never booked to the seller.
+ *
+ * Direction note (3-stage audit fix, 2026-12-14): retention must DEBIT the
+ * clearing liability (closing the buyer-funded reserve) and CREDIT the
+ * contra-revenue account — the mirror image of the platform-borne shortfall
+ * (T-EP3 platform: DR REVENUE_ADJUST | CR SHIPPING_CLEARING, which the
+ * shortfall case legitimately needs because the COURIER must be paid more
+ * than was reserved). Posting retention through the shortfall recipe left
+ * SHIPPING_CLEARING with a 2×(quoted−actual) residual and contra-revenue
+ * debited for money the platform GAINED — both wrong; the per-shipment
+ * invariant (T-EP1+T-EP3−T-EP2−T-EP4−T-EP2R = 0 on the clearing account)
+ * is restored by this dedicated recipe.
+ */
+export async function postShippingRetained(input: {
+  shipmentId: string;
+  orderNumber: string;
+  walletId: string;
+  amountMinor: number;
+  tx?: Prisma.TransactionClient;
+}) {
+  if (input.amountMinor <= 0) throw new Error("amountMinor must be positive");
+  return postTransaction({
+    txnType: "shipping_retained",
+    refType: "shipment",
+    refId: input.shipmentId,
+    description: `Unused shipping retained by platform for ${input.orderNumber}`,
+    dedupKey: `shipping_retained:shipment:${input.shipmentId}`,
+    lines: [
+      { accountCode: ACCOUNTS.shippingClearing(), direction: "debit", amountMinor: input.amountMinor, memo: `Retained shipping surplus for ${input.orderNumber}` },
+      { accountCode: ACCOUNTS.revenueAdjust(), direction: "credit", amountMinor: input.amountMinor, memo: `Shipping retention for ${input.orderNumber}` },
+    ],
+    tx: input.tx,
+    // wallet untouched (platform-side posting — seller payable never moves)
+  });
+}
+
+/**
  * T-EP3 — courier shortfall (actual > quoted): DR SELLER:PAYABLE (seller-
  * borne policy) | CR SHIPPING_CLEARING. The shortfall is a legitimate
  * receivable deduction from the seller — recorded as an explicit journal,

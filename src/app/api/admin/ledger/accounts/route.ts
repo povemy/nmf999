@@ -1,12 +1,16 @@
 import { NextRequest } from "next/server";
 import { handle, ok } from "@/lib/api";
-import { requireAdmin } from "@/lib/auth";
+import { requireAnyCap } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { AdminLedgerAccountsData } from "@/lib/types/api-contract";
 
 // GET /api/admin/ledger/accounts — accounts with summed debit/credit balances
 export const GET = handle(async (req: NextRequest) => {
-  await requireAdmin();
+  // 3-stage audit fix (R1-B6): money/PII financial read was on bare requireAdmin
+  // (any admin role incl. moderator) — inconsistent with the cap matrix tiering
+  // set by /api/admin/export (reports.export) for the same data class. Tiered to
+  // the money-cap family: ops/finance/superadmin pass, moderator is blocked.
+  await requireAnyCap("refunds.manage", "disputes.manage", "payouts.manage", "commission.manage", "affiliate.finance");
 
   const [accounts, grouped] = await Promise.all([
     db.ledgerAccount.findMany({ orderBy: { code: "asc" } }),

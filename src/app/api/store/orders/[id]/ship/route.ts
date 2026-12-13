@@ -97,9 +97,31 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
         throw new ApiError(409, "ALREADY_BOOKED", `A shipment (${order.shipment.awbNumber ?? "pending"}) already exists for this order`);
       }
 
+      // --- STUCK-CLAIM RECOVERY (3-stage audit fix, 2026-12-14) -------------
+      // A PENDING_BOOKING row means a previous attempt may have committed at
+      // the PROVIDER while TX2 never landed (crash between phases, or booking
+      // timeout). A retry must NEVER mint a second provider order (the old
+      // flow overwrote the row with a fresh bookingOpId and booked AGAIN —
+      // duplicate master-account charge). Discipline: query BEFORE retry —
+      // recoverBooking(existing op) either confirms (finalize THAT booking) or
+      // stays honestly unknown (retry blocked until ops reconciles).
+      let recoveredBooking: ShippingBookingResult | null = null;
+      if (order.shipment && order.shipment.bookingOpId) {
+        recoveredBooking = await provider.recoverBooking(order.shipment.bookingOpId).catch(() => null);
+        if (!recoveredBooking) {
+          throw new ApiError(
+            409,
+            "BOOKING_PENDING_RECONCILIATION",
+            "A booking attempt is pending for this order (in flight or awaiting reconciliation) — a retry cannot mint a second courier booking. Refresh your order list; if it remains stuck, contact support for ops reconciliation."
+          );
+        }
+      }
+
       // --- TX 1: claim the booking operation (idempotent claim id) --------
       const bookingOpId = `bkg_${randomToken(12)}`;
       let shipmentRow;
+      let booking: ShippingBookingResult;
+      if (!recoveredBooking) {
       try {
         shipmentRow = await db.$transaction(async (tx) => {
           const fresh = await tx.order.findUnique({ where: { id: order.id }, select: { status: true } });
@@ -132,7 +154,6 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
       }
 
       // --- External operation: booking + payment on the master account ----
-      let booking: ShippingBookingResult;
       try {
         booking = await provider.bookShipment({
           bookingOpId,
@@ -172,6 +193,20 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
             "The EasyParcel booking could not be confirmed — the attempt is recorded and a retry is blocked until ops reconciles whether the original booking succeeded"
           );
         }
+      }
+      } else {
+        // Recovered path: finalize THE original booking — no fresh claim, no
+        // second provider order. Auditable evidence on the shipment timeline.
+        shipmentRow = order.shipment!;
+        booking = recoveredBooking;
+        await db.shipmentEvent.create({
+          data: {
+            shipmentId: shipmentRow.id,
+            status: "BOOKING_RECOVERED",
+            description: `Recovered in-flight booking ${shipmentRow.bookingOpId} (${booking.providerRef} / AWB ${booking.awbNumber}) — finalized by seller retry instead of re-booking`,
+            source: "system",
+          },
+        });
       }
 
       // --- TX 2: finalise — AWB + actual-cost reconciliation + transition --
@@ -264,7 +299,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
             rateId,
             awb: booking.awbNumber,
             courier: booking.courierName,
-            bookingOpId,
+            bookingOpId: shipmentRow.bookingOpId ?? bookingOpId,
             quotedShippingMinor: order.shippingMinor,
             actualShippingMinor: booking.actualCostMinor,
           },

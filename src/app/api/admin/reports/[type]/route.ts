@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { handle, ok, ApiError } from "@/lib/api";
-import { requireAdmin } from "@/lib/auth";
+import { requireAnyCap } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { dayKey, daysAgo } from "@/app/api/admin/_helpers";
 import type {
@@ -15,7 +15,11 @@ type Ctx = { params: Promise<{ type: string }> };
 
 // GET /api/admin/reports/[type]?days=30 — type in sales | sellers | commission | payouts
 export const GET = handle(async (req: NextRequest, ctx: Ctx) => {
-  await requireAdmin();
+  // 3-stage audit fix (R1-B6): money/PII financial read was on bare requireAdmin
+  // (any admin role incl. moderator) — inconsistent with the cap matrix tiering
+  // set by /api/admin/export (reports.export) for the same data class. Tiered to
+  // the money-cap family: ops/finance/superadmin pass, moderator is blocked.
+  await requireAnyCap("refunds.manage", "disputes.manage", "payouts.manage", "commission.manage", "affiliate.finance");
   const { type } = await ctx.params;
   if (!["sales", "sellers", "commission", "payouts"].includes(type)) {
     throw new ApiError(400, "BAD_TYPE", "type must be sales | sellers | commission | payouts");

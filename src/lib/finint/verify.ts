@@ -236,8 +236,12 @@ export function checkDuplicateLedgerEvents(): Promise<CheckOutcome> {
  * ==========================================================================*/
 
 /** B.1/B.2 — cumulative refunds must never exceed the captured payment
- *  (+ the frozen seller-borne PSP fee tolerance). Committed = approved or
- *  processed. This is the continuous over-refund regression check. */
+ *  (+ the frozen seller-borne PSP fee tolerance + the receipted return-shipping
+ *  fee allowance when refunds are linked to approved returns — mirrors the
+ *  processRefundCore enforcement ceiling, 3-stage audit fix M1-7: the monitor
+ *  previously ignored the return-fee allowance and could raise a false-
+ *  positive CRITICAL OVER_REFUND on a legitimate refund_topup refund).
+ *  Committed = approved or processed. Continuous over-refund regression. */
 export function checkOverRefund(): Promise<CheckOutcome> {
   return runCheck("business.over_refund", "business", async () => {
     const rows = await db.$queryRaw<{
@@ -245,32 +249,49 @@ export function checkOverRefund(): Promise<CheckOutcome> {
       orderNumber: string;
       totalMinor: number;
       pspFeeMinor: number;
+      returnFeeAllowanceMinor: number;
       committed: bigint;
       processed: bigint;
     }[]>(Prisma.sql`
       SELECT o.id AS "orderId", o."orderNumber" AS "orderNumber", o."totalMinor", o."pspFeeMinor",
+             COALESCE((
+               SELECT SUM(f) FROM (
+                 SELECT DISTINCT rr.id, rr."returnFeeMinor" AS f
+                 FROM "ReturnRequest" rr
+                 JOIN "Refund" r2 ON r2."returnRequestId" = rr.id AND r2."orderId" = o.id
+                 WHERE rr."orderId" = o.id AND COALESCE(rr."returnFeeMinor", 0) > 0
+               ) distinct_fees
+             ), 0)::int AS "returnFeeAllowanceMinor",
              SUM(CASE WHEN r.status IN ('approved','processed') THEN r."amountMinor" ELSE 0 END)::bigint AS committed,
              SUM(CASE WHEN r.status = 'processed' THEN r."amountMinor" ELSE 0 END)::bigint AS processed
       FROM "Order" o JOIN "Refund" r ON r."orderId" = o.id
       GROUP BY o.id, o."orderNumber", o."totalMinor", o."pspFeeMinor"
       HAVING SUM(CASE WHEN r.status IN ('approved','processed') THEN r."amountMinor" ELSE 0 END)
-           > o."totalMinor" + GREATEST(o."pspFeeMinor", 0)
+           > o."totalMinor" + GREATEST(o."pspFeeMinor", 0) + COALESCE((
+               SELECT SUM(f) FROM (
+                 SELECT DISTINCT rr.id, rr."returnFeeMinor" AS f
+                 FROM "ReturnRequest" rr
+                 JOIN "Refund" r2 ON r2."returnRequestId" = rr.id AND r2."orderId" = o.id
+                 WHERE rr."orderId" = o.id AND COALESCE(rr."returnFeeMinor", 0) > 0
+               ) distinct_fees
+             ), 0)
       LIMIT 50`);
     const findings: FinFindingDraft[] = rows.map((r) => ({
       code: "OVER_REFUND",
       severity: "critical" as const,
       pillar: "business" as const,
-      title: `Order ${r.orderNumber}: committed refunds (RM${n(r.committed) / 100}) exceed captured payment + fee tolerance`,
+      title: `Order ${r.orderNumber}: committed refunds (RM${n(r.committed) / 100}) exceed captured payment + fee tolerance + return-fee allowance`,
       subjectType: "order" as const,
       subjectId: r.orderId,
       subjectLabel: r.orderNumber,
-      expectedMinor: r.totalMinor + Math.max(0, r.pspFeeMinor),
+      expectedMinor: r.totalMinor + Math.max(0, r.pspFeeMinor) + (r.returnFeeAllowanceMinor ?? 0),
       actualMinor: n(r.committed),
-      amountAtRiskMinor: Math.max(0, n(r.committed) - (r.totalMinor + Math.max(0, r.pspFeeMinor))),
+      amountAtRiskMinor: Math.max(0, n(r.committed) - (r.totalMinor + Math.max(0, r.pspFeeMinor) + (r.returnFeeAllowanceMinor ?? 0))),
       evidence: {
         orderNumber: r.orderNumber,
         totalMinor: r.totalMinor,
         pspFeeMinor: r.pspFeeMinor,
+        returnFeeAllowanceMinor: r.returnFeeAllowanceMinor ?? 0,
         committedRefundMinor: n(r.committed),
         processedRefundMinor: n(r.processed),
       },

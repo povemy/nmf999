@@ -11,9 +11,12 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   const { id } = await ctx.params;
   const body = (await req.json().catch(() => ({}))) as RefundRequestBody;
 
-  const amountMinor = Math.round(Number(body.amountMinor));
+  const amountMinor = Number(body.amountMinor);
+  // 3-stage audit fix (M1-4): strict integer — a fractional minor unit is
+  // REJECTED, never silently rounded (12.5 → 13 changed the refunded amount vs
+  // the seller's request). Consistent with payouts + admin wallet-adjust.
   if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) {
-    throw new ApiError(400, "VALIDATION", "amountMinor must be a positive integer");
+    throw new ApiError(400, "VALIDATION", "amountMinor must be a positive integer (fractional minor units are rejected)");
   }
 
   const order = await db.order.findFirst({

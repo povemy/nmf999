@@ -115,31 +115,49 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ orderNu
     // path below.
     const feasible = await cancelRefundFeasible(order.id, order.store.seller?.wallet?.id ?? null, order.totalMinor);
     if (feasible) {
-      const result = await executeCancelRefundChain({
-        order: {
-          id: order.id,
-          orderNumber: order.orderNumber,
-          status: order.status,
-          totalMinor: order.totalMinor,
-          currency: order.currency,
-          customerEmail: order.customerEmail,
-          storeId: order.storeId,
-        },
-        actor: "shopper",
-        note: "pre-shipment self-cancel",
-        requestedBy: "system",
-        allowAutoProcess: grant.allow,
-        degradeReason: grant.reason ?? undefined,
-        walletId: order.store.seller?.wallet?.id ?? null,
-        // X-1 fix: the strict C1 gate lives INSIDE the chain CAS — the route-level
-        // c1GatePasses read above is stale by the time the chain runs (multiple
-        // DB round-trips for grant + feasibility). A concurrent seller fulfil
-        // moves the order to `processing`; this CAS then loses and the buyer is
-        // routed to the seller-review request path instead of receiving an
-        // instant auto-refund on an already-packed order (live-confirmed race).
-        casStatuses: ["paid"],
-        requireUnfulfilled: true,
-      });
+      let result: Awaited<ReturnType<typeof executeCancelRefundChain>>;
+      try {
+        result = await executeCancelRefundChain({
+          order: {
+            id: order.id,
+            orderNumber: order.orderNumber,
+            status: order.status,
+            totalMinor: order.totalMinor,
+            currency: order.currency,
+            customerEmail: order.customerEmail,
+            storeId: order.storeId,
+          },
+          actor: "shopper",
+          note: "pre-shipment self-cancel",
+          requestedBy: "system",
+          allowAutoProcess: grant.allow,
+          degradeReason: grant.reason ?? undefined,
+          walletId: order.store.seller?.wallet?.id ?? null,
+          // X-1 fix: the strict C1 gate lives INSIDE the chain CAS — the route-level
+          // c1GatePasses read above is stale by the time the chain runs (multiple
+          // DB round-trips for grant + feasibility). A concurrent seller fulfil
+          // moves the order to `processing`; this CAS then loses and the buyer is
+          // routed to the seller-review request path instead of receiving an
+          // instant auto-refund on an already-packed order (live-confirmed race).
+          casStatuses: ["paid"],
+          requireUnfulfilled: true,
+        });
+      } catch (e) {
+        // 3-stage regression fix (S3-F1): under a concurrent-cancel convoy the
+        // interactive transaction can still expire (P2028 "Transaction already
+        // closed") even with the extended budget — surface a GRACEFUL conflict
+        // (the DB state is safe; a rival may have completed the cancel) instead
+        // of a raw 500 with no request created.
+        const msg = e instanceof Error ? e.message : String(e);
+        if (/Transaction already closed|transaction.*expired|P2028|P2034|write conflict|deadlock/i.test(msg)) {
+          throw new ApiError(
+            409,
+            "CANCEL_IN_FLIGHT",
+            "Another cancellation attempt for this order is still completing — refresh your order to see its current state"
+          );
+        }
+        throw e;
+      }
 
       if (result.cancelled) {
         await logActivity({

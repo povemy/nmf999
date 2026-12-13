@@ -167,6 +167,43 @@ export function checkPaymentGroupWebhookAgreement(): Promise<CheckOutcome> {
 
 /* ------------------------------------------------------------- C.2 webhooks */
 
+/** C.2a — signature-valid webhook events that aged past the processing window
+ *  without being applied (crash between commit + fan-out, or the HTTP handler
+ *  died before the claim tx). Recovery today is the MANUAL admin payouts
+ *  sweep — until ops runs it, a paid order can sit unconfirmed indefinitely
+ *  with nobody looking (3-stage audit fix W1-2: this check makes the backlog
+ *  VISIBLE on the watchdog board every scan; detection only — money is never
+ *  auto-re-fed by the monitor).
+ */
+export function checkStaleUnprocessedWebhooks(): Promise<CheckOutcome> {
+  return (async (): Promise<CheckOutcome> => {
+    const t0 = Date.now();
+    try {
+      const rows = await db.$queryRaw<{ provider: string; providerRef: string; eventType: string; orderId: string | null; ageHours: number }[]>(Prisma.sql`
+        SELECT provider, "providerRef", "eventType", "orderId",
+               EXTRACT(EPOCH FROM (now() - "createdAt")) / 3600 AS "ageHours"
+        FROM "PaymentWebhookLog"
+        WHERE processed = false AND "signatureValid" = true
+          AND "createdAt" < now() - INTERVAL '1 hour'
+          AND "eventType" IN ('payment.succeeded','payment.captured','payment.failed','payout.succeeded','payout.failed')
+        ORDER BY "createdAt" ASC LIMIT 25`);
+      const findings: FinFindingDraft[] = rows.map((r) => ({
+        code: "STALE_UNPROCESSED_WEBHOOK",
+        severity: "high" as const,
+        pillar: "reconciliation" as const,
+        title: `${r.provider} ${r.eventType} for ${r.providerRef} verified but UNPROCESSED for ${Math.floor(n(r.ageHours))}h — awaiting the admin recovery sweep`,
+        subjectType: "payment_group" as const,
+        subjectId: r.providerRef,
+        subjectLabel: r.providerRef,
+        evidence: { provider: r.provider, providerRef: r.providerRef, eventType: r.eventType, orderId: r.orderId, ageHours: Math.floor(n(r.ageHours)) },
+      }));
+      return { check: "recon.webhook_backlog", pillar: "reconciliation", findings, examined: rows.length, durationMs: Date.now() - t0 };
+    } catch (e) {
+      return { check: "recon.webhook_backlog", pillar: "reconciliation", findings: [], examined: 0, errored: true, error: e instanceof Error ? e.message.slice(0, 300) : String(e), durationMs: Date.now() - t0 };
+    }
+  })();
+}
+
 /** C.2 — no webhook may be marked processed unless its signature verified
  *  (the L-07 family guard: unsigned financial data must never move money). */
 export function checkWebhookSignatureIntegrity(): Promise<CheckOutcome> {
@@ -339,6 +376,7 @@ export async function runReconciliationChecks(): Promise<CheckOutcome[]> {
     checkPaymentCaptureReconciliation(),
     checkPaymentGroupWebhookAgreement(),
     checkWebhookSignatureIntegrity(),
+    checkStaleUnprocessedWebhooks(),
     checkRefundExecutionEvidence(),
     checkPayoutExecutionEvidence(),
     checkShippingCostReconciliation(),
@@ -361,13 +399,19 @@ export function checkShippingCostReconciliation(): Promise<CheckOutcome> {
       const findings: FinFindingDraft[] = [];
 
       // Unreconciled bookings: booked via the master EasyParcel account but the
-      // actual-cost reconciliation never landed (booking-finalize crash etc.).
-      const unreconciled = await db.$queryRaw<{ id: string; orderId: string; awbNumber: string; quotedShippingMinor: number; ageHours: number }[]>(Prisma.sql`
-        SELECT s.id, s."orderId", s."awbNumber", COALESCE(s."quotedShippingMinor", 0) AS "quotedShippingMinor",
-               EXTRACT(EPOCH FROM (now() - s."bookedAt")) / 3600 AS "ageHours"
+      // actual-cost reconciliation never landed (booking-finalize crash etc.),
+      // INCLUDING rows stuck in PENDING_BOOKING (claim committed, finalize
+      // never ran — the crash-window between TX1 and TX2; 3-stage audit fix:
+      // previously invisible to every check until ops tripped over it).
+      const unreconciled = await db.$queryRaw<{ id: string; orderId: string; awbNumber: string; quotedShippingMinor: number; ageHours: number; status: string }[]>(Prisma.sql`
+        SELECT s.id, s."orderId", s."awbNumber", COALESCE(s."quotedShippingMinor", 0) AS "quotedShippingMinor", s.status,
+               EXTRACT(EPOCH FROM (now() - COALESCE(s."bookedAt", s."createdAt"))) / 3600 AS "ageHours"
         FROM "Shipment" s
-        WHERE s."providerId" = 'easyparcel' AND s.status IN ('BOOKED','PICKED_UP','IN_TRANSIT','OUT_FOR_DELIVERY','DELIVERED')
-          AND s."reconciledAt" IS NULL AND s."bookedAt" < now() - INTERVAL '1 hour'
+        WHERE s."providerId" = 'easyparcel'
+          AND (
+            (s.status IN ('BOOKED','PICKED_UP','IN_TRANSIT','OUT_FOR_DELIVERY','DELIVERED') AND s."reconciledAt" IS NULL AND s."bookedAt" < now() - INTERVAL '1 hour')
+            OR (s.status = 'PENDING_BOOKING' AND s."createdAt" < now() - INTERVAL '1 hour')
+          )
         LIMIT 25`);
       for (const r of unreconciled) {
         findings.push({

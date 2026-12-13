@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { handle, ok, ApiError } from "@/lib/api";
-import { requireAdmin } from "@/lib/auth";
+import { requireAnyCap } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { AdminOrderDetailData, AdminDisputeRow, AdminRefundRow } from "@/lib/types/api-contract";
 
@@ -8,7 +8,11 @@ type Ctx = { params: Promise<{ id: string }> };
 
 // GET /api/admin/orders/[id] — full order dossier
 export const GET = handle(async (req: NextRequest, ctx: Ctx) => {
-  await requireAdmin();
+  // 3-stage audit fix (R1-B6): money/PII financial read was on bare requireAdmin
+  // (any admin role incl. moderator) — inconsistent with the cap matrix tiering
+  // set by /api/admin/export (reports.export) for the same data class. Tiered to
+  // the money-cap family: ops/finance/superadmin pass, moderator is blocked.
+  await requireAnyCap("refunds.manage", "disputes.manage", "payouts.manage", "commission.manage", "affiliate.finance");
   const { id } = await ctx.params;
 
   const order = await db.order.findUnique({

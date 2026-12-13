@@ -123,7 +123,9 @@ export async function cancelRefundFeasible(orderId: string, walletId: string | n
 
 export async function executeCancelRefundChain(input: CancelRefundChainInput): Promise<CancelRefundChainResult> {
   const order = input.order;
-  return db.$transaction(async (tx) => {
+  return db
+    .$transaction(
+      async (tx) => {
     // ---- (1) CAS — the ONLY writer allowed to cancel is the one that flips
     // the order out of the actor-permitted statuses. A concurrent seller
     // transition (also CAS-guarded since this build) serializes against this
@@ -312,7 +314,16 @@ export async function executeCancelRefundChain(input: CancelRefundChainInput): P
       txnId,
       totalRefundedMinor,
     };
-  }).then(async (r) => {
+      },
+      // 3-stage regression fix (S3-F1): the default 5 s interactive-tx budget
+      // expired under a 6-way concurrent-cancel convoy (serializable row-lock
+      // waits) and surfaced as raw 500s with NO request created. The chain
+      // holds the order row lock server-side for the duration regardless —
+      // a longer caller-side budget converts timeout-zombies into
+      // slow-but-successful cancels (same remedy as F1/tx-retry §9).
+      { timeout: 15_000, maxWait: 5_000 }
+    )
+    .then(async (r) => {
     // PR-FININT (Phase 7 coverage gap): the C3/C4b cancel chains move refund
     // money through processRefundCore — same tripwire contract as the admin
     // refund route (best-effort post-commit signal, never blocks the flow).
@@ -320,7 +331,7 @@ export async function executeCancelRefundChain(input: CancelRefundChainInput): P
       finintPostCommitHook({ kind: "refund_processed", orderId: order.id, refundId: r.refundId ?? undefined });
     }
     return r;
-  });
+    });
 }
 
 /** Resolve the interlock + kill-switch into the allowAutoProcess decision.

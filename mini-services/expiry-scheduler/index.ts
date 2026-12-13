@@ -63,7 +63,7 @@
 //     JSON line, import-safe for bun mini-services: console + JSON only).
 // ============================================================================
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync, renameSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { join, resolve } from "node:path";
 // G4.6: shared structured logger — zero-dep (console + JSON only), so it is
@@ -175,7 +175,12 @@ try {
 }
 function saveState() {
   try {
-    writeFileSync(STATE_FILE, JSON.stringify(state, null, 2));
+    // ATOMIC (3-stage audit fix W1-1): write-temp-then-rename so concurrent
+    // readers never observe a truncated JSON (interleaved writeFileSync from
+    // two instances was a real corruption window; rename is atomic on POSIX).
+    const tmp = `${STATE_FILE}.tmp`;
+    writeFileSync(tmp, JSON.stringify(state, null, 2));
+    renameSync(tmp, STATE_FILE);
   } catch (e) {
     console.error(`[expiry-scheduler] state persist failed: ${e instanceof Error ? e.message : e}`);
   }
@@ -608,7 +613,17 @@ async function pushMetricsSnapshot(): Promise<void> {
 // introspection surface (tick counters, supervisor state), not a public API.
 // Caddy never forwards XTransformPort 3005, so nothing legitimate ever reached
 // it from off-host; the bind now makes that a network-level fact.
-Bun.serve({
+//
+// SPLIT-BRAIN GUARD (3-stage audit fix W1-1, 2026-12-14): when the status
+// port is held by ANOTHER process, Bun.serve throws EADDRINUSE. The observed
+// failure mode under `bun --hot`: that throw surfaced as a module-level error
+// and the process STAYED ALIVE — ticking all 12 cron rails beside the live
+// instance (duplicate sweeps + last-writer-wins state.json clobbering). In-
+// process hot reloads never throw here (the runtime swaps the old server
+// itself), so a throw ALWAYS means a duplicate instance: exit loudly, the
+// same discipline as chat-service.
+try {
+  Bun.serve({
   hostname: "127.0.0.1",
   port: PORT,
   fetch(req) {
@@ -642,7 +657,11 @@ Bun.serve({
     }
     return new Response("Not Found", { status: 404 });
   },
-});
+  });
+} catch (err) {
+  console.error(`[expiry-scheduler] FATAL: status listener :${PORT} could not bind (${err instanceof Error ? err.message : String(err)}) — a duplicate instance holds the port. Exiting instead of ticking beside it.`);
+  process.exit(1);
+}
 console.log(`[expiry-scheduler] listening on :${PORT}; interval ${INTERVAL_MS}ms; app ${APP_BASE}; secret ${CRON_SECRET ? "configured" : "not configured (dev-open)"}; dev-supervisor ${DEV_SUPERVISOR === "1" ? "ON" : "off"}`);
 
 // Supervisor loop — starts AFTER the status server so a reload never leaves

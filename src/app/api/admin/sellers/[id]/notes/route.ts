@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { handle, ok, ApiError, auditAdmin } from "@/lib/api";
-import { requireAdmin } from "@/lib/auth";
+import { requireAdmin, requireAnyCap } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { readBody, reqStr } from "@/app/api/admin/_helpers";
 import type { AdminSellerNoteBody, AdminSellerNoteRow } from "@/lib/types/api-contract";
@@ -9,7 +9,11 @@ type Ctx = { params: Promise<{ id: string }> };
 
 // GET /api/admin/sellers/[id]/notes
 export const GET = handle(async (req: NextRequest, ctx: Ctx) => {
-  await requireAdmin();
+  // 3-stage audit fix (R1-B6): money/PII financial read was on bare requireAdmin
+  // (any admin role incl. moderator) — inconsistent with the cap matrix tiering
+  // set by /api/admin/export (reports.export) for the same data class. Tiered to
+  // the money-cap family: ops/finance/superadmin pass, moderator is blocked.
+  await requireAnyCap("sellers.approve", "refunds.manage", "disputes.manage", "payouts.manage");
   const { id } = await ctx.params;
   const notes = await db.sellerNote.findMany({ where: { sellerId: id }, orderBy: { createdAt: "desc" } });
   const payload: AdminSellerNoteRow[] = notes.map((n) => ({ ...n, createdAt: n.createdAt.toISOString() }));
@@ -18,7 +22,8 @@ export const GET = handle(async (req: NextRequest, ctx: Ctx) => {
 
 // POST /api/admin/sellers/[id]/notes {body}
 export const POST = handle(async (req: NextRequest, ctx: Ctx) => {
-  const admin = await requireAdmin();
+  const admin = await requireAdmin(); // POST keeps full-admin auth (author identity needed)
+  await requireAnyCap("sellers.approve", "refunds.manage", "disputes.manage", "payouts.manage");
   const { id } = await ctx.params;
   const payload = (await readBody(req)) as AdminSellerNoteBody & Record<string, unknown>;
   const text = reqStr(payload, "body", "body");

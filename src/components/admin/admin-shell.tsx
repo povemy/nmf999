@@ -132,17 +132,20 @@ const NAV_GROUPS: NavGroup[] = [
   {
     label: "Orders",
     items: [
-      { view: "orders", label: "All Orders", icon: ShoppingCart },
-      { view: "returns", label: "Returns & Exchanges", icon: RotateCcw },
+      // 3-stage audit fix (R1-B4/B6): nav caps now mirror the SERVER list-route
+      // guards — order/after-sales money+PII surfaces require a money cap
+      // (moderator holds none; the API is the enforcement boundary).
+      { view: "orders", label: "All Orders", icon: ShoppingCart, caps: ["refunds.manage", "disputes.manage", "payouts.manage", "commission.manage", "affiliate.finance"] },
+      { view: "returns", label: "Returns & Exchanges", icon: RotateCcw, caps: ["refunds.manage", "disputes.manage"] },
       // Missed-fulfilment admin cancellation queue (C4b) — same after-sales
       // surface as Returns: buyer cancel requests the admin resolves with
       // courier collection evidence, money only on explicit confirmation.
-      { view: "cancellations", label: "Cancellations", icon: Ban },
-      { view: "refunds", label: "Refunds", icon: RotateCcw },
-      { view: "disputes", label: "Disputes", icon: Scale },
-      { view: "fraud-reports", label: "Fraud Reports", icon: ShieldAlert },
+      { view: "cancellations", label: "Cancellations", icon: Ban, caps: ["refunds.manage", "disputes.manage"] },
+      { view: "refunds", label: "Refunds", icon: RotateCcw, caps: ["refunds.manage", "disputes.manage"] },
+      { view: "disputes", label: "Disputes", icon: Scale, caps: ["refunds.manage", "disputes.manage"] },
+      { view: "fraud-reports", label: "Fraud Reports", icon: ShieldAlert, caps: ["refunds.manage", "disputes.manage", "products.moderate"] },
       // Fulfilment-commitment violation ladder (alert-only console).
-      { view: "seller-performance", label: "Seller Performance", icon: Gauge },
+      { view: "seller-performance", label: "Seller Performance", icon: Gauge, caps: ["refunds.manage", "disputes.manage"] },
     ],
   },
   {
@@ -160,9 +163,10 @@ const NAV_GROUPS: NavGroup[] = [
       // the requireAdmin surface (operational status only); writes stay behind
       // their existing capped endpoints (settings.manage / commission.manage).
       { view: "payment-gateway", label: "Payment Gateway", icon: CreditCard },
-      { view: "wallets", label: "Wallets", icon: Wallet },
-      { view: "ledger", label: "Ledger Explorer", icon: BookOpen },
-      { view: "payouts", label: "Payout Batches", icon: Banknote },
+      // 3-stage audit fix (R1-B6): money/PII surfaces tiered like their APIs.
+      { view: "wallets", label: "Wallets", icon: Wallet, caps: ["refunds.manage", "disputes.manage", "payouts.manage", "commission.manage", "affiliate.finance"] },
+      { view: "ledger", label: "Ledger Explorer", icon: BookOpen, caps: ["refunds.manage", "disputes.manage", "payouts.manage", "commission.manage", "affiliate.finance"] },
+      { view: "payouts", label: "Payout Batches", icon: Banknote, caps: ["refunds.manage", "disputes.manage", "payouts.manage", "commission.manage", "affiliate.finance"] },
       { view: "banks", label: "Bank Verification", icon: Landmark, caps: ["sellers.approve", "payouts.manage"] },
       // Financial Integrity Center (finint §7): the watchdog console — health
       // board, investigation queue, containments + scan history. Nav caps mirror
@@ -197,7 +201,7 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   { label: "Support", items: [{ view: "tickets", label: "Tickets", icon: LifeBuoy }] },
-  { label: "Reports", items: [{ view: "reports", label: "Reports & Exports", icon: BarChart3 }] },
+  { label: "Reports", items: [{ view: "reports", label: "Reports & Exports", icon: BarChart3, caps: ["reports.export", "refunds.manage", "disputes.manage", "payouts.manage", "commission.manage", "affiliate.finance"] }] },
   {
     label: "System",
     items: [

@@ -96,6 +96,19 @@ export const POST = handle(async (req: NextRequest) => {
     refreshed.push({ ...w, truth });
   }
 
+  // 3-stage audit fix (M1-6): net the L-01 open-refund reserve on the
+  // REPORTING side too — the due/preview previously showed raw
+  // truth.availableMinor while request/approve/execution all net the reserve,
+  // overstating eligible payouts to the operator (and forcing an
+  // INSUFFICIENT_BALANCE skip at execution time instead of paying the net).
+  // The batch now creates payouts for the NETTED amount; the in-tx guard
+  // still re-verifies against fresh truth + reserve before posting T3.
+  const reserveByWallet = new Map<string, number>();
+  for (const w of refreshed) {
+    reserveByWallet.set(w.id, await openRefundReserveMinor(w.id));
+  }
+  const netAvailable = (w: (typeof refreshed)[number]): number => w.truth.availableMinor - (reserveByWallet.get(w.id) ?? 0);
+
   // Seller payout requests: money already promised via status "requested" rows
   // (no T3 posted yet, so still ledger-"available"). A batch sweep must NOT
   // double-pay those wallets — skip them until the request is approved or rejected.
@@ -113,13 +126,13 @@ export const POST = handle(async (req: NextRequest) => {
         walletId: w.id,
         sellerName: w.seller.displayName,
         storeName: w.seller.store?.name ?? null,
-        availableMinor: w.truth.availableMinor,
+        availableMinor: netAvailable(w),
         reason: "Payout request pending — approve/reject it in Seller requests first",
         bank: bank ? { id: bank.id, bankName: bank.bankName, holderName: bank.holderName, accountNumberMasked: bank.accountNumberMasked, verified: bank.verified } : null,
       };
     });
 
-  const eligible = refreshed.filter((w) => w.truth.availableMinor >= minMinor && !openRequestWalletIds.has(w.id));
+  const eligible = refreshed.filter((w) => netAvailable(w) >= minMinor && !openRequestWalletIds.has(w.id));
 
   const preview: AdminPayoutBatchRunDryRunData["eligible"] = eligible.map((w) => {
     const bank = w.seller.bankAccounts.find((b) => b.verified) ?? w.seller.bankAccounts[0] ?? null;
@@ -128,7 +141,7 @@ export const POST = handle(async (req: NextRequest) => {
       sellerId: w.seller.id,
       sellerName: w.seller.displayName,
       storeName: w.seller.store?.name ?? null,
-      availableMinor: w.truth.availableMinor,
+      availableMinor: netAvailable(w),
       bank: bank ? { id: bank.id, bankName: bank.bankName, holderName: bank.holderName, accountNumberMasked: bank.accountNumberMasked, verified: bank.verified } : null,
     };
   });
@@ -186,7 +199,7 @@ export const POST = handle(async (req: NextRequest) => {
     const statementJson = await buildLedgerStatementFromLedger({
       walletId: w.id,
       sellerName: w.seller.store?.name ?? w.seller.displayName,
-      payoutAmountMinor: w.truth.availableMinor,
+      payoutAmountMinor: netAvailable(w),
       orderCount,
       periodFrom: periodFromSafe,
       periodTo,
@@ -213,7 +226,10 @@ export const POST = handle(async (req: NextRequest) => {
                 sellerId: w.seller.id,
                 walletId: w.id,
                 referenceNo,
-                amountMinor: w.truth.availableMinor,
+                // M1-6: born at the NETTED amount (truth − open-refund reserve) —
+            // matches what the single-request path authorizes; the guard below
+            // re-verifies against fresh values before T3.
+            amountMinor: netAvailable(w),
                 status: "requested",
                 method: mode,
                 bankAccountId: bank?.id ?? null,

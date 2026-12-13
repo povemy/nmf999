@@ -19,6 +19,7 @@ import { parseJson } from "@/lib/json";
 import {
   postShippingCharge,
   postShippingDiffReturn,
+  postShippingRetained,
   postShippingSettlement,
   postShippingShortfall,
 } from "@/lib/ledger";
@@ -93,13 +94,23 @@ export async function reconcileShippingCost(input: {
   tx?: import("@prisma/client").Prisma.TransactionClient;
 }): Promise<ReconcileShippingCostResult> {
   const { shipmentId, orderNumber, walletId, quotedMinor, actualMinor } = input;
-  if (quotedMinor <= 0) throw new Error("quotedMinor must be positive");
+  // quotedMinor === 0 is LEGAL: a free-shipping order (≥RM100 standard, freeship
+  // coupon) has no buyer-funded reserve, but the courier still charges the master
+  // account — reconciliation must finalize (T-EP4 + seller-borne shortfall), not
+  // throw AFTER the external booking committed (3-stage audit fix: the old
+  // `<= 0` rejection left the shipment stuck in PENDING_BOOKING while the courier
+  // was paid, and a seller retry minted a SECOND provider booking).
+  if (quotedMinor < 0 || !Number.isSafeInteger(quotedMinor)) throw new Error("quotedMinor must be a safe non-negative integer");
   if (actualMinor < 0 || !Number.isSafeInteger(actualMinor)) throw new Error("actualMinor must be a safe non-negative integer");
 
   const postings: string[] = [];
   // T-EP1 — consume the quoted shipping reserve into restricted clearing.
-  await postShippingCharge({ shipmentId, orderNumber, walletId, amountMinor: quotedMinor, tx: input.tx, refreshCache: false });
-  postings.push("T-EP1 shipping_charge");
+  // Skipped when quoted === 0 (no reserve exists; the shortfall leg below
+  // carries the actual cost so the clearing invariant still nets zero).
+  if (quotedMinor > 0) {
+    await postShippingCharge({ shipmentId, orderNumber, walletId, amountMinor: quotedMinor, tx: input.tx, refreshCache: false });
+    postings.push("T-EP1 shipping_charge");
+  }
 
   if (actualMinor > 0) {
     // T-EP4 — the actual courier charge paid from the master account.
@@ -115,12 +126,15 @@ export async function reconcileShippingCost(input: {
       await postShippingDiffReturn({ shipmentId, orderNumber, walletId, amountMinor: diffMinor, tx: input.tx, refreshCache: false });
       postings.push("T-EP2 shipping_diff_return");
     } else {
-      // platform_retain: the operator EXPLICITLY chose retention — booked as a
-      // visible platform-side journal (DR REVENUE_ADJUST contra | CR
-      // SHIPPING_CLEARING — the T-EP3 platform-bearer shape), auditable and
-      // NEVER silent. Clearing still nets to zero with T-EP1/T-EP4.
-      await postShippingShortfall({ shipmentId, orderNumber, walletId, amountMinor: diffMinor, borneBy: "platform", tx: input.tx, refreshCache: false });
-      postings.push("shipping_retained(platform_retain)");
+      // platform_retain: the operator EXPLICITLY chose retention — the surplus
+      // is closed OUT of the clearing liability and recognized as platform
+      // income in a visible journal (T-EP2R: DR SHIPPING_CLEARING | CR
+      // REVENUE_ADJUST) — auditable and NEVER silent, never booked to the
+      // seller. Clearing nets to zero with T-EP1/T-EP4 (3-stage audit fix:
+      // this branch previously reused the T-EP3 shortfall shape, inverting the
+      // posting direction and leaving a 2×diff residual on the clearing).
+      await postShippingRetained({ shipmentId, orderNumber, walletId, amountMinor: diffMinor, tx: input.tx });
+      postings.push("T-EP2R shipping_retained(platform_retain)");
     }
   } else if (diffMinor < 0) {
     // CASE 2 — courier shortfall: default seller-borne (legitimate debt),

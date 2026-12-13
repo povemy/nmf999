@@ -33,6 +33,7 @@ import { db } from "../../src/lib/db";
 import { ApiError } from "../../src/lib/api";
 import { assertPayoutsAllowed, assertRefundsAllowed, createContainment, releaseContainment } from "../../src/lib/finint/containment";
 import { runWatchdogScan, finintHealth } from "../../src/lib/finint/watchdog";
+import { reconcileShippingCost } from "../../src/lib/shipping-cost";
 
 type Probe = { name: string; ok: boolean; detail: string };
 const probes: Probe[] = [];
@@ -392,11 +393,137 @@ async function phaseC(): Promise<void> {
   }
 }
 
+
+/* ------------------------------------------------------------------ PHASE D */
+
+/**
+ * PHASE D — shipping-cost reconciliation invariants (3-stage verification).
+ * Every probe runs reconcileShippingCost inside a transaction that is ALWAYS
+ * rolled back (the sentinel throw) — no persisted money, no wallet mutation
+ * survives; the ledger lines are read INSIDE the same tx so the assertions
+ * see exactly what the function posts.
+ *   D1  exact cost        : T-EP1 + T-EP4, clearing nets ZERO (unchanged case)
+ *   D2  seller_credit    : T-EP1 + T-EP2 + T-EP4, clearing nets ZERO
+ *   D3  platform_retain  : T-EP1 + T-EP4 + T-EP2R (NEW recipe — direction
+ *                          fixed 2026-12-14: the old T-EP3-platform shape
+ *                          left a 2×(quoted−actual) residual), clearing nets ZERO
+ *   D4  free-shipping    : quoted = 0 (legal since the fix — the old code
+ *                          THREW after the external booking had committed,
+ *                          stranding the shipment in PENDING_BOOKING):
+ *                          T-EP4 + T-EP3 shortfall, clearing nets ZERO
+ */
+const ROLLBACK = new Error("finint-regression-rollback");
+
+async function readClearingNet(tx: { $queryRawUnsafe: (q: string) => Promise<unknown> }, shipmentId: string): Promise<number> {
+  const rows = (await tx.$queryRawUnsafe(
+    `SELECT COALESCE(SUM(CASE WHEN direction = 'credit' THEN "amountMinor" ELSE -"amountMinor" END), 0) AS net
+     FROM "LedgerLine" WHERE "refType" = 'shipment' AND "refId" = '${shipmentId}' AND "accountCode" = 'PLATFORM:SHIPPING_CLEARING'`
+  )) as { net: number }[];
+  return Number(rows[0]?.net ?? 0);
+}
+
+async function phaseD(): Promise<void> {
+  console.log("\n=== PHASE D — shipping-cost reconciliation invariants (rolled-back tx) ===");
+
+  // Probe shipments must satisfy the real FKs (Order/Store) — attach to an
+  // existing order; everything stays inside the rolled-back transaction.
+  const anchor = await db.order.findFirst({ select: { id: true, storeId: true } });
+  if (!anchor) {
+    record("D0 probe anchor order exists", false, "no Order rows in DB — Phase D needs at least one order to attach probe shipments");
+    return;
+  }
+  const mkShipment = (tx: { shipment: { create: (a: unknown) => Promise<{ id: string }> } }, n: string) =>
+    tx.shipment.create({
+      data: { orderId: anchor.id, storeId: anchor.storeId ?? "probe-store", providerId: "easyparcel", status: "BOOKED", awbNumber: `AWPROBE${n}${Date.now()}` },
+    } as never) as Promise<{ id: string }>;
+
+  // D1 — exact cost
+  await (async () => {
+    let net = NaN;
+    let postings: string[] = [];
+    try {
+      await db.$transaction(async (tx) => {
+        const s = await mkShipment(tx as never, "D1");
+        const r = await reconcileShippingCost({ shipmentId: s.id, orderNumber: "PROBE-D1", walletId: "probe-wallet", quotedMinor: 800, actualMinor: 800, tx });
+        postings = r.postings;
+        net = await readClearingNet(tx as never, s.id);
+        throw ROLLBACK;
+      });
+    } catch (e) {
+      if (e !== ROLLBACK) throw e;
+    }
+    record("D1 exact cost: T-EP1+T-EP4, clearing nets ZERO", net === 0, `net=${net} postings=[${postings.join(",")}]`);
+  })();
+
+  // D2 — seller_credit unused diff
+  await (async () => {
+    let net = NaN;
+    let postings: string[] = [];
+    try {
+      await db.$transaction(async (tx) => {
+        const s = await mkShipment(tx as never, "D1");
+        const r = await reconcileShippingCost({ shipmentId: s.id, orderNumber: "PROBE-D2", walletId: "probe-wallet", quotedMinor: 800, actualMinor: 500, unusedPolicy: "seller_credit", tx });
+        postings = r.postings;
+        net = await readClearingNet(tx as never, s.id);
+        throw ROLLBACK;
+      });
+    } catch (e) {
+      if (e !== ROLLBACK) throw e;
+    }
+    record("D2 seller_credit: T-EP1+T-EP2+T-EP4, clearing nets ZERO", net === 0, `net=${net} postings=[${postings.join(",")}]`);
+  })();
+
+  // D3 — platform_retain (the fixed direction)
+  await (async () => {
+    let net = NaN;
+    let postings: string[] = [];
+    try {
+      await db.$transaction(async (tx) => {
+        const s = await mkShipment(tx as never, "D1");
+        const r = await reconcileShippingCost({ shipmentId: s.id, orderNumber: "PROBE-D3", walletId: "probe-wallet", quotedMinor: 800, actualMinor: 500, unusedPolicy: "platform_retain", tx });
+        postings = r.postings;
+        net = await readClearingNet(tx as never, s.id);
+        throw ROLLBACK;
+      });
+    } catch (e) {
+      if (e !== ROLLBACK) throw e;
+    }
+    const hasRetained = postings.includes("T-EP2R shipping_retained(platform_retain)");
+    record("D3 platform_retain: T-EP2R posts with the corrected direction, clearing nets ZERO", net === 0 && hasRetained, `net=${net} postings=[${postings.join(",")}]`);
+  })();
+
+  // D4 — free-shipping (quoted 0, actual > 0)
+  await (async () => {
+    let net = NaN;
+    let postings: string[] = [];
+    let threw = false;
+    try {
+      await db.$transaction(async (tx) => {
+        const s = await mkShipment(tx as never, "D1");
+        const r = await reconcileShippingCost({ shipmentId: s.id, orderNumber: "PROBE-D4", walletId: "probe-wallet", quotedMinor: 0, actualMinor: 600, tx });
+        postings = r.postings;
+        net = await readClearingNet(tx as never, s.id);
+        throw ROLLBACK;
+      });
+    } catch (e) {
+      if (e === ROLLBACK) {
+        // done
+      } else if (e instanceof Error && /quotedMinor/.test(e.message)) {
+        threw = true;
+      } else {
+        throw e;
+      }
+    }
+    record("D4 free-shipping quoted=0: reconciles (no throw), clearing nets ZERO", !threw && net === 0, `threw=${threw} net=${net} postings=[${postings.join(",")}]`);
+  })();
+}
+
 async function main(): Promise<void> {
   console.log("finint regression suite (Phase 8) — attempting to violate the financial rules; every attempt MUST be refused.\n");
   await phaseA();
   await phaseB();
   await phaseC();
+  await phaseD();
 
   const failed = probes.filter((p) => !p.ok);
   console.log(`\n${probes.length} probes: ${probes.length - failed.length} passed, ${failed.length} failed`);

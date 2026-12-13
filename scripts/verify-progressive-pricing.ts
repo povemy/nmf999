@@ -320,6 +320,16 @@ async function runDbChecks() {
   }
   check("live progressive config active in DB (seeded)", true, `v${activeConfig.version} "${activeConfig.name}"`);
 
+  // 3-stage audit fix (S1-F2): the F1 expectations below assume NO fee
+  // campaign. A live operator campaign (e.g. the 12.12 "RM1 Days" cap)
+  // legitimately changes the order fee — the check must evaluate at a
+  // campaign-free timestamp, not "now", or it false-fails during any sale
+  // window. Pick a moment past the furthest active campaign end (+1 day).
+  const activeCampaigns = await db.feeCampaign.findMany({ where: { isActive: true }, select: { endsAt: true } });
+  const latestEnd = activeCampaigns.reduce<number>((m, c) => Math.max(m, c.endsAt?.getTime() ?? 0), 0);
+  const campaignFreeNow = latestEnd > 0 ? new Date(latestEnd + 86_400_000) : new Date();
+  check("fee-campaign-aware test clock", true, activeCampaigns.length > 0 ? `${activeCampaigns.length} active campaign(s) — evaluating at campaign-free ${campaignFreeNow.toISOString()}` : "no active campaigns — evaluating now");
+
   const items = [
     { title: "Item A", unitPriceMinor: 5_000, qty: 2 }, // RM50 ×2 = RM100
     { title: "Item B", unitPriceMinor: 2_000, qty: 1 }, // RM20
@@ -330,7 +340,7 @@ async function runDbChecks() {
     items,
     orderDiscountMinor: 0,
     shippingMinorTotal: 800, // RM8 shipping — NEVER commissioned
-    now: new Date(),
+    now: campaignFreeNow,
   });
 
   // Eligible base = RM100 + RM20 + RM10 = RM130 → fee = 2%×100 + 1%×30 = RM2.30
