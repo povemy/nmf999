@@ -245,7 +245,11 @@ export async function openRefundReserveMinor(walletId: string, tx?: Prisma.Trans
   const rows = await client.refund.findMany({
     where: {
       status: { in: ["requested", "approved"] },
-      order: { store: { seller: { walletId } } },
+      // Relation path: Refund → order → store → seller → wallet (one-to-one,
+      // Wallet.sellerId @unique). The filter must traverse the `wallet`
+      // RELATION and match its id — a `walletId` scalar does not exist on
+      // Seller (the schema models the ownership from the Wallet side).
+      order: { store: { seller: { wallet: { id: walletId } } } },
     },
     select: { amountMinor: true },
   });
