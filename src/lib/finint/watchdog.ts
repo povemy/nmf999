@@ -152,6 +152,17 @@ async function runWatchdogScanInner(opts?: ScanOptions): Promise<ScanResult> {
           where: { code: draft.code, subjectType: draft.subjectType, subjectId: draft.subjectId, status: { in: ["open", "escalated"] } },
         });
         if (existing) {
+          // Evidence stays a FLAT {first, latest} document: every re-sighting
+          // re-wraps only the ORIGINAL first evidence + the fresh one. (The
+          // first draft re-parsed the stored document as `first`, so each
+          // sighting nested it one level deeper — exponential growth, caught
+          // live in the Financial Integrity Center during browser
+          // verification: "seen 6×" carried a 7-deep first.first.first… tree.)
+          const prior = safeParse(existing.evidenceJson);
+          const firstEvidence =
+            prior && typeof prior === "object" && !Array.isArray(prior) && "first" in (prior as Record<string, unknown>)
+              ? (prior as Record<string, unknown>).first
+              : prior;
           await db.finFinding.update({
             where: { id: existing.id },
             data: {
@@ -160,7 +171,7 @@ async function runWatchdogScanInner(opts?: ScanOptions): Promise<ScanResult> {
               occurrenceCount: { increment: 1 },
               // Severity may RISE, never silently fall, while open.
               severity: (SEVERITY_RANK[draft.severity] ?? 0) > (SEVERITY_RANK[existing.severity] ?? 0) ? draft.severity : undefined,
-              evidenceJson: JSON.stringify({ first: safeParse(existing.evidenceJson), latest: draft.evidence }),
+              evidenceJson: JSON.stringify({ first: firstEvidence ?? prior, latest: draft.evidence }),
             },
           });
           if ((SEVERITY_RANK[draft.severity] ?? 0) >= (SEVERITY_RANK["high"] ?? 3)) {

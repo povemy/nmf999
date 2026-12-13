@@ -18,7 +18,7 @@
 | Scheduled rail | `/api/cron/finint-watch` (self-throttling) + expiry-scheduler registration + FININT_CRITICAL paging alert |
 | Admin center | Financial Integrity Center (Finance group, `finance.integrity` cap = superadmin/finance, MFA-enforced) |
 | Regression suite | **20/20 probes pass** (`bun scripts/finint/regression.ts`) |
-| Real defects found & fixed BY this work | **4** (see §5 — a commit-breaking trigger bug, a check-attribution bug, a schema deadlock, a NaN pre-check bug) |
+| Real defects found & fixed BY this work | **5** (see §5 — a commit-breaking trigger bug, a check-attribution bug, a schema deadlock, a NaN pre-check bug, an evidence-nesting growth bug) |
 | Live sandbox findings | **14 real incidents recorded + 3 active containments** (honest state surfaced, not hidden) |
 
 The core architectural principle from the spec is now implemented end-to-end:
@@ -113,6 +113,7 @@ The incident queue is deliberately NOT empty: an empty sandbox queue would mean 
 2. **Check-attribution bug (caught by the live scan):** `recon.payment_capture` counted join rows (`COUNT(t.id)`) instead of distinct journals — a standard 3-line T1 read as "3 order_paid journals", producing 50 false CRITICAL findings and an auto global payout pause on first run. Fixed (`COUNT(DISTINCT t.id)`); the 50 false findings were dispositioned **false_positive** with per-order re-verification (only orders re-confirmed to have exactly 1 T1 were closed) and the auto containment released — `scripts/finint/disposition-false-t1.ts` is the audit trail.
 3. **Schema deadlock:** `FinFinding` `@@unique([code,subjectType,subjectId,status])` made a RECURRING finding unresolvable forever (the second resolve collided with the historical resolved row). Replaced by the partial unique index (open/escalated only) + recurrence re-open is proven legal (probes A10a–A10c).
 4. **Pre-check NaN bug in the constraint script:** `countViolations` read Prisma row objects as scalars (`Number({count: 0n}) → NaN`) — every data-gate silently passed. Fixed; all 13 pre-checks now evaluate real numbers.
+5. **Evidence-nesting growth bug (caught live in the browser during center verification):** each re-sighting wrapped the previously-stored evidence document as `first` again — a "seen 6×" finding carried a 7-deep `first.first.first…` tree that grows linearly with every scan. Fixed in watchdog.ts (flat `{first, latest}` rewrite) + the 14 open rows healed (`scripts`-side maintenance run 2026-12-13). Re-verified: the dialog now renders a flat two-level document across subsequent scans.
 
 ---
 
