@@ -13,6 +13,8 @@ import { buildVoucherOutcomes, applyVoucherOutcomesToGroups, type VoucherEntryIn
 import { withCheckoutAdmission, checkoutGateStats } from "@/lib/checkout-gate";
 import { startCheckoutTiming, type CheckoutTimingRecord } from "@/lib/checkout-timing";
 import { KNOWN_PAYMENT_METHODS, pspForMethod } from "@/lib/payment-methods";
+import { PspAdapterError } from "@/lib/psp";
+import { resolvePspProviderAsync } from "@/lib/psp-registry";
 import { getPspAvailability } from "@/lib/psp-availability";
 import { resolveAttribution } from "@/lib/analytics/attribution";
 import { resolveAffiliateAttributionForCart } from "@/lib/affiliate-attribution";
@@ -412,6 +414,58 @@ export const POST = handle(async (req: Request) => {
 
       const providerRef = `ref_${randomToken(8)}`;
 
+      // PR-C1 (payment-routing hardening Phase 3): provider session creation
+      // for real-PSP checkouts (Curlec). keyed by the MAPPED PSP id
+      // (mappedPsp — PaymentGroup.provider stores the checkout METHOD id,
+      // adapters are keyed by PSP id). The adapter call is a NETWORK operation
+      // → strictly OUTSIDE the transaction below (no locks held across provider
+      // calls — spec §6.2 discipline). Failure semantics:
+      //   • adapter configured (env/vault/test mode) → a Curlec order is created;
+      //     its id lands on PaymentGroup.providerOrderRef and the redirect points
+      //     at the provider hosted checkout (test mode: the platform pay page
+      //     drives the Curlec test world).
+      //   • adapter NOT configured → graceful fallback to the pre-existing mock
+      //     rails (platform pay page + platform-HMAC webhooks), exactly the
+      //     behaviour un-adapted providers had before.
+      let providerSession: { redirectUrl: string; providerOrderRef?: string } | null = null;
+      if (mappedPsp && mappedPsp !== "mock" && (await resolvePspProviderAsync(mappedPsp)).createCheckoutSession) {
+        try {
+          const adapter = await resolvePspProviderAsync(mappedPsp);
+          const session = await adapter.createCheckoutSession!({
+            groupRef: providerRef,
+            provider: mappedPsp,
+            origin: new URL(req.url).origin,
+            currency: "MYR",
+            amountMinor: adjustedTotals.totalMinor,
+            description: `NOMOFEE order ${providerRef}`,
+            customerEmail: customerEmail || undefined,
+            sellers: [], // Curlec Route linked-seller transfer allocation is a
+            // MODE-A follow-up gated on seller onboarding (see the settlement
+            // design doc §6) — never fabricated without provider evidence.
+            commissionMinor: groupCommissions.reduce((sum, c) => sum + c.orderCommissionMinor, 0),
+          });
+          providerSession = { redirectUrl: session.redirectUrl, providerOrderRef: (session as { providerOrderRef?: string }).providerOrderRef };
+        } catch (e) {
+          // PSP_NOT_CONFIGURED → the real adapter has no credentials: ride the
+          // pre-existing mock rails (platform pay page + platform-HMAC
+          // webhooks) — EXACTLY the pre-Phase-3 behaviour for un-adapted
+          // providers, so no sandbox flow breaks.
+          if (e instanceof PspAdapterError && e.code === "PSP_NOT_CONFIGURED") {
+            providerSession = null;
+          } else {
+            // Fail closed for real-PSP money: a configured-but-failing provider
+            // must never fall back to mock rails for THIS checkout — the buyer
+            // would be charged on rails the platform cannot verify.
+            throw new ApiError(
+              502,
+              "PSP_SESSION_FAILED",
+              `Payment provider session creation failed: ${e instanceof Error ? e.message : String(e)}`
+            );
+          }
+        }
+      }
+      timing.mark("psp-session");
+
       // The orders record the shopper's cart token so the webhook can clear the
       // purchased items from the account cart once payment is verified.
       // PHASE 2 / A2: token-only read (the previous deep include dragged every
@@ -497,7 +551,8 @@ export const POST = handle(async (req: Request) => {
             shippingMinor: adjustedTotals.shippingMinor,
             totalMinor: adjustedTotals.totalMinor,
             idemKey,
-            redirectUrl: `/pay/${providerRef}`,
+            redirectUrl: providerSession?.redirectUrl ?? `/pay/${providerRef}`,
+            providerOrderRef: providerSession?.providerOrderRef ?? null,
             expiresAt,
           },
         });

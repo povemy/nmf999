@@ -30,6 +30,14 @@ export const ACCOUNTS = {
   // T1 when the provider reports the charge with the payment event; otherwise
   // posted by the T8 true-up when the actual charge is confirmed.
   pspPassThrough: () => "PLATFORM:PSP_PASS_THROUGH",
+  // PAYMENT-ROUTING HARDENING (Phase 4/5): EasyParcel master-account shipping
+  // clearing — order-specific shipping funds awaiting courier settlement —
+  // and the provider-settlement posting accounts. SHIPPING_CLEARING carries
+  // the buyer-paid shipping reserve (T-EP1) until the courier charge settles
+  // (T-EP4); diffs return to the seller (T-EP2) or are collected as shortfall
+  // (T-EP3) per the explicit shipping policy — never silently platform revenue.
+  shippingClearing: () => "PLATFORM:SHIPPING_CLEARING",
+  epPrepaid: () => "PLATFORM:EP_PREPAID",
   gateway: (provider: string) => `GATEWAY:${provider.toUpperCase()}`,
   sellerPayable: (walletId: string) => `SELLER:${walletId}:PAYABLE`,
 };
@@ -41,6 +49,8 @@ export const ACCOUNT_META: Record<string, { name: string; type: "asset" | "liabi
   "PLATFORM:REVENUE_ADJUST": { name: "Manual Adjustments Revenue", type: "revenue" },
   "PLATFORM:AFFILIATE_LIABILITY": { name: "Affiliate Commission Liability", type: "liability" },
   "PLATFORM:PSP_PASS_THROUGH": { name: "PSP Processing Charges (seller-borne)", type: "liability" },
+  "PLATFORM:SHIPPING_CLEARING": { name: "EasyParcel Shipping Clearing", type: "liability" },
+  "PLATFORM:EP_PREPAID": { name: "EasyParcel Master Account Prepaid", type: "asset" },
 };
 
 export async function ensureAccount(code: string, walletId?: string | null) {
@@ -782,6 +792,178 @@ export async function postPspCharge(input: {
   });
   await refreshWalletCache(input.walletId, input.tx);
   return t;
+}
+
+// ---------------------------------------------------------------------------
+// PAYMENT-ROUTING HARDENING (Phases 4+5) — provider settlement + EasyParcel
+// shipping-cost recipes. All follow the FIN-1 discipline: single-purpose
+// recipes, unique dedupKeys, balanced within currency, immutable after post.
+// ---------------------------------------------------------------------------
+
+/**
+ * T7 — provider seller settlement (MODE A evidence): DR SELLER:PAYABLE | CR
+ * GATEWAY:{provider}. Records a CONFIRMED provider-side transfer/release to
+ * the seller's linked provider account. The debit on SELLER:PAYABLE removes
+ * exactly that amount from the internally withdrawable balance — the
+ * anti-double-payment guarantee (spec §8.3): a provider-released entitlement
+ * can never be paid again through the platform-managed payout route, because
+ * walletTruth() re-derives available funds from the ledger lines themselves.
+ * Fires ONLY on positive provider evidence (Curlec Route transfer record),
+ * never on an assumption.
+ */
+export async function postProviderSellerSettlement(input: {
+  orderId: string;
+  orderNumber: string;
+  walletId: string;
+  provider: string;
+  amountMinor: number;
+  providerTransferRef?: string | null;
+  tx?: Prisma.TransactionClient;
+  refreshCache?: boolean;
+}) {
+  if (input.amountMinor <= 0) throw new Error("amountMinor must be positive");
+  const memo = `Provider settlement ${input.providerTransferRef ?? ""} for ${input.orderNumber}`.trim();
+  const t = await postTransaction({
+    txnType: "provider_settlement",
+    refType: "order",
+    refId: input.orderId,
+    description: `Provider transfer confirmed for order ${input.orderNumber}`,
+    dedupKey: `provider_settlement:order:${input.orderId}`,
+    lines: [
+      { accountCode: ACCOUNTS.sellerPayable(input.walletId), direction: "debit", amountMinor: input.amountMinor, walletId: input.walletId, memo },
+      { accountCode: ACCOUNTS.gateway(input.provider), direction: "credit", amountMinor: input.amountMinor, memo },
+    ],
+    tx: input.tx,
+  });
+  if (input.refreshCache !== false) await refreshWalletCache(input.walletId, input.tx);
+  return t;
+}
+
+/**
+ * T-EP1 — shipping charge (master EasyParcel booking): DR SELLER:PAYABLE |
+ * CR SHIPPING_CLEARING. Splits the buyer-paid shipping reserve out of the
+ * seller's credit when the platform's master account books the courier: the
+ * order-specific shipping funds become a restricted clearing liability until
+ * the courier charge settles — NOT unrestricted seller money, NOT platform
+ * revenue. One posting per shipment (dedupKey per shipment id).
+ */
+export async function postShippingCharge(input: {
+  shipmentId: string;
+  orderNumber: string;
+  walletId: string;
+  amountMinor: number;
+  tx?: Prisma.TransactionClient;
+  refreshCache?: boolean;
+}) {
+  if (input.amountMinor <= 0) throw new Error("amountMinor must be positive");
+  const t = await postTransaction({
+    txnType: "shipping_charge",
+    refType: "shipment",
+    refId: input.shipmentId,
+    description: `Shipping reserve consumed for ${input.orderNumber}`,
+    dedupKey: `shipping_charge:shipment:${input.shipmentId}`,
+    lines: [
+      { accountCode: ACCOUNTS.sellerPayable(input.walletId), direction: "debit", amountMinor: input.amountMinor, walletId: input.walletId, memo: `Shipping for ${input.orderNumber}` },
+      { accountCode: ACCOUNTS.shippingClearing(), direction: "credit", amountMinor: input.amountMinor, memo: `Shipping clearing for ${input.orderNumber}` },
+    ],
+    tx: input.tx,
+  });
+  if (input.refreshCache !== false) await refreshWalletCache(input.walletId, input.tx);
+  return t;
+}
+
+/**
+ * T-EP2 — unused shipping return: DR SHIPPING_CLEARING | CR SELLER:PAYABLE.
+ * Actual courier cost BELOW the quoted reserve: the unused difference returns
+ * to the seller per the default `seller_credit` policy. It is NEVER silently
+ * recognized as platform revenue (spec §6.4 CASE 1).
+ */
+export async function postShippingDiffReturn(input: {
+  shipmentId: string;
+  orderNumber: string;
+  walletId: string;
+  amountMinor: number;
+  tx?: Prisma.TransactionClient;
+  refreshCache?: boolean;
+}) {
+  if (input.amountMinor <= 0) throw new Error("amountMinor must be positive");
+  const t = await postTransaction({
+    txnType: "shipping_diff_return",
+    refType: "shipment",
+    refId: input.shipmentId,
+    description: `Unused shipping returned for ${input.orderNumber}`,
+    dedupKey: `shipping_diff_return:shipment:${input.shipmentId}`,
+    lines: [
+      { accountCode: ACCOUNTS.shippingClearing(), direction: "debit", amountMinor: input.amountMinor, memo: `Unused shipping for ${input.orderNumber}` },
+      { accountCode: ACCOUNTS.sellerPayable(input.walletId), direction: "credit", amountMinor: input.amountMinor, walletId: input.walletId, memo: `Shipping refund for ${input.orderNumber}` },
+    ],
+    tx: input.tx,
+  });
+  if (input.refreshCache !== false) await refreshWalletCache(input.walletId, input.tx);
+  return t;
+}
+
+/**
+ * T-EP3 — courier shortfall (actual > quoted): DR SELLER:PAYABLE (seller-
+ * borne policy) | CR SHIPPING_CLEARING. The shortfall is a legitimate
+ * receivable deduction from the seller — recorded as an explicit journal,
+ * never an artificial wallet top-up, never silently absorbed by the platform
+ * (spec §6.4 CASE 2). Platform-borne shortfall posts the debit to
+ * REVENUE_ADJUST instead (contra-revenue) — the caller decides per the
+ * `shipping.shortfall_bearer` policy.
+ */
+export async function postShippingShortfall(input: {
+  shipmentId: string;
+  orderNumber: string;
+  walletId: string;
+  amountMinor: number;
+  borneBy?: "seller" | "platform";
+  tx?: Prisma.TransactionClient;
+  refreshCache?: boolean;
+}) {
+  if (input.amountMinor <= 0) throw new Error("amountMinor must be positive");
+  const sellerBorne = (input.borneBy ?? "seller") === "seller";
+  const debit = sellerBorne
+    ? { accountCode: ACCOUNTS.sellerPayable(input.walletId), direction: "debit" as const, amountMinor: input.amountMinor, walletId: input.walletId, memo: `Courier shortfall for ${input.orderNumber}` }
+    : { accountCode: ACCOUNTS.revenueAdjust(), direction: "debit" as const, amountMinor: input.amountMinor, memo: `Courier shortfall absorbed for ${input.orderNumber}` };
+  const t = await postTransaction({
+    txnType: "shipping_shortfall",
+    refType: "shipment",
+    refId: input.shipmentId,
+    description: `Courier shortfall for ${input.orderNumber} (${sellerBorne ? "seller" : "platform"}-borne)`,
+    dedupKey: `shipping_shortfall:shipment:${input.shipmentId}`,
+    lines: [debit, { accountCode: ACCOUNTS.shippingClearing(), direction: "credit", amountMinor: input.amountMinor, memo: `Shortfall for ${input.orderNumber}` }],
+    tx: input.tx,
+  });
+  if (input.refreshCache !== false && sellerBorne) await refreshWalletCache(input.walletId, input.tx);
+  return t;
+}
+
+/**
+ * T-EP4 — courier charge settlement: DR SHIPPING_CLEARING | CR EP_PREPAID.
+ * The ACTUAL courier charge paid from the master EasyParcel account at booking
+ * confirmation. Together with T-EP1..3 the clearing account nets to zero per
+ * shipment (quoted in; actual out; diff returned/collected).
+ */
+export async function postShippingSettlement(input: {
+  shipmentId: string;
+  orderNumber: string;
+  amountMinor: number;
+  tx?: Prisma.TransactionClient;
+}) {
+  if (input.amountMinor <= 0) throw new Error("amountMinor must be positive");
+  return postTransaction({
+    txnType: "shipping_settlement",
+    refType: "shipment",
+    refId: input.shipmentId,
+    description: `Courier charge settled for ${input.orderNumber}`,
+    dedupKey: `shipping_settlement:shipment:${input.shipmentId}`,
+    lines: [
+      { accountCode: ACCOUNTS.shippingClearing(), direction: "debit", amountMinor: input.amountMinor, memo: `Courier charge for ${input.orderNumber}` },
+      { accountCode: ACCOUNTS.epPrepaid(), direction: "credit", amountMinor: input.amountMinor, memo: `Master account draw for ${input.orderNumber}` },
+    ],
+    tx: input.tx,
+  });
 }
 
 // ------------------------------------------------------------- INVARIANTS

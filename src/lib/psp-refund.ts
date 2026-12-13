@@ -205,6 +205,23 @@ export function resolveRefundAdapter(providerId: string): RefundAdapter | null {
   return REFUND_ADAPTERS[resolved.id] ?? null;
 }
 
+/** PR-C1 (payment-routing hardening Phase 3): async refund-adapter resolution
+ *  incl. the DYNAMIC Curlec adapter. A CONFIGURED Curlec rail (env / vault /
+ *  test mode) refunds through Curlec's refunds API; an UNCONFIGURED one falls
+ *  back to the mock rails — the same rails that processed the payment — so the
+ *  pre-existing sandbox behaviour is preserved exactly. */
+export async function resolveRefundAdapterAsync(providerId: string): Promise<RefundAdapter | null> {
+  if (providerId === "curlec") {
+    try {
+      const { curlecRefundAdapter, isCurlecConfigured } = await import("@/lib/psp-adapters/curlec");
+      if (await isCurlecConfigured()) return curlecRefundAdapter;
+    } catch {
+      /* module-load failure → sync fallback below */
+    }
+  }
+  return resolveRefundAdapter(providerId);
+}
+
 // ---------------------------------------------------------------------------
 // One-shot fault flag (sandbox test rails) — see RECON_FAULT_KEY above.
 // ---------------------------------------------------------------------------

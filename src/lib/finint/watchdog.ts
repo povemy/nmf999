@@ -450,7 +450,7 @@ export async function finintHealth(): Promise<FinintHealth> {
 
 /* ------------------------------------------------- event-triggered hooks */
 
-export type FinintEventKind = "payment_captured" | "refund_processed" | "payout_approved" | "payout_paid" | "wallet_adjusted" | "psp_charge";
+export type FinintEventKind = "payment_captured" | "refund_processed" | "payout_approved" | "payout_paid" | "wallet_adjusted" | "psp_charge" | "shipment_booked" | "settlement_matured";
 
 export interface FinintEvent {
   kind: FinintEventKind;

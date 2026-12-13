@@ -341,7 +341,139 @@ export async function runReconciliationChecks(): Promise<CheckOutcome[]> {
     checkWebhookSignatureIntegrity(),
     checkRefundExecutionEvidence(),
     checkPayoutExecutionEvidence(),
+    checkShippingCostReconciliation(),
+    checkSettlementModeCoherence(),
   ]);
+}
+
+/* ------------------------------------------- C.5 EasyParcel cost reconciliation */
+
+/** C.5 — EasyParcel master-account shipping-cost reconciliation (payment-
+ *  routing hardening Phase 4): every booked easyparcel shipment must carry its
+ *  actual-cost reconciliation (T-EP1..4 postings; reconciledAt stamped), and
+ *  the order-specific SHIPPING_CLEARING ledger position for that shipment must
+ *  net to ZERO (quoted in; actual out; diff returned/collected). A residual
+ *  is unexplained money — silent leakage by definition. */
+export function checkShippingCostReconciliation(): Promise<CheckOutcome> {
+  return (async (): Promise<CheckOutcome> => {
+    const t0 = Date.now();
+    try {
+      const findings: FinFindingDraft[] = [];
+
+      // Unreconciled bookings: booked via the master EasyParcel account but the
+      // actual-cost reconciliation never landed (booking-finalize crash etc.).
+      const unreconciled = await db.$queryRaw<{ id: string; orderId: string; awbNumber: string; quotedShippingMinor: number; ageHours: number }[]>(Prisma.sql`
+        SELECT s.id, s."orderId", s."awbNumber", COALESCE(s."quotedShippingMinor", 0) AS "quotedShippingMinor",
+               EXTRACT(EPOCH FROM (now() - s."bookedAt")) / 3600 AS "ageHours"
+        FROM "Shipment" s
+        WHERE s."providerId" = 'easyparcel' AND s.status IN ('BOOKED','PICKED_UP','IN_TRANSIT','OUT_FOR_DELIVERY','DELIVERED')
+          AND s."reconciledAt" IS NULL AND s."bookedAt" < now() - INTERVAL '1 hour'
+        LIMIT 25`);
+      for (const r of unreconciled) {
+        findings.push({
+          code: "EASYPARCEL_COST_UNRECONCILED",
+          severity: "medium",
+          pillar: "reconciliation",
+          title: `EasyParcel shipment ${r.awbNumber ?? r.id} booked but its actual-cost reconciliation never completed (${Math.floor(n(r.ageHours))}h)`,
+          subjectType: "shipment",
+          subjectId: r.id,
+          subjectLabel: r.awbNumber ?? r.id,
+          amountAtRiskMinor: n(r.quotedShippingMinor),
+          evidence: { shipmentId: r.id, awb: r.awbNumber, quotedShippingMinor: n(r.quotedShippingMinor), ageHours: Math.floor(n(r.ageHours)) },
+        });
+      }
+
+      // Per-shipment clearing residual: credits (charge + shortfall) minus
+      // debits (diff-return + settlement) must be exactly zero.
+      const residual = await db.$queryRaw<{ shipmentId: string; orderId: string; netMinor: number; awbNumber: string | null }[]>(Prisma.sql`
+        SELECT ll."refId" AS "shipmentId", ll."refId" AS "orderId", s."awbNumber",
+               SUM(CASE WHEN ll.direction = 'credit' THEN ll."amountMinor" ELSE -ll."amountMinor" END) AS "netMinor"
+        FROM "LedgerLine" ll
+        JOIN "Shipment" s ON s.id = ll."refId"
+        WHERE ll."refType" = 'shipment' AND ll."accountCode" = 'PLATFORM:SHIPPING_CLEARING'
+        GROUP BY ll."refId", s."awbNumber"
+        HAVING SUM(CASE WHEN ll.direction = 'credit' THEN ll."amountMinor" ELSE -ll."amountMinor" END) <> 0
+        LIMIT 25`);
+      for (const r of residual) {
+        findings.push({
+          code: "SHIPMENT_CLEARING_RESIDUAL",
+          severity: "high",
+          pillar: "reconciliation",
+          title: `Shipping clearing for shipment ${r.awbNumber ?? r.shipmentId} nets ${n(r.netMinor)} sen instead of zero — unexplained shipping money`,
+          subjectType: "shipment",
+          subjectId: r.shipmentId,
+          subjectLabel: r.awbNumber ?? r.shipmentId,
+          amountAtRiskMinor: Math.abs(n(r.netMinor)),
+          evidence: { shipmentId: r.shipmentId, awb: r.awbNumber, netMinor: n(r.netMinor) },
+        });
+      }
+      return { check: "recon.shipping_cost", pillar: "reconciliation", findings, examined: findings.length, durationMs: Date.now() - t0 };
+    } catch (e) {
+      return { check: "recon.shipping_cost", pillar: "reconciliation", findings: [], examined: 0, errored: true, error: e instanceof Error ? e.message.slice(0, 300) : String(e), durationMs: Date.now() - t0 };
+    }
+  })();
+}
+
+/* --------------------------------- C.6 settlement-mode coherence (double-pay) */
+
+/** C.6 — settlement-mode coherence + the provider-settlement double-payment
+ *  guard (payment-routing hardening Phase 5): an order marked
+ *  provider-settled (T7 evidence) must carry the matching T7 ledger posting
+ *  at the matching amount, and never a settlementMode marker without its
+ *  journal. This is the reconciliation-side assertion that a provider-released
+ *  entitlement cannot remain withdrawable internally. */
+export function checkSettlementModeCoherence(): Promise<CheckOutcome> {
+  return (async (): Promise<CheckOutcome> => {
+    const t0 = Date.now();
+    try {
+      const findings: FinFindingDraft[] = [];
+
+      // Orders stamped providerSettled whose T7 journal is missing or whose
+      // amount disagrees with the operational marker.
+      const settled = await db.$queryRaw<{ id: string; orderNumber: string; providerSettledMinor: number; t7Count: number; t7Minor: number }[]>(Prisma.sql`
+        SELECT o.id, o."orderNumber", COALESCE(o."providerSettledMinor", 0) AS "providerSettledMinor",
+               COALESCE(t.c, 0) AS "t7Count", COALESCE(t.s, 0) AS "t7Minor"
+        FROM "Order" o
+        LEFT JOIN (
+          SELECT lt."refId" AS rid, COUNT(*) AS c, SUM(ll."amountMinor") AS s
+          FROM "LedgerTransaction" lt JOIN "LedgerLine" ll ON ll."txnId" = lt.id
+          WHERE lt."txnType" = 'provider_settlement' AND ll."accountCode" LIKE 'SELLER:%' AND ll.direction = 'debit'
+          GROUP BY lt."refId"
+        ) t ON t.rid = o.id
+        WHERE o."providerSettledAt" IS NOT NULL
+        LIMIT 50`);
+      for (const r of settled) {
+        if (n(r.t7Count) === 0) {
+          findings.push({
+            code: "PROVIDER_SETTLEMENT_LEDGER_MISSING",
+            severity: "high",
+            pillar: "reconciliation",
+            title: `Order ${r.orderNumber} marked provider-settled (RM${n(r.providerSettledMinor) / 100}) with NO matching T7 journal — double-payment guard unverifiable`,
+            subjectType: "order",
+            subjectId: r.id,
+            subjectLabel: r.orderNumber,
+            amountAtRiskMinor: n(r.providerSettledMinor),
+            evidence: { orderId: r.id, orderNumber: r.orderNumber, providerSettledMinor: n(r.providerSettledMinor) },
+          });
+        } else if (n(r.t7Minor) !== n(r.providerSettledMinor)) {
+          findings.push({
+            code: "PROVIDER_SETTLED_AMOUNT_MISMATCH",
+            severity: "high",
+            pillar: "reconciliation",
+            title: `Order ${r.orderNumber} provider-settled marker (RM${n(r.providerSettledMinor) / 100}) disagrees with T7 journals (RM${n(r.t7Minor) / 100})`,
+            subjectType: "order",
+            subjectId: r.id,
+            subjectLabel: r.orderNumber,
+            amountAtRiskMinor: Math.abs(n(r.t7Minor) - n(r.providerSettledMinor)),
+            evidence: { orderId: r.id, orderNumber: r.orderNumber, providerSettledMinor: n(r.providerSettledMinor), t7Minor: n(r.t7Minor), t7Count: n(r.t7Count) },
+          });
+        }
+      }
+      return { check: "recon.settlement_mode", pillar: "reconciliation", findings, examined: findings.length, durationMs: Date.now() - t0 };
+    } catch (e) {
+      return { check: "recon.settlement_mode", pillar: "reconciliation", findings: [], examined: 0, errored: true, error: e instanceof Error ? e.message.slice(0, 300) : String(e), durationMs: Date.now() - t0 };
+    }
+  })();
 }
 
 /** Setting key the Financial Integrity Center displays for payout mode

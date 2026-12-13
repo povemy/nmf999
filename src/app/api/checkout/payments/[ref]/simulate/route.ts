@@ -3,6 +3,8 @@ import { handle, ok, ApiError } from "@/lib/api";
 import { rateLimit } from "@/lib/ratelimit";
 import { mockPspAllowed } from "@/lib/psp";
 import { processPaymentWebhook, expectedSignature } from "../../../../webhooks/payments/process";
+import { curlecTestModeActive, testCapturePayment, testBuildPaymentEvent, testSignatureFor, testWorld } from "@/lib/psp-adapters/curlec-test";
+import { pspForMethod } from "@/lib/payment-methods";
 import type { SimulatePaymentBody, SimulatePaymentData } from "@/lib/types/api-contract";
 
 export const dynamic = "force-dynamic";
@@ -50,6 +52,40 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ ref: st
 
   const amountMinor = group ? group.totalMinor : intent!.amountMinor;
   const provider = group ? group.provider : intent!.provider;
+
+  // PR-C1 (payment-routing hardening Phase 3+8): Curlec TEST MODE — when the
+  // group rides the Curlec rail with the deterministic test world enabled, the
+  // simulate endpoint plays the provider-side Curlec lifecycle: capture the
+  // payment in the test world, build the Razorpay-shaped event, SIGN IT with
+  // the Curlec webhook scheme, and feed the processor through the REAL native
+  // verification path (Stage A signature + Stage B server-to-server evidence).
+  // The signature is never bypassed — the adapter verifies it like any live
+  // delivery. Same production gate as the mock rails above (mockPspAllowed).
+  // PaymentGroup.provider stores the CHECKOUT METHOD id — resolve the PSP id
+  // (fpx_curlec → curlec) before deciding which rail drives the sandbox flow.
+  const pspId = pspForMethod(provider) ?? provider;
+  if (pspId === "curlec" && (await curlecTestModeActive())) {
+    const order = testWorld.getOrderByReceipt(ref);
+    if (!order) {
+      throw new ApiError(404, "TEST_ORDER_MISSING", "No Curlec test order exists for this group (checkout must run with CURLEC_TEST_MODE=1 to create one)");
+    }
+    const payment = testCapturePayment({ providerOrderId: order.id, amountMinor: group ? group.totalMinor : intent!.amountMinor, fail: result === "failed" });
+    const { rawBody: evtBody } = testBuildPaymentEvent(payment);
+    const signature = testSignatureFor(evtBody);
+    const nativeReq = new Request("http://localhost/api/webhooks/payments/curlec", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-razorpay-signature": signature },
+      body: evtBody,
+    });
+    const outcome = await processPaymentWebhook({ provider: "curlec", body: {}, rawBody: evtBody, req: nativeReq });
+    const responseData: SimulatePaymentData = {
+      status: outcome.intentStatus,
+      orderNumber: outcome.orderNumber,
+      orderNumbers: outcome.orderNumbers ?? [outcome.orderNumber],
+      isGroup: Boolean(outcome.isGroup),
+    };
+    return ok(responseData);
+  }
 
   const eventType = result === "succeeded" ? "payment.succeeded" : "payment.failed";
   // Current timestamp — the processor enforces a ±10 min freshness window

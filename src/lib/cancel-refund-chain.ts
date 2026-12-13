@@ -30,6 +30,7 @@ import { formatMinor } from "@/lib/money";
 import { restoreRedemptionsForOrder } from "@/lib/checkout-compensation";
 import { processRefundCore } from "@/lib/refund-processing";
 import { findOrderPaidCreditLine, HOLD_SENTINEL_DATE, releaseHoldIntoRefund } from "@/lib/collection-release";
+import { finintPostCommitHook } from "@/lib/finint/watchdog";
 
 export type CancelRefundChainOrder = {
   id: string;
@@ -311,6 +312,14 @@ export async function executeCancelRefundChain(input: CancelRefundChainInput): P
       txnId,
       totalRefundedMinor,
     };
+  }).then(async (r) => {
+    // PR-FININT (Phase 7 coverage gap): the C3/C4b cancel chains move refund
+    // money through processRefundCore — same tripwire contract as the admin
+    // refund route (best-effort post-commit signal, never blocks the flow).
+    if (r.refundStatus === "processed" && r.txnId) {
+      finintPostCommitHook({ kind: "refund_processed", orderId: order.id, refundId: r.refundId ?? undefined });
+    }
+    return r;
   });
 }
 

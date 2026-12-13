@@ -38,6 +38,7 @@ import { evaluateOrderRisk } from "@/lib/fraud-baseline";
 import { getCommissionSettings } from "@/lib/commission";
 import { loadFulfilmentPolicyConfig, computeCancelEligibleAt, computeAcknowledgementDueAt } from "@/lib/fulfilment-policy";
 import { holdUntilForNewOrder, type HoldReleaseRule } from "@/lib/collection-release";
+import { resolveSettlementMode } from "@/lib/settlement-policy";
 import { divHalfUp } from "@/lib/money";
 import { postOrderPaid, postGatewaySettlement, postPayoutConfirmed, postPayoutFailed, refreshWalletCache, AUTO_SETTLE_SETTING_KEY } from "@/lib/ledger";
 import { finintPostCommitHook } from "@/lib/finint/watchdog";
@@ -45,6 +46,8 @@ import { postAffiliateCommissionsForOrder } from "@/lib/affiliate";
 import { assertTransition } from "@/lib/payout-state";
 import { withSerializableTxRetry } from "@/lib/tx-retry";
 import { resolvePspProvider, mockPspAllowed } from "@/lib/psp";
+import { resolvePspProviderAsync, hasProductionAdapter } from "@/lib/psp-registry";
+import { pspForMethod } from "@/lib/payment-methods";
 import { recordLatePaymentObligation } from "@/lib/psp-refund";
 import { INTENT_SUCCESS_CLAIMABLE_STATUSES } from "@/lib/payment-claim-states";
 import { parseMaybeJson } from "@/app/api/admin/_helpers";
@@ -155,7 +158,10 @@ export async function processPaymentWebhook(input: {
    *  verified against the stored payload — recovery NEVER forges or skips
    *  signature verification — only the ±10-minute freshness window is
    *  waived, because the event's age is precisely WHY it needs recovery.
-   *  External webhook routes never set this flag. */
+   *  External webhook routes never set this flag.
+   *  PR-C1: `req` carries the ORIGINAL HTTP request when available — used
+   *  exclusively for provider-native signature verification (Stage A). */
+  req?: Request;
   opts?: { recovery?: boolean };
 }): Promise<ProcessResult> {
   // (2b.2) Provider sandbox enforcement FIRST — fail closed. resolvePspProvider
@@ -169,15 +175,170 @@ export async function processPaymentWebhook(input: {
   // mock rails end-to-end. Previously the simulate routes' own 404 gate
   // honoured the setting while THIS gate did not — the opt-in row alone
   // turned 404 into 403 PROVIDER_SANDBOX_ONLY and the demo could still not pay.
-  const psp = resolvePspProvider(input.provider);
+  // PR-C1: PaymentGroup.provider stores the CHECKOUT METHOD id (e.g.
+  // "fpx_curlec"); adapters are keyed by PSP id ("curlec"). pspForMethod
+  // maps method ids; PSP-id inputs pass through unchanged.
+  const pspId = pspForMethod(input.provider) ?? input.provider;
+  const psp = resolvePspProvider(pspId);
   if (psp.sandboxOnly && process.env.NODE_ENV === "production" && !(await mockPspAllowed())) {
-    throw new ApiError(403, "PROVIDER_SANDBOX_ONLY", `Provider "${input.provider}" is sandbox-only and cannot process webhooks in production`);
+    // PR-C1 (payment-routing hardening Phase 3): a REAL production adapter may
+    // supersede the mock fallback before this gate rejects — resolve the lazy
+    // adapter and re-check its configuration (env OR staged vault) so a
+    // configured Curlec rail is never mis-classified as sandbox-only.
+    const asyncPsp = await resolvePspProviderAsync(pspId);
+    const reallyConfigured =
+      asyncPsp.id === pspId &&
+      ((await asyncPsp.isConfiguredAsync?.()) ?? asyncPsp.isConfigured?.() ?? false);
+    if (!reallyConfigured) {
+      throw new ApiError(403, "PROVIDER_SANDBOX_ONLY", `Provider "${input.provider}" is sandbox-only and cannot process webhooks in production`);
+    }
   }
 
-  const providerRef = String(input.body.providerRef ?? "");
-  const eventType = String(input.body.eventType ?? "");
-  const amountMinor = Math.round(Number(input.body.amountMinor ?? 0));
-  const ts = Math.round(Number(input.body.ts ?? 0));
+  // ---------------------------------------------------------------------------
+  // PR-C1 — PROVIDER-NATIVE TWO-STAGE WEBHOOK VERIFICATION (Curlec / stripe_my)
+  // ---------------------------------------------------------------------------
+  // Stage A — the adapter authenticates the delivery with the provider's
+  // OFFICIAL signature scheme (Curlec: x-razorpay-signature = HMAC-SHA256 hex
+  // over the RAW body, constant-time compare; body parsed only after the
+  // compare succeeds) and normalises the event into the internal vocabulary.
+  // Stage B — for payment events the processor then independently fetches the
+  // payment + order server-to-server (fetchPaymentEvidence/fetchOrderEvidence)
+  // and uses ONLY that authoritative data: captured status, amount, currency,
+  // and the provider-order → group-ref binding (receipt). A correctly-signed
+  // event whose provider-side reality does not match fails CLOSED (409/502).
+  // When the provider adapter is unconfigured (no env, no vault, no test mode)
+  // the event falls back to the platform-HMAC mock rails — EXACTLY the
+  // pre-existing behaviour for un-adapted providers, so no sandbox flow breaks.
+  // No DB transaction is open during any provider network call (the fetches
+  // here run before the Serializable claim transaction below).
+  // ---------------------------------------------------------------------------
+  let nativeAuth: {
+    providerRef: string; // provider order id (payment events) / payout entity id
+    eventType: string;
+    amountMinor: number;
+    currency?: string;
+    ts: number;
+    paymentId?: string;
+  } | null = null;
+  const nativeAdapter =
+    input.req && hasProductionAdapter(pspId)
+      ? await resolvePspProviderAsync(pspId)
+      : null;
+  if (nativeAdapter?.verifyWebhookSignature && input.req) {
+    const verdict = await nativeAdapter.verifyWebhookSignature(input.req, input.rawBody);
+    if (verdict.valid) {
+      // Unmapped provider events (payment.authorized, refund.processed, …)
+      // are authenticated but carry no money-state instruction: log + ack.
+      if (!verdict.eventType || !verdict.providerRef) {
+        await db.paymentWebhookLog.create({
+          data: {
+            provider: input.provider,
+            providerRef: verdict.providerRef ?? "",
+            eventType: `unmapped:${String(verdict.eventType ?? "")}`,
+            payloadJson: input.rawBody,
+            signatureValid: true,
+            processed: true,
+          },
+        });
+        return {
+          ok: true,
+          duplicate: true,
+          eventType: verdict.eventType ?? "unmapped",
+          orderNumber: "",
+          orderStatus: "",
+          intentStatus: "",
+        };
+      }
+      const isPayoutEvent = verdict.eventType === "payout.succeeded" || verdict.eventType === "payout.failed";
+      if (!isPayoutEvent) {
+        // payment.* events — Stage B: order evidence maps the provider order id
+        // onto the INTERNAL group ref (receipt); payment evidence (capture
+        // events) is the authoritative status/amount/currency.
+        let orderReceipt: string | null = null;
+        let evidenceAmount: number | undefined;
+        let evidenceCurrency: string | undefined;
+        let paymentStatus: string | undefined;
+        try {
+          const orderEvidence = await nativeAdapter.fetchOrderEvidence!(verdict.providerRef);
+          orderReceipt = orderEvidence.receipt ?? null;
+          evidenceAmount = orderEvidence.amountMinor;
+          evidenceCurrency = orderEvidence.currency;
+          if (verdict.eventType === "payment.succeeded") {
+            const paymentEvidence = await nativeAdapter.fetchPaymentEvidence!(verdict.paymentId ?? "");
+            if (paymentEvidence.providerOrderId !== verdict.providerRef) {
+              throw new ApiError(409, "PSP_ORDER_MISMATCH", "Provider payment does not belong to the referenced provider order");
+            }
+            paymentStatus = paymentEvidence.status;
+            evidenceAmount = paymentEvidence.amountMinor;
+            evidenceCurrency = paymentEvidence.currency;
+          }
+        } catch (err) {
+          if (err instanceof ApiError) throw err;
+          // FAIL CLOSED: a high-risk financial mutation may not proceed on
+          // unavailable provider evidence (spec §2.2) — log first, then reject.
+          await db.paymentWebhookLog.create({
+            data: {
+              provider: input.provider,
+              providerRef: verdict.providerRef,
+              eventType: verdict.eventType,
+              payloadJson: input.rawBody,
+              signatureValid: true,
+              processed: false,
+            },
+          });
+          throw new ApiError(
+            502,
+            "PSP_EVIDENCE_UNAVAILABLE",
+            `Provider source-of-truth verification failed for ${verdict.providerRef}: ${err instanceof Error ? err.message : String(err)}`
+          );
+        }
+        if (verdict.eventType === "payment.succeeded" && paymentStatus !== "captured") {
+          throw new ApiError(409, "PSP_NOT_CAPTURED", `Provider payment status is "${paymentStatus ?? "unknown"}" — not captured; refusing allocation`);
+        }
+        nativeAuth = {
+          providerRef: orderReceipt ?? verdict.providerRef, // internal group ref when resolvable
+          eventType: verdict.eventType,
+          amountMinor: evidenceAmount ?? verdict.amountMinor ?? 0,
+          currency: evidenceCurrency ?? verdict.currency,
+          ts: verdict.ts ?? Date.now(),
+          paymentId: verdict.paymentId,
+        };
+      } else {
+        // payout.* events — providerRef is the provider payout id; the payout
+        // processor below resolves the payout by its own reference columns.
+        nativeAuth = {
+          providerRef: verdict.providerRef,
+          eventType: verdict.eventType,
+          amountMinor: verdict.amountMinor ?? 0,
+          currency: verdict.currency,
+          ts: verdict.ts ?? Date.now(),
+          paymentId: verdict.paymentId,
+        };
+      }
+    } else if (verdict.reason !== "PSP_NOT_CONFIGURED") {
+      // Genuinely invalid provider-native signature → discard (log-first).
+      await db.paymentWebhookLog.create({
+        data: {
+          provider: input.provider,
+          providerRef: verdict.providerRef ?? String(input.body.providerRef ?? ""),
+          eventType: String(input.body.eventType ?? ""),
+          payloadJson: input.rawBody,
+          signatureValid: false,
+          processed: false,
+        },
+      });
+      throw new ApiError(400, "BAD_SIGNATURE", "Provider webhook signature verification failed");
+    }
+    // reason === PSP_NOT_CONFIGURED → unconfigured real provider rides the
+    // platform mock rails (pre-existing behaviour; the checkout availability
+    // gate governs buyer-side exposure).
+  }
+
+  const providerRef = nativeAuth?.providerRef ?? String(input.body.providerRef ?? "");
+  const eventType = nativeAuth?.eventType ?? String(input.body.eventType ?? "");
+  const amountMinor = nativeAuth?.amountMinor ?? Math.round(Number(input.body.amountMinor ?? 0));
+  const ts = Math.round(nativeAuth?.ts ?? Number(input.body.ts ?? 0));
+  const nativePaymentId = nativeAuth?.paymentId ?? null;
   if (!providerRef || !eventType) {
     throw new ApiError(400, "BAD_REQUEST", "providerRef and eventType are required");
   }
@@ -191,7 +352,11 @@ export async function processPaymentWebhook(input: {
   // freshness of the ORIGINAL receipt is what authorizes reprocessing.
   const providedSig = input.headerSignature ?? (input.body.sig ? String(input.body.sig) : null);
   const expected = expectedSignature(providerRef, eventType, amountMinor, ts);
-  const sigMatches = !!providedSig && safeEqual(providedSig, expected);
+  // PR-C1: a provider-natively authenticated event (Stage A passed, Stage B
+  // resolved authoritative fields) does not ALSO need the platform HMAC — the
+  // provider's own signature IS the authentication. The replay window still
+  // applies against the authenticated event timestamp.
+  const sigMatches = nativeAuth != null || (!!providedSig && safeEqual(providedSig, expected));
   const fresh = Math.abs(Date.now() - ts) <= WEBHOOK_TS_WINDOW_MS;
   const recovery = input.opts?.recovery === true;
   const signatureValid = sigMatches && (fresh || recovery);
@@ -232,7 +397,7 @@ export async function processPaymentWebhook(input: {
 
   // ------------------------------------------------------------------ FIN-2b: inbound payout events
   if (eventType === "payout.succeeded" || eventType === "payout.failed") {
-    return processPayoutEvent({ provider: input.provider, providerRef, eventType, amountMinor, reason: input.body.reason ?? null, logId: log.id });
+    return processPayoutEvent({ provider: input.provider, providerRef, eventType, amountMinor, reason: nativeAuth ? null : input.body.reason ?? null, logId: log.id });
   }
 
   // ------------------------------------------------------------------ OPTION A group path
@@ -257,7 +422,7 @@ export async function processPaymentWebhook(input: {
       await recordLatePaymentObligation({
         provider: input.provider,
         providerRef,
-        providerPaymentId: input.body.paymentId ?? null,
+        providerPaymentId: nativePaymentId ?? input.body.paymentId ?? null,
         amountMinor,
         groupTotalMinor: group.totalMinor,
         currency: group.currency,
@@ -314,8 +479,17 @@ export async function processPaymentWebhook(input: {
       throw new ApiError(409, "AMOUNT_MISMATCH", `Webhook amount ${amountMinor} does not match payment group ${group.totalMinor}`);
     }
 
+    // PR-C1 (spec §5.2): provider-reported currency must equal the locked
+    // group currency (MYR). The provider-side evidence is the authority — a
+    // correctly-signed event in the wrong currency fails closed.
+    if (nativeAuth?.currency && nativeAuth.currency !== group.currency) {
+      throw new ApiError(409, "CURRENCY_MISMATCH", `Provider payment currency ${nativeAuth.currency} does not match payment group ${group.currency}`);
+    }
+
     const settings = await getCommissionSettings();
     const fulfilmentCfg = await loadFulfilmentPolicyConfig();
+    // PR-SETTLEMENT (Phase 5): the operating settlement mode at capture time.
+    const activeSettlementMode = await resolveSettlementMode();
     const paidAt = new Date();
 
     // SUCCESS PATH — one Serializable transaction around claim + money.
@@ -405,6 +579,15 @@ export async function processPaymentWebhook(input: {
               cancelEligibleAt: computeCancelEligibleAt(paidAt, fulfilmentCfg),
               acknowledgementDueAt: computeAcknowledgementDueAt(paidAt, fulfilmentCfg),
             },
+          });
+
+          // PR-SETTLEMENT (Phase 5): stamp the ACTIVE settlement mode onto the
+          // order — frozen with the money at capture time (an order never mixes
+          // modes; the maturity worker + T7 evidence handling key off this
+          // snapshot). CAS on NULL: write-once, never re-stamped.
+          await tx.order.updateMany({
+            where: { id: order.id, settlementMode: null },
+            data: { settlementMode: activeSettlementMode },
           });
 
           // Ledger T1 — seller wallet credited with net, hold until = paidAt +
@@ -516,7 +699,7 @@ export async function processPaymentWebhook(input: {
       await recordLatePaymentObligation({
         provider: input.provider,
         providerRef,
-        providerPaymentId: input.body.paymentId ?? null,
+        providerPaymentId: nativePaymentId ?? input.body.paymentId ?? null,
         amountMinor,
         groupTotalMinor: group.totalMinor,
         currency: group.currency,
@@ -541,7 +724,7 @@ export async function processPaymentWebhook(input: {
         await recordLatePaymentObligation({
           provider: input.provider,
           providerRef,
-          providerPaymentId: input.body.paymentId ?? null,
+          providerPaymentId: nativePaymentId ?? input.body.paymentId ?? null,
           amountMinor,
           groupTotalMinor: group.totalMinor,
           currency: group.currency,

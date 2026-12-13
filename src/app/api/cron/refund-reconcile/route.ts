@@ -4,7 +4,7 @@ import { toJson } from "@/lib/json";
 import { assertCronAuth } from "@/lib/cron-auth";
 import { mockPspAllowed } from "@/lib/psp";
 import {
-  resolveRefundAdapter,
+  resolveRefundAdapterAsync,
   refundIdempotencyKey,
   consumeReconFault,
   RECON_FAULT_CRASH_AFTER_PROVIDER,
@@ -79,7 +79,7 @@ export const POST = handle(async (req: Request) => {
   stats.examined = candidates.length;
 
   for (const c of candidates) {
-    const adapter = resolveRefundAdapter(c.provider);
+    const adapter = await resolveRefundAdapterAsync(c.provider);
     // R-02 fix: skipped rows used to keep their old lastAttemptAt/updatedAt and
     // stayed at the HEAD of the queue forever (orderBy updatedAt asc, take 25) —
     // once 25 no-adapter/exhausted cases accumulated, newer obligations were
@@ -233,7 +233,10 @@ export const GET = handle(async (req: Request) => {
   ]);
   // Provider-alias aware: an id is only "awaiting operator" when NO adapter
   // resolves for it (incl. the mock fallback — same rails as the payment side).
-  const awaitingOperator = openRequested.filter((c) => !resolveRefundAdapter(c.provider)).length;
+  let awaitingOperator = 0;
+  for (const c of openRequested) {
+    if (!(await resolveRefundAdapterAsync(c.provider))) awaitingOperator++;
+  }
   const counts = Object.fromEntries(RECON_STATUSES.map((s) => [s, 0])) as Record<string, number>;
   for (const row of byStatus) counts[row.status] = row._count._all;
   const payload: RefundReconcileStatusData = {

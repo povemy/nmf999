@@ -384,6 +384,10 @@ model Store {
   homeShowFeatured  Boolean               @default(false)
   homeShowFresh     Boolean               @default(true)
   homeFeaturedFirst Boolean               @default(false)
+  // PAYMENT-ROUTING HARDENING (Phase 4): seller pickup postcode for
+  // EasyParcel rate quotation (pickup origin). Null = fall back to the
+  // platform master-account default (Setting easyparcel.pickup_postcode).
+  pickupPostcode    String?
   createdAt        DateTime                @default(now())
   updatedAt        DateTime                @updatedAt
   apiKeys          ApiKey[]
@@ -844,6 +848,16 @@ model Order {
   pspFeeMinor           Int     @default(0)
   pspFeeNote            String?
   pspFeeRecordedAt      DateTime?
+  // ---- SETTLEMENT POLICY SNAPSHOT (payment-routing hardening Phase 5) ----
+  // Explicit mode stamped at capture time (settlement-policy.ts):
+  // "psp_split" | "delivery_gated" | "platform_managed" — frozen per order;
+  // providerSettled* are operational markers written in the SAME tx as the T7
+  // postProviderSellerSettlement posting (provider-released external transfer
+  // evidence — the anti-double-payment guard: T7 debits SELLER:PAYABLE, so the
+  // amount leaves the internally withdrawable balance automatically).
+  settlementMode        String?
+  providerSettledAt     DateTime?
+  providerSettledMinor  Int     @default(0)
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
   paymentGroupId      String?
@@ -897,6 +911,20 @@ model Shipment {
   status        String          @default("PENDING_BOOKING") // PENDING_BOOKING|BOOKED|PICKED_UP|IN_TRANSIT|OUT_FOR_DELIVERY|DELIVERED|EXCEPTION|RETURNED
   awbNumber     String?
   courierName   String?
+  // PAYMENT-ROUTING HARDENING (Phase 4): two-phase booking state machine +
+  // actual-cost reconciliation. bookingOpId uniquely claims the external
+  // booking operation (idempotency across retries/timeouts); quoted/
+  // actualShippingMinor lock the cost comparison at reconciliation time;
+  // courierCode/quoteRef/weightGrams snapshot the locked quotation.
+  bookingOpId   String?         @unique
+  courierCode   String?
+  serviceLevel  String?
+  quoteRef      String?
+  weightGrams   Int?
+  quotedShippingMinor Int?
+  actualShippingMinor  Int?
+  costBearer    String? // "seller" | "platform" — policy snapshot at booking
+  reconciledAt  DateTime?
   trackingUrl   String?
   labelUrl      String?
   bookedAt      DateTime?
@@ -910,8 +938,13 @@ model Shipment {
   order         Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
   events        ShipmentEvent[]
 
+  // PAYMENT-ROUTING HARDENING (Phase 4): a provider+AWB pair is unique — a
+  // duplicate booking can never mint a second physical AWB for the same
+  // provider shipment reference (PG nulls are distinct for mock/manual rows).
+  @@unique([providerId, awbNumber])
   @@index([storeId])
   @@index([status])
+  @@index([reconciledAt])
 }
 
 model ShipmentEvent {
@@ -1107,6 +1140,11 @@ model PaymentGroup {
   // Allocated down to Orders/OrderItems proportionally by order total.
   pspFeeMinor   Int?
   pspFeeSource  String? // "webhook" | "admin_reconciliation"
+  // PAYMENT-ROUTING HARDENING (Phase 3): the provider-side ORDER id for a
+  // real-PSP checkout (Curlec order_xxx) — distinct from the internal `ref`,
+  // which stays the canonical internal reference. Native provider webhooks
+  // resolve the group through this mapping; unique by provider construction.
+  providerOrderRef String?
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
   orders        Order[]

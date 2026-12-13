@@ -1,0 +1,2096 @@
+# NOMOFEE — END-TO-END PAYMENT ROUTING, CURLEC ROUTE, EASYParcel FULFILMENT, SELLER SETTLEMENT & FINANCIAL INTEGRITY HARDENING
+
+## ROLE & OBJECTIVE
+
+You are acting as a Principal Fintech Systems Architect, Senior Backend Engineer, Payment Infrastructure Engineer and Financial Security Auditor.
+
+Your task is to inspect, design, implement, test and security-harden NOMOFEE's complete payment routing, seller settlement, double-entry accounting, Curlec Route integration, Master EasyParcel fulfilment engine and seller withdrawal infrastructure.
+
+NOMOFEE is a Malaysian multi-vendor e-commerce marketplace.
+
+The intended payment infrastructure uses:
+
+- **Payment Gateway:** Razorpay Curlec Malaysia.
+- **Payment Routing:** Curlec Route, subject to actual merchant account capabilities and supported API functionality.
+- **Shipping Provider:** EasyParcel.
+- **Shipping Account:** NOMOFEE's Master EasyParcel Account.
+- **Currency:** MYR.
+- **Accounting Unit:** Integer minor units (sen).
+- **Backend:** Existing NOMOFEE application architecture, database, APIs and background workers.
+
+The objective is to create a secure, traceable and financially consistent payment-to-fulfilment system.
+
+Every checkout, payment, webhook, shipping operation, refund, settlement, payout, withdrawal and financial ledger mutation must be protected against:
+
+- Route miswiring.
+- Unauthorised financial operations.
+- Client-side amount manipulation.
+- Forged payment confirmations.
+- Forged delivery confirmations.
+- Duplicate webhooks.
+- Duplicate financial transactions.
+- Race conditions.
+- Time-of-check/time-of-use vulnerabilities.
+- Premature seller settlement.
+- Incorrect refund processing.
+- Incorrect shipping deductions.
+- Duplicate AWB generation.
+- Duplicate seller withdrawals.
+- Negative or inconsistent wallet balances.
+- Unreconciled PSP transactions.
+- Incorrect platform revenue recognition.
+- Accidental double payment.
+- Silent financial leakage.
+
+This project must integrate with the existing NOMOFEE financial architecture and the proposed Financial Integrity Watchdog.
+
+Do not blindly replace existing infrastructure or introduce a second competing ledger.
+
+Inspect the current implementation first, understand what is already present, identify gaps and strengthen existing components wherever possible.
+
+---
+
+# 1. IMPORTANT NOMOFEE BUSINESS AND SETTLEMENT POLICY
+
+Before implementing the payment routes, understand this business requirement carefully.
+
+NOMOFEE previously explored a long-term escrow-style payment model but moved towards a standard PSP split/clearing arrangement with seller-accountable after-sales operations.
+
+The intended marketplace positioning is to minimise NOMOFEE's exposure to unnecessary payment custody, long-term refund liability and manual financial intervention.
+
+Therefore:
+
+**Do not automatically introduce blanket delivery-plus-dispute-window escrow as the default production financial policy.**
+
+The architecture must support appropriate seller settlement controls without turning NOMOFEE into an unnecessarily long-term custodian of seller money.
+
+The existing business principles are:
+
+- Sellers remain primarily accountable for their orders.
+- Sellers are the first line of response for returns, exchanges and refund requests.
+- NOMOFEE may provide dispute mediation.
+- Buyer refunds must follow authorised refund workflows and PSP capabilities.
+- Seller entitlements must be protected from unauthorised deductions.
+- Valid refund obligations must be accounted for before releasing affected seller funds.
+- PSP settlement and actual seller payout must be distinguished from internal wallet accounting.
+- No seller may withdraw money that is not legitimately available.
+- The platform must never release or distribute the same financial obligation twice.
+
+### 1.1 Settlement policy must be explicit and configurable
+
+Inspect the actual Curlec Route capabilities and existing NOMOFEE financial model.
+
+Design the settlement architecture to support the appropriate policy modes where technically and commercially feasible.
+
+**MODE A — STANDARD PSP SPLIT SETTLEMENT**
+
+This is the intended default direction for NOMOFEE, subject to verification against the actual Curlec Route agreement.
+
+- Use a supported PSP split mechanism to allocate the seller's legitimate entitlement.
+- Avoid unnecessary long-term delivery-gated holds.
+- Maintain accurate internal records of seller entitlements, platform fees, PSP fees and settlement obligations.
+- Use only legitimate, explicitly defined reserves for outstanding financial risks.
+- Do not treat internally recorded balances as proof of actual external settlement.
+- Track the actual provider settlement status.
+
+**MODE B — DELIVERY-GATED SELLER TRANSFER**
+
+Provide the ability to use a delivery-gated transfer or hold mechanism if supported and commercially approved.
+
+This mode may be used for selected business arrangements or isolated sandbox testing.
+
+Requirements:
+
+- Seller funds remain in the appropriate pending/held state.
+- Delivery is verified independently.
+- Any configured dispute window is honoured.
+- Release is idempotent.
+- The provider confirms the actual transfer operation.
+- Internal accounting is updated consistently.
+
+This mode must not become the production default without an explicit business-policy decision and confirmation that the provider arrangement permits it.
+
+**MODE C — PLATFORM-MANAGED SELLER PAYOUT**
+
+Where seller funds are legitimately retained for platform-managed payout:
+
+- Seller entitlement is recorded as a payable liability.
+- Eligible funds can transition from pending to available.
+- Withdrawals are executed through an authorised provider payout mechanism.
+- Provider confirmation determines whether the payout is complete.
+
+IMPORTANT:
+
+These modes must never be mixed in a way that pays the seller twice.
+
+If Curlec Route has already transferred or released an amount to the seller's provider account, that same amount must not also become freely withdrawable through NOMOFEE's internal payout endpoint.
+
+The implementation must clearly distinguish:
+
+- Internal seller entitlement.
+- Provider-held transfer.
+- Provider-released transfer.
+- Provider-settled amount.
+- Platform-managed seller payable.
+- Available internal payout balance.
+- Completed external withdrawal.
+
+Produce a clear settlement architecture recommendation before implementation, based on the actual existing codebase and provider capabilities.
+
+---
+
+# 2. ZERO-TRUST ARCHITECTURAL INVARIANTS
+
+All payment, shipping and settlement routes must follow these rules.
+
+## 2.1 Zero client trust
+
+Never trust:
+
+- Frontend redirects.
+- Client-side payment success messages.
+- Query parameters.
+- Client-submitted order totals.
+- Client-submitted product prices.
+- Client-submitted shipping costs.
+- Client-submitted platform fees.
+- Client-submitted seller balances.
+- Client-submitted fulfilment status.
+- Client-submitted delivery status.
+
+The client may request an action.
+
+It must never be the authority that establishes a financial fact.
+
+All financial state changes must originate from:
+
+1. Properly authenticated backend routes.
+2. Cryptographically verified and validated PSP webhooks.
+3. Authenticated provider queries.
+4. Properly authorised internal operations.
+5. Locked and idempotent background workers.
+
+## 2.2 Two-stage webhook verification
+
+Every inbound Curlec payment webhook and EasyParcel shipping webhook must undergo appropriate authentication and source-of-truth validation before consequential state mutations.
+
+**Stage A — Cryptographic or Provider Authentication**
+
+For Curlec:
+
+- Verify the signature using the raw HTTP request body.
+- Use the officially documented Curlec/Razorpay signing mechanism.
+- Validate the appropriate signature header.
+- Use secure secret management.
+- Reject invalid signatures.
+- Validate timestamp/replay protections where supported.
+
+For EasyParcel:
+
+- Verify the actual authentication mechanism documented by EasyParcel.
+- Do not invent an HMAC scheme if the provider uses another mechanism.
+- Apply supported token, signature, request authentication or other provider-required checks.
+- Use additional request protections where appropriate.
+
+Reject unauthenticated webhook requests before allowing consequential financial mutations.
+
+**Stage B — Server-to-Server Source-of-Truth Verification**
+
+Where supported by the actual provider API, independently query the relevant payment or shipment record.
+
+For Curlec, investigate the documented equivalent of:
+
+- Retrieve payment by payment ID.
+- Retrieve the associated order.
+- Confirm captured status.
+- Confirm actual amount.
+- Confirm currency.
+- Confirm associated order reference.
+- Confirm transfers and recipient allocation.
+- Confirm hold or transfer status where applicable.
+
+For EasyParcel:
+
+- Query the official shipment/tracking endpoint.
+- Confirm the AWB.
+- Confirm the shipment belongs to the expected order.
+- Confirm the latest authoritative shipping status.
+
+IMPORTANT:
+
+The precise endpoints, request methods, headers, response structures and API capabilities must be confirmed through the current official provider documentation and the actual merchant integration.
+
+Do not assume that a particular endpoint or field exists simply because it appears in this prompt.
+
+Do not invent unsupported API routes or payload fields.
+
+If a required provider verification capability is unavailable, fail closed for the corresponding high-risk financial mutation and document the limitation.
+
+---
+
+# 3. DOUBLE-ENTRY ACCOUNTING AND FINANCIAL POSTING REQUIREMENTS
+
+The existing NOMOFEE double-entry ledger must remain the accounting source of truth.
+
+Do not replace it with a simple wallet balance table or a single CREDIT/DEBIT audit table.
+
+Every financial movement must be recorded in a proper journal transaction with corresponding journal lines.
+
+### 3.1 Accounting structure
+
+Inspect the existing chart of accounts and posting architecture.
+
+Ensure there are proper accounts for the relevant categories, including:
+
+- PSP clearing/receivable.
+- Seller payable.
+- Seller pending settlement.
+- Seller available payable.
+- Seller debt/receivable.
+- Platform commission revenue.
+- Platform fee revenue.
+- PSP processing fee expense.
+- PSP fee recoveries.
+- Shipping reserve.
+- EasyParcel prepaid balance or relevant provider clearing account.
+- Refund obligations.
+- Refund clearing.
+- Payout clearing.
+- Affiliate payable.
+- Other relevant financial liabilities and assets.
+
+Do not create duplicate accounts if an existing equivalent already exists.
+
+Every posted journal must balance within its currency.
+
+Total Debits = Total Credits.
+
+Use integer minor units throughout.
+
+For MYR:
+
+RM1.00 = 100 sen.
+
+Never use floating-point arithmetic as the financial source of truth.
+
+### 3.2 Immutable accounting records
+
+Every posted journal must retain its original historical entries.
+
+Do not update or delete posted journal entries to correct a mistake.
+
+Use reversal journals and corrected transactions.
+
+Every financial operation must have:
+
+- Unique journal ID.
+- Business event reference.
+- Transaction type.
+- Currency.
+- Amount.
+- Account classification.
+- Debit and credit lines.
+- Idempotency key.
+- Actor/system reference.
+- Creation timestamp.
+- Relevant order, seller, PSP, refund or payout reference.
+
+Record audit information inside the same database transaction as the associated financial posting.
+
+### 3.3 Atomic balance mutation
+
+Where wallet projections or balance tables exist:
+
+- Use row-level locking where appropriate.
+- Perform the ledger posting and projection update atomically.
+- Validate sufficient balance before a debit.
+- Apply idempotency protection.
+- Never trust a stale balance read.
+- Prevent negative balances unless a documented debt mechanism explicitly permits them.
+
+### 3.4 Do not mistake a wallet for the ledger
+
+A wallet balance is a projection or operational view.
+
+The posted double-entry journal is the accounting source of truth.
+
+The Financial Integrity Watchdog must independently reconstruct relevant wallet balances and seller entitlement.
+
+---
+
+# 4. ROUTE A — CHECKOUT, AUTHORITATIVE PRICING AND QUOTE LOCK
+
+Proposed route:
+
+`POST /api/checkout/create-order`
+
+Inspect existing checkout routing and integrate with the actual route architecture instead of creating duplicate endpoints.
+
+### Responsibility
+
+Calculate the complete order using authoritative backend information, obtain a valid EasyParcel shipping quote and create a locked payment snapshot.
+
+### 4.1 Product and price verification
+
+Recalculate:
+
+- Product price.
+- Selected product variant.
+- Quantity.
+- Discounts.
+- Bundle pricing.
+- Applicable taxes, if any.
+- Item subtotal.
+- Seller identity.
+- Product ownership.
+- Inventory availability.
+
+Never trust the submitted client total.
+
+Use authoritative database prices and validated promotions.
+
+Validate inventory before creating an order.
+
+Reserve stock appropriately to prevent overselling.
+
+### 4.2 EasyParcel shipping quotation
+
+Use the NOMOFEE Master EasyParcel account.
+
+Investigate and use the official API equivalent of `EPCheckingRateBulk`.
+
+Calculate shipping based on:
+
+- Seller pickup postcode.
+- Buyer delivery postcode.
+- Parcel weight.
+- Parcel dimensions where required.
+- Quantity and parcel configuration.
+- Courier selection.
+- Any applicable shipping buffer.
+
+Do not trust client-submitted shipping fees or parcel weights.
+
+The quotation must be obtained and validated server-side.
+
+Store:
+
+- Provider quotation/reference.
+- Selected courier.
+- Courier service code.
+- Quoted shipping amount.
+- Currency.
+- Parcel weight.
+- Pickup location.
+- Delivery location.
+- Quote timestamp.
+- Quote expiration or validity information, where supported.
+
+If the quotation is expired or cannot be used, obtain a fresh quotation before committing the shipping operation.
+
+### 4.3 Explicit shipping and fee ownership
+
+Before calculating the order total, determine the actual fee-bearer policy.
+
+Distinguish:
+
+- Buyer-paid shipping.
+- Seller-paid shipping.
+- Platform-subsidised shipping.
+- Actual carrier expense.
+- Shipping buffer.
+- Platform commission.
+- Platform fixed fee.
+- PSP processing fee.
+- Any seller-borne gateway cost.
+
+A shipping buffer is not automatically platform revenue.
+
+An unused shipping amount must be treated according to an explicit policy.
+
+Do not silently absorb courier shortfalls or recognise shipping differences as platform revenue without proper authorisation and accounting classification.
+
+### 4.4 Locked financial snapshot
+
+Create the order with immutable financial snapshots, including:
+
+- `item_subtotal_sen`
+- `quoted_shipping_sen`
+- `platform_fee_sen`
+- `gateway_fee_sen`
+- `gateway_fee_share_sen`
+- `seller_gross_sen`
+- `seller_net_sen`
+- `shipping_reserve_sen`
+- `total_payable_sen`
+- `currency`
+- `pricing_snapshot`
+- `shipping_quote_reference`
+- Relevant fee-bearer configuration.
+- Applicable settlement policy.
+
+The exact field names may follow the current schema, but the financial meaning must be preserved.
+
+Store the fee settings and applicable calculation results at order creation.
+
+Do not recalculate an old order using subsequently changed platform settings.
+
+### 4.5 Example calculation and required reconciliation
+
+Use this example as a baseline regression fixture:
+
+- Item subtotal: RM100.00.
+- Buyer-paid shipping: RM8.00.
+- Platform fee: RM3.00, deducted from seller proceeds.
+- Gateway fee share: RM0.00 for this example.
+- Seller net entitlement: RM97.00.
+- Buyer total payable: RM108.00.
+
+The financial allocation must reconcile:
+
+RM97.00 seller entitlement
++ RM8.00 shipping reserve
++ RM3.00 platform revenue
+= RM108.00 captured payment.
+
+Every amount must have an explicit account classification.
+
+There must be no unexplained residual or missing RM amount.
+
+If the platform changes the fee-bearer policy, recalculate the snapshot accordingly.
+
+For a different gateway fee, calculate the complete allocation explicitly and verify that the PSP fee is represented as the appropriate expense, deduction or payable. Never hide it inside an unexplained difference.
+
+### 4.6 Curlec Order Creation
+
+Create a provider order using the officially documented Curlec API.
+
+Verify:
+
+- Amount.
+- Currency.
+- Merchant reference.
+- Order reference.
+- Idempotency.
+- Provider response.
+- Payment expiry or applicable order validity.
+
+For Curlec Route:
+
+Investigate the officially supported mechanism for seller transfer allocation.
+
+Verify the seller's linked Curlec account and applicable onboarding/eligibility status before attempting any transfer.
+
+Do not blindly assume that a `transfers` payload can be embedded in a particular order-creation request.
+
+Verify the exact supported API method and payload.
+
+If seller transfers are created at payment capture rather than order creation, implement that lifecycle accordingly.
+
+Store provider references and transfer IDs only after successful confirmation.
+
+Never create an order that can be paid using an amount inconsistent with the locked snapshot.
+
+---
+
+# 5. ROUTE B — CURLEC PAYMENT WEBHOOK AND SELLER ALLOCATION
+
+Proposed route:
+
+`POST /api/webhooks/curlec`
+
+### Responsibility
+
+Receive authenticated payment events and transition the internal order and accounting records based on independently verified payment evidence.
+
+### 5.1 Webhook authentication
+
+- Read and preserve the raw request body.
+- Verify the actual Curlec signature.
+- Reject unauthenticated events.
+- Validate expected payload structure.
+- Validate relevant event IDs.
+- Enforce replay protection.
+- Record provider references.
+
+Do not parse and re-serialise the body before signature verification.
+
+### 5.2 Provider source-of-truth verification
+
+After successful authentication, retrieve the payment through the official Curlec API where supported.
+
+Verify:
+
+- Payment status is genuinely captured.
+- Payment ID is valid.
+- Payment belongs to the expected Curlec order.
+- Payment amount equals the locked internal order amount.
+- Currency equals MYR.
+- Merchant references match.
+- No duplicate capture has already been processed.
+
+If Curlec Route transfer records exist, verify their actual amounts, destination accounts and transfer states using the documented provider capabilities.
+
+Do not accept a client callback as payment confirmation.
+
+### 5.3 Atomic internal payment processing
+
+For a valid payment:
+
+Within a short database transaction:
+
+1. Lock the relevant order.
+2. Lock the applicable financial account/projection records.
+3. Verify order state.
+4. Verify that the payment obligation has not already been consumed.
+5. Claim the payment event using a unique idempotency key.
+6. Post the correct balanced accounting journal.
+7. Update the relevant seller and platform financial projections.
+8. Mark the order paid.
+9. Record the verified payment reference.
+10. Commit the transaction.
+
+The transaction must be atomic.
+
+A repeated webhook must not create another seller entitlement, platform revenue credit or shipping reserve.
+
+### 5.4 Illustrative ledger allocation
+
+For the baseline RM108.00 example:
+
+- Debit Curlec clearing: RM108.00.
+- Credit seller payable/pending settlement: RM97.00.
+- Credit shipping reserve: RM8.00.
+- Credit platform fee revenue: RM3.00.
+
+Total debits = total credits.
+
+For the delivery-gated sandbox test mode:
+
+- Seller pending settlement: RM97.00.
+- Shipping reserve: RM8.00.
+- Seller available payout: RM0.00.
+- Curlec Route transfer on hold: true, if the actual supported API and test adapter provide this behaviour.
+
+The `shipping_reserve` is a restricted order-specific allocation, not automatically unrestricted seller money or platform revenue.
+
+Use the correct chart-of-accounts classification based on who economically owns the shipping amount and who owes the carrier.
+
+### 5.5 Seller allocation and provider confirmation
+
+If Curlec Route creates an actual transfer to a linked seller account:
+
+- Verify the transfer reference.
+- Verify the recipient.
+- Verify the amount.
+- Verify the currency.
+- Verify applicable transfer status.
+- Record the provider-side state separately from the internal seller entitlement.
+
+The same funds must not also become freely withdrawable through NOMOFEE's platform-managed payout route.
+
+A transfer released to the seller's provider account must be accounted for as such.
+
+Do not create a second payout obligation for the same amount.
+
+---
+
+# 6. ROUTE C — SELLER FULFILMENT AND MASTER EASYPARCEL AWB GENERATION
+
+Proposed route:
+
+`POST /api/seller/orders/:orderId/fulfill`
+
+### Responsibility
+
+Allow an authenticated seller to initiate fulfilment using NOMOFEE's Master EasyParcel account while preserving the correct shipping cost and financial allocation.
+
+### 6.1 Authentication and ownership
+
+Verify:
+
+- Seller session is valid.
+- Seller has the correct permissions.
+- Order belongs to the authenticated seller.
+- Order is genuinely eligible for fulfilment.
+- No active restriction prohibits fulfilment.
+- Required shipping details are valid.
+
+Never permit one seller to fulfil another seller's order.
+
+### 6.2 Pre-flight checks
+
+Before initiating external shipment operations, verify inside an appropriate locked database transaction:
+
+- Order is genuinely paid.
+- Order is in an eligible fulfilment state.
+- AWB has not already been generated.
+- No duplicate shipment operation exists.
+- Shipping quotation is valid.
+- Selected courier is valid.
+- Shipping funds/reserve are sufficient according to the approved shipping policy.
+- Seller is allowed to proceed.
+- There is no blocking cancellation or fulfilment restriction.
+
+Do not hold the database transaction open while making EasyParcel network requests.
+
+### 6.3 Two-phase external operation
+
+Implement the EasyParcel booking process using a reliable operation state machine.
+
+First transaction:
+
+1. Lock the relevant order/shipment record.
+2. Verify fulfilment eligibility.
+3. Create a unique fulfilment operation ID.
+4. Record the intended booking request.
+5. Mark the booking operation as pending.
+6. Commit.
+
+External execution:
+
+Investigate and use the officially documented EasyParcel equivalents of:
+
+- `EPSubmitOrderBulk`.
+- `EPPayOrderBulk`.
+
+Use the Master EasyParcel API credentials securely.
+
+Use the locked courier and shipping quotation where supported.
+
+Do not assume EasyParcel supports every payment or idempotency parameter in the same way as another provider.
+
+Confirm the official request and response formats.
+
+Final database transaction:
+
+1. Record successful provider operation.
+2. Store actual booking reference.
+3. Store AWB number.
+4. Store tracking reference.
+5. Store tracking URL where available.
+6. Record the actual shipping cost.
+7. Apply the shipping cost reconciliation.
+8. Commit the appropriate ledger and operational state changes.
+
+If the external operation times out:
+
+Do not immediately submit another booking request.
+
+First query EasyParcel using the existing operation reference, booking details or supported lookup mechanism to determine whether the original operation succeeded.
+
+A network timeout is not proof that the provider failed to execute the request.
+
+Prevent duplicate AWB generation through provider-side and internal idempotency mechanisms wherever supported.
+
+### 6.4 Actual shipping cost reconciliation
+
+Retrieve the actual shipping charge from authoritative EasyParcel response data or a subsequent authenticated provider record.
+
+Compare it with the locked shipping reserve.
+
+**CASE 1 — ACTUAL SHIPPING COST IS LESS THAN OR EQUAL TO THE QUOTED AMOUNT**
+
+Example:
+
+- Quoted shipping: RM8.00.
+- Actual shipping: RM7.50.
+- Difference: RM0.50.
+
+The system must:
+
+- Debit the correct order-specific shipping reserve by RM7.50.
+- Record the actual EasyParcel expense/payment.
+- Identify the remaining RM0.50.
+- Allocate or return the unused amount according to the explicitly configured shipping policy.
+
+Do not automatically classify unused shipping money as platform revenue.
+
+**CASE 2 — ACTUAL SHIPPING COST EXCEEDS THE QUOTED AMOUNT**
+
+Example:
+
+- Quoted shipping: RM8.00.
+- Actual shipping: RM9.50.
+- Shortfall: RM1.50.
+
+The system must:
+
+1. Calculate the exact shortfall in sen.
+2. Identify the contractually responsible party.
+3. Apply the configured seller/buyer/platform cost-allocation policy.
+4. Create the appropriate ledger entries.
+5. Record the courier discrepancy.
+6. Prevent negative or inconsistent balances.
+7. Record any legitimate seller debt where the seller is contractually responsible.
+8. Block affected withdrawals only to the extent justified by the debt and existing policy.
+
+IMPORTANT:
+
+Do not automatically deduct the shortfall from an unrelated seller entitlement without verifying that the seller is responsible for that expense.
+
+Do not assume that all courier overcharges must be borne by the seller.
+
+Account for legitimate seller debts through a proper debt/receivable record.
+
+Never conceal a courier loss by artificially topping up a seller wallet or changing unrelated ledger balances.
+
+### 6.5 Successful fulfilment
+
+Only after actual EasyParcel booking and the necessary payment/booking confirmation:
+
+- Record the AWB.
+- Record the tracking information.
+- Update the shipment state.
+- Update the order's appropriate fulfilment state.
+- Emit an internal fulfilment event.
+
+The exact order-state mapping must follow the existing NOMOFEE fulfilment state machine.
+
+Do not blindly introduce a second set of order statuses.
+
+A shipment booked successfully does not necessarily mean the parcel has physically been collected or shipped.
+
+Distinguish:
+
+- Booking confirmed.
+- AWB generated.
+- Parcel awaiting drop-off/pickup.
+- Collected.
+- In transit.
+- Delivered.
+- Delivery exception.
+- Returned to sender.
+
+Do not mark an order as physically shipped merely because an AWB was generated.
+
+---
+
+# 7. ROUTE D — EASYPARCEL TRACKING WEBHOOK AND DELIVERY VERIFICATION
+
+Proposed route:
+
+`POST /api/webhooks/easyparcel`
+
+### Responsibility
+
+Receive authenticated shipping updates and verify actual delivery status before recording delivery completion.
+
+### 7.1 Webhook authentication
+
+Verify the actual EasyParcel webhook authentication method.
+
+Validate:
+
+- Request authentication.
+- AWB reference.
+- Shipment reference.
+- Event identity.
+- Expected order relationship.
+- Payload structure.
+- Replay or duplicate event protection.
+
+### 7.2 Independent tracking verification
+
+After webhook authentication, query the authoritative EasyParcel tracking API where supported.
+
+Use the official equivalent of `EPTrackingBulk`.
+
+Verify:
+
+- AWB belongs to the relevant shipment.
+- Shipment is genuinely marked delivered.
+- Tracking response corresponds to the expected order.
+- Delivery status is authoritative.
+- The status is not simply a client-submitted claim or stale event.
+
+Do not trust a webhook's `Delivered` text alone.
+
+### 7.3 Delivery state handling
+
+When genuine delivery is confirmed:
+
+- Record shipment status as DELIVERED.
+- Record the provider event reference.
+- Store provider tracking evidence where appropriate.
+- Set `delivered_at` only when it is genuinely confirmed for the first time.
+- Prevent repeated webhook deliveries from resetting the timer.
+- Preserve previous tracking events.
+
+Use monotonic state handling where applicable.
+
+An old tracking event must not overwrite a newer authoritative shipment state.
+
+The system must not let a repeated or manipulated webhook extend or shorten the buyer dispute period incorrectly.
+
+### 7.4 Dispute-window handling
+
+Use the actual approved NOMOFEE after-sales policy.
+
+If a delivery-based dispute window is configured:
+
+- Store its applicable duration.
+- Calculate its expiry using the trusted server/database time.
+- Apply the correct order, refund and dispute eligibility conditions.
+- Do not allow the client to modify the delivery timestamp or dispute expiry.
+
+The dispute window must not automatically transform every order into a long-term platform escrow liability.
+
+It is a settlement eligibility policy, not a blanket assumption about legal custody of buyer funds.
+
+---
+
+# 8. ROUTE D2 — MATURITY CHECK AND SELLER SETTLEMENT WORKER
+
+Proposed worker:
+
+`release-matured-escrow`
+
+Use the existing scheduler/cron architecture where appropriate.
+
+The worker must be idempotent, safe under concurrent execution and explicit about the settlement mode.
+
+### 8.1 Eligibility checks
+
+For delivery-gated settlement mode, verify:
+
+- Order is legitimately paid.
+- Shipment is genuinely delivered.
+- Delivery timestamp is confirmed.
+- Configured dispute window has expired.
+- No active dispute exists.
+- No active refund obligation blocks release.
+- No cancellation or financial restriction blocks release.
+- Seller entitlement has not already been released.
+- Provider-side transfer exists and is in the expected state.
+
+For standard PSP split settlement mode:
+
+Do not attempt to perform an escrow release that does not exist.
+
+Instead, reconcile the relevant PSP seller transfer and settlement state, while allowing the normal after-sales controls to operate independently.
+
+### 8.2 Atomic claiming and execution
+
+For every eligible order:
+
+First database transaction:
+
+1. Acquire the order/settlement row lock.
+2. Revalidate eligibility.
+3. Claim the release operation.
+4. Create a unique release operation ID.
+5. Record the provider action in a reliable outbox.
+6. Commit.
+
+Then call the relevant Curlec Route API outside the database transaction.
+
+Use the officially supported transfer release operation, if available.
+
+Verify the transfer reference and amount.
+
+Handle timeouts by querying the existing provider transfer status before attempting retries.
+
+Final database transaction:
+
+1. Lock the relevant order and financial records.
+2. Verify the release operation and provider result.
+3. Verify that the same amount has not already been released.
+4. Post the correct journal entries.
+5. Update internal settlement projections.
+6. Record provider confirmation.
+7. Update the order settlement status.
+8. Emit the appropriate internal event.
+9. Commit.
+
+### 8.3 Prevent double payment
+
+This is non-negotiable.
+
+If an existing Curlec Route transfer has been successfully released to the seller's provider account:
+
+- Record the amount as provider-released.
+- Reconcile provider settlement.
+- Do not also credit the same amount as an unrestricted platform-managed payout.
+- Do not permit the seller withdrawal endpoint to pay the same amount again.
+
+If the selected mode is platform-managed payout instead:
+
+- Move the eligible amount from pending seller payable to available seller payable.
+- Do not create an additional Curlec Route payout for the same entitlement at this stage.
+- Let the authorised withdrawal mechanism execute the external payout later.
+
+The system must explicitly distinguish these two pathways.
+
+---
+
+# 9. ROUTE E — SELLER PAYOUT AND WITHDRAWAL GUARD
+
+Proposed route:
+
+`POST /api/seller/payouts/withdraw`
+
+Inspect the existing seller payout endpoint and preserve existing payout architecture where possible.
+
+### Responsibility
+
+Allow sellers to withdraw only legitimately available platform-managed funds.
+
+### 9.1 Withdrawal requirements
+
+Verify:
+
+- Seller is authenticated.
+- Seller owns the relevant wallet.
+- `amount_sen > 0`.
+- Amount is a safe integer.
+- Amount is within the approved minimum/maximum rules.
+- Amount does not exceed genuinely available payout entitlement.
+- No applicable seller debt blocks withdrawal.
+- Appropriate refund reserves are accounted for.
+- Funds are not already committed to another payout.
+- Funds have not already been transferred externally through Curlec Route.
+- Seller payout destination is valid and verified.
+
+### 9.2 Prohibited funds
+
+The withdrawal endpoint must never consume:
+
+- Pending seller entitlement.
+- Outstanding refund reserves.
+- Restricted shipping reserves.
+- Amounts already committed to payout.
+- Amounts already released through Curlec Route.
+- Invalid or disputed financial amounts.
+
+Do not simply trust the `available_payout` projection.
+
+Validate the amount against authoritative financial records and existing locked balances.
+
+### 9.3 Atomic withdrawal creation
+
+Within a short database transaction:
+
+1. Lock the seller's relevant financial records.
+2. Independently verify available entitlement.
+3. Verify outstanding debt and obligations.
+4. Validate requested amount.
+5. Create an idempotent payout request.
+6. Reserve or debit the appropriate balance through the correct posting process.
+7. Record the financial journal.
+8. Create a provider payout outbox instruction.
+9. Record the audit event.
+10. Commit.
+
+External payout execution must happen outside the database transaction.
+
+Record the actual provider response.
+
+A submitted payout request is not automatically a completed payout.
+
+Track states such as:
+
+- REQUESTED.
+- APPROVED.
+- SUBMITTED.
+- PROCESSING.
+- COMPLETED.
+- FAILED.
+- REVERSED.
+- REQUIRES_RECONCILIATION.
+
+Use the actual provider status and confirmation before considering the payout completed.
+
+---
+
+# 10. FINANCIAL INTEGRITY WATCHDOG INTEGRATION
+
+Integrate this payment-routing architecture with the NOMOFEE Financial Integrity Watchdog.
+
+The watchdog must independently verify three responsibilities.
+
+### PILLAR A — DOUBLE-ENTRY ACCOUNTING
+
+Ask:
+
+"Where did the money come from, where did it go, and do the entries balance?"
+
+Monitor:
+
+- Every payment journal.
+- Seller allocation journals.
+- Platform fee journals.
+- Shipping reserve movements.
+- PSP fee expenses.
+- Refund journals.
+- Settlement journals.
+- Payout journals.
+- Seller debt records.
+- Reversals and corrections.
+- Wallet-to-ledger reconciliation.
+
+### PILLAR B — BUSINESS-LOGIC VERIFICATION
+
+Ask:
+
+"Was this transaction allowed to happen, was the amount correct, and were all the conditions satisfied?"
+
+Monitor:
+
+- Whether buyer payments were genuinely captured.
+- Whether seller entitlement is legitimate.
+- Whether fees were calculated correctly.
+- Whether fulfilment was valid.
+- Whether a shipping operation was authorised.
+- Whether shipping cost deductions were permitted.
+- Whether a refund was eligible.
+- Whether a seller reserve was required.
+- Whether seller funds were released too early.
+- Whether a payout exceeded available entitlement.
+- Whether an exchange and refund were improperly combined.
+- Whether an operation was duplicated.
+
+### PILLAR C — EXTERNAL FINANCIAL RECONCILIATION
+
+Ask:
+
+"Does NOMOFEE's financial record agree with the actual payment provider, seller obligations, refunds, payouts and external settlement records?"
+
+Monitor:
+
+- Curlec payment capture.
+- Curlec transaction amounts.
+- Curlec transfer allocations.
+- Curlec transfer status.
+- PSP fees.
+- PSP refunds.
+- External seller settlement.
+- EasyParcel booking charges.
+- EasyParcel shipping expenses.
+- Seller payout execution.
+- External bank/provider confirmation.
+- Settlement discrepancies.
+
+### 10.1 Independent calculation
+
+The watchdog must not simply call the exact same financial calculation functions being audited.
+
+Use independent read-only queries and separately derived verification calculations where practical.
+
+The watchdog must be able to identify a defect in the normal application even when the application itself reports a green status.
+
+### 10.2 Restricted intervention
+
+The watchdog must be read-only by default.
+
+It may create findings, investigation records and alerts.
+
+A separate restricted safety mechanism may temporarily:
+
+- Hold a suspicious payout.
+- Restrict an affected financial operation.
+- Flag a seller for review.
+- Stop a specific release operation.
+- Apply an appropriately scoped global payout pause during a system-wide critical incident.
+
+It must never silently create wallet credits, rewrite journals or delete financial evidence.
+
+All containment and release actions must be auditable and subject to appropriate administrator authority.
+
+### 10.3 Financial Integrity Center
+
+Expose relevant results inside the NOMOFEE Admin interface.
+
+Show:
+
+- Ledger integrity.
+- Business-logic integrity.
+- Curlec reconciliation.
+- EasyParcel reconciliation.
+- Seller entitlement reconciliation.
+- Shipping reserve reconciliation.
+- Payout eligibility.
+- Open refund obligations.
+- Duplicate financial operation findings.
+- Open critical incidents.
+- Last successful watchdog scan.
+- Failed or overdue scans.
+
+A green ledger must never automatically mean the entire financial system is healthy.
+
+Show UNKNOWN, DEGRADED, PENDING or NOT CONFIGURED whenever independent verification is unavailable.
+
+---
+
+# 11. STRICT ROUTE OWNERSHIP, IDEMPOTENCY AND TRANSACTIONAL OUTBOX
+
+Every route, webhook and worker must have an explicit responsibility.
+
+Create a route-to-operation map.
+
+For every financial operation, define:
+
+- Initiating actor.
+- Authentication requirement.
+- Authorisation requirement.
+- Trusted input.
+- Required provider verification.
+- Database records affected.
+- Financial journals created.
+- Idempotency key.
+- Permitted previous state.
+- Permitted next state.
+- External operation.
+- Failure behaviour.
+- Audit event.
+- Watchdog rule.
+
+Use unique database constraints for important idempotency references.
+
+Examples:
+
+- Curlec payment event ID.
+- Curlec payment ID.
+- Curlec order reference.
+- Seller transfer ID.
+- Refund provider reference.
+- EasyParcel booking operation ID.
+- AWB reference.
+- Seller payout ID.
+- Provider payout reference.
+- Settlement record reference.
+- Internal release operation ID.
+
+Implement a transactional outbox for external operations that require reliable retry and delivery.
+
+Never hold database transactions or row locks open while waiting for network responses from Curlec or EasyParcel.
+
+For every external operation, support safe handling of:
+
+- Timeouts.
+- Duplicate requests.
+- Delayed provider responses.
+- Out-of-order webhooks.
+- Provider rejections.
+- Partial failures.
+- Process crashes.
+- Worker retries.
+
+---
+
+# 12. PROVIDER CAPABILITY AND DOCUMENTATION VERIFICATION
+
+Before writing provider integration code, inspect the currently available official documentation for:
+
+## Curlec
+
+Verify:
+
+- Authentication method.
+- API base URL.
+- API version.
+- Order creation.
+- Payment retrieval.
+- Payment capture status.
+- Webhook signature.
+- Webhook event IDs.
+- Curlec Route account requirements.
+- Seller account onboarding.
+- Transfer creation.
+- Transfer status retrieval.
+- Transfer hold behaviour.
+- Transfer release/modification.
+- Refund execution.
+- Refund retrieval.
+- Settlement behaviour.
+- Currency support.
+- Idempotency support.
+- Production account permissions.
+
+## EasyParcel
+
+Verify:
+
+- Authentication method.
+- API base URL.
+- Rate quotation API.
+- Booking API.
+- Payment API.
+- AWB generation.
+- Tracking API.
+- Webhook functionality.
+- Webhook authentication.
+- Shipment cancellation.
+- Actual shipping charge retrieval.
+- Provider booking references.
+- Retry and idempotency support.
+- Master account usage.
+- Supported courier services.
+
+Do not make unsupported assumptions about exact endpoints, response fields or provider behaviour.
+
+Do not hardcode credentials.
+
+Use environment variables or the existing secure secrets management system.
+
+Never expose provider API keys in frontend responses, logs or public files.
+
+Document any feature that depends on Curlec merchant approval, Route activation, seller onboarding or EasyParcel account capabilities.
+
+---
+
+# 13. MANDATORY EXECUTION PROTOCOL — FULL VERTICAL SMOKE TEST
+
+You are strictly required to build, execute and document a complete end-to-end integration smoke test.
+
+Create or adapt:
+
+`tests/smoke-payment-flow.test.ts`
+
+The test must exercise the actual internal route destinations and financial posting functions using controlled provider mocks or dedicated sandbox credentials.
+
+It must not merely test isolated functions without proving the full vertical flow.
+
+Use a deterministic clock and controlled database fixtures.
+
+Never perform genuine customer payments, refunds or seller payouts during automated sandbox verification.
+
+## PHASE 1 — CHECKOUT AND ORDER CREATION
+
+Create an order with:
+
+- Item subtotal: RM100.00.
+- Quoted shipping: RM8.00.
+- Platform fee: RM3.00, seller-borne.
+- Gateway fee: RM0.00 for the baseline scenario.
+- Buyer payable total: RM108.00.
+- Seller net entitlement: RM97.00.
+
+Verify:
+
+1. Product prices came from authoritative database records.
+2. Shipping quote came from the EasyParcel test adapter.
+3. The order was created in the correct unpaid state.
+4. The complete financial snapshot was stored.
+5. Fee calculations are correct.
+6. No client-submitted amount was trusted.
+7. Curlec order creation was successful.
+8. The provider order reference was stored.
+9. Repeated checkout requests do not create duplicate financial obligations.
+
+Assert:
+
+`item_subtotal_sen = 10000`
+
+`quoted_shipping_sen = 800`
+
+`platform_fee_sen = 300`
+
+`gateway_fee_sen = 0`
+
+`seller_net_sen = 9700`
+
+`total_payable_sen = 10800`
+
+## PHASE 2 — CURLEC PAYMENT CAPTURE AND SELLER ALLOCATION
+
+Simulate a correctly signed `payment.captured` webhook.
+
+Mock the authenticated Curlec server-to-server verification response.
+
+Verify:
+
+- Signature passes.
+- Payment status is captured.
+- Payment amount is 10800 sen.
+- Currency is MYR.
+- Curlec order ID matches.
+- Internal order reference matches.
+- Transfer recipient and amount are correct where Route transfer is configured.
+- No duplicate payment has already been processed.
+
+For the `DELIVERY_GATED_SELLER_TRANSFER` sandbox configuration, assert:
+
+- Seller pending escrow/settlement: RM97.00.
+- Restricted shipping escrow/reserve: RM8.00.
+- Seller available payout: RM0.00.
+- Platform fee revenue: RM3.00.
+- Curlec Route transfer: RM97.00.
+- Curlec transfer `on_hold = true`, if this is an officially supported and correctly mocked provider state.
+
+The accounting journal must balance exactly to RM108.00.
+
+Verify:
+
+`ledgerInvariants.ok = true`
+
+`hardDrift = 0`
+
+Replay the same webhook several times.
+
+Assert that no duplicate seller credit, revenue credit or shipping reserve is created.
+
+Also test:
+
+- Invalid signature.
+- Incorrect payment amount.
+- Incorrect currency.
+- Wrong order ID.
+- Uncaptured payment.
+- Duplicate event.
+- Delayed webhook.
+- Missing provider reference.
+
+Every invalid financial confirmation must fail safely.
+
+## PHASE 3 — SELLER FULFILMENT AND EASYParcel AWB
+
+Authenticate the correct seller.
+
+Execute:
+
+`POST /api/seller/orders/:orderId/fulfill`
+
+Mock the official EasyParcel booking and payment operations.
+
+Test the complete sequence:
+
+1. Seller ownership verified.
+2. Order paid and eligible.
+3. Shipping quote valid.
+4. Fulfilment operation claimed.
+5. EasyParcel booking submitted.
+6. EasyParcel payment/booking confirmation returned.
+7. Actual shipping cost received.
+8. AWB generated.
+9. Tracking reference stored.
+10. Shipment state updated correctly.
+
+For the baseline scenario, set actual shipping cost to RM8.00.
+
+Verify that the shipping reserve is consumed correctly and the corresponding external shipping expense is recorded.
+
+Also create separate cases:
+
+**Case A: Shipping under quoted amount**
+
+Quoted RM8.00, actual RM7.50.
+
+Assert that RM0.50 is handled according to the configured unused-shipping policy.
+
+**Case B: Shipping over quoted amount**
+
+Quoted RM8.00, actual RM9.50.
+
+Assert that RM1.50 is allocated according to the legitimate cost-bearer policy.
+
+Verify that no unauthorised deduction, artificial wallet top-up or unexplained negative balance occurs.
+
+Replay the fulfilment request concurrently.
+
+Verify that one physical shipment and one AWB are generated.
+
+Simulate a timeout after EasyParcel has accepted the booking.
+
+Verify that the retry reconciles the original booking rather than generating another AWB.
+
+## PHASE 4 — EASYParcel DELIVERY CONFIRMATION
+
+Simulate authenticated EasyParcel tracking events.
+
+Test:
+
+- In transit.
+- Out for delivery.
+- Delivered.
+- Duplicate delivered webhook.
+- Out-of-order tracking events.
+- Forged AWB.
+- Incorrect shipment reference.
+- Provider tracking API returns non-delivered status.
+- Repeated delivery webhook.
+
+Only an independently verified delivered status should set `delivered_at`.
+
+Verify that a duplicate webhook cannot reset the delivery timestamp.
+
+## PHASE 5 — SELLER SETTLEMENT AND DELIVERY-GATED RELEASE
+
+Use a deterministic test clock.
+
+For delivery-gated sandbox mode:
+
+1. Verify seller entitlement is still pending.
+2. Verify the delivery timestamp.
+3. Verify the configured dispute window.
+4. Verify no active dispute or blocking refund exists.
+5. Execute the maturity worker.
+6. Confirm the provider transfer is released exactly once.
+7. Confirm internal settlement records reflect the provider's actual status.
+8. Confirm the seller's entitlement is no longer incorrectly represented as pending.
+9. Confirm that the same amount is not also recorded as an unrelated available withdrawal balance.
+
+Run the worker concurrently.
+
+Assert that duplicate execution does not release the transfer twice.
+
+For standard PSP split mode, assert that no unnecessary escrow release is attempted and the actual provider settlement is reconciled correctly.
+
+## PHASE 6 — SELLER WITHDRAWAL
+
+Test Route E using an appropriate platform-managed seller payout balance.
+
+Create a separate controlled seller payout fixture if the delivery-gated Curlec transfer has already been released externally.
+
+Verify:
+
+- Seller authentication.
+- Correct seller ownership.
+- Positive amount.
+- Safe integer validation.
+- Available balance sufficiency.
+- Pending funds exclusion.
+- Shipping reserve exclusion.
+- Open-refund reserve protection.
+- Seller debt protection.
+- Already-transferred funds exclusion.
+- Idempotent payout creation.
+- Atomic journal posting.
+- Outbox creation.
+- External payout result handling.
+
+Test withdrawal attempts for:
+
+- More than available balance.
+- Zero amount.
+- Negative amount.
+- Fractional sen.
+- Unsafe integer.
+- Seller with debt.
+- Seller with reserved funds.
+- Seller with a previously released Curlec transfer.
+- Duplicate withdrawal request.
+- Concurrent withdrawal requests.
+
+Verify that the same seller entitlement cannot be paid twice.
+
+---
+
+# 14. MANDATORY EXECUTION PROTOCOL — REVERSE-ENGINEERING EXPLOIT PROBER
+
+This is a separate mandatory security exercise.
+
+Do not omit it.
+
+Create a dedicated automated runtime exploit-probing suite that examines the actual deployed sandbox application through its HTTP API routes and relevant browser workflows.
+
+Suggested test file:
+
+`tests/exploit-payment-routing.test.ts`
+
+You may create supporting test files where needed.
+
+The objective is not merely to verify that intended behaviour works.
+
+The objective is to deliberately discover whether an unauthorised user, seller, client request, concurrent process, replayed event or faulty state transition can bypass the intended financial controls.
+
+This is an authorised security test of NOMOFEE's own application.
+
+Do not run destructive probes against production or execute real-money operations.
+
+Use isolated test accounts, sandbox provider adapters, controlled fixtures and an appropriately bounded testing environment.
+
+## PHASE 1 — ROUTE DISCOVERY AND REVERSE ENGINEERING
+
+Discover the actual payment, refund, fulfilment, webhook, payout and background worker routes implemented in the codebase.
+
+Map:
+
+- Public routes.
+- Buyer routes.
+- Seller routes.
+- Admin routes.
+- Webhook routes.
+- Cron routes.
+- Background workers.
+- Financial ledger mutation destinations.
+- External provider call destinations.
+
+Identify:
+
+- Duplicate routes.
+- Unreachable financial functions.
+- Legacy endpoints.
+- Incorrect route-to-handler mappings.
+- Missing authentication.
+- Missing authorisation.
+- Missing idempotency.
+- Inconsistent validation.
+- Unprotected internal jobs.
+- Unexpected state transitions.
+
+Do not assume that the route names in this specification exactly match the repository.
+
+Find the actual destinations and document the real routing map.
+
+Test the actual origin and application behaviour.
+
+Be careful with reverse proxies, cached GET requests and edge gateways.
+
+Distinguish between:
+
+- Edge response.
+- Application-origin response.
+- Database mutation.
+- Provider-side operation.
+
+Do not declare an endpoint protected merely because one layer returns an error.
+
+## PHASE 2 — AUTHENTICATION AND OWNERSHIP EXPLOIT PROBING
+
+Probe:
+
+- Unauthenticated payment operations.
+- Unauthenticated fulfilment.
+- Unauthenticated withdrawals.
+- Unauthenticated cron access.
+- Buyer access to another buyer's order.
+- Seller access to another seller's order.
+- Seller attempts to modify another seller's shipment.
+- Seller attempts to withdraw another seller's balance.
+- Buyer attempts to manipulate payment state.
+- Insufficiently authorised admin actions.
+- Cross-tenant IDOR.
+- Object ownership bypass.
+- Webhook authentication bypass.
+
+Expected behaviour:
+
+Requests must be rejected without revealing sensitive cross-tenant information or mutating financial records.
+
+Verify all relevant RBAC and MFA requirements.
+
+## PHASE 3 — PAYMENT AND AMOUNT MANIPULATION PROBING
+
+Deliberately attempt:
+
+- Altering frontend checkout totals.
+- Altering product prices.
+- Altering quantities.
+- Altering shipping costs.
+- Altering platform fees.
+- Altering gateway fees.
+- Altering seller IDs.
+- Altering Curlec order IDs.
+- Supplying a fake payment ID.
+- Submitting a different payment amount.
+- Submitting the wrong currency.
+- Replaying a previously captured payment.
+- Sending forged payment success events.
+- Sending a genuine signed event with mismatched business references.
+- Triggering payment allocation before genuine capture.
+
+Verify that the locked server-side order snapshot is always authoritative.
+
+## PHASE 4 — WEBHOOK REPLAY AND SIGNATURE PROBING
+
+Test:
+
+- Invalid signatures.
+- Missing signatures.
+- Modified request bodies.
+- Replayed payment events.
+- Replayed EasyParcel events.
+- Duplicate payment IDs.
+- Duplicate provider event IDs.
+- Delayed webhooks.
+- Out-of-order webhooks.
+- Wrong order reference.
+- Wrong transfer reference.
+- Wrong AWB.
+- Invalid provider status.
+- Payment amount mismatch.
+- Shipping status mismatch.
+
+Confirm that invalid events cannot create new financial movements.
+
+## PHASE 5 — CONCURRENCY AND RACE-CONDITION EXPLOITS
+
+Execute concurrent requests against the real sandbox routes.
+
+Attempt:
+
+- Multiple payment webhook deliveries.
+- Multiple seller fulfilment requests.
+- Multiple AWB generation requests.
+- Multiple EasyParcel payment requests.
+- Multiple delivery webhooks.
+- Multiple escrow release jobs.
+- Multiple payout withdrawals.
+- Refund versus payout execution.
+- Seller cancellation versus fulfilment.
+- Payout approval versus reserve creation.
+- Admin wallet adjustment replay.
+- Simultaneous seller debt recovery.
+
+Record:
+
+- Number of requests.
+- Number of successful operations.
+- Number of rejected duplicates.
+- HTTP responses.
+- Database mutations.
+- Journal transactions.
+- Provider mock operations.
+- Final wallet and ledger balances.
+
+A successful HTTP response must not automatically be interpreted as a legitimate financial operation.
+
+Inspect actual state changes.
+
+## PHASE 6 — FINANCIAL LEAKAGE PROBING
+
+Deliberately test for:
+
+- Partial refund releasing full payout hold.
+- Double refund.
+- Double seller credit.
+- Double commission credit.
+- Duplicate shipping reserve.
+- Incorrect shipping buffer allocation.
+- Seller withdrawing pending funds.
+- Seller withdrawing reserved funds.
+- Seller withdrawing an already transferred entitlement.
+- Courier shortfall being silently absorbed by the platform.
+- Artificial seller wallet top-ups.
+- Seller available balance exceeding legitimate entitlement.
+- Duplicate external payout.
+- Inconsistent ledger and wallet projections.
+- Negative available balance.
+- Over-refund.
+- Refund against the wrong exchange.
+- Duplicate affiliate reversal.
+- Duplicate payout batch processing.
+
+Every finding must include the financial amount at risk.
+
+## PHASE 7 — SHIPPING AND FULFILMENT EXPLOITS
+
+Test:
+
+- Seller fulfilling an unpaid order.
+- Seller fulfilling another seller's order.
+- AWB generation without valid shipping quotation.
+- Duplicate AWB requests.
+- AWB generation after order cancellation.
+- Invalid courier selection.
+- Incorrect weight.
+- Incorrect postcode.
+- Client-submitted shipping price manipulation.
+- EasyParcel timeout and retry.
+- Duplicate shipping payment.
+- Tracking status spoofing.
+- Forged delivered event.
+- Old tracking event overwriting newer status.
+- Repeated delivery timestamp manipulation.
+
+## PHASE 8 — STATE TRANSITION AND ROUTE MISWIRING PROBING
+
+Inspect the entire lifecycle.
+
+Verify that only authorised state transitions are possible.
+
+Attempt:
+
+- Pending payment directly to shipped.
+- Unpaid order directly to completed.
+- Cancelled order to completed.
+- Disputed order to unrestricted payout.
+- Refund-requested order directly to paid settlement.
+- Failed payout to completed.
+- Failed shipment to delivered.
+- Delivered event without a matching AWB.
+- Released transfer to pending state.
+- Completed seller withdrawal to another payout state.
+
+Identify any business route that performs a financial transition without checking the complete required state.
+
+Where appropriate, verify that compare-and-swap conditions are enforced inside the actual database update.
+
+## PHASE 9 — FAILURES AND PARTIAL EXECUTION
+
+Simulate:
+
+- Database interruption.
+- Network timeout.
+- Worker crash.
+- Provider rejection.
+- Provider accepting a request but response being lost.
+- Partial outbox execution.
+- Repeated worker startup.
+- Database commit failure.
+- Delayed webhook.
+- Reconciliation interruption.
+
+Verify that the system either completes safely or remains in a clearly recoverable pending state.
+
+Never assume that an external operation failed simply because the API client timed out.
+
+Never automatically repeat an irreversible provider operation without checking whether the original succeeded.
+
+## PHASE 10 — EXPLOIT PROBER REPORT
+
+Generate a comprehensive Markdown report.
+
+For each finding, provide:
+
+- Unique finding ID.
+- Severity.
+- Affected route.
+- Affected financial component.
+- Description.
+- Attack scenario.
+- Test method.
+- Reproduction evidence.
+- HTTP response.
+- Before-state.
+- After-state.
+- Financial amount exposed.
+- Ledger impact.
+- Wallet impact.
+- Provider impact.
+- Root cause.
+- Proposed fix.
+- Implemented fix.
+- Retest result.
+- Remaining risk.
+
+Classify findings as:
+
+- CRITICAL.
+- HIGH.
+- MEDIUM.
+- LOW.
+- INFORMATIONAL.
+
+Do not silently discard findings because they appear similar.
+
+Document duplicate or overlapping findings explicitly.
+
+---
+
+# 15. REQUIRED REGRESSION TESTS FROM PREVIOUS NOMOFEE FINANCIAL AUDIT
+
+Preserve and retest the earlier RRC security improvements.
+
+At minimum, ensure the following vulnerabilities remain fixed:
+
+- X-1: Instant refund on an already-packed order.
+- X-2: Duplicate open cancellation/return requests.
+- X-3: Multiple replacement dispatches creating negative inventory.
+- X-4: Replayable admin wallet adjustment.
+- X-9: RM0.01 refund releasing the entire RM36.00 hold.
+- X-10: Exchange and refund double-dip.
+- N-1: Phantom inventory from duplicate inspections.
+- N-2: Duplicate disputes from concurrent escalation.
+- X-11/C-02: Escalating cancellation lifting fulfilment freeze.
+- L-01: Missing payout reserve for open refunds.
+- L-02: Hold release committed during a degraded refund/cancellation.
+- L-03: Seller-borne PSP fee incorrectly absorbed by the platform.
+- L-04: Replayable admin wallet adjustment and non-atomic audit.
+- L-05: PSP charge and order freeze split across transactions.
+- L-06: Ledger-only refund misrepresenting real PSP execution.
+- L-07: PSP fee field outside authenticated webhook scope.
+- L-13: Missing database-level ledger constraints.
+
+Recheck the related return, cancellation, refund, payout and fulfilment state transitions as well.
+
+Do not introduce regressions in existing buyer, seller or administrator workflows.
+
+---
+
+# 16. REQUIRED TEST ENVIRONMENTS AND EVIDENCE
+
+Separate verification results by environment.
+
+Do not confuse a successful sandbox test with a production verification.
+
+Use these classifications:
+
+**SANDBOX VERIFIED**
+
+Application route, database, internal ledger and mocked provider operation were tested.
+
+**SIMULATED PSP VERIFIED**
+
+The provider adapter simulation confirmed the intended lifecycle, but no genuine PSP transaction was executed.
+
+**REAL PROVIDER TEST VERIFIED**
+
+A properly authorised test was performed against the actual provider integration and provider evidence was obtained.
+
+**PRODUCTION VERIFIED**
+
+The relevant feature was verified in production using an approved safe method.
+
+**NOT CONFIGURED**
+
+A required provider capability or integration is not currently available.
+
+**BLOCKED**
+
+Implementation or verification cannot proceed without a specific external dependency or business decision.
+
+Never describe a simulated transfer as an actual bank settlement.
+
+Never describe an internally processed refund as a completed external refund without provider confirmation.
+
+Never describe an AWB as delivered without authoritative tracking verification.
+
+---
+
+# 17. IMPLEMENTATION AND OPERATIONAL SAFETY
+
+Before implementation:
+
+1. Inspect the complete existing route structure.
+2. Inspect current Curlec integration code.
+3. Inspect current EasyParcel integration code.
+4. Inspect all financial models and database tables.
+5. Inspect ledger and wallet posting functions.
+6. Inspect existing refund and payout workflows.
+7. Inspect the background worker and cron architecture.
+8. Inspect the Financial Integrity Watchdog, if already implemented.
+9. Inspect existing idempotency and outbox mechanisms.
+10. Produce an architecture and gap report.
+
+Preserve existing correct functionality.
+
+Do not:
+
+- Create duplicate payment engines.
+- Create duplicate financial ledgers.
+- Rewrite existing business policies without documenting the change.
+- Increase database connection pools blindly.
+- Hold database locks during provider network requests.
+- Use floats for financial calculations.
+- Trust frontend payment state.
+- Allow unauthorised provider operations.
+- Hardcode secrets.
+- Auto-credit balances to conceal discrepancies.
+- Execute real payouts during sandbox testing.
+- Perform destructive production migrations.
+- Claim unverified provider capabilities.
+- Treat a clean lint report as financial verification.
+
+Every database migration must be safe, reviewable and non-destructive.
+
+Every new financial route must have corresponding authorisation, validation, idempotency, audit and test coverage.
+
+---
+
+# 18. FINAL IMPLEMENTATION PHASES
+
+Execute the project systematically.
+
+**PHASE 1 — ARCHITECTURE INSPECTION**
+
+Map the current route structure, payment engine, Curlec integration, EasyParcel integration, wallets, ledger, seller payouts and workers.
+
+Identify the actual existing route destinations.
+
+Produce a gap report.
+
+**PHASE 2 — SETTLEMENT AND ACCOUNTING DESIGN**
+
+Confirm the actual seller settlement model.
+
+Define the supported modes.
+
+Resolve the accounting classification of shipping funds, platform revenue, seller entitlement, gateway charges and reserves.
+
+Demonstrate that all example payment amounts reconcile exactly.
+
+**PHASE 3 — PAYMENT ROUTING**
+
+Strengthen checkout snapshot creation, Curlec order creation, payment capture validation, seller split allocation and payment webhook processing.
+
+**PHASE 4 — EASYParcel FULFILMENT**
+
+Implement or strengthen rate quotation, shipping snapshot, booking, payment, AWB generation, actual cost reconciliation and tracking.
+
+**PHASE 5 — DELIVERY AND SETTLEMENT**
+
+Implement delivery verification, dispute-window eligibility, transfer release where approved, seller settlement records and payout reconciliation.
+
+**PHASE 6 — SELLER WITHDRAWAL**
+
+Strengthen available balance verification, debt protection, payout reservation, idempotency and provider execution.
+
+**PHASE 7 — FINANCIAL INTEGRITY WATCHDOG**
+
+Integrate independent accounting, business-logic and PSP/shipping reconciliation checks.
+
+**PHASE 8 — FULL VERTICAL SMOKE TEST**
+
+Build and execute `tests/smoke-payment-flow.test.ts`.
+
+Test all five routes and associated financial buckets through the complete lifecycle.
+
+**PHASE 9 — REVERSE-ENGINEERING EXPLOIT PROBER**
+
+Build and execute `tests/exploit-payment-routing.test.ts`.
+
+Probe actual sandbox routes, permissions, race conditions, webhook security, financial leakage and incorrect state transitions.
+
+**PHASE 10 — FIX AND RE-VERIFICATION**
+
+Fix all confirmed CRITICAL and HIGH findings.
+
+Fix MEDIUM findings where safe and in scope.
+
+Document any deferred LOW findings with reasons.
+
+Rerun both complete test suites after all fixes.
+
+**PHASE 11 — FINAL REPORT**
+
+Generate a detailed report containing:
+
+- Final architecture.
+- Route-to-destination map.
+- Settlement policy.
+- Accounting design.
+- Database migrations.
+- Curlec integration status.
+- EasyParcel integration status.
+- Financial Integrity Watchdog integration.
+- Files changed.
+- Smoke-test results.
+- Exploit-prober results.
+- Before-and-after vulnerability comparison.
+- Remaining unresolved findings.
+- External provider requirements.
+- Production readiness assessment.
+
+---
+
+# 19. FINAL ACCEPTANCE CRITERIA
+
+The implementation is only considered successful when the following conditions are demonstrated.
+
+### PAYMENT ROUTING
+
+- Client-submitted prices cannot alter order totals.
+- Payment capture is independently verified.
+- Curlec payment references match internal order references.
+- Payment events cannot be replayed to duplicate financial allocations.
+- Seller transfer amounts match the locked financial snapshot.
+- Platform revenue and PSP costs are correctly classified.
+
+### SHIPPING
+
+- Shipping quotations are obtained server-side.
+- AWB generation is idempotent.
+- Duplicate booking cannot produce duplicate shipments.
+- Actual EasyParcel cost is reconciled.
+- Shipping buffers are handled according to an explicit policy.
+- Seller debt is not fabricated.
+- Delivery status is independently verified.
+
+### SELLER SETTLEMENT
+
+- Settlement follows the configured policy.
+- Delivery-gated release operates only when enabled and approved.
+- Seller entitlement cannot be released twice.
+- Provider-released funds cannot be withdrawn again through another route.
+- Platform-managed payouts use only legitimately available funds.
+
+### DOUBLE-ENTRY ACCOUNTING
+
+- Every posted financial journal balances.
+- Posted entries are immutable.
+- Corrections use reversal journals.
+- Wallet projections reconcile to ledger movements.
+- Invalid financial entries are rejected.
+
+### FINANCIAL INTEGRITY WATCHDOG
+
+- Accounting integrity is checked independently.
+- Business-logic eligibility is checked independently.
+- External provider records are reconciled.
+- Critical discrepancies generate incidents.
+- Appropriate containment is available.
+- Watchdog failures never appear green.
+
+### SECURITY
+
+- Unauthorised users cannot access protected operations.
+- Sellers cannot access another seller's financial data.
+- Webhook signatures are validated.
+- External operations are idempotent.
+- Concurrency cannot create duplicate financial movements.
+- Routes cannot bypass permitted order-state transitions.
+- Internal financial records cannot be silently manipulated.
+
+### TESTING
+
+- Full vertical smoke test passes.
+- Reverse-engineering exploit prober completes.
+- Previous RRC vulnerabilities remain fixed.
+- Concurrency tests pass.
+- Failure-recovery tests pass.
+- Financial invariants remain intact after all test sequences.
+- Real PSP functionality is clearly distinguished from mocked functionality.
+
+---
+
+# 20. FINAL INSTRUCTION
+
+Build NOMOFEE as one integrated financial and fulfilment architecture.
+
+The payment router, double-entry ledger, EasyParcel fulfilment engine, seller settlement system, seller withdrawal system and Financial Integrity Watchdog must work together.
+
+Do not optimise individual routes while ignoring the financial consequences elsewhere in the system.
+
+The complete financial journey must remain traceable:
+
+BUYER CHECKOUT
+→ AUTHORITATIVE ORDER SNAPSHOT
+→ CURLEC PAYMENT
+→ VERIFIED PAYMENT CAPTURE
+→ SELLER / PLATFORM ALLOCATION
+→ SHIPPING RESERVE
+→ SELLER FULFILMENT
+→ EASYPARCEL BOOKING
+→ AWB GENERATION
+→ ACTUAL SHIPPING COST RECONCILIATION
+→ VERIFIED DELIVERY
+→ SETTLEMENT ELIGIBILITY
+→ PROVIDER TRANSFER OR PLATFORM-MANAGED PAYOUT
+→ SELLER WITHDRAWAL, WHERE APPLICABLE
+→ EXTERNAL FINANCIAL RECONCILIATION.
+
+At every stage, the system must be able to answer:
+
+1. Where did the money come from?
+2. Where did the money go?
+3. Do the accounting entries balance?
+4. Was the financial operation authorised?
+5. Was the amount correct?
+6. Were all required conditions satisfied?
+7. Does the internal record agree with the actual external provider?
+8. Has the same financial obligation already been processed?
+9. Can the entire transaction be reconstructed and audited?
+
+**The double-entry ledger records the money. The business-logic controls validate the decision. The PSP and provider reconciliation validate the real-world movement. The Financial Integrity Watchdog independently verifies that all three agree.**
+
+Do not declare the project complete merely because TypeScript, lint or browser checks pass.
+
+I require actual end-to-end verification, a reverse-engineering exploit report and evidence that the complete payment-to-fulfilment lifecycle works correctly.
+
+Prioritise financial correctness, seller protection, buyer payment integrity, security, traceability and safe failure above implementation speed.
+
+Do not silently make business-policy or accounting assumptions. Where a provider capability or financial policy requires confirmation, document the exact issue and the decision needed.
+
+Deliver a fully tested implementation and an evidence-based final audit report.

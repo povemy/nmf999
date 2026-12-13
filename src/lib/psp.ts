@@ -92,6 +92,52 @@ export type PspWebhookVerdict = {
   amountMinor?: number;
   /** Authenticated event timestamp (epoch ms) for replay-window checks. */
   ts?: number;
+  /** Provider payment entity id (Stage-B payment fetch key) when present. */
+  paymentId?: string;
+  /** Currency reported by the authenticated event (ISO alpha-3). */
+  currency?: string;
+  /** Machine-readable reason when valid:false ("PSP_NOT_CONFIGURED" maps to
+   *  a 503 fail-closed at the processor — an operator problem, not an attack). */
+  reason?: string;
+};
+
+/** Server-to-server payment evidence — Stage B source-of-truth data fetched
+ *  from the provider AFTER Stage A authentication. Every field is derived from
+ *  an authenticated provider API response (never from the webhook body). */
+export type PspPaymentEvidence = {
+  paymentId: string;
+  providerOrderId: string;
+  /** Provider status vocabulary, e.g. "captured" | "authorized" | "refunded"… */
+  status: string;
+  amountMinor: number;
+  currency: string;
+  /** Internal group ref stamped at provider order creation (receipt/notes),
+ *  when the provider echoes it back. */
+  groupRef?: string | null;
+  /** Provider-side creation timestamp (epoch ms) when known. */
+  createdAt?: number;
+};
+
+/** Server-to-server order evidence (provider order fetch). */
+export type PspOrderEvidence = {
+  providerOrderId: string;
+  status: string;
+  amountMinor: number;
+  currency: string;
+  /** Internal group ref as stamped at creation (receipt). */
+  receipt?: string | null;
+  /** Curlec Route transfers attached to the order (MODE A evidence) — only
+ *  positive, provider-confirmed entries here may drive T7 postings. */
+  transfers?: PspTransferEvidence[];
+};
+
+/** A provider-side Route transfer record attached to an order. */
+export type PspTransferEvidence = {
+  id: string;
+  amountMinor: number;
+  onHold: boolean;
+  status: string;
+  recipient?: string;
 };
 
 /** Minimal surface a production PSP adapter must satisfy. Kept as scaffold:
@@ -107,10 +153,18 @@ export interface PspProvider {
   label: string;
   /** True when the adapter's env keys are present (never selected otherwise). */
   isConfigured?: () => boolean;
+  /** Async configuration check incl. the staged credential vault (PR-C1):
+   *  the production sandbox gate consults this before rejecting a provider
+   *  whose credentials live in the vault rather than env. */
+  isConfiguredAsync?: () => Promise<boolean>;
   /** Create a hosted checkout session for one PaymentGroup. */
   createCheckoutSession?: (input: PspCheckoutSessionInput) => Promise<PspCheckoutSession>;
   /** Verify a provider webhook delivery (constant-time, replay-window aware). */
   verifyWebhookSignature?: (req: Request, rawBody: string) => Promise<PspWebhookVerdict>;
+  /** Stage B — fetch payment evidence server-to-server (payment fetch). */
+  fetchPaymentEvidence?: (paymentId: string) => Promise<PspPaymentEvidence>;
+  /** Stage B — fetch order evidence server-to-server (order fetch). */
+  fetchOrderEvidence?: (providerOrderId: string) => Promise<PspOrderEvidence>;
 }
 
 export const PSP_PROVIDERS: Record<PspProviderId, PspProvider> = {
@@ -175,7 +229,7 @@ export type PspSplitCandidate = {
 export const PSP_SPLIT_CANDIDATES: PspSplitCandidate[] = [
   { id: "mock", label: "NomoPay Checkout (sandbox)", note: "Sandbox rails — simulate endpoint plays the PSP and emits the real webhook shape", awaitingAdapter: false },
   { id: "stripe_my", label: "Stripe Malaysia + Connect", note: "Destination charges; commission via application_fee deducted at payment time", awaitingAdapter: true },
-  { id: "curlec", label: "Curlec Marketplace", note: "Strong FPX / DuitNow coverage; marketplace routing with split settlements", awaitingAdapter: true },
+  { id: "curlec", label: "Curlec Marketplace", note: "Razorpay-compatible adapter implemented (orders/payments/refunds/transfers + x-razorpay-signature webhooks); dormant until merchant credentials are staged — see docs/psp-readiness", awaitingAdapter: false },
   { id: "ipay88", label: "iPay88 Marketplace", note: "Largest local method coverage (FPX, e-wallets, cards)", awaitingAdapter: true },
 ];
 

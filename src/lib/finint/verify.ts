@@ -25,7 +25,7 @@ export interface FinFindingDraft {
   severity: FinSeverity;
   pillar: FinPillar;
   title: string;
-  subjectType: "wallet" | "order" | "refund" | "payout" | "return" | "payment_group" | "seller" | "global";
+  subjectType: "wallet" | "order" | "refund" | "payout" | "return" | "payment_group" | "seller" | "global" | "shipment";
   subjectId: string;
   subjectLabel?: string;
   expectedMinor?: number | null;

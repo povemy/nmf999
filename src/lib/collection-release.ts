@@ -23,7 +23,7 @@
 
 import { db } from "@/lib/db";
 import type { Prisma } from "@prisma/client";
-import { ACCOUNTS } from "@/lib/ledger";
+import { ACCOUNTS, refreshWalletCache } from "@/lib/ledger";
 import { getCommissionSettings } from "@/lib/commission";
 
 /** Sentinel availableAt for event-based holds (far-future; rendered as
@@ -151,6 +151,16 @@ export async function releasePayoutHold(input: {
         }),
       },
     });
+    // PAYMENT-ROUTING HARDENING (Phase 7 finding): the sanctioned availableAt
+    // mutation moves funds pending→matured — the wallet CACHE is a projection
+    // of these lines and must be refreshed IN THE SAME TRANSACTION, or the
+    // finint drift check fires (cache ≠ derived truth) until an unrelated
+    // money event heals it. Atomic with the mutation, so never stale.
+    try {
+      await refreshWalletCache(line.walletId, tx);
+    } catch {
+      /* projection-only — never fails the release itself */
+    }
     return { released: true, anchorAt: input.anchorAt };
   };
 

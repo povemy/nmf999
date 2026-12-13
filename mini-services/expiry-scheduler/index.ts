@@ -82,7 +82,7 @@ const ALERT_RING = 50;
 const STATE_FILE = `${import.meta.dir}/state.json`;
 const PROJECT_ENV = "/home/z/my-project/.env";
 
-type Kind = "expiry" | "refund" | "analytics" | "affiliate" | "sessions" | "orders" | "webhook" | "health" | "reviews" | "fulfilment" | "finint";
+type Kind = "expiry" | "refund" | "analytics" | "affiliate" | "sessions" | "orders" | "webhook" | "health" | "reviews" | "fulfilment" | "finint" | "settlement";
 type EndpointState = {
   lastTickAt: string | null;
   lastSuccessAt: string | null;
@@ -150,7 +150,7 @@ function freshState(): State {
     service: "expiry-scheduler",
     startedAt: new Date().toISOString(),
     intervalMs: INTERVAL_MS,
-    endpoints: { expiry: freshEndpoint(), refund: freshEndpoint(), analytics: freshEndpoint(), affiliate: freshEndpoint(), sessions: freshEndpoint(), orders: freshEndpoint(), webhook: freshEndpoint(), health: freshEndpoint(), reviews: freshEndpoint(), fulfilment: freshEndpoint(), finint: freshEndpoint() },
+    endpoints: { expiry: freshEndpoint(), refund: freshEndpoint(), analytics: freshEndpoint(), affiliate: freshEndpoint(), sessions: freshEndpoint(), orders: freshEndpoint(), webhook: freshEndpoint(), health: freshEndpoint(), reviews: freshEndpoint(), fulfilment: freshEndpoint(), finint: freshEndpoint(), settlement: freshEndpoint() },
     alerts: [],
   };
 }
@@ -167,7 +167,7 @@ try {
       startedAt: new Date().toISOString(),
       intervalMs: INTERVAL_MS,
       alerts: raw.alerts ?? [],
-      endpoints: { ...raw.endpoints, analytics: raw.endpoints.analytics ?? freshEndpoint(), affiliate: raw.endpoints.affiliate ?? freshEndpoint(), sessions: raw.endpoints.sessions ?? freshEndpoint(), orders: raw.endpoints.orders ?? freshEndpoint(), webhook: raw.endpoints.webhook ?? freshEndpoint(), health: raw.endpoints.health ?? freshEndpoint(), reviews: raw.endpoints.reviews ?? freshEndpoint(), fulfilment: raw.endpoints.fulfilment ?? freshEndpoint(), finint: raw.endpoints.finint ?? freshEndpoint() },
+      endpoints: { ...raw.endpoints, analytics: raw.endpoints.analytics ?? freshEndpoint(), affiliate: raw.endpoints.affiliate ?? freshEndpoint(), sessions: raw.endpoints.sessions ?? freshEndpoint(), orders: raw.endpoints.orders ?? freshEndpoint(), webhook: raw.endpoints.webhook ?? freshEndpoint(), health: raw.endpoints.health ?? freshEndpoint(), reviews: raw.endpoints.reviews ?? freshEndpoint(), fulfilment: raw.endpoints.fulfilment ?? freshEndpoint(), finint: raw.endpoints.finint ?? freshEndpoint(), settlement: raw.endpoints.settlement ?? freshEndpoint() },
     };
   }
 } catch {
@@ -262,6 +262,13 @@ const ROUTES: Record<Kind, string> = {
   // configured finint.scan_interval_ms (default 5 min); every tick here keeps
   // the scheduled-rail heartbeat durable. Read-only verification by design.
   finint: `${APP_BASE}/api/cron/finint-watch`,
+  // Settlement maturity rail (payment-routing hardening Phase 5, spec Route
+  // D2): idempotent settlement-maturity sweep — delivery-gated hold-release
+  // backstop (dispute window fully elapsed, no dispute / open refund blocks)
+  // and Curlec Route transfer-evidence reconciliation (T7 provider-settlement
+  // postings). The route self-throttles to ~5 min; every tick here keeps the
+  // rail durable. Provider calls run outside DB transactions.
+  settlement: `${APP_BASE}/api/cron/settlement-maturity`,
 };
 
 /** Extract one {ok, detail?} check verdict from a tick outcome (G4.6 —
@@ -558,6 +565,7 @@ async function pushMetricsSnapshot(): Promise<void> {
       await tick("reviews");
       await tick("fulfilment");
       await tick("finint");
+      await tick("settlement");
     }
   } else {
     // First boot ever — establish the recurring invocation immediately.
@@ -572,6 +580,7 @@ async function pushMetricsSnapshot(): Promise<void> {
     await tick("reviews");
     await tick("fulfilment");
     await tick("finint");
+    await tick("settlement");
   }
   setInterval(() => {
     tick("expiry");
@@ -585,6 +594,7 @@ async function pushMetricsSnapshot(): Promise<void> {
     tick("reviews");
     tick("fulfilment");
     tick("finint");
+    tick("settlement");
     monitor();
     // G4.6: metrics push on every 2nd tick (≈60 s at the default cadence).
     // Inert unless METRICS_PUSH_URL + METRICS_TOKEN are both configured.

@@ -29,6 +29,7 @@ import { db } from "@/lib/db";
 import { handle, ok, ApiError, transitionOrder, logActivity } from "@/lib/api";
 import { rateLimit } from "@/lib/rate-limit";
 import { hmacSha256Hex, safeEqualHex } from "@/lib/password";
+import { safeEqual } from "@/lib/secretbox";
 import { deliverySideEffects } from "@/lib/shipping";
 import { confirmCourierCollection, releaseOnDeliveryAnchor } from "@/lib/collection-release";
 import type { ShippingWebhookBody, ShippingWebhookData } from "@/lib/types/api-contract";
@@ -84,6 +85,26 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ provide
     throw new ApiError(400, "STALE_EVENT", `Webhook timestamp is outside the ±${WEBHOOK_TS_WINDOW_MS / 60_000}-minute acceptance window (replay protection)`);
   }
 
+  // PR-EP (payment-routing hardening Phase 4c): EasyParcel provider-token
+  // layer. The platform shared-secret scheme above stays the authenticated
+  // inbound rail (documented in this file's header); when the operator pins
+  // EASYPARCEL_WEBHOOK_TOKEN to the token EasyParcel actually sends with its
+  // callbacks (header or bearer — ops maps it), that token is ALSO required,
+  // timing-safe. No invented provider scheme — the token check is strictly
+  // additive and configured by the merchant integration.
+  if (providerId === "easyparcel") {
+    const requiredToken = process.env.EASYPARCEL_WEBHOOK_TOKEN;
+    if (requiredToken) {
+      const provided =
+        req.headers.get("x-easyparcel-token") ??
+        req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ??
+        null;
+      if (!provided || !safeEqual(provided, requiredToken)) {
+        throw new ApiError(401, "PROVIDER_TOKEN_INVALID", "EasyParcel webhook token verification failed");
+      }
+    }
+  }
+
   // --- shipment lookup (platform-booked only) ---
   const shipment = await db.shipment.findFirst({
     where: { awbNumber: awb, providerId: providerId },
@@ -92,6 +113,35 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ provide
     },
   });
   if (!shipment) throw new ApiError(404, "NOT_FOUND", `No platform shipment with AWB '${awb}' on provider '${providerId}'`);
+
+  // PR-EP §7.2 — STAGE B DELIVERY VERIFICATION (EasyParcel): the webhook's
+  // "DELIVERED" text alone is never trusted; the authoritative provider
+  // tracking endpoint is queried and the latest provider-side status must
+  // independently confirm DELIVERED before delivered_at may be set. Fail
+  // closed: unconfirmable or unreachable verification rejects the delivery
+  // transition (the raw event remains in the platform log for reconciliation).
+  if (providerId === "easyparcel" && status === "DELIVERED") {
+    const { resolveShippingProviderAsync } = await import("@/lib/shipping-providers/easyparcel");
+    const { provider: epProvider } = await resolveShippingProviderAsync("easyparcel");
+    if (epProvider) {
+      let events: Awaited<ReturnType<typeof epProvider.trackShipment>>;
+      try {
+        events = await epProvider.trackShipment(awb);
+      } catch (e) {
+        throw new ApiError(
+          502,
+          "TRACKING_UNAVAILABLE",
+          `Authoritative tracking verification failed for AWB ${awb}: ${e instanceof Error ? e.message : String(e)} — delivery not recorded`
+        );
+      }
+      const latest = events.length > 0 ? String(events[events.length - 1].status ?? "").toUpperCase() : "";
+      if (latest !== "DELIVERED") {
+        throw new ApiError(409, "TRACKING_NOT_CONFIRMED", `Provider tracking reports '${latest || "unknown"}' for AWB ${awb} — refusing to record delivery`);
+      }
+    }
+    // Unconfigured provider (mock rails): the HMAC-verified event stands on its
+    // own — the pre-existing behaviour for the sandbox courier.
+  }
 
   // --- idempotent terminal guard ---
   if (TERMINAL_STATUSES.includes(shipment.status as (typeof TERMINAL_STATUSES)[number])) {

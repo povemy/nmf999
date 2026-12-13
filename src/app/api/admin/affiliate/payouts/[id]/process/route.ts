@@ -8,6 +8,8 @@ import {
   postAffiliatePayoutConfirmed,
   postAffiliatePayoutFailed,
 } from "@/lib/ledger";
+import { assertPayoutsAllowed } from "@/lib/finint/containment";
+import { finintPostCommitHook } from "@/lib/finint/watchdog";
 import type { AdminAffProcessBody, AdminAffProcessData } from "@/lib/types/api-contract";
 
 export const dynamic = "force-dynamic";
@@ -57,6 +59,14 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
 
   const payout = await db.affiliatePayout.findUnique({ where: { id } });
   if (!payout) throw new ApiError(404, "NOT_FOUND", "Payout not found");
+
+  // PR-FININT (Phase 7 coverage gap): the affiliate payout rail is a money-out
+  // surface that previously had NO watchdog containment gate. The GLOBAL
+  // payout pause now applies at the authorization point (approve = the money
+  // authorization step of the manual workflow), exactly like the seller rails.
+  if (action === "approve") {
+    await assertPayoutsAllowed(`affiliate:${payout.affiliateId}`, `Affiliate payout ${payout.reference ?? id}`);
+  }
 
   if (action === "mark-paid" && payout.amountMinor > 0 && !reference) {
     // F-1 FIX (Work 2): a payout consumed to 0 by refunds settles with NO bank
@@ -206,6 +216,13 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
     before: { status: payout.status, amountMinor: payout.amountMinor },
     after: result,
   });
+
+  // PR-FININT (Phase 7 coverage gap): tripwire on the affiliate payout rail —
+  // same contract as the seller payout routes (best-effort post-commit scan
+  // signal; never blocks the money flow).
+  if (action === "approve" || action === "mark-paid") {
+    finintPostCommitHook({ kind: action === "approve" ? "payout_approved" : "payout_paid", payoutId: id });
+  }
 
   const payload: AdminAffProcessData = result;
   return ok(payload);

@@ -36,6 +36,11 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ provide
     body: body as { providerRef?: string; eventType?: string; amountMinor?: number; ts?: number; sig?: string; reason?: string },
     rawBody,
     headerSignature,
+    // PR-C1 (payment-routing hardening Phase 3): the ORIGINAL request rides
+    // along so providers with a NATIVE signature scheme (Curlec's
+    // x-razorpay-signature) are authenticated with their own official
+    // verification — the platform HMAC stays the fallback/mock rail.
+    req,
   });
 
   // P2.3-7 (monitoring honesty): real payment-webhook outcome counter surfaced
