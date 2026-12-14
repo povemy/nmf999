@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ArrowDownToLine, Hourglass, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { isHoldSentinel } from "@/lib/hold-sentinel";
 import type { PendingReleaseRow, PendingReleasesData } from "@/lib/types/api-contract";
 
 const PAGE_SIZE = 25;
@@ -62,12 +63,11 @@ function fmtMyDateTime(v: string | Date | null | undefined): string {
  *  release waits for the courier's collection confirmation park their
  *  availableAt at 2999-12-31 (HOLD_SENTINEL_DATE). The API flags them with
  *  `awaitingEvent`; this guard ALSO sniffs the date itself so a stale payload
- *  can never render "releases in 359640 days". Defensive bound: year ≥ 2990. */
+ *  can never render "releases in 359640 days". Now delegating to the shared
+ *  client-safe mirror (lib/hold-sentinel.ts) so every surface — seller
+ *  releases, seller wallet, admin ledger explorer — guards identically. */
 function isSentinelDate(v: string | null | undefined): boolean {
-  if (!v) return false;
-  const t = new Date(v).getTime();
-  if (Number.isNaN(t)) return false;
-  return new Date(t).getFullYear() >= 2990;
+  return isHoldSentinel(v);
 }
 
 /** Days-left badge text: "Releases today" / "Releasing in N hours" / "Releases in N days". */

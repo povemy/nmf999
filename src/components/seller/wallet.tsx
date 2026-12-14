@@ -35,6 +35,7 @@ import type {
   SellerSettlementSubmitBody,
   WalletSettlementRow,
 } from "@/lib/types/api-contract";
+import { HOLD_AWAITING_LABEL, isHoldSentinel } from "@/lib/hold-sentinel";
 import SellerPendingReleases from "./pending-releases";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -306,7 +307,11 @@ function WalletOverview({ onNavigate }: { onNavigate?: (n: SellerNav) => void })
                         <TableCell className="max-w-64">
                           <p className="truncate text-sm font-medium group-hover:underline">{l.memo ?? l.txn.description ?? l.txn.txnType}</p>
                           {l.availableAt ? (
-                            <p className="text-xs text-muted-foreground">Matures {fmtDate(l.availableAt)}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {/* Sentinel = event-based hold: release waits for the
+                                  courier's collection confirmation, not a date. */}
+                              {isHoldSentinel(l.availableAt) ? HOLD_AWAITING_LABEL : `Matures ${fmtDate(l.availableAt)}`}
+                            </p>
                           ) : null}
                         </TableCell>
                         <TableCell>
@@ -807,7 +812,11 @@ function LedgerActivityDetail({
             <div className="flex justify-between gap-4 sm:block">
               <span className="text-xs text-muted-foreground">Clearing hold</span>
               <p className="font-medium">
-                {line.availableAt ? `Matures ${fmtDate(line.availableAt)}` : "No hold — immediately available"}
+                {isHoldSentinel(line.availableAt)
+                  ? HOLD_AWAITING_LABEL
+                  : line.availableAt
+                    ? `Matures ${fmtDate(line.availableAt)}`
+                    : "No hold — immediately available"}
               </p>
             </div>
             <div className="flex justify-between gap-4 sm:block">

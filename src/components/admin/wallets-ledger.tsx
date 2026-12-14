@@ -23,6 +23,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toMinor } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { apiUrl } from "@/lib/config/runtime-config";
+import { HOLD_AWAITING_LABEL, isHoldSentinel } from "@/lib/hold-sentinel";
 import {
   WALLET_ADJUST_REASON_CODES,
   WALLET_ADJUST_REASON_LABELS,
@@ -595,7 +596,18 @@ function LedgerTransactions() {
                                           </Badge>
                                         </TableCell>
                                         <TableCell className="text-right"><Money minor={l.amountMinor} /></TableCell>
-                                        <TableCell className="hidden text-xs text-muted-foreground sm:table-cell">{l.availableAt ? fmtDT(l.availableAt) : "immediate"}</TableCell>
+                                        <TableCell className="hidden text-xs text-muted-foreground sm:table-cell">
+                                          {/* Event-based holds (§6.3) park availableAt at the
+                                              2999 sentinel — never a real date. Render the
+                                              waiting phrase instead of "31 Dec 2999". */}
+                                          {isHoldSentinel(l.availableAt) ? (
+                                            <Badge variant="outline" className={cn("whitespace-nowrap", TONE_CLASS.slate)}>{HOLD_AWAITING_LABEL}</Badge>
+                                          ) : l.availableAt ? (
+                                            fmtDT(l.availableAt)
+                                          ) : (
+                                            "immediate"
+                                          )}
+                                        </TableCell>
                                         <TableCell className="hidden max-w-[220px] truncate text-xs text-muted-foreground md:table-cell">{l.memo ?? "—"}</TableCell>
                                       </TableRow>
                                     ))}

@@ -1,0 +1,137 @@
+// ============================================================================
+// SHIPPING-RESERVE DASHBOARD — API verification (read-only, zero residue).
+// Hits the live dev server with an MFA-minted superadmin session and
+// DB-truths every number the new /api/admin/shipping-reserve returns:
+//   1. envelope + shape (summary/aging/items/policy/shipments)
+//   2. ledger truth (CR−DR on PLATFORM:SHIPPING_RESERVE) vs API number
+//   3. projection truth (Σ remaining over reserve rows) vs API number
+//   4. reconciled flag correctness + the same equation the finint
+//      watchdog derives
+//   5. filter tabs: open/closed/all item counts vs DB
+// ============================================================================
+import { db } from "@/lib/db";
+import { decryptSecret, base32Decode, totpCode, totpCounterAt } from "@/lib/mfa";
+
+const BASE = process.env.RAILS_BASE ?? "http://127.0.0.1:3002";
+let pass = 0;
+let fail = 0;
+const results: string[] = [];
+
+function report(name: string, ok: boolean, detail: string) {
+  if (ok) { pass++; results.push(`  PASS ${name} — ${detail}`); }
+  else { fail++; results.push(`  FAIL ${name} — ${detail}`); }
+}
+
+async function api(method: string, path: string, token: string | null) {
+  const res = await fetch(`${BASE}${path}`, {
+    method,
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+  });
+  let json: { data?: unknown; error?: { code?: string; message?: string } } = {};
+  try { json = (await res.json()) as typeof json; } catch { /* empty */ }
+  return { status: res.status, code: json.error?.code ?? null, data: json.data };
+}
+
+async function mintAdmin(email: string, password: string): Promise<string> {
+  const enr = await db.adminMfaEnrollment.findFirst({
+    where: { admin: { email } },
+    include: { admin: { select: { id: true } } },
+  });
+  if (!enr?.confirmedAt) throw new Error(`no confirmed enrollment for ${email}`);
+  const secret = base32Decode(decryptSecret(enr.secretEnc));
+  const lres = await fetch(`${BASE}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password, portal: "admin" }),
+  });
+  const ljson = (await lres.json()) as { data?: { mfaRequired?: boolean; challenge?: string } };
+  if (!ljson.data?.mfaRequired || !ljson.data.challenge) throw new Error(`login did not demand MFA for ${email}`);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const now = Date.now();
+    const counter = totpCounterAt(Math.floor(now / 1000));
+    if (enr.lastUsedTotpCounter === counter) {
+      await new Promise((r) => setTimeout(r, 30_000 - (now % 30_000) + 500));
+      continue;
+    }
+    const code = totpCode(secret, counter);
+    const vres = await fetch(`${BASE}/api/auth/mfa/verify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ challenge: ljson.data.challenge, code }),
+    });
+    const vjson = (await vres.json()) as { data?: { token?: string } };
+    if (vjson.data?.token) return vjson.data.token;
+    await new Promise((r) => setTimeout(r, 30_000 - (now % 30_000) + 500));
+  }
+  throw new Error(`MFA verify failed for ${email}`);
+}
+
+async function main() {
+  console.log(`shipping-reserve dashboard API verify — ${new Date().toISOString()} — target ${BASE}`);
+  const token = await mintAdmin("admin@nomofee.io", "Admin123!");
+
+  // ---- DB truth first
+  const rows = await db.shippingReserve.findMany({
+    select: { allocatedMinor: true, consumedMinor: true, refundedMinor: true, status: true, createdAt: true },
+  });
+  const remaining = (r: { allocatedMinor: number; consumedMinor: number; refundedMinor: number }) =>
+    Math.max(0, r.allocatedMinor - r.consumedMinor - r.refundedMinor);
+  const dbProjection = rows.reduce((s, r) => s + remaining(r), 0);
+  const dbOpen = rows.filter((r) => r.status !== "closed" && remaining(r) > 0).length;
+  const dbClosed = rows.length - dbOpen;
+  const grouped = await db.ledgerLine.groupBy({
+    by: ["accountCode", "direction"],
+    where: { accountCode: { in: ["PLATFORM:SHIPPING_RESERVE", "PLATFORM:SHIPPING_CLEARING", "PLATFORM:EP_PREPAID"] } },
+    _sum: { amountMinor: true },
+  });
+  const bal = (code: string) =>
+    grouped.filter((g) => g.accountCode === code)
+      .reduce((s, g) => s + (g.direction === "credit" ? g._sum.amountMinor ?? 0 : -(g._sum.amountMinor ?? 0)), 0);
+  const dbLedger = bal("PLATFORM:SHIPPING_RESERVE");
+
+  // ---- 1) envelope + shape (default filter = open)
+  const r1 = await api("GET", "/api/admin/shipping-reserve", token);
+  const d1 = r1.data as {
+    summary?: Record<string, number>;
+    ledgerBalanceMinor?: number;
+    projectionBalanceMinor?: number;
+    reconciled?: boolean;
+    clearingBalanceMinor?: number;
+    prepaidBalanceMinor?: number;
+    aging?: unknown[];
+    items?: unknown[];
+    policy?: Record<string, string>;
+    shipments?: { statusCounts?: unknown[]; pendingReconciliation?: number; total?: number };
+  } | undefined;
+  report("V1 open list responds 200", r1.status === 200 && !!d1, `status=${r1.status}`);
+  report("V2 shape complete", Boolean(d1?.summary && Array.isArray(d1?.aging) && Array.isArray(d1?.items) && d1?.policy && d1?.shipments), "summary/aging/items/policy/shipments present");
+
+  // ---- 2) money truths
+  report("V3 ledger truth matches DB", d1?.ledgerBalanceMinor === dbLedger, `api=${d1?.ledgerBalanceMinor} db=${dbLedger}`);
+  report("V4 projection truth matches DB", d1?.projectionBalanceMinor === dbProjection, `api=${d1?.projectionBalanceMinor} db=${dbProjection}`);
+  report("V5 reconciled flag correct", d1?.reconciled === (dbLedger === dbProjection), `flag=${d1?.reconciled} (ledger ${dbLedger} vs projection ${dbProjection})`);
+  report("V6 clearing + prepaid balances sane", typeof d1?.clearingBalanceMinor === "number" && typeof d1?.prepaidBalanceMinor === "number", `clearing=${d1?.clearingBalanceMinor} prepaid=${d1?.prepaidBalanceMinor}`);
+
+  // ---- 3) counts
+  report("V7 open/closed counts match DB", d1?.summary?.openCount === dbOpen && d1?.summary?.closedCount === dbClosed, `api open=${d1?.summary?.openCount} closed=${d1?.summary?.closedCount} · db open=${dbOpen} closed=${dbClosed}`);
+  const agingTotal = (d1?.aging as { count: number }[] | undefined)?.reduce((s, b) => s + b.count, 0) ?? -1;
+  report("V8 aging buckets sum to open count", agingTotal === dbOpen, `aging total=${agingTotal} open=${dbOpen}`);
+
+  // ---- 4) filter tabs
+  for (const f of ["closed", "all", "open"]) {
+    const r = await api("GET", `/api/admin/shipping-reserve?filter=${f}`, token);
+    const items = (r.data as { items?: unknown[] } | undefined)?.items ?? [];
+    const expected = f === "closed" ? dbClosed : f === "open" ? dbOpen : rows.length;
+    report(`V9 filter=${f}`, r.status === 200 && (expected === 0 ? items.length === 0 : items.length > 0) && items.length <= Math.min(100, expected), `items=${items.length} expected≤${Math.min(100, expected)}`);
+  }
+
+  // ---- 5) unauthorized blocked (no token)
+  const r401 = await api("GET", "/api/admin/shipping-reserve", null);
+  report("V10 unauthenticated blocked", r401.status === 401, `status=${r401.status}`);
+
+  console.log(results.join("\n"));
+  console.log(`\n${pass} passed, ${fail} failed`);
+  process.exit(fail > 0 ? 1 : 0);
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

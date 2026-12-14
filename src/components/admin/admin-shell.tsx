@@ -41,6 +41,7 @@ import {
   Store,
   Tags,
   Ticket,
+  Truck,
   UserCheck,
   Users,
   Wallet,
@@ -89,6 +90,7 @@ import {
   AffiliateReconciliationView,
 } from "./affiliate";
 import { WalletsView, LedgerView } from "./wallets-ledger";
+import { ShippingReserveView } from "./shipping-reserve";
 import { AdjustmentApprovalsView, DebtSettlementsView } from "./wallet-rails";
 import { PayoutsView, PayoutDetailView } from "./payouts";
 import { BanksView } from "./banks";
@@ -173,6 +175,12 @@ const NAV_GROUPS: NavGroup[] = [
       { view: "adjustment-approvals", label: "Adjustment Approvals", icon: ShieldCheck, caps: ["payouts.manage"] },
       { view: "debt-settlements", label: "Debt Settlements", icon: HandCoins, caps: ["payouts.manage"] },
       { view: "ledger", label: "Ledger Explorer", icon: BookOpen, caps: ["refunds.manage", "disputes.manage", "payouts.manage", "commission.manage", "affiliate.finance"] },
+      // Three-way buyer payment allocation console (spec 2026-12-14): the
+      // restricted SHIPPING_RESERVE liability — available balance, courier
+      // consumption, aging, ledger-vs-projection reconciliation. Money-tier
+      // caps mirror the Wallets/Ledger surfaces (the API route enforces the
+      // same requireAnyCap family).
+      { view: "shipping-reserve", label: "Shipping Reserve", icon: Truck, caps: ["refunds.manage", "disputes.manage", "payouts.manage", "commission.manage", "affiliate.finance"] },
       { view: "payouts", label: "Payout Batches", icon: Banknote, caps: ["refunds.manage", "disputes.manage", "payouts.manage", "commission.manage", "affiliate.finance"] },
       { view: "banks", label: "Bank Verification", icon: Landmark, caps: ["sellers.approve", "payouts.manage"] },
       // Financial Integrity Center (finint §7): the watchdog console — health
@@ -263,6 +271,7 @@ const VIEW_MAP: Record<string, ComponentType<{ nav: AdminNav }>> = {
   "adjustment-approvals": AdjustmentApprovalsView,
   "debt-settlements": DebtSettlementsView,
   ledger: LedgerView,
+  "shipping-reserve": ShippingReserveView,
   payouts: PayoutsView,
   banks: BanksView,
   finint: FinintCenterView,

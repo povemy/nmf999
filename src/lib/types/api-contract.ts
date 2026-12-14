@@ -6835,6 +6835,90 @@ export interface AdminLedgerTransactionsData {
 export type AdminLedgerTransactionsResponse = ApiOk<AdminLedgerTransactionsData>;
 
 // ------------------------------------------------------------
+// §16 — GET /api/admin/shipping-reserve — shipping reserve dashboard
+// ------------------------------------------------------------
+
+/** GET /api/admin/shipping-reserve — query params (lifecycle filter for the items list) */
+export interface AdminShippingReserveQuery {
+  /** "open" (default) | "closed" | "all" */
+  filter?: string;
+}
+
+/** GET /api/admin/shipping-reserve — referenced row: reserve state projection joined to order/seller identity */
+export interface AdminShippingReserveItemRow {
+  id: string;
+  orderId: string;
+  orderNumber: string;
+  orderStatus: string | null;
+  sellerName: string | null;
+  storeName: string | null;
+  allocatedMinor: number;
+  consumedMinor: number;
+  refundedMinor: number;
+  releasedMinor: number;
+  shortfallMinor: number;
+  /** allocated − consumed − refunded (spec §13.4 equation), floored at 0. */
+  remainingMinor: number;
+  status: string;
+  provider: string | null;
+  paymentGroupRef: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** GET /api/admin/shipping-reserve — referenced row: open-reserve aging bucket */
+export interface AdminShippingReserveAgingBucket {
+  key: "d0_7" | "d8_30" | "d31_90" | "d90p";
+  label: string;
+  count: number;
+  amountMinor: number;
+}
+
+/** GET /api/admin/shipping-reserve — referenced row: whole-table counter summary */
+export interface AdminShippingReserveSummary {
+  totalAllocatedMinor: number;
+  /** Σ remaining across open reserves — the platform's available shipping reserve. */
+  availableMinor: number;
+  consumedMinor: number;
+  refundedMinor: number;
+  releasedMinor: number;
+  shortfallMinor: number;
+  openCount: number;
+  closedCount: number;
+  reservedCount: number;
+  partiallyConsumedCount: number;
+  oldestOpenDays: number | null;
+}
+
+/** GET /api/admin/shipping-reserve — 200 payload (dashboard aggregate) */
+export interface AdminShippingReserveData {
+  summary: AdminShippingReserveSummary;
+  /** Ledger truth: CR − DR across PLATFORM:SHIPPING_RESERVE lines. */
+  ledgerBalanceMinor: number;
+  /** Projection truth: Σ remaining across the reserve state rows. */
+  projectionBalanceMinor: number;
+  /** ledger truth === projection truth (mirrors the finint watchdog check). */
+  reconciled: boolean;
+  /** SHIPPING_CLEARING net liability (in-flight courier legs awaiting settlement). */
+  clearingBalanceMinor: number;
+  /** EP_PREPAID master-account asset balance. */
+  prepaidBalanceMinor: number;
+  aging: AdminShippingReserveAgingBucket[];
+  items: AdminShippingReserveItemRow[];
+  policy: { chargeProvider: string; unusedPolicy: string; shortfallBearer: string };
+  shipments: {
+    statusCounts: { status: string; count: number }[];
+    /** Booked quotes not yet cost-reconciled (quotedShippingMinor set, reconciledAt null). */
+    pendingReconciliation: number;
+    total: number;
+  };
+  generatedAt: string;
+}
+
+/** GET /api/admin/shipping-reserve — 200 response envelope */
+export type AdminShippingReserveResponse = ApiOk<AdminShippingReserveData>;
+
+// ------------------------------------------------------------
 // §16 — POST /api/admin/commission/simulate — commission simulator
 // ------------------------------------------------------------
 
