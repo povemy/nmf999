@@ -16,6 +16,7 @@
 
 import { db } from "@/lib/db";
 import { parseJson } from "@/lib/json";
+import { applyReserveConsumption, applyReserveShortfall } from "@/lib/shipping-reserve";
 import {
   postShippingCharge,
   postShippingDiffReturn,
@@ -91,6 +92,10 @@ export async function reconcileShippingCost(input: {
   actualMinor: number;
   unusedPolicy?: ShippingUnusedPolicy;
   shortfallBearer?: ShippingShortfallBearer;
+  /** THREE-WAY ALLOCATION (2026-12-14): the order id whose SHIPPING_RESERVE
+   *  funds the quoted leg. When omitted (legacy fixtures/callers) the whole
+   *  quoted amount is debited from SELLER:PAYABLE exactly as before. */
+  orderId?: string;
   tx?: import("@prisma/client").Prisma.TransactionClient;
 }): Promise<ReconcileShippingCostResult> {
   const { shipmentId, orderNumber, walletId, quotedMinor, actualMinor } = input;
@@ -103,13 +108,24 @@ export async function reconcileShippingCost(input: {
   if (quotedMinor < 0 || !Number.isSafeInteger(quotedMinor)) throw new Error("quotedMinor must be a safe non-negative integer");
   if (actualMinor < 0 || !Number.isSafeInteger(actualMinor)) throw new Error("actualMinor must be a safe non-negative integer");
 
+  // THREE-WAY ALLOCATION: source the quoted leg from the order's restricted
+  // SHIPPING_RESERVE up to its remaining balance (legacy/no-row ⇒ 0 ⇒ the
+  // full amount debits SELLER:PAYABLE, byte-compatible with the old model).
+  const reserveRow = input.orderId
+    ? await (input.tx ?? db).shippingReserve.findUnique({ where: { orderId: input.orderId } })
+    : null;
+  const reserveRemainingMinor = reserveRow
+    ? Math.max(0, reserveRow.allocatedMinor - reserveRow.consumedMinor - reserveRow.refundedMinor)
+    : 0;
+  const fromReserveMinor = Math.min(quotedMinor, reserveRemainingMinor);
+
   const postings: string[] = [];
-  // T-EP1 — consume the quoted shipping reserve into restricted clearing.
+  // T-EP1 — consume the quoted shipping amount into restricted clearing.
   // Skipped when quoted === 0 (no reserve exists; the shortfall leg below
   // carries the actual cost so the clearing invariant still nets zero).
   if (quotedMinor > 0) {
-    await postShippingCharge({ shipmentId, orderNumber, walletId, amountMinor: quotedMinor, tx: input.tx, refreshCache: false });
-    postings.push("T-EP1 shipping_charge");
+    await postShippingCharge({ shipmentId, orderNumber, walletId, amountMinor: quotedMinor, reserveMinor: fromReserveMinor, tx: input.tx, refreshCache: false });
+    postings.push(fromReserveMinor > 0 ? "T-EP1 shipping_charge(reserve-sourced)" : "T-EP1 shipping_charge");
   }
 
   if (actualMinor > 0) {
@@ -119,6 +135,7 @@ export async function reconcileShippingCost(input: {
   }
 
   const diffMinor = quotedMinor - actualMinor;
+  let releasedMinor = 0;
   if (diffMinor > 0) {
     // CASE 1 — unused shipping: explicit policy, default returns to seller.
     const policy = input.unusedPolicy ?? (await shippingUnusedPolicy());
@@ -136,12 +153,25 @@ export async function reconcileShippingCost(input: {
       await postShippingRetained({ shipmentId, orderNumber, walletId, amountMinor: diffMinor, tx: input.tx });
       postings.push("T-EP2R shipping_retained(platform_retain)");
     }
+    // The unused buffer is no longer held for this order's shipping — book it
+    // as released on the reserve state row (the money itself follows the
+    // policy leg above: back to the seller, or platform-retained).
+    releasedMinor = diffMinor;
   } else if (diffMinor < 0) {
     // CASE 2 — courier shortfall: default seller-borne (legitimate debt),
     // platform-borne only by explicit operator policy.
     const bearer = input.shortfallBearer ?? (await shippingShortfallBearer());
     await postShippingShortfall({ shipmentId, orderNumber, walletId, amountMinor: -diffMinor, borneBy: bearer, tx: input.tx, refreshCache: false });
     postings.push("T-EP3 shipping_shortfall");
+    if (reserveRow && input.tx) {
+      await applyReserveShortfall(input.tx, input.orderId!, -diffMinor);
+    }
+  }
+
+  // Reserve state bookkeeping (row exists ⇒ new-model order): consumption +
+  // released buffer, in the SAME transaction as the recipes above.
+  if (reserveRow && input.orderId && input.tx && (fromReserveMinor > 0 || releasedMinor > 0)) {
+    await applyReserveConsumption(input.tx, input.orderId, fromReserveMinor, releasedMinor);
   }
 
   return { quotedMinor, actualMinor, diffMinor, postings };

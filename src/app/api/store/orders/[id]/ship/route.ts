@@ -230,12 +230,16 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
           });
           // Actual-cost reconciliation (T-EP1..4): quoted = the CHECKOUT-LOCKED
           // order shipping snapshot (the buyer-paid reserve — RM8 in the spec
-          // fixture); actual = the authoritative provider charge.
+          // fixture); actual = the authoritative provider charge. THREE-WAY
+          // ALLOCATION: orderId routes the quoted leg through the order's
+          // SHIPPING_RESERVE when one exists (new-model orders); legacy orders
+          // (no reserve row) keep the seller-payable sourcing.
           if (order.shippingMinor > 0 || booking.actualCostMinor > 0) {
             await reconcileShippingCost({
               shipmentId: updated.id,
               orderNumber: order.orderNumber,
               walletId,
+              orderId: order.id,
               quotedMinor: order.shippingMinor,
               actualMinor: booking.actualCostMinor,
               tx,

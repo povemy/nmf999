@@ -713,6 +713,265 @@ export function checkStuckApprovedRefunds(): Promise<CheckOutcome> {
   });
 }
 
+/** B — THREE-WAY ALLOCATION / SHIPPING RESERVE verification (2026-12-14,
+ *  spec §13.1/§13.2/§13.4). INDEPENDENT re-derivation from the ledger —
+ *  never reads the ShippingReserve state row's numbers as truth; the row is
+ *  the projection being audited:
+ *
+ *  1. T1 SPLIT INVARIANT per new-model order (reserve row exists):
+ *     gateway debit === sellerPayable + commission + shippingReserve credit
+ *     (+ affiliate/psp legs) — captured payment fully explained.
+ *  2. RESERVE EQUATION per order (spec §13.4):
+ *     ledger SHIPPING_RESERVE balance (order-scoped lines)
+ *       = allocated − consumed(T-EP1 reserve legs) − refunded(T5 legs)
+ *       and the state row must agree with the ledger-derived figures.
+ *  3. NO FABRICATION: zero buyer-funded shipping ⇒ no reserve row, no
+ *     reserve lines (SHIPPING_RESERVE balance for orders without a row = 0).
+ *  4. NO DUPLICATE CONSUMPTION: > 1 shipping_charge journal per shipment.
+ *  5. NOT WITHDRAWABLE: SHIPPING_RESERVE lines never carry a walletId (the
+ *     account lives outside every seller wallet projection).
+ *  Legacy orders (pre-cutover, no row) are excluded by construction — their
+ *  shipping sits folded inside seller payable under the immutable Option B
+ *  journals (documented posture, spec §14; nothing is backfilled). */
+export function checkShippingReserve(): Promise<CheckOutcome> {
+  return runCheck("business.shipping_reserve", "business", async () => {
+    const findings: FinFindingDraft[] = [];
+
+    // ---- (1) T1 split invariant for every reserve-bearing order -----------
+    const splitRows = await db.$queryRaw<{
+      orderId: string; orderNumber: string; totalMinor: number;
+      gatewayDebit: bigint; sellerCredit: bigint; commissionCredit: bigint;
+      reserveCredit: bigint; affiliateCredit: bigint; pspCredit: bigint;
+    }[]>(Prisma.sql`
+      SELECT o.id AS "orderId", o."orderNumber", o."totalMinor",
+             COALESCE(SUM(CASE WHEN l.direction = 'debit' THEN l."amountMinor" ELSE 0 END), 0)::bigint AS "gatewayDebit",
+             COALESCE(SUM(CASE WHEN l."accountCode" LIKE 'SELLER:%' AND l.direction = 'credit' THEN l."amountMinor" ELSE 0 END), 0)::bigint AS "sellerCredit",
+             COALESCE(SUM(CASE WHEN l."accountCode" = 'PLATFORM:REVENUE_COMMISSION' AND l.direction = 'credit' THEN l."amountMinor" ELSE 0 END), 0)::bigint AS "commissionCredit",
+             COALESCE(SUM(CASE WHEN l."accountCode" = 'PLATFORM:SHIPPING_RESERVE' AND l.direction = 'credit' THEN l."amountMinor" ELSE 0 END), 0)::bigint AS "reserveCredit",
+             COALESCE(SUM(CASE WHEN l."accountCode" = 'PLATFORM:AFFILIATE_LIABILITY' AND l.direction = 'credit' THEN l."amountMinor" ELSE 0 END), 0)::bigint AS "affiliateCredit",
+             COALESCE(SUM(CASE WHEN l."accountCode" = 'PLATFORM:PSP_PASS_THROUGH' AND l.direction = 'credit' THEN l."amountMinor" ELSE 0 END), 0)::bigint AS "pspCredit"
+      FROM "Order" o
+      JOIN "LedgerTransaction" t ON t."refType" = 'order' AND t."refId" = o.id AND t."txnType" = 'order_paid'
+      JOIN "LedgerLine" l ON l."txnId" = t.id
+      WHERE EXISTS (SELECT 1 FROM "ShippingReserve" sr WHERE sr."orderId" = o.id)
+      GROUP BY o.id, o."orderNumber", o."totalMinor"
+      HAVING COALESCE(SUM(CASE WHEN l.direction = 'debit' THEN l."amountMinor" ELSE 0 END), 0)
+          <> COALESCE(SUM(CASE WHEN l.direction = 'credit' THEN l."amountMinor" ELSE 0 END), 0)
+          OR COALESCE(SUM(CASE WHEN l."accountCode" LIKE 'SELLER:%' AND l.direction = 'credit' THEN l."amountMinor" ELSE 0 END), 0)
+           + COALESCE(SUM(CASE WHEN l."accountCode" = 'PLATFORM:REVENUE_COMMISSION' AND l.direction = 'credit' THEN l."amountMinor" ELSE 0 END), 0)
+           + COALESCE(SUM(CASE WHEN l."accountCode" = 'PLATFORM:SHIPPING_RESERVE' AND l.direction = 'credit' THEN l."amountMinor" ELSE 0 END), 0)
+           + COALESCE(SUM(CASE WHEN l."accountCode" = 'PLATFORM:AFFILIATE_LIABILITY' AND l.direction = 'credit' THEN l."amountMinor" ELSE 0 END), 0)
+           + COALESCE(SUM(CASE WHEN l."accountCode" = 'PLATFORM:PSP_PASS_THROUGH' AND l.direction = 'credit' THEN l."amountMinor" ELSE 0 END), 0)
+          <> COALESCE(SUM(CASE WHEN l.direction = 'debit' THEN l."amountMinor" ELSE 0 END), 0)
+      LIMIT 50`);
+    for (const r of splitRows) {
+      const explained =
+        n(r.sellerCredit) + n(r.commissionCredit) + n(r.reserveCredit) + n(r.affiliateCredit) + n(r.pspCredit);
+      findings.push({
+        code: "SHIP_ALLOC_UNEXPLAINED",
+        severity: "critical",
+        pillar: "business",
+        title: `Order ${r.orderNumber}: captured payment (RM${n(r.gatewayDebit) / 100}) not fully explained by seller+commission+reserve+affiliate+psp (RM${explained / 100})`,
+        subjectType: "order",
+        subjectId: r.orderId,
+        subjectLabel: r.orderNumber,
+        amountAtRiskMinor: Math.abs(n(r.gatewayDebit) - explained),
+        evidence: {
+          orderNumber: r.orderNumber, totalMinor: r.totalMinor, gatewayDebitMinor: n(r.gatewayDebit),
+          sellerCreditMinor: n(r.sellerCredit), commissionCreditMinor: n(r.commissionCredit),
+          reserveCreditMinor: n(r.reserveCredit), affiliateCreditMinor: n(r.affiliateCredit), pspCreditMinor: n(r.pspCredit),
+        },
+      });
+    }
+
+    // ---- (2) reserve equation: ledger balance vs the state row ------------
+    const equationRows = await db.$queryRaw<{
+      orderId: string; orderNumber: string; allocatedMinor: number; consumedMinor: number;
+      refundedMinor: number; releasedMinor: number; ledgerBalance: bigint;
+    }[]>(Prisma.sql`
+      SELECT sr."orderId", sr."orderNumber", sr."allocatedMinor", sr."consumedMinor",
+             sr."refundedMinor", sr."releasedMinor",
+             COALESCE((
+               SELECT SUM(CASE WHEN l.direction = 'credit' THEN l."amountMinor" ELSE -l."amountMinor" END)
+               FROM "LedgerLine" l
+               JOIN "LedgerTransaction" t ON t.id = l."txnId"
+               WHERE l."accountCode" = 'PLATFORM:SHIPPING_RESERVE'
+                 AND (
+                   (t."refType" = 'order' AND t."refId" = sr."orderId")
+                   OR (t."refType" = 'shipment' AND EXISTS (
+                     SELECT 1 FROM "Shipment" s WHERE s.id = t."refId" AND s."orderId" = sr."orderId"
+                   ))
+                 )
+             ), 0)::bigint AS "ledgerBalance"
+      FROM "ShippingReserve" sr
+      LIMIT 100`);
+    let examined = equationRows.length;
+    for (const r of equationRows) {
+      // EQUATION (spec §13.4): remaining = allocated − consumed − refunded.
+      // releasedMinor is descriptive (the unused buffer returned/retained
+      // out of the CONSUMED amount via T-EP2/-R) — subtracting it would
+      // double-count and drive legitimate states negative.
+      const rowRemaining = r.allocatedMinor - r.consumedMinor - r.refundedMinor;
+      if (rowRemaining < 0) {
+        findings.push({
+          code: "SHIP_RESERVE_NEGATIVE",
+          severity: "critical",
+          pillar: "business",
+          title: `Order ${r.orderNumber}: shipping reserve state went negative (remaining RM${rowRemaining / 100})`,
+          subjectType: "order",
+          subjectId: r.orderId,
+          subjectLabel: r.orderNumber,
+          amountAtRiskMinor: Math.abs(rowRemaining),
+          evidence: { orderNumber: r.orderNumber, ...pickRow(r) },
+        });
+        continue;
+      }
+      if (n(r.ledgerBalance) !== rowRemaining) {
+        findings.push({
+          code: "SHIP_RESERVE_IMBALANCE",
+          severity: "high",
+          pillar: "business",
+          title: `Order ${r.orderNumber}: shipping reserve state (RM${rowRemaining / 100}) disagrees with the ledger balance (RM${n(r.ledgerBalance) / 100})`,
+          subjectType: "order",
+          subjectId: r.orderId,
+          subjectLabel: r.orderNumber,
+          amountAtRiskMinor: Math.abs(n(r.ledgerBalance) - rowRemaining),
+          evidence: { orderNumber: r.orderNumber, ledgerBalanceMinor: n(r.ledgerBalance), ...pickRow(r) },
+        });
+      }
+      if (n(r.ledgerBalance) < 0) {
+        findings.push({
+          code: "SHIP_RESERVE_OVERDRAWN",
+          severity: "critical",
+          pillar: "business",
+          title: `Order ${r.orderNumber}: SHIPPING_RESERVE ledger balance is negative (RM${n(r.ledgerBalance) / 100}) — consumed/refunded beyond the buyer-funded allocation`,
+          subjectType: "order",
+          subjectId: r.orderId,
+          subjectLabel: r.orderNumber,
+          amountAtRiskMinor: Math.abs(n(r.ledgerBalance)),
+          evidence: { orderNumber: r.orderNumber, ledgerBalanceMinor: n(r.ledgerBalance), ...pickRow(r) },
+        });
+      }
+    }
+
+    // ---- (3) fabrication: reserve lines for orders with NO reserve row -----
+    const fabricated = await db.$queryRaw<{ orderId: string; orderNumber: string; net: bigint }[]>(Prisma.sql`
+      SELECT o.id AS "orderId", o."orderNumber", COALESCE(SUM(
+        CASE WHEN l."accountCode" = 'PLATFORM:SHIPPING_RESERVE' THEN
+          CASE WHEN l.direction = 'credit' THEN l."amountMinor" ELSE -l."amountMinor" END ELSE 0 END
+      ), 0)::bigint AS net
+      FROM "Order" o
+      JOIN "LedgerTransaction" t ON t."refType" = 'order' AND t."refId" = o.id
+      JOIN "LedgerLine" l ON l."txnId" = t.id
+      WHERE NOT EXISTS (SELECT 1 FROM "ShippingReserve" sr WHERE sr."orderId" = o.id)
+        AND o."shippingMinor" = 0
+        AND EXISTS (SELECT 1 FROM "LedgerLine" l2 WHERE l2."txnId" = t.id AND l2."accountCode" = 'PLATFORM:SHIPPING_RESERVE')
+      GROUP BY o.id, o."orderNumber"
+      LIMIT 20`);
+    for (const f of fabricated) {
+      findings.push({
+        code: "SHIP_RESERVE_FABRICATED",
+        severity: "high",
+        pillar: "business",
+        title: `Order ${f.orderNumber}: SHIPPING_RESERVE lines exist although the buyer paid no shipping (net RM${n(f.net) / 100})`,
+        subjectType: "order",
+        subjectId: f.orderId,
+        subjectLabel: f.orderNumber,
+        amountAtRiskMinor: Math.abs(n(f.net)),
+        evidence: { orderNumber: f.orderNumber, netReserveMinor: n(f.net) },
+      });
+    }
+
+    // ---- (4) missing allocation: the capture path skipped the reserve split
+    //         for a NEW-MODEL order. Cutover signal is LEDGER-DERIVED, not a
+    //         timestamp: a paid order with buyer-funded shipping whose T1
+    //         SELLER credit is EXACTLY Σitems.sellerNetMinor − shipping (the
+    //         new-model seller credit) MUST also carry a reserve row+credit —
+    //         if it doesn't, the reserve leg of the split was dropped.
+    //         Legacy T1s (seller credit = ΣsellerNet with shipping folded in,
+    //         the immutable Option B shape) are the DOCUMENTED historical
+    //         posture — never findings, never backfilled (spec §1/§14). ------
+    const missing = await db.$queryRaw<{ orderId: string; orderNumber: string; shippingMinor: number; sellerNetItems: bigint; sellerCredit: bigint }[]>(Prisma.sql`
+      SELECT o.id AS "orderId", o."orderNumber", o."shippingMinor",
+             (SELECT COALESCE(SUM(i."sellerNetMinor"), 0) FROM "OrderItem" i WHERE i."orderId" = o.id)::bigint AS "sellerNetItems",
+             COALESCE((
+               SELECT SUM(l."amountMinor") FROM "LedgerLine" l
+               JOIN "LedgerTransaction" t ON t.id = l."txnId" AND t."txnType" = 'order_paid' AND t."refType" = 'order' AND t."refId" = o.id
+               WHERE l."accountCode" LIKE 'SELLER:%' AND l.direction = 'credit'
+             ), 0)::bigint AS "sellerCredit"
+      FROM "Order" o
+      WHERE o."shippingMinor" > 0 AND o."paidAt" IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM "ShippingReserve" sr WHERE sr."orderId" = o.id)
+        AND NOT EXISTS (SELECT 1 FROM "LedgerLine" l JOIN "LedgerTransaction" t2 ON t2.id = l."txnId"
+                        WHERE t2."refType" = 'order' AND t2."refId" = o.id AND l."accountCode" = 'PLATFORM:SHIPPING_RESERVE')
+        AND COALESCE((
+               SELECT SUM(l."amountMinor") FROM "LedgerLine" l
+               JOIN "LedgerTransaction" t ON t.id = l."txnId" AND t."txnType" = 'order_paid' AND t."refType" = 'order' AND t."refId" = o.id
+               WHERE l."accountCode" LIKE 'SELLER:%' AND l.direction = 'credit'
+             ), 0) = (SELECT COALESCE(SUM(i."sellerNetMinor"), 0) - o."shippingMinor" FROM "OrderItem" i WHERE i."orderId" = o.id)
+      LIMIT 50`);
+    for (const m of missing) {
+      findings.push({
+        code: "SHIP_ALLOC_MISSING",
+        severity: "high",
+        pillar: "business",
+        title: `Order ${m.orderNumber}: buyer-funded shipping (RM${m.shippingMinor / 100}) captured with NO shipping-reserve allocation`,
+        subjectType: "order",
+        subjectId: m.orderId,
+        subjectLabel: m.orderNumber,
+        amountAtRiskMinor: m.shippingMinor,
+        evidence: { orderNumber: m.orderNumber, buyerShippingMinor: m.shippingMinor, sellerNetItemsMinor: n(m.sellerNetItems), sellerCreditMinor: n(m.sellerCredit) },
+      });
+    }
+
+    // ---- (5) duplicate consumption / withdrawability ----------------------
+    const dupConsumption = await db.$queryRaw<{ shipmentId: string; orderNumber: string; cnt: bigint }[]>(Prisma.sql`
+      SELECT t."refId" AS "shipmentId", o."orderNumber", COUNT(*)::bigint AS cnt
+      FROM "LedgerTransaction" t
+      JOIN "Shipment" s ON s.id = t."refId"
+      JOIN "Order" o ON o.id = s."orderId"
+      WHERE t."txnType" = 'shipping_charge'
+      GROUP BY t."refId", o."orderNumber"
+      HAVING COUNT(*) > 1
+      LIMIT 20`);
+    for (const d of dupConsumption) {
+      findings.push({
+        code: "SHIP_CHARGE_DUPLICATED",
+        severity: "critical",
+        pillar: "business",
+        title: `Order ${d.orderNumber}: ${n(d.cnt)} shipping_charge journals for ONE shipment — reserve consumed more than once`,
+        subjectType: "shipment",
+        subjectId: d.shipmentId,
+        subjectLabel: d.orderNumber,
+        evidence: { orderNumber: d.orderNumber, journals: n(d.cnt) },
+      });
+    }
+    const walletLeak = await db.$queryRaw<{ id: string; accountCode: string; walletId: string }[]>(Prisma.sql`
+      SELECT l.id, l."accountCode" AS "accountCode", l."walletId"
+      FROM "LedgerLine" l
+      WHERE l."accountCode" = 'PLATFORM:SHIPPING_RESERVE' AND l."walletId" IS NOT NULL
+      LIMIT 10`);
+    for (const w of walletLeak) {
+      findings.push({
+        code: "SHIP_RESERVE_WALLET_LEAK",
+        severity: "critical",
+        pillar: "business",
+        title: `SHIPPING_RESERVE line ${w.id} carries walletId ${w.walletId} — reserve money must live outside every seller wallet projection`,
+        subjectType: "shipment",
+        subjectId: w.id,
+        subjectLabel: w.accountCode,
+        evidence: { lineId: w.id, accountCode: w.accountCode, walletId: w.walletId },
+      });
+    }
+    examined += fabricated.length + missing.length + dupConsumption.length + walletLeak.length;
+    return { findings, examined };
+  });
+}
+
+function pickRow(r: { allocatedMinor: number; consumedMinor: number; refundedMinor: number; releasedMinor: number }) {
+  return { allocatedMinor: r.allocatedMinor, consumedMinor: r.consumedMinor, refundedMinor: r.refundedMinor, releasedMinor: r.releasedMinor };
+}
+
 /** Run ALL Pillar A + B checks (full business/ledger scan). */
 export async function runVerificationChecks(opts?: { pillar?: "ledger" | "business" }): Promise<CheckOutcome[]> {
   const ledgerChecks = [
@@ -730,6 +989,7 @@ export async function runVerificationChecks(opts?: { pillar?: "ledger" | "busine
     checkNegativeBalanceJustified,
     checkMoneyStateLedgerCoherence,
     checkStuckApprovedRefunds,
+    checkShippingReserve,
   ];
   const checks =
     opts?.pillar === "ledger" ? ledgerChecks

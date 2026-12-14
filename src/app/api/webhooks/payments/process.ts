@@ -41,6 +41,7 @@ import { holdUntilForNewOrder, type HoldReleaseRule } from "@/lib/collection-rel
 import { resolveSettlementMode } from "@/lib/settlement-policy";
 import { divHalfUp } from "@/lib/money";
 import { postOrderPaid, postGatewaySettlement, postPayoutConfirmed, postPayoutFailed, refreshWalletCache, AUTO_SETTLE_SETTING_KEY } from "@/lib/ledger";
+import { ensureShippingReserve } from "@/lib/shipping-reserve";
 import { finintPostCommitHook } from "@/lib/finint/watchdog";
 import { postAffiliateCommissionsForOrder } from "@/lib/affiliate";
 import { assertTransition } from "@/lib/payout-state";
@@ -618,6 +619,11 @@ export async function processPaymentWebhook(input: {
                 ? divHalfUp(pspFeeReported * order.totalMinor, groupTotalAll)
                 : 0;
             if (wallet) walletIdsTouched.add(wallet.id);
+            // THREE-WAY ALLOCATION (2026-12-14): the frozen snapshot's buyer-
+            // funded shipping splits out of the seller credit into the
+            // order-specific SHIPPING_RESERVE (T1 credit + state row). Zero
+            // shipping ⇒ no reserve line, no row — legacy shape preserved.
+            const buyerShippingMinor = Math.max(0, order.shippingMinor);
             await postOrderPaid({
               orderId: order.id,
               orderNumber: order.orderNumber,
@@ -626,6 +632,7 @@ export async function processPaymentWebhook(input: {
               totalMinor: order.totalMinor,
               sellerNetMinor,
               commissionMinor,
+              buyerShippingMinor,
               affiliateMinor,
               pspFeeMinor: orderPspFee,
               holdUntil,
@@ -633,6 +640,14 @@ export async function processPaymentWebhook(input: {
               occurredAt: paidAt,
               tx,
               refreshCache: false, // post-commit below — keeps the wallet row out of this tx's conflict domain
+            });
+            await ensureShippingReserve(tx, {
+              orderId: order.id,
+              orderNumber: order.orderNumber,
+              walletId: wallet.id,
+              buyerShippingMinor,
+              paymentGroupRef: group.id,
+              provider: group.provider,
             });
             await postAffiliateCommissionsForOrder(tx, order, paidAt);
           }
@@ -1011,6 +1026,8 @@ export async function processPaymentWebhook(input: {
         // AFFILIATE — pool + commission rows (see group-path note).
         const affiliateMinor = order.items.reduce((s, i) => s + i.affiliatePoolMinor, 0);
         walletIdsTouched.add(wallet.id);
+        // THREE-WAY ALLOCATION (2026-12-14) — see the group-path note.
+        const buyerShippingMinor = Math.max(0, order.shippingMinor);
         await postOrderPaid({
           orderId: order.id,
           orderNumber: order.orderNumber,
@@ -1019,12 +1036,21 @@ export async function processPaymentWebhook(input: {
           totalMinor: intent.amountMinor,
           sellerNetMinor,
           commissionMinor,
+          buyerShippingMinor,
           affiliateMinor,
           holdUntil,
           currency: order.currency,
           occurredAt: paidAt,
           tx,
           refreshCache: false, // post-commit below (F1)
+        });
+        await ensureShippingReserve(tx, {
+          orderId: order.id,
+          orderNumber: order.orderNumber,
+          walletId: wallet.id,
+          buyerShippingMinor,
+          paymentGroupRef: order.paymentGroupId,
+          provider: intent.provider,
         });
         await postAffiliateCommissionsForOrder(tx, order, paidAt);
       }

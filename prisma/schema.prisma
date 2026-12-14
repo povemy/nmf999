@@ -900,6 +900,47 @@ model Order {
   @@index([status, collectedAt])
   @@index([status, fulfilledAt])
   reviews      Review[]
+  shippingReserve ShippingReserve?
+}
+
+/// ORDER-SPECIFIC BUYER-FUNDED SHIPPING RESERVE (three-way allocation,
+/// 2026-12-14). One row per PAID order whose buyer-funded shipping
+/// (Order.shippingMinor at capture) was > 0 — created ONLY after genuine
+/// payment capture (the T1 posting transaction), by the webhook capture
+/// path. The ledger remains the source of truth: this row is the queryable
+/// state/projection of the PLATFORM:SHIPPING_RESERVE account lines scoped to
+/// the order (allocated − consumed − refunded − released = remaining), and
+/// the Financial Integrity Watchdog independently re-derives it from the
+/// ledger (business.shipping_reserve). Orders posted BEFORE the cutover have
+/// no row — their shipping sits folded inside seller payable (legacy Option B
+/// model, journals immutable); every consumer treats "no row" as legacy and
+/// keeps the legacy money path.
+model ShippingReserve {
+  id                  String    @id @default(cuid())
+  orderId             String    @unique
+  orderNumber         String
+  walletId           String
+  /// Originating payment group / provider snapshot (traceability §3.4).
+  paymentGroupRef     String?
+  provider            String?
+  /// Buyer-funded shipping allocated at capture (frozen = order.shippingMinor).
+  allocatedMinor      Int
+  /// Consumed by EasyParcel bookings (T-EP1 reserve-sourced legs).
+  consumedMinor      Int       @default(0)
+  /// Refunded to the buyer through the RRC refund core (reserve-sourced).
+  refundedMinor      Int       @default(0)
+  /// Unused buffer returned/retained after reconciliation (T-EP2/-R).
+  releasedMinor      Int       @default(0)
+  /// Courier shortfall collected on top of the reserve (T-EP3).
+  shortfallMinor     Int       @default(0)
+  /// reserved | partially_consumed | consumed | closed
+  status              String    @default("reserved")
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  order               Order     @relation(fields: [orderId], references: [id])
+
+  @@index([status])
+  @@index([walletId])
 }
 
 model Shipment {
@@ -1230,6 +1271,11 @@ model Refund {
   // commissionReversalMinor; derived proportionally from the frozen
   // OrderItem.affiliatePoolMinor snapshots, clamped to remaining reversible).
   affiliateReversalMinor  Int       @default(0)
+  // THREE-WAY ALLOCATION (2026-12-14): the portion of amountMinor funded from
+  // the order's buyer-funded SHIPPING RESERVE (legacy orders: always 0 —
+  // their shipping sits inside seller payable). Frozen decomposition record
+  // for the watchdog + admin refund detail.
+  shippingReversalMinor   Int       @default(0)
   processedAt             DateTime?
   // ---- RETURNS POLICY LINK (audit F6, 2026-12-12) ---------------------------
   /// The ReturnRequest this refund belongs to (null = direct seller/admin

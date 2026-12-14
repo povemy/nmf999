@@ -1,0 +1,1305 @@
+# NOMOFEE — MANDATORY THREE-WAY BUYER PAYMENT ALLOCATION, SHIPPING RESERVE ACCOUNTING, RRC POLICY INTEGRATION & FINANCIAL REVERSAL PROTECTION
+
+## ROLE & OBJECTIVE
+
+You are acting as NOMOFEE's Principal Fintech Architect, Senior Backend Engineer, Financial Systems Engineer and Financial Integrity Auditor.
+
+I want you to strengthen and integrate NOMOFEE's existing payment allocation and financial accounting architecture by introducing a properly enforced, automatic three-way buyer payment allocation.
+
+**Every successfully captured buyer payment must be automatically allocated into its correct financial categories according to the immutable financial snapshot of the order.**
+
+The three fundamental financial allocations are:
+
+1. **SELLER PAYABLE** — The seller's legitimate net entitlement.
+2. **PLATFORM COMMISSION** — NOMOFEE's legitimate commission revenue.
+3. **SHIPPING RESERVE** — An order-specific, restricted allocation of buyer-funded shipping money intended to cover the actual EasyParcel shipping obligation.
+
+These allocations must be recorded through the existing double-entry ledger.
+
+This is not merely a new wallet bucket or a UI feature.
+
+The implementation must integrate with:
+
+- Existing double-entry ledger.
+- Existing seller wallet and payable architecture.
+- Curlec / Curlec Route payment integration.
+- EasyParcel Master Account.
+- Checkout and order creation.
+- Platform progressive commission calculation.
+- Seller payout eligibility.
+- Refund processing.
+- Cancellation processing.
+- Returns and exchanges.
+- Shipping fulfilment.
+- Shipping cost reconciliation.
+- Seller debt and deduction mechanisms.
+- Existing RRC policies.
+- Financial Integrity Watchdog.
+
+**IMPORTANT: Do not create a second competing ledger, duplicate wallet engine or independent refund system. Inspect and strengthen the existing financial architecture.**
+
+---
+
+# 1. FIRST — UNDERSTAND THE EXISTING IMPLEMENTATION
+
+Before modifying any code, inspect the actual payment, ledger, wallet, shipping and RRC implementations.
+
+I previously found the following financial journal for Order `NM-104029`:
+
+| Account | Entry | Amount |
+|---|---|---:|
+| `GATEWAY:FPX_CURLEC` | DR | RM37.00 |
+| `SELLER:cmvizi0ms000zq7niql6b3csg:PAYABLE` | CR | RM36.00 |
+| `PLATFORM:REVENUE_COMMISSION` | CR | RM1.00 |
+
+The entries are balanced:
+
+RM37.00 = RM36.00 + RM1.00.
+
+However, there was no identifiable shipping-reserve credit in the journal presented.
+
+I want you to investigate this actual order and determine:
+
+1. Whether shipping was charged to the buyer.
+2. Whether shipping was included in the captured RM37.00.
+3. Whether the shipping amount was zero.
+4. Whether shipping was recorded through another internal account or ledger.
+5. Whether shipping was omitted from the payment allocation.
+6. Whether EasyParcel subsequently charged the Master Account.
+7. Whether the seller or platform was contractually responsible for shipping.
+8. Whether any existing shipping reserve mechanism already exists but is not visible in this journal.
+
+Inspect the actual database records, order financial snapshot, gateway transaction, ledger journals, wallet projections, shipping records and relevant EasyParcel references.
+
+Do not assume the RM37.00 transaction is incorrect merely because it has no shipping-reserve entry. Establish whether shipping was actually collected.
+
+**If the buyer did not pay for shipping, do not invent an RM amount or fabricate a reserve entry.**
+
+However, when a buyer-funded shipping amount exists in the order snapshot and payment was captured, the corresponding shipping-reserve allocation must be mandatory.
+
+Do not modify historical posted journals to force them to match the new accounting architecture.
+
+If historical orders have genuine missing allocations, document the discrepancy and use an authorised corrective or reversal journal only where supported by the actual underlying financial evidence.
+
+---
+
+# 2. THE REQUIRED THREE-WAY PAYMENT ALLOCATION
+
+The new architecture must automatically distribute the buyer's captured payment into the three appropriate financial categories.
+
+## 2.1 Standard example
+
+Use this example as the primary regression fixture.
+
+Buyer purchases an item:
+
+- Item subtotal: RM100.00.
+- Buyer-paid shipping: RM8.00.
+- Platform commission: RM3.00.
+- Gateway fee: RM0.00 for this example.
+- Buyer total payable: RM108.00.
+- Seller net entitlement: RM97.00.
+
+The expected allocation is:
+
+| Allocation | Amount |
+|---|---:|
+| Seller payable | RM97.00 |
+| Platform commission | RM3.00 |
+| Shipping reserve | RM8.00 |
+| **Total captured** | **RM108.00** |
+
+The accounting equation must always reconcile:
+
+`Captured Buyer Payment = Seller Payable + Platform Commission + Shipping Reserve + Other Explicitly Classified Amounts`
+
+For this baseline example:
+
+RM108.00 = RM97.00 + RM3.00 + RM8.00.
+
+No amount may be left unexplained.
+
+## 2.2 Automatic allocation
+
+The buyer must make only ONE payment at checkout.
+
+The buyer must not have to make separate payments for:
+
+- Product purchase.
+- Platform commission.
+- Shipping.
+
+NOMOFEE must calculate and allocate the financial components automatically using the locked server-side order snapshot.
+
+After Curlec confirms the payment was genuinely captured, NOMOFEE must automatically:
+
+1. Recognise the captured payment.
+2. Allocate seller net entitlement.
+3. Allocate platform commission.
+4. Allocate buyer-funded shipping reserve.
+5. Record any other explicitly required accounting components.
+6. Update the relevant financial projections.
+7. Trigger the relevant order and fulfilment events.
+
+The allocation must be atomic, idempotent and auditable.
+
+A duplicate webhook or repeated payment-processing request must never produce duplicate allocations.
+
+## 2.3 Zero-shipping scenarios
+
+The system must also support orders where:
+
+- Buyer shipping charge is RM0.00.
+- Shipping is seller-borne.
+- Shipping is platform-subsidised.
+- Shipping is covered by a valid promotion.
+
+In these scenarios, do not automatically fabricate a buyer-funded shipping reserve.
+
+Instead:
+
+- Buyer-paid shipping = RM0.00 means shipping reserve allocated from the buyer payment = RM0.00.
+- Seller-paid shipping must follow the explicitly configured seller shipping-cost policy.
+- Platform-subsidised shipping must be funded through the appropriate platform subsidy or expense account.
+- Promotional shipping must have an identifiable funding source.
+
+Every order must explicitly record its shipping payment-bearer policy and applicable shipping allocation.
+
+---
+
+# 3. DOUBLE-ENTRY ACCOUNTING — REQUIRED JOURNAL DESIGN
+
+The existing double-entry ledger remains the accounting source of truth.
+
+Do not introduce a simple wallet ledger that merely stores CREDIT/DEBIT and balance-before/balance-after values without proper journal balancing.
+
+Use the existing journal transaction and journal-line architecture.
+
+## 3.1 Required financial accounts
+
+Inspect the current chart of accounts.
+
+Reuse existing equivalent accounts where appropriate.
+
+Ensure the architecture can distinguish:
+
+- Curlec payment clearing.
+- Seller payable.
+- Seller pending settlement.
+- Seller available payable.
+- Platform commission revenue.
+- Shipping reserve.
+- Shipping cost/recovery clearing.
+- EasyParcel prepaid balance or relevant provider clearing.
+- Platform shipping subsidy.
+- Seller debt/receivable.
+- Refund payable or refund clearing.
+- PSP transaction fee expense.
+- Other applicable financial obligations.
+
+The shipping-reserve account must have a clearly defined accounting classification based on the actual arrangement and legal ownership of the funds.
+
+Do not automatically classify the entire shipping reserve as revenue.
+
+Do not incorrectly classify buyer-funded shipping as seller commission.
+
+Do not confuse a shipping reserve with unrestricted seller money.
+
+## 3.2 Required payment-capture journal
+
+For the RM108.00 example, the initial internal journal should conceptually be:
+
+| Account | Debit | Credit |
+|---|---:|---:|
+| Curlec payment clearing | RM108.00 | |
+| Seller payable | | RM97.00 |
+| Shipping reserve | | RM8.00 |
+| Platform commission revenue | | RM3.00 |
+| **Total** | **RM108.00** | **RM108.00** |
+
+Use the correct account classifications from the existing chart of accounts.
+
+The journal must be posted inside the appropriate atomic database transaction after verified payment capture.
+
+## 3.3 Seller payable must remain separate from actual payout
+
+Seller payable represents NOMOFEE's recorded obligation to the seller.
+
+It does not automatically mean the money is already available for withdrawal.
+
+Preserve the existing settlement architecture.
+
+Distinguish:
+
+- Seller entitlement.
+- Seller pending payable.
+- Provider-side transfer.
+- Provider-held transfer.
+- Provider-released transfer.
+- Seller available payout.
+- Completed external payout.
+
+If Curlec Route has already transferred or released the seller's entitlement to the seller's linked account, do not also expose that same entitlement as freely withdrawable through NOMOFEE's separate payout engine.
+
+Prevent double payment.
+
+## 3.4 Shipping reserve must be order-specific
+
+The shipping reserve must be traceable to the original order.
+
+Every reserve record or journal reference must identify:
+
+- Order ID.
+- Seller ID.
+- Buyer payment ID.
+- Original captured payment.
+- Shipping quotation.
+- Shipping-bearer policy.
+- Quoted shipping amount.
+- Allocated reserve amount.
+- Actual shipping expense.
+- Remaining reserve.
+- Refunded shipping amount, where applicable.
+- Released unused amount, where applicable.
+- EasyParcel booking reference.
+- AWB reference.
+- Relevant refund or cancellation reference.
+
+One order's shipping reserve must not silently fund another order's shipping expense.
+
+Do not allow arbitrary cross-order reserve consumption.
+
+## 3.5 Gateway fee treatment
+
+The gateway fee must be represented explicitly.
+
+Do not hide it in an unexplained difference between the buyer payment, seller payable and platform commission.
+
+Inspect the actual gateway fee-bearer policy.
+
+Determine whether:
+
+- The platform bears the PSP fee.
+- The seller bears an agreed portion.
+- The buyer is explicitly charged an applicable fee, where permitted.
+
+Account for the actual provider fee when confirmed.
+
+If the PSP deducts RM1.00 from its settlement, record the appropriate PSP processing expense and clearing movement.
+
+Do not assume that the captured payment amount and net PSP bank settlement are always identical.
+
+Use integer minor units throughout.
+
+For MYR:
+
+RM1.00 = 100 sen.
+
+No floating-point monetary calculations.
+
+---
+
+# 4. CURLEC ROUTE — EXTERNAL SELLER ALLOCATION VS INTERNAL SHIPPING RESERVE
+
+This distinction is extremely important.
+
+NOMOFEE must have two coordinated allocation mechanisms.
+
+## 4.1 Actual PSP transfer allocation
+
+Use Curlec Route's officially supported mechanisms to allocate the seller's legitimate entitlement to the seller's verified linked account.
+
+For the example:
+
+- Seller entitlement: RM97.00.
+- Platform commission: RM3.00.
+- Buyer-funded shipping reserve: RM8.00.
+
+The seller's Curlec Route allocation should correspond to the seller's legitimately calculated RM97.00, subject to the approved settlement policy and actual provider capabilities.
+
+Do not assume that a particular Curlec API request supports the exact transfer payload or hold operation in a particular lifecycle stage.
+
+Inspect and verify the official API, merchant configuration and available account capabilities.
+
+## 4.2 Platform-side shipping reserve
+
+The buyer-funded RM8.00 shipping reserve must remain identifiable in NOMOFEE's internal accounting.
+
+Unless an explicitly supported and approved external segregation mechanism is configured, do not claim that the RM8.00 has been moved into a separate Curlec escrow account.
+
+The intended arrangement is:
+
+- Curlec processes the buyer's one payment.
+- Curlec Route handles the seller's supported transfer allocation.
+- NOMOFEE records the RM8.00 shipping reserve in its own order-specific accounting.
+- EasyParcel's actual shipping cost is reconciled against that reserve.
+- The remaining amount is handled according to the approved shipping policy.
+
+The shipping reserve must never accidentally become:
+
+- Unrestricted platform revenue.
+- Unrestricted seller payout.
+- An unrecorded Master EasyParcel credit.
+- An artificial seller wallet top-up.
+
+## 4.3 Provider reconciliation
+
+Verify the actual Curlec payment capture, seller transfer and provider settlement against the internal journal.
+
+Record provider references and statuses separately from internal financial account states.
+
+An internal allocation does not prove that an external transfer occurred.
+
+An external transfer does not automatically prove that it has settled into the seller's bank account.
+
+---
+
+# 5. SHIPPING RESERVE LIFECYCLE
+
+The new shipping reserve must have a clearly controlled lifecycle.
+
+Use existing models where possible and introduce the minimum necessary additional fields or records.
+
+Suggested conceptual states:
+
+- NOT_APPLICABLE.
+- AWAITING_PAYMENT.
+- RESERVED.
+- PARTIALLY_CONSUMED.
+- FULLY_CONSUMED.
+- REFUND_PENDING.
+- RELEASE_PENDING.
+- RELEASED.
+- RECONCILIATION_REQUIRED.
+- CLOSED.
+
+Do not create duplicate overlapping state machines if an existing shipment or financial-operation state can represent these states safely.
+
+## 5.1 Initial reserve creation
+
+The reserve must only be created after genuine payment capture.
+
+Before capture:
+
+- Do not credit the shipping reserve.
+- Do not expose any amount as funded.
+- Do not initiate paid EasyParcel fulfilment.
+
+After verified capture:
+
+- Allocate the exact buyer-funded shipping amount.
+- Link it to the order.
+- Record the originating payment.
+- Make it unavailable for seller withdrawal.
+- Make it available only for legitimate shipping-related operations.
+
+## 5.2 EasyParcel fulfilment
+
+When the seller initiates an eligible fulfilment:
+
+1. Verify the paid order.
+2. Verify seller ownership.
+3. Verify the shipping quotation.
+4. Verify the reserve's remaining amount.
+5. Claim the shipping operation.
+6. Create the EasyParcel booking using the Master Account.
+7. Confirm the actual provider booking/payment outcome.
+8. Record the actual shipping cost.
+9. Consume the correct amount from the order-specific reserve.
+10. Reconcile any unused buffer or shortfall.
+11. Update the relevant accounting journals and shipment states.
+
+Do not hold a database transaction open while waiting for EasyParcel's external API.
+
+Use a reliable operation state machine and transactional outbox where appropriate.
+
+Handle network timeouts by checking the original provider operation before retrying.
+
+## 5.3 Shipping cost lower than quotation
+
+Example:
+
+- Buyer-funded shipping reserve: RM8.00.
+- Actual EasyParcel cost: RM7.50.
+- Remaining reserve: RM0.50.
+
+The system must:
+
+- Consume RM7.50 against the actual shipping obligation.
+- Keep the RM0.50 identifiable.
+- Determine the final allocation of the unused amount according to the configured policy.
+- Refund it, release it or otherwise allocate it only when legally and contractually appropriate.
+- Record the resulting journal entries.
+- Prevent it from silently becoming platform revenue.
+
+## 5.4 Shipping cost higher than quotation
+
+Example:
+
+- Buyer-funded shipping reserve: RM8.00.
+- Actual EasyParcel cost: RM9.50.
+- Shortfall: RM1.50.
+
+The system must:
+
+- Consume the RM8.00 reserve.
+- Record the additional RM1.50 obligation.
+- Identify who is contractually responsible for the difference.
+- Apply the configured seller/platform/buyer cost allocation.
+- Create legitimate seller debt only where permitted.
+- Prevent arbitrary deductions from unrelated seller balances.
+- Never artificially top up a wallet to conceal the difference.
+
+The platform must not automatically absorb seller-borne costs.
+
+Equally, it must not automatically debit sellers for costs they are not responsible for.
+
+---
+
+# 6. CRITICAL — INTEGRATE THE SHIPPING RESERVE INTO THE EXISTING RRC ARCHITECTURE
+
+This is one of the most important requirements of this project.
+
+The shipping reserve must not operate as an isolated financial module.
+
+It must be understood by and correctly integrated with the entire existing:
+
+- Refund system.
+- Return system.
+- Exchange system.
+- Cancellation system.
+- Seller-review process.
+- Admin-review process.
+- Dispute mediation.
+- Seller fulfilment flow.
+- Payout reserve mechanism.
+- Financial Integrity Watchdog.
+
+Previously, NOMOFEE underwent an extensive RRC exploit audit involving 46 reported findings and 11 live-confirmed exploits.
+
+That audit introduced important protections involving CAS transitions, row locking, idempotency, cumulative refund limits, hold releases, inventory restocking, refund/return linking and payout reserves.
+
+**Preserve these protections. Do not regress or bypass them when introducing the shipping reserve.**
+
+### 6.1 Preserve the existing RRC business policy
+
+The new shipping reserve must respect the existing NOMOFEE policy:
+
+- Sellers remain primarily accountable for their orders.
+- Sellers are the first line of response for return, exchange and refund requests.
+- The platform receives buyer complaints and routes them through the appropriate seller-review process.
+- Seller-requested refund processing follows the existing PSP and legal requirements.
+- NOMOFEE may provide optional dispute mediation.
+- Mandatory counterfeit and serious policy enforcement must remain intact.
+- Refunds must not be silently issued through an unrelated internal route.
+- No new direct buyer refund bypass may be introduced.
+- Admin overrides must follow existing permissions and proper audit requirements.
+
+Do not invent a new refund policy simply to accommodate the shipping reserve.
+
+The purpose is to incorporate the new financial allocation into the RRC rules already implemented.
+
+### 6.2 Distinguish the two different reserve mechanisms
+
+This is a mandatory accounting distinction.
+
+**A. SHIPPING RESERVE**
+
+Money allocated from the buyer's captured payment for the order's shipping obligation.
+
+Purpose:
+
+- Fund actual EasyParcel shipping costs.
+- Reconcile quoted versus actual courier expenses.
+- Account for unused shipping amounts.
+- Account for applicable shipping refunds or reversals.
+
+**B. SELLER REFUND / PAYOUT RESERVE**
+
+An amount reserved against seller payable to protect legitimate outstanding refund obligations and prevent premature seller withdrawal.
+
+Purpose:
+
+- Protect open refund obligations.
+- Prevent withdrawal of money that may be needed to satisfy seller-related refunds.
+- Maintain sufficient seller financial coverage.
+
+These are two different financial concepts.
+
+Do not merge them into one generic reserve.
+
+Do not double-count the same obligation in both reserves.
+
+Do not use the buyer-funded shipping reserve to conceal an underfunded seller refund reserve.
+
+Do not use seller payout reserves to conceal unpaid EasyParcel expenses.
+
+The watchdog must be able to calculate both separately and reconcile their combined effect correctly.
+
+---
+
+# 7. RRC CANCELLATION FLOW — SHIPPING RESERVE IMPLICATIONS
+
+Inspect the existing cancellation state machine and integrate the new shipping reserve without changing the previously approved fulfilment and cancellation policies.
+
+The correct financial treatment depends on where the order is in the shipping lifecycle.
+
+## 7.1 Unpaid order cancellation
+
+If payment was never captured:
+
+- No seller payable must be created.
+- No platform commission revenue must be posted.
+- No shipping reserve must be funded.
+- No refund journal must be fabricated.
+- Stock must be released exactly once according to the existing inventory rules.
+
+A payment-expired or unpaid cancellation must not create a financial credit or debit merely to simulate a refund.
+
+Late payment webhooks must follow existing protection and reconciliation rules.
+
+## 7.2 Paid but not yet fulfilled
+
+If payment was captured but EasyParcel booking has not occurred:
+
+- Seller payable exists according to the captured order snapshot.
+- Platform commission is recorded.
+- Buyer-funded shipping reserve is recorded.
+- No actual EasyParcel cost should be assumed.
+- The cancellation/refund flow must determine the legitimate shipping amount to be refunded or retained according to the existing policy and applicable law.
+
+Where the applicable policy requires the buyer's unused shipping payment to be returned, release that amount through an authorised refund operation.
+
+The refund must reverse the appropriate shipping-reserve allocation, not arbitrarily debit seller payable.
+
+The reserve must not remain permanently locked after a fully resolved cancellation.
+
+## 7.3 EasyParcel booking completed but parcel not yet collected
+
+This state needs special care.
+
+A successful AWB generation or courier booking does not necessarily mean the shipment cost can be recovered.
+
+Before releasing or refunding the shipping reserve:
+
+- Check whether EasyParcel has actually charged the Master Account.
+- Check whether the booking can be cancelled.
+- Check whether the label can be voided.
+- Check whether the provider has confirmed a shipping-cost refund.
+- Determine the actual non-recoverable carrier expense.
+
+Do not release the entire shipping reserve merely because the order was cancelled internally.
+
+Do not assume the EasyParcel charge has been refunded merely because a cancellation request succeeded inside NOMOFEE.
+
+## 7.4 Parcel collected or in transit
+
+If the courier has collected the parcel or shipment is already in transit:
+
+- Identify the actual shipping expense.
+- Preserve the relevant consumed shipping reserve.
+- Apply the existing seller-review or refund-review process.
+- Determine the correct shipping-cost bearer.
+- Do not automatically reverse an already-incurred carrier expense.
+- Do not release the remaining reserve without checking outstanding obligations.
+
+## 7.5 Delivered order
+
+If the parcel has been delivered:
+
+- Preserve the actual shipping-cost record.
+- The shipping reserve must reflect consumption and any remaining amount.
+- Any subsequent refund or return must use the existing RRC eligibility rules.
+- Do not treat the original shipping reserve as automatically refundable in full.
+
+---
+
+# 8. RRC REFUND PROCESSING — THREE-COMPONENT REVERSAL
+
+Every refund must understand the financial components of the original payment.
+
+This is mandatory.
+
+When a refund is approved and processed, the system must determine how much belongs to:
+
+1. Seller payable reversal.
+2. Platform commission reversal.
+3. Shipping reserve reversal/refund.
+
+Other approved financial components must be included where applicable.
+
+Do not process every refund as a generic debit against the seller's wallet.
+
+Do not issue a full-order reversal when the approved amount is only partial.
+
+### 8.1 Use the frozen original order snapshot
+
+Every refund calculation must refer to the original locked order snapshot.
+
+Do not recalculate historical commission using current platform settings.
+
+Do not recalculate the original shipping amount using a newer shipping quotation.
+
+Do not use the seller's current pricing or the current platform fee configuration to determine historical refund obligations.
+
+Use the original item-level and order-level financial records.
+
+### 8.2 Refund component allocation
+
+For every refund:
+
+- Calculate the remaining refundable merchandise value.
+- Calculate the applicable commission reversal.
+- Calculate the legitimate refundable shipping amount.
+- Account for previously processed partial refunds.
+- Account for shipping expenses already incurred.
+- Account for provider-confirmed shipping refunds or voids.
+- Apply authorised deductions.
+- Verify the cumulative refund limit.
+
+The refund amount must not exceed the remaining legitimate refundable entitlement.
+
+Do not automatically proportionally refund the entire shipping amount when only one item is returned unless the configured policy explicitly requires it.
+
+Where refunds are item-specific, use the relevant item-level allocations.
+
+### 8.3 Seller payable reversal
+
+The seller payable reversal must reflect the seller-funded portion of the approved refund.
+
+Do not debit the seller for amounts already funded by the buyer's separate shipping reserve or another properly classified platform account.
+
+Do not allow the seller's entitlement to be reversed twice.
+
+Use the original seller allocation and existing reversal limits.
+
+### 8.4 Platform commission reversal
+
+Preserve the existing commission reversal safeguards.
+
+Commission reversal must:
+
+- Refer to the original frozen commission snapshot.
+- Account for previous partial refunds.
+- Follow the original per-item attribution.
+- Never exceed the original applied commission.
+- Avoid using current platform fee settings.
+- Be idempotent.
+- Be recorded as an auditable reversal journal.
+
+Preserve the previously corrected R-04 behaviour where commission reversals account for prior per-item refunds.
+
+### 8.5 Shipping reserve reversal
+
+The shipping component must be treated separately.
+
+For example:
+
+Original payment allocation:
+
+- Seller payable: RM97.00.
+- Platform commission: RM3.00.
+- Shipping reserve: RM8.00.
+
+Suppose the approved refund concerns the merchandise only.
+
+Do not automatically reverse the RM8.00 shipping reserve if the approved policy and actual shipping obligation do not require it.
+
+Suppose the order was cancelled before booking and the full buyer-funded shipping amount is refundable.
+
+The authorised refund must include the appropriate RM8.00 shipping component and reverse the corresponding shipping-reserve balance.
+
+Suppose EasyParcel already charged RM7.50 and the platform has no provider refund entitlement.
+
+The system must not pretend that the entire RM8.00 remains available for refund.
+
+It must establish the actual incurred expense, remaining reserve and legitimate refund amount according to the configured policy and applicable law.
+
+### 8.6 Full and partial refunds
+
+Support:
+
+- Full merchandise refund.
+- Partial merchandise refund.
+- Shipping-only refund where authorised.
+- Merchandise plus shipping refund.
+- Multiple partial refunds.
+- Refund following partial shipping consumption.
+- Refund after label cancellation.
+- Refund after provider-confirmed shipping cost recovery.
+- Refund following return inspection.
+- Refund associated with an approved return.
+
+All cumulative refund calculations must occur under the appropriate database locks and enforce the existing over-refund cap.
+
+---
+
+# 9. EXCHANGE FLOW — DO NOT DOUBLE-CONSUME SHIPPING RESERVE
+
+Exchanges must understand the original order's shipping allocation.
+
+Do not assume that an exchange automatically creates another refund or another shipping entitlement.
+
+Inspect the existing NOMOFEE exchange policy and implement the applicable shipping treatment.
+
+Potential cases:
+
+**CASE A — NO ADDITIONAL SHIPPING CHARGE**
+
+If the replacement is covered by the existing seller or platform shipping obligation:
+
+- Record the responsible party.
+- Consume only the legitimately allocated shipping budget.
+- Prevent duplicate use of the same reserve.
+
+**CASE B — ADDITIONAL SHIPPING REQUIRED**
+
+If additional shipping is chargeable:
+
+- Calculate the additional shipping amount.
+- Identify who must pay.
+- Obtain additional authorised payment if required.
+- Create a separate traceable shipping obligation.
+- Do not silently take money from the original order reserve.
+
+**CASE C — ORIGINAL SHIPPING BOOKING CANCELLED**
+
+If the original label or booking is cancelled:
+
+- Verify the provider outcome.
+- Reconcile any recovered courier charge.
+- Release the unused amount only according to policy.
+
+**CASE D — REPLACEMENT DISPATCH**
+
+The replacement shipment must have its own identifiable booking reference and shipping cost.
+
+The same original shipping reserve must not be consumed twice.
+
+Preserve the existing X-10 exchange/refund protection:
+
+A buyer must not receive both a replacement item and a full refund for the same obligation unless an explicitly authorised and supported business policy permits it.
+
+The exchange must not be automatically resolved without required replacement dispatch.
+
+---
+
+# 10. RRC DISPUTES, SELLER REVIEW AND ADMIN MEDIATION
+
+The shipping reserve must be visible to relevant refund and dispute decisions without giving unrestricted access to every administrator.
+
+When a buyer raises a complaint involving:
+
+- Missing shipment.
+- Lost parcel.
+- Damaged goods.
+- Seller fulfilment failure.
+- Courier overcharge.
+- Delivery discrepancy.
+- Shipping-related refund.
+- Cancelled shipment.
+
+The system must provide enough financial information to establish:
+
+- Original shipping amount collected.
+- Shipping amount allocated to reserve.
+- Actual EasyParcel cost.
+- Whether the label was generated.
+- Whether the parcel was collected.
+- Whether the booking was cancelled.
+- Whether a provider refund was received.
+- Remaining shipping reserve.
+- Any shipping amount already refunded.
+
+However:
+
+- Do not automatically issue money because a dispute record exists.
+- Do not automatically release the seller's payout because a dispute was escalated.
+- Do not allow admin escalation to bypass the seller fulfilment freeze where applicable.
+- Preserve existing seller-first review and mediation rules.
+- Apply the relevant legal and PSP obligations.
+- Restrict access to sensitive financial information through existing RBAC and MFA.
+
+Preserve the existing dispute escalation and duplicate dispute protections.
+
+---
+
+# 11. SELLER PAYOUT AND WITHDRAWAL PROTECTION
+
+The shipping reserve must never become seller-withdrawable money merely because it is reflected in a general wallet balance.
+
+Explicitly prohibit shipping-reserve consumption by:
+
+- Seller withdrawal.
+- Seller payout batch.
+- Ordinary wallet debit.
+- Admin wallet adjustment.
+- Affiliate commission calculation.
+- General seller balance transfer.
+
+The seller withdrawal calculation must only include genuinely eligible seller funds.
+
+The payout engine must independently account for:
+
+- Seller entitlement.
+- Valid deductions.
+- Existing payout reservations.
+- Outstanding seller refund obligations.
+- Seller debt.
+- Provider-side transfers already released.
+- Other legitimately restricted amounts.
+
+Do not subtract the same refund or shipping obligation twice.
+
+Do not count the shipping reserve as seller entitlement.
+
+Do not count the shipping reserve as a substitute for the seller refund reserve.
+
+The Financial Integrity Watchdog must independently verify that these balances have not been mixed.
+
+---
+
+# 12. CONCURRENCY, IDEMPOTENCY AND REVERSAL SECURITY
+
+All operations involving the shipping reserve must be protected against retries and concurrent execution.
+
+Use the existing architecture and appropriate:
+
+- Row-level locking.
+- Compare-and-swap transitions.
+- Atomic financial posting.
+- Unique operation references.
+- Idempotency keys.
+- Database constraints.
+- Transactional outbox.
+- Provider reconciliation.
+
+Protect these operations specifically:
+
+- Initial shipping-reserve creation.
+- Shipping cost consumption.
+- Shipping buffer release.
+- Shipping charge adjustment.
+- Shipping shortfall recovery.
+- Shipping refund approval.
+- Shipping refund processing.
+- Shipping reserve reversal.
+- EasyParcel booking cancellation.
+- Shipping cost recovery.
+- Exchange replacement dispatch.
+- Seller payout processing.
+
+A duplicated operation must not:
+
+- Create a second reserve.
+- Consume the same reserve twice.
+- Refund the same shipping amount twice.
+- Release the entire reserve through a partial refund.
+- Create a duplicate EasyParcel expense.
+- Generate a second valid shipping payment obligation.
+
+A failed external operation must not be assumed to have failed simply because NOMOFEE did not receive a timely response.
+
+Reconcile the actual provider result before retrying.
+
+---
+
+# 13. FINANCIAL INTEGRITY WATCHDOG — SHIPPING RESERVE MONITORING
+
+Extend the existing Financial Integrity Watchdog to monitor this new allocation.
+
+The watchdog must independently verify three responsibilities.
+
+## 13.1 Accounting verification
+
+Ask:
+
+"Was the complete captured buyer payment correctly allocated, and do the journal entries balance?"
+
+Verify:
+
+- Captured payment total.
+- Seller payable credit.
+- Platform commission credit.
+- Shipping reserve credit.
+- Other explicit allocations.
+- Actual refund reversals.
+- Shipping cost consumption.
+- Remaining reserve.
+- Unused shipping release.
+- Wallet and ledger consistency.
+
+## 13.2 Business-logic verification
+
+Ask:
+
+"Was the reserve created, consumed, refunded or released under the correct order and RRC conditions?"
+
+Verify:
+
+- Shipping reserve exists when buyer-funded shipping was collected.
+- Shipping reserve is not fabricated when no buyer shipping amount was collected.
+- Reserve belongs to the correct order.
+- Seller cannot withdraw it.
+- Shipping expense is consumed only once.
+- Partial refunds cannot release the full reserve incorrectly.
+- Cancellation status is appropriate.
+- EasyParcel booking status is genuine.
+- Replacement shipment does not double-consume the reserve.
+- Unused amounts follow the correct policy.
+- Refund and dispute conditions are satisfied.
+
+## 13.3 External reconciliation
+
+Ask:
+
+"Does the shipping reserve agree with actual Curlec payment records, EasyParcel charges and external refunds?"
+
+Compare:
+
+- Curlec captured payment.
+- Original buyer shipping component.
+- NOMOFEE shipping-reserve journal.
+- EasyParcel booking reference.
+- Actual EasyParcel charge.
+- EasyParcel cancellation outcome.
+- EasyParcel refund or recovery.
+- Remaining internal reserve.
+
+Any discrepancy must create an evidence-backed financial integrity incident.
+
+### 13.4 Suggested shipping-reserve invariant
+
+For each order, independently calculate:
+
+Remaining Shipping Reserve =
+
+Original Buyer-Funded Shipping Allocation
+
++ Legitimate Reserve Recredits
+
+- Confirmed Shipping Costs Consumed
+
+- Confirmed Shipping Refunds
+
+- Authorised Unused-Amount Releases
+
+- Other Properly Classified Reserve Adjustments.
+
+The result must reconcile with the actual posted reserve balance.
+
+Do not include unconfirmed EasyParcel refunds as recovered funds.
+
+Do not silently adjust the reserve to make the figures match.
+
+### 13.5 Alerts
+
+Create alerts for:
+
+- Missing shipping-reserve allocation.
+- Shipping reserve exceeding buyer-funded shipping.
+- Reserve allocated to the wrong order.
+- Duplicate shipping expense.
+- Duplicate shipping refund.
+- Full reserve released during partial refund.
+- Reserve consumed without a genuine EasyParcel booking.
+- EasyParcel cost exceeding the available reserve.
+- Unauthorised seller withdrawal of shipping funds.
+- Missing shipping expense after a completed booking.
+- Unexplained remaining reserve after completed RRC processing.
+- Shipping amount mismatch between order snapshot and ledger.
+
+Do not automatically create corrective money or delete financial records.
+
+Use the existing restricted containment and human-investigation mechanism.
+
+---
+
+# 14. DATABASE AND REPORTING REQUIREMENTS
+
+Inspect the existing schema before deciding whether new tables or fields are necessary.
+
+Where required, introduce the minimum appropriate additions.
+
+Potential data requirements include:
+
+- `shipping_charge_sen`
+- `shipping_reserve_sen`
+- `shipping_reserve_remaining_sen`
+- `shipping_actual_cost_sen`
+- `shipping_refunded_sen`
+- `shipping_released_sen`
+- `shipping_cost_bearer`
+- `shipping_reserve_status`
+- `shipping_quote_reference`
+- `easyparcel_booking_reference`
+- `awb_number`
+
+These are conceptual fields, not mandatory literal names.
+
+Reuse existing equivalent fields where possible.
+
+For the reserve record or subledger, maintain traceability to:
+
+- Original payment.
+- Order.
+- Seller.
+- Shipping quotation.
+- Provider booking.
+- Actual expense.
+- Refund.
+- Reversal.
+- Release.
+
+All posted financial records must remain immutable.
+
+Any schema migration must preserve historical financial data.
+
+Do not backfill unsupported shipping allocations into older transactions.
+
+For historical records, distinguish:
+
+- Verified shipping amount collected and correctly allocated.
+- No buyer-funded shipping collected.
+- Shipping collected but missing internal allocation.
+- Shipping allocation recorded elsewhere.
+- Unable to determine.
+
+---
+
+# 15. REQUIRED AUTOMATED REGRESSION AND EXPLOIT TESTS
+
+Create or extend the appropriate existing tests.
+
+Do not duplicate the entire test framework.
+
+Use dedicated fixtures and the existing provider mocks.
+
+Test the following.
+
+## PAYMENT ALLOCATION
+
+1. Buyer pays RM108.00 with RM100 merchandise, RM8 shipping and RM3 commission.
+2. Assert RM97 seller payable.
+3. Assert RM3 platform commission.
+4. Assert RM8 shipping reserve.
+5. Assert total allocation equals RM108.
+6. Assert ledger balances.
+7. Replay payment webhook.
+8. Assert allocations are not duplicated.
+9. Test RM37.00 payment with no buyer-funded shipping.
+10. Assert no artificial shipping reserve is created.
+
+## SHIPPING RESERVE
+
+11. Shipping reserve creation without payment capture.
+12. Shipping reserve created twice concurrently.
+13. Shipping reserve assigned to another order.
+14. Seller attempts to withdraw shipping reserve.
+15. Shipping cost lower than quotation.
+16. Shipping cost higher than quotation.
+17. EasyParcel timeout after booking acceptance.
+18. Duplicate EasyParcel booking.
+19. Actual courier charge missing.
+20. EasyParcel booking cancelled successfully.
+21. EasyParcel booking cancellation rejected.
+22. Shipping provider refund delayed.
+23. Duplicate shipping-expense posting.
+
+## CANCELLATION
+
+24. Unpaid order cancellation.
+25. Paid order cancellation before AWB generation.
+26. Paid order cancellation after AWB generation.
+27. Cancellation after courier collection.
+28. Cancellation after delivery.
+29. Duplicate cancellation requests.
+30. Cancellation racing with fulfilment.
+31. Cancellation racing with shipping cost consumption.
+32. Cancellation with an outstanding shipping reserve.
+
+## REFUNDS
+
+33. Full refund before shipping booking.
+34. Partial merchandise refund without shipping refund.
+35. Refund including shipping component.
+36. Multiple partial refunds.
+37. Partial refund releasing full shipping reserve.
+38. Refund exceeding captured amount.
+39. Refund after actual EasyParcel charge.
+40. Refund after provider-confirmed label cancellation.
+41. Duplicate refund processing.
+42. Refund request linked to an exchange.
+43. Refund after seller approval.
+44. Refund after admin mediation.
+45. Refund following a failed PSP response.
+
+## RETURNS AND EXCHANGES
+
+46. Approved return without processed refund.
+47. Duplicate return inspection.
+48. Duplicate restocking.
+49. Exchange without replacement dispatch.
+50. Duplicate replacement dispatch.
+51. Exchange reusing the original shipping reserve twice.
+52. Exchange requiring additional shipping.
+53. Return shipping-cost responsibility.
+54. Exchange/refund double-dip.
+
+## PAYOUT AND FINANCIAL INTEGRITY
+
+55. Seller payout while shipping reserve exists.
+56. Seller payout while refund reserve exists.
+57. Seller payout after Curlec Route transfer has already been released.
+58. Shipping reserve incorrectly counted as seller payable.
+59. Shipping reserve incorrectly counted as platform revenue.
+60. Duplicate shipping reserve reversal.
+61. Seller debt recovery affecting the wrong financial account.
+62. Wallet-to-ledger reconciliation after full RRC lifecycle.
+63. Watchdog detecting a missing shipping allocation.
+64. Watchdog detecting an unexplained shipping reserve balance.
+
+For all concurrency tests, inspect the actual database and posted journal state rather than relying on HTTP responses alone.
+
+All tests must run against isolated test data.
+
+---
+
+# 16. EXISTING RRC EXPLOIT FIXES MUST REMAIN INTACT
+
+Preserve and retest the previous audit protections.
+
+At minimum:
+
+- X-1: Packed order cannot receive inappropriate instant cancellation refund.
+- X-2: Duplicate open cancellation/return requests prevented.
+- X-3: Replacement dispatch cannot produce multiple stock deductions.
+- X-4: Admin wallet adjustments are locked and idempotent.
+- X-9: Partial refund cannot release an entire payout hold.
+- X-10: Exchange and full refund cannot double-dip.
+- N-1: Duplicate inspection cannot create phantom inventory.
+- N-2: Concurrent escalation cannot create duplicate disputes.
+- X-11/C-02: Escalation cannot improperly remove the seller fulfilment freeze.
+- L-01: Outstanding refund obligations are reserved against seller payout.
+- L-02: Degraded cancellation cannot incorrectly release holds.
+- L-03: Seller-borne PSP fee recovery is correctly classified.
+- L-04: Wallet adjustment posting and audit log remain atomic.
+- L-05: PSP charge and order freeze remain atomic.
+- L-06: Real PSP refunds cannot be falsely represented as completed by a ledger-only process.
+- L-07: PSP fee data must be authenticated.
+- L-13: Database-level ledger constraints are implemented where appropriate.
+
+Adding the shipping reserve must not weaken any of these safeguards.
+
+---
+
+# 17. FINAL IMPLEMENTATION AND VERIFICATION REPORT
+
+Produce a detailed Markdown report.
+
+Suggested filename:
+
+`reports/NOMOFEE-THREE-WAY-PAYMENT-ALLOCATION-SHIPPING-RESERVE-RRC-HARDENING.md`
+
+Include:
+
+1. Existing architecture findings.
+2. Investigation of Order NM-104029.
+3. Actual reason shipping was not visible in the supplied journal.
+4. Existing and newly introduced financial accounts.
+5. Three-way payment allocation design.
+6. Curlec Route external transfer behaviour.
+7. Internal shipping-reserve accounting.
+8. EasyParcel integration.
+9. Shipping reserve lifecycle.
+10. Cancellation treatment.
+11. Refund treatment.
+12. Return treatment.
+13. Exchange treatment.
+14. Seller payout treatment.
+15. Database changes.
+16. Ledger journal examples.
+17. Financial Integrity Watchdog changes.
+18. Files modified.
+19. Database migrations.
+20. Automated test results.
+21. Concurrency results.
+22. Exploit-prober findings.
+23. Remaining issues and business-policy decisions.
+
+For each finding, document:
+
+- Finding ID.
+- Severity.
+- Root cause.
+- Affected route.
+- Financial exposure.
+- Fix.
+- Retest result.
+- Final status.
+
+Distinguish implemented, sandbox-verified, simulated-PSP-verified and real-provider-verified functionality.
+
+Do not claim that Curlec has a separate shipping escrow account unless that functionality has actually been configured and verified.
+
+---
+
+# 18. FINAL NON-NEGOTIABLE REQUIREMENTS
+
+1. The captured buyer payment must be automatically allocated according to its locked order snapshot.
+2. Seller payable, platform commission and buyer-funded shipping reserve must be separately identifiable.
+3. The three allocations must be recorded through the existing double-entry ledger.
+4. The total allocations must reconcile exactly with the captured payment.
+5. Zero buyer-paid shipping must not generate a fabricated shipping reserve.
+6. Shipping reserve must not be confused with seller refund/payout reserve.
+7. Shipping reserve must not be available for seller withdrawal.
+8. EasyParcel expenses must be reconciled against the corresponding order's shipping reserve.
+9. Unused shipping funds must not silently become platform revenue.
+10. Courier shortfalls must follow the correct contractual cost-bearer policy.
+11. All RRC operations must understand the shipping-reserve component.
+12. All refunds must reverse only the correct financial components.
+13. All commission reversals must preserve original historical fee calculations.
+14. Exchanges must not consume the same shipping reserve twice.
+15. All reserve operations must be atomic, idempotent and auditable.
+16. Existing RRC exploit protections must remain effective.
+17. The Financial Integrity Watchdog must independently verify the new financial allocation.
+18. Historical posted journals must never be silently rewritten.
+19. No provider-side escrow or transfer capability may be assumed without verification.
+20. No real-money operations may be executed during sandbox testing.
+
+---
+
+# 19. FINAL INSTRUCTION TO THE AI IDE
+
+Treat this as an extension of NOMOFEE's existing financial accounting and RRC architecture.
+
+Do not build an isolated shipping-reserve feature that operates independently from the payment, wallet, refund, cancellation, return and exchange engines.
+
+The shipping reserve is a new financial component that must be recognised throughout the entire financial lifecycle.
+
+The most important requirement is that NOMOFEE must always be able to reconstruct the original buyer payment and identify exactly how each sen was allocated, consumed, refunded or released.
+
+The system must be able to answer:
+
+- How much did the buyer actually pay?
+- How much belongs to the seller?
+- How much belongs to NOMOFEE as commission?
+- How much was collected for shipping?
+- How much has EasyParcel actually charged?
+- How much shipping reserve remains?
+- How much shipping money has been refunded?
+- How much has been legitimately released?
+- Has the seller already received their entitlement?
+- Has the same financial obligation been reversed or paid twice?
+
+**One buyer payment. Three explicit financial allocations. One authoritative double-entry ledger. Complete RRC and reversal awareness. No unexplained money movements.**
+
+Inspect first, map the existing implementation, identify missing functionality and then implement the necessary changes.
+
+Preserve existing business policies and previously fixed exploits.
+
+Test every relevant lifecycle, including cancellation, refund, return, exchange, shipping failure, provider timeout, payout and financial reversal.
+
+Do not declare success merely because the initial payment journal balances.
+
+Success means that the entire financial lifecycle, from buyer payment through shipping fulfilment and every possible RRC outcome, remains mathematically balanced, commercially correct, operationally safe and independently verifiable.

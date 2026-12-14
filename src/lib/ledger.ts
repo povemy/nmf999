@@ -38,6 +38,13 @@ export const ACCOUNTS = {
   // (T-EP3) per the explicit shipping policy — never silently platform revenue.
   shippingClearing: () => "PLATFORM:SHIPPING_CLEARING",
   epPrepaid: () => "PLATFORM:EP_PREPAID",
+  // THREE-WAY ALLOCATION (2026-12-14): order-specific restricted allocation of
+  // buyer-funded shipping money at payment capture (T1 credit). A liability —
+  // NOMOFEE holds it FOR the order's shipping obligation; never seller
+  // payable, never revenue, never withdrawable. Consumed by T-EP1
+  // (reserve-sourced), refunded by T5 (shippingReserveMinor), released by
+  // T-EP2/-R reconciliation. Per-order balance = ledger lines refType 'order'.
+  shippingReserve: () => "PLATFORM:SHIPPING_RESERVE",
   gateway: (provider: string) => `GATEWAY:${provider.toUpperCase()}`,
   sellerPayable: (walletId: string) => `SELLER:${walletId}:PAYABLE`,
 };
@@ -51,6 +58,7 @@ export const ACCOUNT_META: Record<string, { name: string; type: "asset" | "liabi
   "PLATFORM:PSP_PASS_THROUGH": { name: "PSP Processing Charges (seller-borne)", type: "liability" },
   "PLATFORM:SHIPPING_CLEARING": { name: "EasyParcel Shipping Clearing", type: "liability" },
   "PLATFORM:EP_PREPAID": { name: "EasyParcel Master Account Prepaid", type: "asset" },
+  "PLATFORM:SHIPPING_RESERVE": { name: "Buyer-Funded Shipping Reserve (order-specific)", type: "liability" },
 };
 
 export async function ensureAccount(code: string, walletId?: string | null) {
@@ -422,16 +430,30 @@ export async function safeRefreshWalletCache(walletId: string): Promise<SafeRefr
 // ------------------------------------------------------------- JOURNAL RECIPES
 
 /**
- * T1 — order paid: DR GATEWAY:{p} total | CR SELLER:PAYABLE (available_at=paid+hold) | CR COMMISSION
- * [+ CR AFFILIATE_LIABILITY pool when the order carries affiliate attribution].
+ * T1 — order paid (THREE-WAY ALLOCATION, 2026-12-14):
+ *   DR GATEWAY:{p} total
+ *   | CR SELLER:PAYABLE (sellerNet − buyerShipping − pspFee, available_at=paid+hold)
+ *   | CR COMMISSION
+ *   | CR SHIPPING_RESERVE buyerShipping     [when buyer-funded shipping > 0]
+ *   | CR AFFILIATE_LIABILITY pool           [when attribution exists]
+ *   | CR PSP_PASS_THROUGH pspFee            [when reported with the event]
  * Dedup: exactly ONE T1 per order (`order_paid:order:{orderId}`) — a group
  * webhook pays each order once; duplicate deliveries replay harmlessly
  * (P2002 → original txn returned with idempotentReplay:true).
  *
+ * THREE-WAY INVARIANT (spec §2.1):
+ *   sellerPayable + commission + shippingReserve + affiliate + pspFee === total
+ * The buyer-funded shipping (`buyerShippingMinor` — the FROZEN checkout
+ * snapshot Order.shippingMinor) is split OUT of the seller's credit into the
+ * order-specific restricted SHIPPING_RESERVE liability: never seller
+ * payable, never withdrawable, never revenue. buyerShippingMinor = 0 (free
+ * shipping / coupon / seller-borne) ⇒ NO reserve line and NO behavior
+ * change — the legacy 3-line posting stays byte-compatible (callers that
+ * omit the param post the legacy shape, incl. historical regression suites).
+ *
  * AFFILIATE 4th line: `affiliateMinor` is the seller-funded commission pool
  * Σ(OrderItem.affiliatePoolMinor) — already subtracted from sellerNetMinor
- * by computeOrderCommissions, so credits sum to the total exactly:
- *   sellerNet + commission + affiliate === total  (Option B invariant v2).
+ * by computeOrderCommissions, so credits sum to the total exactly.
  * Line omitted when affiliateMinor = 0 (legacy rows stay byte-compatible).
  */
 export async function postOrderPaid(input: {
@@ -442,6 +464,10 @@ export async function postOrderPaid(input: {
   totalMinor: number;
   sellerNetMinor: number;
   commissionMinor: number;
+  /** Buyer-funded shipping from the FROZEN order snapshot (Order.shippingMinor).
+   *  Split out of the seller credit into PLATFORM:SHIPPING_RESERVE when > 0;
+   *  omitted/0 keeps the legacy Option-B 3-line posting byte-compatible. */
+  buyerShippingMinor?: number;
   /** Seller-funded affiliate pool for this order (0 ⇒ no affiliate line). */
   affiliateMinor?: number;
   /** ACTUAL PSP processing charge for this order when the provider reports it
@@ -460,12 +486,30 @@ export async function postOrderPaid(input: {
   refreshCache?: boolean;
 }) {
   const pspFeeMinor = Math.max(0, input.pspFeeMinor ?? 0);
-  const sellerPayableMinor = input.sellerNetMinor - pspFeeMinor;
+  const buyerShippingMinor = Math.max(0, input.buyerShippingMinor ?? 0);
+  // The reserve split can never exceed the seller's own credit: shipping is a
+  // SUBSET of sellerNet under Option B (sellerNet ⊇ subtotal−discount+shipping
+  // − commission − affiliate). A snapshot violating that is corrupt → refuse
+  // the posting rather than mint a negative seller credit.
+  if (buyerShippingMinor > input.sellerNetMinor) {
+    throw new Error(
+      `LEDGER_T1_INVALID buyerShippingMinor=${buyerShippingMinor} exceeds sellerNetMinor=${input.sellerNetMinor} (order ${input.orderNumber})`
+    );
+  }
+  const sellerPayableMinor = input.sellerNetMinor - buyerShippingMinor - pspFeeMinor;
   const lines: LedgerLineInput[] = [
     { accountCode: ACCOUNTS.gateway(input.provider), direction: "debit", amountMinor: input.totalMinor, memo: `Order ${input.orderNumber}` },
     { accountCode: ACCOUNTS.sellerPayable(input.walletId), direction: "credit", amountMinor: sellerPayableMinor, walletId: input.walletId, availableAt: input.holdUntil, memo: `Seller net for ${input.orderNumber}` },
     { accountCode: ACCOUNTS.revenueCommission(), direction: "credit", amountMinor: input.commissionMinor, walletId: input.walletId, memo: `Commission for ${input.orderNumber}` },
   ];
+  if (buyerShippingMinor > 0) {
+    lines.push({
+      accountCode: ACCOUNTS.shippingReserve(),
+      direction: "credit",
+      amountMinor: buyerShippingMinor,
+      memo: `Buyer-funded shipping reserve for ${input.orderNumber}`,
+    });
+  }
   if (input.affiliateMinor && input.affiliateMinor > 0) {
     lines.push({ accountCode: ACCOUNTS.affiliateLiability(), direction: "credit", amountMinor: input.affiliateMinor, memo: `Affiliate pool for ${input.orderNumber}` });
   }
@@ -669,6 +713,13 @@ export async function postRefund(input: {
    *  beyond what T1 ever debited). It credits PLATFORM:BANK_MAIN instead —
    *  platform cash out, funded by the seller-payable debit. */
   feeAllowanceMinor?: number;
+  /** The portion of this refund funded from the order's SHIPPING RESERVE
+   *  (three-way reversal, spec §8.5): the buyer's shipping money that was
+   *  allocated to PLATFORM:SHIPPING_RESERVE at capture and is now returned to
+   *  the buyer. DR SHIPPING_RESERVE — the reserve balance falls, the seller's
+   *  payable is NOT debited for it. 0/undefined ⇒ legacy behavior (whole
+   *  refund from seller payable + commission reversal) — byte-compatible. */
+  shippingReserveMinor?: number;
   /** The Refund row driving this posting — required for its dedup key. */
   refundId: string;
   tx?: Prisma.TransactionClient;
@@ -676,13 +727,26 @@ export async function postRefund(input: {
   const affiliateReversal = Math.max(0, input.affiliateReversalMinor ?? 0);
   const affiliateClearing = Math.min(Math.max(0, input.affiliateClearingMinor ?? 0), affiliateReversal);
   const affiliateLiability = affiliateReversal - affiliateClearing;
-  const sellerShare = Math.max(0, input.amountMinor - input.commissionReversalMinor - affiliateReversal);
+  const shippingReserve = Math.min(
+    Math.max(0, input.shippingReserveMinor ?? 0),
+    // Never exceed the refund amount and never push the seller share negative.
+    Math.max(0, input.amountMinor - input.commissionReversalMinor - affiliateReversal)
+  );
+  const sellerShare = Math.max(0, input.amountMinor - input.commissionReversalMinor - affiliateReversal - shippingReserve);
   const feeAllowance = Math.min(Math.max(0, input.feeAllowanceMinor ?? 0), input.amountMinor);
   const gatewayCredit = input.amountMinor - feeAllowance;
   const lines: LedgerLineInput[] = [
     { accountCode: ACCOUNTS.sellerPayable(input.walletId), direction: "debit", amountMinor: sellerShare, walletId: input.walletId, memo: `Refund seller share ${input.orderNumber}` },
     { accountCode: ACCOUNTS.revenueCommission(), direction: "debit", amountMinor: input.commissionReversalMinor, walletId: input.walletId, memo: `Commission reversal ${input.orderNumber}` },
   ];
+  if (shippingReserve > 0) {
+    lines.push({
+      accountCode: ACCOUNTS.shippingReserve(),
+      direction: "debit",
+      amountMinor: shippingReserve,
+      memo: `Refund shipping component ${input.orderNumber} (buyer-funded reserve)`,
+    });
+  }
   if (affiliateLiability > 0) {
     lines.push({ accountCode: ACCOUNTS.affiliateLiability(), direction: "debit", amountMinor: affiliateLiability, memo: `Affiliate reversal ${input.orderNumber}` });
   }
@@ -852,32 +916,57 @@ export async function postProviderSellerSettlement(input: {
 }
 
 /**
- * T-EP1 — shipping charge (master EasyParcel booking): DR SELLER:PAYABLE |
- * CR SHIPPING_CLEARING. Splits the buyer-paid shipping reserve out of the
- * seller's credit when the platform's master account books the courier: the
- * order-specific shipping funds become a restricted clearing liability until
- * the courier charge settles — NOT unrestricted seller money, NOT platform
- * revenue. One posting per shipment (dedupKey per shipment id).
+ * T-EP1 — shipping charge (master EasyParcel booking): the buyer-funded
+ * shipping moves into restricted clearing awaiting courier settlement. THREE-WAY
+ * ALLOCATION (2026-12-14): the amount is SOURCED from the order's
+ * PLATFORM:SHIPPING_RESERVE (created at payment capture) up to its remaining
+ * balance; any excess (reserve already partially refunded / legacy orders
+ * with no reserve row) is debited from SELLER:PAYABLE exactly as before.
+ * Splits the buyer-paid shipping out of the seller's unrestricted money when
+ * the platform's master account books the courier — never platform revenue.
+ * One posting per shipment (dedupKey per shipment id).
  */
 export async function postShippingCharge(input: {
   shipmentId: string;
   orderNumber: string;
   walletId: string;
   amountMinor: number;
+  /** Portion funded from the order's SHIPPING_RESERVE (0 ⇒ all seller-borne —
+   *  legacy orders / exhausted reserves). Caller (reconcileShippingCost)
+   *  derives it from the reserve row. */
+  reserveMinor?: number;
   tx?: Prisma.TransactionClient;
   refreshCache?: boolean;
 }) {
   if (input.amountMinor <= 0) throw new Error("amountMinor must be positive");
+  const reserveMinor = Math.min(Math.max(0, input.reserveMinor ?? 0), input.amountMinor);
+  const sellerMinor = input.amountMinor - reserveMinor;
+  const lines: LedgerLineInput[] = [];
+  if (reserveMinor > 0) {
+    lines.push({
+      accountCode: ACCOUNTS.shippingReserve(),
+      direction: "debit",
+      amountMinor: reserveMinor,
+      memo: `Shipping reserve consumed for ${input.orderNumber}`,
+    });
+  }
+  if (sellerMinor > 0) {
+    lines.push({
+      accountCode: ACCOUNTS.sellerPayable(input.walletId),
+      direction: "debit",
+      amountMinor: sellerMinor,
+      walletId: input.walletId,
+      memo: `Shipping for ${input.orderNumber}`,
+    });
+  }
+  lines.push({ accountCode: ACCOUNTS.shippingClearing(), direction: "credit", amountMinor: input.amountMinor, memo: `Shipping clearing for ${input.orderNumber}` });
   const t = await postTransaction({
     txnType: "shipping_charge",
     refType: "shipment",
     refId: input.shipmentId,
     description: `Shipping reserve consumed for ${input.orderNumber}`,
     dedupKey: `shipping_charge:shipment:${input.shipmentId}`,
-    lines: [
-      { accountCode: ACCOUNTS.sellerPayable(input.walletId), direction: "debit", amountMinor: input.amountMinor, walletId: input.walletId, memo: `Shipping for ${input.orderNumber}` },
-      { accountCode: ACCOUNTS.shippingClearing(), direction: "credit", amountMinor: input.amountMinor, memo: `Shipping clearing for ${input.orderNumber}` },
-    ],
+    lines,
     tx: input.tx,
   });
   if (input.refreshCache !== false) await refreshWalletCache(input.walletId, input.tx);

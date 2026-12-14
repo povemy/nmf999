@@ -37,6 +37,7 @@ import { postRefund, walletTruth } from "@/lib/ledger";
 import { assertRefundsAllowed } from "@/lib/finint/containment";
 import { reverseAffiliateForRefund } from "@/lib/affiliate";
 import { allocateProportionally, divHalfUp, formatMinor } from "@/lib/money";
+import { decomposeRefundShipping, applyReserveRefund } from "@/lib/shipping-reserve";
 import { releaseHoldIntoRefund, findOrderPaidCreditLine, HOLD_SENTINEL_DATE } from "@/lib/collection-release";
 
 /** Shape of the M09 commission snapshot stored on OrderItem.breakdownJson at
@@ -285,6 +286,27 @@ export async function processRefundCore(input: ProcessRefundCoreInput): Promise<
   // (the old recovery path made the platform absorb a seller-borne fee).
   const pspFeeTolerance = Math.max(0, fresh.pspFeeMinor ?? 0);
 
+  // ---- THREE-COMPONENT REVERSAL (spec §8, 2026-12-14): decompose the refund
+  // amount against the FROZEN snapshot + the order's shipping reserve. The
+  // buyer's shipping money that was allocated to PLATFORM:SHIPPING_RESERVE
+  // at capture is returned FROM THE RESERVE (DR SHIPPING_RESERVE) — the seller
+  // is NOT debited for it. Rule: merchandise first (capped by remaining
+  // refundable merchandise, the same frozen base the allocation loop uses),
+  // then the receipted fee allowance, then whatever lies beyond is the
+  // shipping component, capped at the reserve's REMAINING balance (legacy
+  // orders have no reserve row ⇒ 0 ⇒ byte-compatible legacy behavior; a
+  // consumed/exhausted reserve ⇒ the shipping part rides the seller side
+  // exactly as before — post-consumption shipping refunds are the seller's
+  // contractual obligation under the RRC policy).
+  const shippingDecomposition = await decomposeRefundShipping({
+    orderId: input.orderId,
+    refundAmountMinor: freshRefund.amountMinor,
+    feeAllowanceMinor,
+    items: fresh.items.map((it) => ({ lineSubtotalMinor: it.lineSubtotalMinor, refundedMinor: it.refundedMinor })),
+    tx,
+  });
+  const shippingReserveMinor = shippingDecomposition.shippingReserveMinor;
+
   // ---- Wallet sufficiency BEFORE the processed-claim (2026-12-11 fix).
   // The claim used to run FIRST, which was safe for the admin route (an
   // INSUFFICIENT_WALLET throw there rolls the whole tx back) but FALSE for
@@ -336,7 +358,7 @@ export async function processRefundCore(input: ProcessRefundCoreInput): Promise<
   );
   const provisionalSellerShare = Math.max(
     0,
-    freshRefund.amountMinor - commissionReversalMinor - affiliateUpperBound
+    freshRefund.amountMinor - commissionReversalMinor - affiliateUpperBound - shippingReserveMinor
   );
   if (truth.availableMinor + sentinelBoost + pspFeeTolerance < provisionalSellerShare) {
     throw new ApiError(
@@ -378,7 +400,7 @@ export async function processRefundCore(input: ProcessRefundCoreInput): Promise<
   // if it ever did, rolling the tx back is strictly safer than overdrafting.
   const actualSellerShare = Math.max(
     0,
-    freshRefund.amountMinor - commissionReversalMinor - affiliateReversal.affiliateReversalMinor
+    freshRefund.amountMinor - commissionReversalMinor - affiliateReversal.affiliateReversalMinor - shippingReserveMinor
   );
   if (truth.availableMinor + sentinelBoost + pspFeeTolerance < actualSellerShare) {
     throw new ApiError(
@@ -403,14 +425,25 @@ export async function processRefundCore(input: ProcessRefundCoreInput): Promise<
     affiliateReversalMinor: affiliateReversal.affiliateReversalMinor,
     affiliateClearingMinor: affiliateReversal.affiliateClearingMinor,
     feeAllowanceMinor,
+    shippingReserveMinor,
     refundId: freshRefund.id,
     tx,
   });
 
   await tx.refund.update({
     where: { id: freshRefund.id },
-    data: { commissionReversalMinor, affiliateReversalMinor: affiliateReversal.affiliateReversalMinor },
+    data: {
+      commissionReversalMinor,
+      affiliateReversalMinor: affiliateReversal.affiliateReversalMinor,
+      shippingReversalMinor: shippingReserveMinor,
+    },
   });
+
+  // Reserve state bookkeeping (spec §8.5): the reserve-sourced portion of this
+  // refund is consumed FROM the reserve — in the same transaction as T5, so
+  // the ledger line and the state row can never disagree. The refund's own
+  // claim CAS upstream makes this exactly-once per refund.
+  await applyReserveRefund(tx, input.orderId, shippingReserveMinor);
 
   // ---- Order bookkeeping.
   const priorProcessed = fresh.refunds

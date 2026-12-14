@@ -93,15 +93,21 @@ export function reconcileCheckoutSnapshot(input: {
   sellerNetMinor: number;
   platformFeeMinor: number;
   gatewayFeeMinor: number;
+  /** THREE-WAY ALLOCATION (2026-12-14): the buyer-funded shipping credit split
+   *  into PLATFORM:SHIPPING_RESERVE at T1. When provided, the identity becomes
+   *  seller + commission + shippingReserve + gatewayFee === total (spec §2.1);
+   *  omitted/0 keeps the legacy Option-B identity (shipping inside sellerNet). */
+  shippingReserveMinor?: number;
 }): CheckoutSnapshotReconciliation {
   const problems: string[] = [];
   const gross = input.itemSubtotalMinor - input.discountMinor + input.quotedShippingMinor;
   if (gross !== input.totalPayableMinor) {
     problems.push(`gross (${input.itemSubtotalMinor} - ${input.discountMinor} + ${input.quotedShippingMinor} = ${gross}) does not equal total payable ${input.totalPayableMinor}`);
   }
-  const allocation = input.sellerNetMinor + input.platformFeeMinor + input.gatewayFeeMinor;
+  const shippingReserveMinor = Math.max(0, input.shippingReserveMinor ?? 0);
+  const allocation = input.sellerNetMinor + input.platformFeeMinor + input.gatewayFeeMinor + shippingReserveMinor;
   if (allocation !== input.totalPayableMinor) {
-    problems.push(`allocation (seller ${input.sellerNetMinor} + fee ${input.platformFeeMinor} + gateway ${input.gatewayFeeMinor} = ${allocation}) does not equal total payable ${input.totalPayableMinor}`);
+    problems.push(`allocation (seller ${input.sellerNetMinor} + fee ${input.platformFeeMinor} + gateway ${input.gatewayFeeMinor}${shippingReserveMinor > 0 ? ` + reserve ${shippingReserveMinor}` : ""} = ${allocation}) does not equal total payable ${input.totalPayableMinor}`);
   }
   for (const [label, v] of Object.entries({
     itemSubtotal: input.itemSubtotalMinor,

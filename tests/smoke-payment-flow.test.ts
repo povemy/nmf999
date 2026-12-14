@@ -602,6 +602,10 @@ async function main() {
     sellerNetMinor: sellerLine?.amountMinor ?? 0,
     platformFeeMinor: commissionLine?.amountMinor ?? 0,
     gatewayFeeMinor: 0,
+    // THREE-WAY ALLOCATION (2026-12-14): the buyer-funded shipping credit split
+    // into PLATFORM:SHIPPING_RESERVE at T1 — the RM108-style fixture identity:
+    // seller + commission + reserve (+ gateway fee) === captured total.
+    shippingReserveMinor: t1?.lines.find((l) => l.accountCode === "PLATFORM:SHIPPING_RESERVE")?.amountMinor ?? 0,
   });
   check("snapshot reconciliation identity holds (gross = allocation = total, no residual)", snap.ok || snap.problems.length === 0, snap.ok ? "" : snap.problems.join("; "));
 
