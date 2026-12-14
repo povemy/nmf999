@@ -20,6 +20,7 @@ import {
   LifeBuoy,
   Loader2,
   LogOut,
+  HandCoins,
   Megaphone,
   Menu,
   MessageSquareQuote,
@@ -88,6 +89,7 @@ import {
   AffiliateReconciliationView,
 } from "./affiliate";
 import { WalletsView, LedgerView } from "./wallets-ledger";
+import { AdjustmentApprovalsView, DebtSettlementsView } from "./wallet-rails";
 import { PayoutsView, PayoutDetailView } from "./payouts";
 import { BanksView } from "./banks";
 import { BannersView, FeaturedView, CouponsView } from "./marketing";
@@ -165,6 +167,11 @@ const NAV_GROUPS: NavGroup[] = [
       { view: "payment-gateway", label: "Payment Gateway", icon: CreditCard },
       // 3-stage audit fix (R1-B6): money/PII surfaces tiered like their APIs.
       { view: "wallets", label: "Wallets", icon: Wallet, caps: ["refunds.manage", "disputes.manage", "payouts.manage", "commission.manage", "affiliate.finance"] },
+      // 2026-12-14 wallet-adjustment gap hardening: maker-checker queue +
+      // seller debt-settlement rail — money-tier caps mirroring the SERVER
+      // guards (payouts.manage, MFA-enforced via the cap).
+      { view: "adjustment-approvals", label: "Adjustment Approvals", icon: ShieldCheck, caps: ["payouts.manage"] },
+      { view: "debt-settlements", label: "Debt Settlements", icon: HandCoins, caps: ["payouts.manage"] },
       { view: "ledger", label: "Ledger Explorer", icon: BookOpen, caps: ["refunds.manage", "disputes.manage", "payouts.manage", "commission.manage", "affiliate.finance"] },
       { view: "payouts", label: "Payout Batches", icon: Banknote, caps: ["refunds.manage", "disputes.manage", "payouts.manage", "commission.manage", "affiliate.finance"] },
       { view: "banks", label: "Bank Verification", icon: Landmark, caps: ["sellers.approve", "payouts.manage"] },
@@ -253,6 +260,8 @@ const VIEW_MAP: Record<string, ComponentType<{ nav: AdminNav }>> = {
   "affiliate-payouts": AffiliatePayoutsView,
   "affiliate-reconciliation": AffiliateReconciliationView,
   wallets: WalletsView,
+  "adjustment-approvals": AdjustmentApprovalsView,
+  "debt-settlements": DebtSettlementsView,
   ledger: LedgerView,
   payouts: PayoutsView,
   banks: BanksView,

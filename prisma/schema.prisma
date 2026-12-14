@@ -1529,6 +1529,83 @@ model Wallet {
   createdAt               DateTime @default(now())
   updatedAt               DateTime @updatedAt
   seller                  Seller   @relation(fields: [sellerId], references: [id])
+  adjustmentRequests      WalletAdjustmentRequest[]
+  debtSettlements         WalletDebtSettlement[]
+}
+
+/// MAKER-CHECKER RAIL for admin wallet adjustments (dual control, 2026-12-14).
+/// Adjustments at/above `wallet.adjust_approval_threshold_minor` do NOT post
+/// immediately — they park here as `pending` until a SECOND finance admin
+/// (different AdminUser id enforced server-side) approves, at which point the
+/// same T6 posting recipe runs inside the approving transaction. Below the
+/// threshold the legacy single-step path is unchanged. Money never moves on
+/// the request itself; only the approve action posts the ledger transaction.
+model WalletAdjustmentRequest {
+  id               String    @id @default(cuid())
+  walletId         String
+  direction        String // credit | debit
+  amountMinor      Int
+  reason           String
+  reasonCode       String
+  /// Structured reference: order | dispute | return_request | payout | wallet.
+  refType          String?
+  refId            String?
+  allowNegative    Boolean   @default(false)
+  /// pending | approved | rejected | cancelled
+  status           String    @default("pending")
+  requestedById    String
+  requestedByEmail  String
+  /// Replay guard — same key returns the same pending request instead of
+  /// parking a duplicate. Postgres unique treats NULLs as distinct.
+  idempotencyKey   String?   @unique
+  decidedById      String?
+  decidedByEmail   String?
+  decidedAt        DateTime?
+  decisionNote     String?
+  /// The T6 ledger transaction posted by the approve action (null until then).
+  txnId            String?
+  createdAt        DateTime  @default(now())
+  wallet           Wallet    @relation(fields: [walletId], references: [id])
+
+  @@index([status, createdAt])
+  @@index([walletId])
+}
+
+/// SELLER DEBT-SETTLEMENT RAIL (negative-balance resolution, 2026-12-14).
+/// Opened by an admin (CS/finance) ONLY when the seller's ledger-truth
+/// available balance is negative — the Shopee-style "validation link"
+/// equivalent: the seller submits a transfer reference, a finance admin
+/// verifies and credits the wallet with a T6 `debt_settlement` adjustment.
+/// Negative balances also auto-offset future sales; this rail is for sellers
+/// who stop selling (or want to clear the debt actively).
+model WalletDebtSettlement {
+  id                String    @id @default(cuid())
+  walletId          String
+  sellerId          String
+  /// Snapshot of |negative available| when the case was opened — the ceiling
+  /// for the verification credit (the admin may credit LESS, never more).
+  amountDueMinor    Int
+  /// open | submitted | credited | rejected | cancelled
+  status            String    @default("open")
+  openedById        String
+  openedByEmail     String
+  note              String?
+  /// Seller-submitted proof (bank transfer reference, 4–100 chars).
+  transferRef       String?
+  submittedNote     String?
+  submittedAt       DateTime?
+  creditAmountMinor Int?
+  verifiedById      String?
+  verifiedByEmail   String?
+  verifiedAt        DateTime?
+  /// The T6 ledger transaction posted by the verify action.
+  txnId             String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  wallet            Wallet    @relation(fields: [walletId], references: [id])
+
+  @@index([status, createdAt])
+  @@index([walletId])
 }
 
 model LedgerAccount {
@@ -1545,6 +1622,11 @@ model LedgerTransaction {
   refType     String?
   refId       String?
   description String?
+  /// Structured reason code for admin-initiated journals (T6 adjustments,
+  /// debt settlements) — the queryable companion to the free-text description.
+  /// Money recipes keep this null; a reason code is only stamped by audited
+  /// admin money paths (lib/wallet-adjustments.ts owns the vocabulary).
+  reasonCode  String?
   occurredAt  DateTime     @default(now())
   lines       LedgerLine[]
   // FIN-1 idempotency helper: caller-supplied or recipe-derived key. Nullable

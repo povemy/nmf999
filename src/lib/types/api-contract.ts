@@ -4770,6 +4770,8 @@ export interface SellerWalletData {
   payouts: SellerPayoutRow[];
   minPayoutMinor: number;
   openRequest: { id: string; referenceNo: string; amountMinor: number; createdAt: string } | null;
+  /** Active debt-settlement case (2026-12-14 rail) — null when clear. */
+  settlement?: WalletSettlementRow | null;
 }
 /** GET /api/store/wallet — wallet overview */
 export type SellerWalletResponse = ApiOk<SellerWalletData>;
@@ -6629,11 +6631,21 @@ export type AdminWalletsResponse = ApiOk<AdminWalletsData[]>;
 // §16 — POST /api/admin/wallets/[id]/adjust — manual wallet adjustment (T6)
 // ------------------------------------------------------------
 
-/** POST /api/admin/wallets/[id]/adjust — request body (credit/debit with reason) */
+/** POST /api/admin/wallets/[id]/adjust — request body (credit/debit with reason).
+ *  2026-12-14 gap hardening: structured reasonCode + optional case reference
+ *  (refType/refId). amountMinor ≥ the approval threshold parks the adjustment
+ *  as a pending maker-checker request instead of posting immediately. */
 export interface AdminWalletAdjustBody {
   amountMinor: number;
   direction: "credit" | "debit";
   reason: string;
+  /** WALLET_ADJUST_REASON_CODES value; omitted degrades to "other". */
+  reasonCode?: string;
+  /** Optional structured case link (order | dispute | return_request | payout | wallet). */
+  refType?: string;
+  refId?: string;
+  /** Debit floor override — a deliberate indebtedness correction. */
+  allowNegative?: boolean;
 }
 
 /** POST /api/admin/wallets/[id]/adjust — referenced row: ledger-truth wallet balances */
@@ -6650,10 +6662,109 @@ export interface AdminWalletAdjustData {
   txnId: string;
   before: AdminWalletTruth;
   after: AdminWalletTruth;
+  reasonCode?: string;
+  refType?: string | null;
+  refId?: string | null;
 }
 
-/** POST /api/admin/wallets/[id]/adjust — 200 response envelope */
-export type AdminWalletAdjustResponse = ApiOk<AdminWalletAdjustData>;
+/** Maker-checker pending-request row (parked at/above the approval threshold). */
+export interface AdminWalletAdjustRequestRow {
+  id: string;
+  walletId: string;
+  direction: "credit" | "debit";
+  amountMinor: number;
+  reason: string;
+  reasonCode: string;
+  refType: string | null;
+  refId: string | null;
+  allowNegative: boolean;
+  status: "pending" | "approved" | "rejected" | "cancelled";
+  requestedById: string;
+  requestedByEmail: string;
+  decidedByEmail: string | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
+  txnId: string | null;
+  createdAt: string;
+  /** Joined for the queue UI — wallet balances + seller identity. */
+  wallet: (AdminWalletRow & { seller?: { displayName: string; email: string } | null }) | null;
+}
+
+/** POST /api/admin/wallets/[id]/adjust — pending-approval payload (no money moved). */
+export interface AdminWalletAdjustPendingData {
+  pending: true;
+  request: AdminWalletAdjustRequestRow;
+}
+
+/** POST /api/admin/wallets/[id]/adjust — 200 response envelope (posted or pending) */
+export type AdminWalletAdjustResponse = ApiOk<AdminWalletAdjustData | AdminWalletAdjustPendingData>;
+
+/* ----------------------------------------------- Maker-checker queue (2026-12-14) */
+
+/** GET /api/admin/wallet-adjustments?status=pending — list payload */
+export interface AdminWalletAdjustmentsData {
+  items: AdminWalletAdjustRequestRow[];
+}
+
+/** POST /api/admin/wallet-adjustments/[id]/approve — 200 payload (the posted adjustment) */
+export interface AdminWalletAdjustApproveData extends AdminWalletAdjustData {
+  requestId: string;
+}
+
+/** POST /api/admin/wallet-adjustments/[id]/reject — body (note required) */
+export interface AdminWalletAdjustRejectBody {
+  note: string;
+}
+
+/* ----------------------------------------------- Debt settlement rail (2026-12-14) */
+
+/** Settlement case row — admin queue + seller view share the shape. */
+export interface WalletSettlementRow {
+  id: string;
+  walletId: string;
+  amountDueMinor: number;
+  status: "open" | "submitted" | "credited" | "rejected" | "cancelled";
+  note: string | null;
+  transferRef: string | null;
+  submittedAt: string | null;
+  creditAmountMinor: number | null;
+  verifiedByEmail: string | null;
+  verifiedAt: string | null;
+  txnId: string | null;
+  createdAt: string;
+}
+
+/** Admin queue variant — wallet + seller identity joined in. */
+export interface AdminWalletSettlementRow extends WalletSettlementRow {
+  wallet: (AdminWalletRow & { seller?: { displayName: string; email: string } }) | null;
+}
+
+/** GET /api/admin/wallet-settlements — list payload */
+export interface AdminWalletSettlementsData {
+  items: AdminWalletSettlementRow[];
+}
+
+/** POST /api/admin/wallets/[id]/settlement-request — body */
+export interface AdminSettlementRequestBody {
+  note?: string;
+}
+
+/** POST /api/admin/wallet-settlements/[id]/verify — body */
+export interface AdminSettlementVerifyBody {
+  creditAmountMinor?: number;
+  note?: string;
+}
+
+/** Seller GET /api/store/wallet/settlement — active case payload */
+export interface SellerSettlementData {
+  settlement: WalletSettlementRow | null;
+}
+
+/** Seller POST /api/store/wallet/settlement/[id]/submit — body */
+export interface SellerSettlementSubmitBody {
+  transferRef: string;
+  note?: string;
+}
 
 // ------------------------------------------------------------
 // §16 — GET /api/admin/ledger/accounts — chart of accounts with balances

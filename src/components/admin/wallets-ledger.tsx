@@ -23,6 +23,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toMinor } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { apiUrl } from "@/lib/config/runtime-config";
+import {
+  WALLET_ADJUST_REASON_CODES,
+  WALLET_ADJUST_REASON_LABELS,
+  WALLET_ADJUST_REF_TYPES,
+  WALLET_ADJUST_REF_LABELS,
+} from "@/lib/wallet-adjustments";
 import { apiSend, useApi } from "./use-api";
 import { EmptyState, ErrorState, Money, PageHeader, StatusChip, TableSkeleton, TONE_CLASS, fmtDT, timeAgo } from "./ui-bits";
 import type {
@@ -31,7 +37,9 @@ import type {
   AdminLedgerTxnRow,
   AdminWalletAdjustBody,
   AdminWalletAdjustData,
+  AdminWalletAdjustPendingData,
   AdminWalletsData,
+  WalletSettlementRow,
 } from "@/lib/types/api-contract";
 
 /* ---------------------------------------------------------------- FIN-05 */
@@ -49,9 +57,11 @@ export function WalletsView() {
   const rows = data ?? [];
   const [drawerId, setDrawerId] = useState<string | null>(null);
   const [adjustId, setAdjustId] = useState<string | null>(null);
+  const [settleId, setSettleId] = useState<string | null>(null);
 
   const active = rows.find((r) => r.id === drawerId) ?? null;
   const adjustTarget = rows.find((r) => r.id === adjustId) ?? null;
+  const settleTarget = rows.find((r) => r.id === settleId) ?? null;
 
   return (
     <div className="space-y-4">
@@ -94,14 +104,26 @@ export function WalletsView() {
                       <TableCell className="hidden text-right lg:table-cell"><Money minor={w.lifetimeEarnedMinor} muted /></TableCell>
                       <TableCell className="hidden text-right lg:table-cell"><Money minor={w.lifetimeCommissionMinor} muted /></TableCell>
                       <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="min-h-[44px] sm:min-h-0"
-                          onClick={() => setAdjustId(w.id)}
-                        >
-                          Adjust…
-                        </Button>
+                        <div className="flex justify-end gap-2">
+                          {w.availableMinor < 0 ? (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="min-h-[44px] border-red-200 text-red-700 hover:bg-red-50 sm:min-h-0 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40"
+                              onClick={() => setSettleId(w.id)}
+                            >
+                              Settle…
+                            </Button>
+                          ) : null}
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="min-h-[44px] sm:min-h-0"
+                            onClick={() => setAdjustId(w.id)}
+                          >
+                            Adjust…
+                          </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -140,6 +162,14 @@ export function WalletsView() {
         onClose={() => setAdjustId(null)}
         onDone={() => {
           setAdjustId(null);
+          void refetch();
+        }}
+      />
+      <SettleDialog
+        wallet={settleTarget}
+        onClose={() => setSettleId(null)}
+        onDone={() => {
+          setSettleId(null);
           void refetch();
         }}
       />
@@ -206,7 +236,14 @@ function AdjustDialog({ wallet, onClose, onDone }: { wallet: WalletRow | null; o
   const [amount, setAmount] = useState("");
   const [direction, setDirection] = useState<"credit" | "debit">("credit");
   const [reason, setReason] = useState("");
+  const [reasonCode, setReasonCode] = useState<string>("goodwill_credit");
+  const [refType, setRefType] = useState<string>("");
+  const [refId, setRefId] = useState("");
   const [saving, setSaving] = useState(false);
+  // One Idempotency-Key per dialog session: a retry after a network error
+  // replays to the ORIGINAL transaction instead of double-posting. Rotated
+  // after every successful post so the next adjustment is a fresh intent.
+  const [idemKey, setIdemKey] = useState(() => makeIdemKey());
 
   const submit = async () => {
     if (!wallet) return;
@@ -216,11 +253,32 @@ function AdjustDialog({ wallet, onClose, onDone }: { wallet: WalletRow | null; o
         amountMinor: toMinor(amount || "0"),
         direction,
         reason: reason.trim(),
+        reasonCode,
       };
-      await apiSend<AdminWalletAdjustData>(`/api/admin/wallets/${wallet.id}/adjust`, "POST", body);
-      toast.success("Wallet adjusted", { description: `${direction === "credit" ? "Credited" : "Debited"} ${formatMinor(toMinor(amount))} — ledger T6 posted.` });
+      if (refType && refId.trim()) {
+        body.refType = refType;
+        body.refId = refId.trim();
+      }
+      const result = await apiSend<AdminWalletAdjustData | AdminWalletAdjustPendingData>(
+        `/api/admin/wallets/${wallet.id}/adjust`,
+        "POST",
+        body,
+        { "Idempotency-Key": idemKey }
+      );
+      if (result && "pending" in result && result.pending) {
+        toast.success("Submitted for approval", {
+          description: `${formatMinor(toMinor(amount))} is at/above the dual-control threshold — parked pending a second finance admin's approval. No money moved yet.`,
+        });
+      } else {
+        toast.success("Wallet adjusted", {
+          description: `${direction === "credit" ? "Credited" : "Debited"} ${formatMinor(toMinor(amount))} — ledger T6 posted (${result && "reasonCode" in result ? result.reasonCode ?? "other" : "other"}).`,
+        });
+      }
       setAmount("");
       setReason("");
+      setRefId("");
+      setRefType("");
+      setIdemKey(makeIdemKey());
       onDone();
     } catch (e) {
       toast.error("Adjustment failed", { description: e instanceof Error ? e.message : String(e) });
@@ -231,11 +289,11 @@ function AdjustDialog({ wallet, onClose, onDone }: { wallet: WalletRow | null; o
 
   return (
     <Dialog open={wallet !== null} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Manual adjustment</DialogTitle>
           <DialogDescription>
-            {wallet ? `${wallet.seller?.displayName ?? wallet.sellerName ?? "Wallet"} · posts an admin_adjustment ledger transaction.` : ""}
+            {wallet ? `${wallet.seller?.displayName ?? wallet.sellerName ?? "Wallet"} · posts an admin_adjustment ledger transaction. Amounts at/above the approval threshold park for a second admin's approval.` : ""}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
@@ -256,8 +314,43 @@ function AdjustDialog({ wallet, onClose, onDone }: { wallet: WalletRow | null; o
             </div>
           </div>
           <div className="space-y-1.5">
+            <Label className="text-xs text-muted-foreground">Reason code (structured, queryable)</Label>
+            <Select value={reasonCode} onValueChange={setReasonCode}>
+              <SelectTrigger className="min-h-[44px]" aria-label="Reason code"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {WALLET_ADJUST_REASON_CODES.map((c) => (
+                  <SelectItem key={c} value={c}>{WALLET_ADJUST_REASON_LABELS[c]}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
             <Label className="text-xs text-muted-foreground">Reason (required, audited)</Label>
             <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. goodwill compensation" className="min-h-[44px]" />
+          </div>
+          <div className="grid grid-cols-[45%_1fr] gap-3">
+            <div className="space-y-1.5">
+              <Label className="text-xs text-muted-foreground">Link to case (optional)</Label>
+              <Select value={refType} onValueChange={(v) => setRefType(v === "none" ? "" : v)}>
+                <SelectTrigger className="min-h-[44px]" aria-label="Reference type"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">No case link</SelectItem>
+                  {WALLET_ADJUST_REF_TYPES.map((t) => (
+                    <SelectItem key={t} value={t}>{WALLET_ADJUST_REF_LABELS[t]}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs text-muted-foreground">{refType ? `${WALLET_ADJUST_REF_LABELS[refType as keyof typeof WALLET_ADJUST_REF_LABELS] ?? "Case"} ID` : "Reference ID"}</Label>
+              <Input
+                value={refId}
+                onChange={(e) => setRefId(e.target.value)}
+                placeholder={refType ? "paste the record id" : "select a case type first"}
+                disabled={!refType}
+                className="min-h-[44px]"
+              />
+            </div>
           </div>
         </div>
         <DialogFooter>
@@ -265,6 +358,68 @@ function AdjustDialog({ wallet, onClose, onDone }: { wallet: WalletRow | null; o
           <Button onClick={() => void submit()} disabled={saving || !reason.trim() || !amount} className="min-h-[44px] sm:min-h-0">
             {saving ? "Posting…" : "Post adjustment"}
           </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Random idempotency key for the adjust dialog (one per posting intent). */
+function makeIdemKey(): string {
+  try {
+    return crypto.randomUUID();
+  } catch {
+    return `ui-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+}
+
+/** Open a debt-settlement case on a negative-balance wallet (2026-12-14 rail).
+ *  Opening never moves money — it invites the seller to submit a transfer
+ *  reference; verification + credit happen in Admin → Finance → Debt settlements. */
+function SettleDialog({ wallet, onClose, onDone }: { wallet: WalletRow | null; onClose: () => void; onDone: () => void }) {
+  const [note, setNote] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const submit = async () => {
+    if (!wallet) return;
+    setSaving(true);
+    try {
+      await apiSend<WalletSettlementRow>(`/api/admin/wallets/${wallet.id}/settlement-request`, "POST", { note: note.trim() || undefined });
+      toast.success("Settlement case opened", {
+        description: "The seller was notified to submit a transfer reference. Verify & credit from Debt settlements once they respond.",
+      });
+      setNote("");
+      onDone();
+    } catch (e) {
+      toast.error("Could not open settlement", { description: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open={wallet !== null} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Open debt settlement</DialogTitle>
+          <DialogDescription>
+            {wallet
+              ? `${wallet.seller?.displayName ?? wallet.sellerName ?? "Seller"} has a negative available balance (${formatMinor(wallet.availableMinor)}). Opening a case asks the seller to submit a transfer reference.`
+              : ""}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3 text-sm">
+          <p className="text-xs text-muted-foreground">
+            The amount due is snapshotted from the current negative balance. Negative balances also offset future sales automatically — use this rail when the seller stopped selling or wants to clear the debt actively. No money moves when the case opens.
+          </p>
+          <div className="space-y-1.5">
+            <Label className="text-xs text-muted-foreground">Note to seller (optional, audited)</Label>
+            <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. bank details: NOMOFEE Sdn Bhd, Maybank 5123…" className="min-h-[44px]" />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={saving} className="min-h-[44px] sm:min-h-0">Cancel</Button>
+          <Button onClick={() => void submit()} disabled={saving} className="min-h-[44px] sm:min-h-0">{saving ? "Opening…" : "Open case"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

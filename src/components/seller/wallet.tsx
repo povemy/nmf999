@@ -32,8 +32,11 @@ import type {
   SellerPayoutRequestData,
   SellerWalletActivityData,
   SellerWalletData,
+  SellerSettlementSubmitBody,
+  WalletSettlementRow,
 } from "@/lib/types/api-contract";
 import SellerPendingReleases from "./pending-releases";
+import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -173,9 +176,17 @@ function WalletOverview({ onNavigate }: { onNavigate?: (n: SellerNav) => void })
   const w = data.wallet;
   const minPayout = data.minPayoutMinor ?? 1000;
   const openRequest = data.openRequest ?? null;
+  const settlement = data.settlement ?? null;
 
   return (
     <div className="space-y-6">
+      {/* 2026-12-14 debt-settlement rail — negative-balance explanation +
+          active case (submit transfer proof) — before the money CTAs. */}
+      <DebtSettlementCard
+        availableMinor={w.availableMinor}
+        settlement={settlement}
+        onSubmitted={() => void refetch()}
+      />
       {/* payout request CTA + pending banner */}
       <section aria-label="Payout request" className="rounded-xl border bg-card p-4">
         {openRequest ? (
@@ -434,6 +445,125 @@ function WalletOverview({ onNavigate }: { onNavigate?: (n: SellerNav) => void })
           Payouts where fee money is actually tracked). */}
       <PlatformFeeStagesCard terms={terms} />
     </div>
+  );
+}
+
+// ---------------------------------------------------- debt settlement (2026-12-14)
+
+/** Negative-balance banner + the active settlement case (submit transfer
+ *  proof). The credit itself is admin-verified — this UI only collects the
+ *  seller's transfer reference; money never moves from the seller side. */
+function DebtSettlementCard({
+  availableMinor,
+  settlement,
+  onSubmitted,
+}: {
+  availableMinor: number;
+  settlement: WalletSettlementRow | null;
+  onSubmitted: () => void;
+}) {
+  const [transferRef, setTransferRef] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  if (availableMinor >= 0 && !settlement) return null;
+
+  const submit = async () => {
+    if (!settlement || transferRef.trim().length < 4) return;
+    setBusy(true);
+    try {
+      await apiSend(
+        "POST",
+        `/api/store/wallet/settlement/${settlement.id}/submit`,
+        { transferRef: transferRef.trim(), note: note.trim() || undefined } satisfies SellerSettlementSubmitBody
+      );
+      toast.success("Transfer reference submitted", {
+        description: "NOMOFEE finance will verify it against the bank statement and credit your wallet.",
+      });
+      setTransferRef("");
+      setNote("");
+      onSubmitted();
+    } catch (e) {
+      toast.error("Submission failed", { description: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section aria-label="Wallet settlement" className="rounded-xl border border-red-200 bg-red-50/50 p-4 dark:border-red-900 dark:bg-red-950/30">
+      <div className="flex flex-wrap items-start gap-3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-400">
+          <Wallet2 className="h-5 w-5" />
+        </span>
+        <div className="min-w-0 flex-1 space-y-2">
+          <p className="text-sm font-semibold text-red-800 dark:text-red-300">
+            Negative wallet balance — {formatMinor(availableMinor)}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            A clawback, refund or fee recovery made your available balance negative. It offsets your future sales
+            automatically — or you can clear it actively: transfer the amount due to NOMOFEE and submit the transfer
+            reference below for verification.
+          </p>
+
+          {!settlement ? (
+            <p className="text-xs text-muted-foreground">
+              No settlement case is open right now — NOMOFEE support will open one with the transfer details, or the
+              debt clears automatically as new sales come in.
+            </p>
+          ) : settlement.status === "open" ? (
+            <div className="space-y-2 rounded-lg border bg-card p-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-sm font-semibold">Settle {formatMinor(settlement.amountDueMinor)}</p>
+                <Badge variant="outline">Awaiting your transfer</Badge>
+              </div>
+              {settlement.note ? <p className="text-xs text-muted-foreground">{settlement.note}</p> : null}
+              <div className="grid gap-2 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <Label htmlFor="settle-ref" className="text-xs text-muted-foreground">Transfer reference (4–100 chars)</Label>
+                  <Input
+                    id="settle-ref"
+                    value={transferRef}
+                    onChange={(e) => setTransferRef(e.target.value)}
+                    placeholder="e.g. MAYBANK TT 240114-8842"
+                    className="min-h-[44px]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="settle-note" className="text-xs text-muted-foreground">Note (optional)</Label>
+                  <Input
+                    id="settle-note"
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    placeholder="e.g. transferred from Maybank 5123…"
+                    className="min-h-[44px]"
+                  />
+                </div>
+              </div>
+              <Button
+                className="min-h-[44px]"
+                disabled={busy || transferRef.trim().length < 4}
+                onClick={() => void submit()}
+              >
+                {busy ? "Submitting…" : "Submit transfer reference"}
+              </Button>
+            </div>
+          ) : (
+            <div className="space-y-1 rounded-lg border bg-card p-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-sm font-semibold">Settle {formatMinor(settlement.amountDueMinor)}</p>
+                <Badge variant="outline">Proof under verification</Badge>
+              </div>
+              <p className="font-mono text-xs">{settlement.transferRef}</p>
+              <p className="text-xs text-muted-foreground">
+                Submitted {settlement.submittedAt ? fmtDateTime(settlement.submittedAt) : ""} — NOMOFEE finance will
+                verify it against the bank statement and credit your wallet.
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
   );
 }
 

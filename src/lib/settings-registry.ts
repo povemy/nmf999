@@ -230,6 +230,15 @@ export const SETTINGS_REGISTRY: SettingMeta[] = [
     wired: false,
     wiredNote: "Not wired yet — no scheduler reads this key in the current version.",
   },
+  {
+    key: "wallet.adjust_approval_threshold_minor",
+    group: "payouts",
+    label: "Wallet adjustment approval threshold",
+    description: "Admin wallet adjustments at or above this amount do NOT post immediately — they park as a pending approval and post only when a SECOND finance admin (a different admin account) approves. Below the threshold the single-step audited path applies. Stored in minor units (sen); edited as RM.",
+    field: { kind: "integer", default: 500_000, min: 0, max: 100_000_000, major: { label: "RM", factor: 100, decimals: 2 } },
+    wired: true,
+    wiredNote: "Read by POST /api/admin/wallets/[id]/adjust (maker-checker rail — Admin → Finance → Adjustment approvals).",
+  },
 
   // ---------------------------------------------------------- Moderation
   {

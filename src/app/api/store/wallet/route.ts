@@ -3,6 +3,7 @@ import { handle, ok, ApiError } from "@/lib/api";
 import { requireActiveSellerStore } from "@/lib/auth";
 import { ACCOUNTS, safeRefreshWalletCache } from "@/lib/ledger";
 import { parseMaybeJson } from "@/app/api/admin/_helpers";
+import { activeSettlementFor, serializeSettlementRow } from "@/lib/wallet-settlements-server";
 import type { SellerWallet, SellerWalletLine, SellerWalletData, SellerPayoutRow } from "@/lib/types/api-contract";
 
 export const dynamic = "force-dynamic";
@@ -41,6 +42,9 @@ export const GET = handle(async () => {
   ]);
 
   const openRequest = payouts.find((p) => p.status === "requested") ?? null;
+  // Active debt-settlement case (2026-12-14 rail) — joined into the same
+  // payload so the wallet page renders the banner without a second fetch.
+  const activeSettlement = await activeSettlementFor(wallet.id);
 
   // The wallet row was confirmed above; the refresh path only re-reads it.
   const walletView: SellerWallet = {
@@ -68,6 +72,7 @@ export const GET = handle(async () => {
     openRequest: openRequest
       ? { id: openRequest.id, referenceNo: openRequest.referenceNo, amountMinor: openRequest.amountMinor, createdAt: openRequest.createdAt.toISOString() }
       : null,
+    settlement: activeSettlement ? serializeSettlementRow(activeSettlement) : null,
   };
   return ok(payload);
 });

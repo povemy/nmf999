@@ -151,6 +151,8 @@ export async function postTransaction(input: {
   refType?: string | null;
   refId?: string | null;
   description?: string | null;
+  /** Structured reason code (admin-initiated journals only — see lib/wallet-adjustments.ts). */
+  reasonCode?: string | null;
   currency?: string;
   lines: LedgerLineInput[];
   occurredAt?: Date;
@@ -194,6 +196,7 @@ export async function postTransaction(input: {
           refType: input.refType ?? null,
           refId: input.refId ?? null,
           description: input.description ?? null,
+          reasonCode: input.reasonCode ?? null,
           occurredAt: input.occurredAt ?? new Date(),
           dedupKey: input.dedupKey ?? null,
           lines: {
@@ -718,12 +721,20 @@ export async function postAdminAdjustment(input: {
   direction: "credit" | "debit"; // credit = add to seller balance
   amountMinor: number;
   reason: string;
+  /** Structured reason code from WALLET_ADJUST_REASON_CODES (lib/wallet-adjustments.ts). */
+  reasonCode?: string | null;
+  /** Structured reference (order | dispute | return_request | payout | wallet).
+   *  Default keeps the legacy wallet-scoped ref for backward compatibility. */
+  refType?: string | null;
+  refId?: string | null;
   adminEmail: string;
   /** Optional idempotency key (double-click/retry protection). */
   idempotencyKey?: string | null;
   tx?: Prisma.TransactionClient;
 }) {
   const payable = ACCOUNTS.sellerPayable(input.walletId);
+  const refType = input.refType ?? "wallet";
+  const refId = input.refId ?? input.walletId;
   const lines: LedgerLineInput[] =
     input.direction === "credit"
       ? [
@@ -736,9 +747,10 @@ export async function postAdminAdjustment(input: {
         ];
   const t = await postTransaction({
     txnType: "admin_adjustment",
-    refType: "wallet",
-    refId: input.walletId,
+    refType,
+    refId,
     description: `Manual adjustment by ${input.adminEmail}: ${input.reason}`,
+    reasonCode: input.reasonCode ?? null,
     dedupKey: input.idempotencyKey ?? null,
     lines,
     tx: input.tx,

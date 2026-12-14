@@ -72,16 +72,25 @@ export async function apiGet<T>(url: string): Promise<{ data: T; meta?: ApiMeta 
   return { data: (body.data ?? null) as T, meta: body.meta };
 }
 
-/** POST / PATCH / PUT / DELETE with JSON body; resolves with envelope data. */
+/** POST / PATCH / PUT / DELETE with JSON body; resolves with envelope data.
+ *  `extraHeaders` carries per-request headers — e.g. the Idempotency-Key the
+ *  wallet-adjust route dedups on (2026-12-14: the API guard existed since the
+ *  X-4 fix but the UI never sent it — replay protection is only real when the
+ *  client provides the key). */
 export async function apiSend<T = unknown>(
   url: string,
   method: "POST" | "PATCH" | "PUT" | "DELETE",
-  body?: unknown
+  body?: unknown,
+  extraHeaders?: Record<string, string>
 ): Promise<T> {
   const res = await fetch(apiUrl(url), {
     method,
     cache: "no-store",
-    headers: { ...authHeaders(), ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
+    headers: {
+      ...authHeaders(),
+      ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+      ...(extraHeaders ?? {}),
+    },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   const parsed = await parseBody(res);
