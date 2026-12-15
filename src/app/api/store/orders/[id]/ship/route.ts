@@ -13,10 +13,11 @@ import { parseJson } from "@/lib/json";
 import { randomToken } from "@/lib/password";
 import { finintPostCommitHook } from "@/lib/finint/watchdog";
 import { reconcileShippingCost, platformPickupPostcode } from "@/lib/shipping-cost";
-import { resolveShippingProviderAsync } from "@/lib/shipping-providers/easyparcel";
+import { resolveShippingProviderAsync, easyparcelBookingGate } from "@/lib/shipping-providers/easyparcel";
 import { refreshWalletCache } from "@/lib/ledger";
 import type { ShippingBookingResult } from "@/lib/shipping-providers/types";
 import type { ShipBody, ShipData } from "@/lib/types/api-contract";
+import type { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +25,45 @@ export const dynamic = "force-dynamic";
 //   {mode:"platform", rateId}            → book via the platform mock courier
 //   {mode:"manual", provider, trackingNumber}
 //   {provider, trackingNumber}           → legacy manual body (still works)
+//
+// PART 2 / P2-CHG-C3 (2026-12-15): EasyParcel platform bookings run under
+// bounded admission (lib/admission.ts — 2 in-flight / queue 16 / wait 10 s,
+// env-overridable). The gate is acquired BEFORE the impl runs — so a shed
+// (clean retryable 503 BOOKING_BUSY + Retry-After) happens BEFORE the rate
+// quote fetch, the TX1 PENDING_BOOKING claim and any provider call: nothing is
+// claimed and the seller's retry is clean. Non-EasyParcel paths (mock courier,
+// manual) skip the gate entirely. The body is PEEKED via req.clone() — the
+// original stream stays unconsumed for the real handler.
 export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: string }> }) => {
+  let isEpBooking = false;
+  try {
+    const peek = (await req.clone().json().catch(() => ({}))) as { mode?: string; providerId?: string; rateId?: string };
+    const peekMode = peek.mode == null ? null : String(peek.mode).trim();
+    const peekRateId = String(peek.rateId ?? "").trim();
+    const peekProviderId = peek.providerId == null ? (peekRateId.startsWith("easyparcel:") ? "easyparcel" : "mock") : String(peek.providerId).trim();
+    isEpBooking = peekMode === "platform" && peekProviderId === "easyparcel";
+  } catch {
+    /* peek failures never block shipping — the impl will surface real body errors */
+  }
+  if (!isEpBooking) return shipRouteImpl(req, ctx);
+  const admission = await easyparcelBookingGate().acquire(
+    (msWaited) =>
+      new ApiError(
+        503,
+        "BOOKING_BUSY",
+        "EasyParcel booking is at capacity right now — nothing was submitted to the provider, please retry shortly",
+        { retriable: true, waitedMs: msWaited },
+        { "Retry-After": "3" }
+      )
+  );
+  try {
+    return await shipRouteImpl(req, ctx);
+  } finally {
+    admission.release();
+  }
+});
+
+async function shipRouteImpl(req: Request, ctx: { params: Promise<{ id: string }> }): Promise<NextResponse> {
   const { me, store } = await requireActiveSellerStore();
   const { id } = await ctx.params;
   const body = (await req.json().catch(() => ({}))) as ShipBody;
@@ -519,4 +558,4 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
     shipment: null,
   } as unknown as ShipData;
   return ok(payload);
-});
+}

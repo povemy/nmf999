@@ -71,11 +71,15 @@ export const GET = handle(async (req: Request) => {
   const url = new URL(req.url);
   const raw = normalizeSearchQuery(url.searchParams.get("q"));
   if (raw === "") {
-    // junk/empty ⇒ no cache entry
+    // junk/empty ⇒ no cache entry (and no public caching of the empty shape)
     const empty: MarketSuggestData = { products: [], stores: [] };
     return ok(empty);
   }
   const { products, stores } = await loadSuggest(raw);
   const payload: MarketSuggestData = { products, stores };
-  return ok(payload);
+  // PART 2 / P2-CHG-A3 — public cache policy (TTL 30): browser 20 s < server
+  // 30 s; s-maxage=30 authorises a future edge to the same TTL; swr=10.
+  // Browser-side caching directly reduces the 30/min suggest rate-limit
+  // pressure from typeahead bursts.
+  return ok(payload, { headers: { "Cache-Control": "public, max-age=20, s-maxage=30, stale-while-revalidate=10" } });
 });

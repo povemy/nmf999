@@ -27,6 +27,33 @@
 
 import { unstable_cache, revalidateTag } from "next/cache";
 
+// ============================================================================
+// PART 2 / P2-CHG-A2 (2026-12-15) — CROSS-REQUEST SINGLE-FLIGHT (stampede
+// guard). Measured problem: Next 16's unstable_cache dedupes revalidation per
+// REQUEST store only — N concurrent COLD requests for the same key each
+// execute the loader (verified live: 16 concurrent identical cold
+// /api/market/products?search=<unique> requests executed the loader 16× —
+// pg_stat_statements +16 calls on the loader's findMany,
+// performance/p2/stampede-before.json; on a cache-miss burst after a bust the
+// same fan-out hits PostgreSQL as a query storm).
+// Fix: one shared in-flight PROMISE per (keyParts + args) on globalThis (the
+// metrics-lib pattern — Turbopack dev splits module graphs per route, so a
+// module-level Map would be per-route; globalThis makes the dedupe process-
+// wide, matching the single-process data cache it protects). Concurrent
+// callers of the same key await the SAME execution; the entry self-deletes on
+// settle, so the map only ever holds IN-FLIGHT keys (bounded by real
+// concurrent distinct cold keys; capped at 512 as a safety backstop — beyond
+// that, requests just execute directly, exactly the old behaviour).
+// NOTE: warm cache hits also coalesce under the shared promise — harmless
+// (same value, one cache read). Multi-instance deployments: this stays
+// process-local, same scope as the data cache itself (documented 1×1).
+// ============================================================================
+const g = globalThis as unknown as {
+  __pubCacheFlights?: Map<string, Promise<unknown>>;
+};
+const flights = g.__pubCacheFlights ?? (g.__pubCacheFlights = new Map<string, Promise<unknown>>());
+const MAX_FLIGHTS = 512;
+
 /** Entity-level cache tags — the invalidation vocabulary. */
 export const PUBLIC_CACHE_TAGS = {
   /** Any product mutation (create/update/delete/publish/price/stock-visible). */
@@ -60,10 +87,35 @@ export function publicCache<TArgs extends unknown[], T>(
   keyParts: string[],
   opts: { ttl?: number; tags: PublicCacheTag[] }
 ): (...args: TArgs) => Promise<T> {
-  return unstable_cache(fn, ["pub", ...keyParts], {
+  const cached = unstable_cache(fn, ["pub", ...keyParts], {
     revalidate: opts.ttl ?? 30,
     tags: opts.tags,
   });
+  // Single-flight wrapper (P2-CHG-A2): same flight key vocabulary as Next's
+  // invocation key (keyParts + JSON args) — concurrent same-key calls share
+  // ONE loader execution.
+  return (...args: TArgs): Promise<T> => {
+    const flightKey = `${keyParts.join("/")}|${safeJsonArgs(args)}`;
+    const existing = flights.get(flightKey);
+    if (existing) return existing as Promise<T>;
+    if (flights.size >= MAX_FLIGHTS) return cached(...args);
+    const p = cached(...args).finally(() => {
+      flights.delete(flightKey);
+    }) as Promise<T>;
+    flights.set(flightKey, p);
+    return p;
+  };
+}
+
+/** Stable JSON for flight keys (arguments are already bounded/normalised at
+ *  call sites; JSON.stringify of Date objects would differ from Next's key
+ *  derivation — callers pass only strings/numbers/booleans here). */
+function safeJsonArgs(args: unknown[]): string {
+  try {
+    return JSON.stringify(args);
+  } catch {
+    return args.map((a) => String(a)).join(",");
+  }
 }
 
 /** Bust one or more entity tags (call AFTER a successful mutation commit).

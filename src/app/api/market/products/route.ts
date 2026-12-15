@@ -190,5 +190,13 @@ export const GET = handle(async (req: Request) => {
   }
 
   const products: SfProductCard[] = rows.map((p) => toProductCard(p as ProductWithRelations));
-  return okPaged(products, { page, size, total });
+  // PART 2 / P2-CHG-A3 — explicit public cache policy (opt-out of the api.ts
+  // private/no-store default). Browser 30 s < server cache TTL 45 s; s-maxage=45
+  // authorises a future shared/edge cache up to the SAME TTL the process
+  // cache already serves (Cloudflare plan documented in the edge runbook);
+  // swr=15 keeps the browser fresh inside the server TTL window. Display
+  // price/stock stays ADVISORY — checkout revalidates transactionally.
+  return okPaged(products, { page, size, total }, {
+    headers: { "Cache-Control": "public, max-age=30, s-maxage=45, stale-while-revalidate=15" },
+  });
 });

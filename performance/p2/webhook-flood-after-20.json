@@ -1,0 +1,39 @@
+{
+  "capturedAt": "2026-12-15T10:15:03.988Z",
+  "phase": "after-20",
+  "providerWebhook": "/api/webhooks/payments/curlec",
+  "groupsCreated": 20,
+  "paymentsMinted": 20,
+  "flood": {
+    "concurrency": 20,
+    "wallMs": 15862,
+    "statusCounts": {
+      "200": 8,
+      "503": 12
+    },
+    "errorCodes": [
+      "WEBHOOK_BUSY",
+      "WEBHOOK_BUSY",
+      "WEBHOOK_BUSY",
+      "WEBHOOK_BUSY",
+      "WEBHOOK_BUSY",
+      "WEBHOOK_BUSY",
+      "WEBHOOK_BUSY",
+      "WEBHOOK_BUSY",
+      "WEBHOOK_BUSY",
+      "WEBHOOK_BUSY",
+      "WEBHOOK_BUSY",
+      "WEBHOOK_BUSY"
+    ],
+    "latencyMs": {
+      "min": 3883,
+      "p50": 15048,
+      "max": 15861
+    }
+  },
+  "groundTruth": {
+    "groupsClaimedSucceeded": 8,
+    "paidOrders": 8,
+    "note": "expected: all N claimed, all N paid (failures = admission/pool contention pathology)"
+  }
+}

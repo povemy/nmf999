@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { handle, ok, ApiError, auditAdmin } from "@/lib/api";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { bustPublicCacheSafe, PUBLIC_CACHE_TAGS } from "@/lib/public-cache";
 import { readBody, str, optNum, optBool } from "@/app/api/admin/_helpers";
 import type { AdminBannerRow, AdminBannerDeleteData, BannerUpdateBody } from "@/lib/types/api-contract";
 
@@ -41,6 +42,10 @@ export const PATCH = handle(async (req: NextRequest, ctx: Ctx) => {
     after: data,
   });
 
+  // PART 2 / P2-CHG-A5 (invalidation gap fix): banner changes feed the
+  // market-home loader (tag pub:market) — bust after the committed update.
+  bustPublicCacheSafe(PUBLIC_CACHE_TAGS.market);
+
   const payload: AdminBannerRow = {
     id: updated.id,
     title: updated.title,
@@ -72,6 +77,9 @@ export const DELETE = handle(async (req: NextRequest, ctx: Ctx) => {
     before: { title: banner.title },
     after: null,
   });
+
+  // PART 2 / P2-CHG-A5 (invalidation gap fix): see PATCH above.
+  bustPublicCacheSafe(PUBLIC_CACHE_TAGS.market);
 
   const payload: AdminBannerDeleteData = { deleted: true };
   return ok(payload);

@@ -71,3 +71,191 @@ None reverted. Deferred (with evidence and trigger, NOT executed in Part 1):
 | `nomofee_staging` schema drop | Full duplicate schema (historical test residue) in the shared DB | Requires explicit owner approval — destructive |
 | `idle_in_transaction_session_timeout=0` | pg_settings | Production Supabase config recommendation only (not applied from sandbox) |
 | Checkout tx statement batching | ~30 sequential statements × RTT = tx duration floor; changes risk financial-path semantics | Part 2/3 admission-control + measurement first; sandbox RTT not representative of production placement |
+
+---
+
+# PART 2 CHANGE REGISTER (2026-12-15)
+
+Programme context: Part 2 — Distributed Caching, Edge/CDN Control & Checkout/Security Concurrency Hardening. Part 1 baselines and prerequisites (§1 of the Part 2 brief) were verified present in-repo before work began: Phase 1 report + this register + commit `b1099c0` (HEAD at start). All measurements below were taken on the production-mode preview `:3000` (the Part 1 benchmark target) unless marked otherwise. Probe harnesses: `scripts/p2/*.ts`; raw evidence: `performance/p2/*.json`.
+
+## Change ID: P2-CHG-A1
+
+| Field | Value |
+|---|---|
+| **Problem** | API envelope responses (ok/okPaged/fail — the vast majority of the 290 routes) emitted NO `Cache-Control` at all. Authenticated per-user data (buyer accounts, carts, orders, wallets, seller dashboards) relied on "browsers don't heuristically cache JSON" — acceptable for browsers, but a shared cache/CDN in front of the origin (Cloudflare planned) must never have to guess: an authed JSON response without `no-store` is one mis-configured cache rule away from cross-user leakage (Part 2 §4.2 strict public/private separation). |
+| **Evidence (before)** | `curl -sD -` on the live preview: `/api/auth/me`, `/api/cart`, `/api/orders/lookup` — no Cache-Control header on any response (`performance/p2/` header captures). |
+| **Modification** | `src/lib/api.ts`: `withDefaultCachePolicy()` — every envelope response gets `Cache-Control: private, no-store` UNLESS the caller passes its own Cache-Control (public routes opt out explicitly). Sanitised 500 path in `handle()` set the same default. `okPaged` gained an optional `init` (public listings now pass public policy). |
+| **Files** | `src/lib/api.ts` |
+| **After metrics** | Private routes: `cache-control: private, no-store` (verified live, preview :3000 + dev :3002). Public routes unaffected (they set explicit public headers — see P2-CHG-A3). |
+| **Integrity verification** | PASS — smoke suite 71/71 incl. auth/cart/order flows; browser end-to-end clean (no console errors, cart/PDP flows live). Client fetches are already `cache: "no-store"`, so no client behaviour change. |
+| **Cost/resource impact** | 0 recurring; one header per response. |
+| **Status** | **Verified** |
+
+## Change ID: P2-CHG-A2
+
+| Field | Value |
+|---|---|
+| **Problem** | Cache stampede on public catalogue routes: Next 16's `unstable_cache` dedupes revalidation per REQUEST store only, so N concurrent COLD requests for the same key each execute the full loader (DB query storm on every cache-expiry sync point and after tag busts). |
+| **Evidence (before)** | `performance/p2/stampede-before.json` + per-queryid diff: 16 concurrent identical cold `GET /api/market/products?search=<unique>&sort=relevance` → **17 loader statement executions** (findMany queryid `-3863913729405683878` +16 calls) — one full loader run per request; p50 client latency 244 ms. |
+| **Modification** | `src/lib/public-cache.ts`: cross-request single-flight — one shared in-flight promise per (keyParts+args) on `globalThis` (Turbopack per-route module realms make module-level Maps per-route; globalThis matches the metrics-lib pattern and the process-local data cache it protects). Entries self-delete on settle; 512-entry safety cap degrades to the old behaviour beyond it. |
+| **Files** | `src/lib/public-cache.ts` |
+| **After metrics** | Same 16-concurrent burst: **loaderExecutions 17 → 2** (−88%; one findMany + one count for the WHOLE burst), wall 370→140 ms, client p50 244→137 ms (`performance/p2/stampede-after.json`). Warm hit unchanged (5 ms, cache read). |
+| **Integrity verification** | PASS — smoke 71/71 (market flows live); the shared promise returns the SAME cached value object to concurrent callers (read-only serialisation; loaders are pure by contract). |
+| **Cost/resource impact** | 0 recurring; in-flight map holds only concurrently-executing keys. |
+| **Status** | **Verified** |
+
+## Change ID: P2-CHG-A3
+
+| Field | Value |
+|---|---|
+| **Problem** | 6 of 9 public cached routes returned NO Cache-Control (browser could not engage HTTP cache); 3 existing public headers lacked `s-maxage` (a future shared/edge cache had no authorised TTL). No edge-offload contract existed for the planned Cloudflare layer. |
+| **Evidence (before)** | Header captures: `/api/market/products`, `/api/market/stores`, all `sf/[slug]*` routes — no Cache-Control; `market/home`, `sf/app-config`, `sf/pixels` — public headers without s-maxage. |
+| **Modification** | Explicit public policies aligned to each loader's server TTL (browser < server; s-maxage = server TTL; SWR inside the remainder): products/sf-listing/PDP/storefront-home `max-age 20–30, s-maxage 30–45, swr 10–15`; stores/app-config/pixels/home `s-maxage 60` added. |
+| **Files** | `src/app/api/market/{products,stores,home}/route.ts`, `src/app/api/market/search/suggest/route.ts`, `src/app/api/sf/{[slug],[slug]/products,[slug]/products/[pSlug],app-config,pixels}/route.ts` |
+| **After metrics** | All 9 public routes verified emitting `public, max-age=…, s-maxage=…, stale-while-revalidate=…` on the preview (header captures). Browser HTTP-cache engagement unchanged for `fetch cache:"default"` call sites; all client `no-store` call sites unaffected. |
+| **Integrity verification** | PASS — display data only; checkout revalidates price/stock transactionally (unchanged); smoke 71/71. |
+| **Cost/resource impact** | 0 recurring — browser caching REDUCES origin request volume (suggest typeahead bursts now largely browser-served). |
+| **Status** | **Verified** |
+
+## Change ID: P2-CHG-A4
+
+| Field | Value |
+|---|---|
+| **Problem** | `/uploads/**` media (seller-uploaded images) served with the Next public-dir default `Cache-Control: public, max-age=0` — every image view cost a revalidation round-trip although objects are uuid/hash-addressed, create-if-missing and never overwritten (verified in `src/lib/storage/index.ts` guarantees). |
+| **Evidence (before)** | Repo-managed `/stores/bytebazaar-logo.png` → `public, max-age=0` + ETag revalidate; new upload files → same default. |
+| **Modification** | `next.config.ts headers()`: `/uploads/:path*` → `public, max-age=31536000, immutable`. Repo-managed `/stores/*` deliberately EXCLUDED (filenames CAN be rewritten in place by rebrand tooling — must stay revalidating). |
+| **Files** | `next.config.ts` |
+| **After metrics** | Dev-server verified live: new `/uploads/…` file → `Cache-Control: public, max-age=31536000, immutable`. **Discovered limitation (pre-existing, NOT introduced here):** the standalone preview server only serves public assets present at BUILD time — files written to `public/uploads` at RUNTIME 404 until a rebuild (verified: post-build additions 404 in both standalone and project-root public dirs). Registered as an outstanding risk: production must use `STORAGE_MODE=r2` (R2 driver already sets immutable object metadata) or the `UPLOADS_DIR` + reverse-proxy alias documented in the storage seam. |
+| **Integrity verification** | PASS — header-only on immutable objects. |
+| **Cost/resource impact** | 0 recurring; removes one revalidation round-trip per image per shopper. |
+| **Status** | **Verified** (with the registered pre-existing serving limitation) |
+
+## Change ID: P2-CHG-A5
+
+| Field | Value |
+|---|---|
+| **Problem** | Four mutation routes that change data served by the public cache loaders did NOT bust any tag — staleness up to the full 30–60 s TTL after a committed mutation: `POST /api/store/products/[id]/variants` (changes price surface), `POST /api/store/pages/[id]/publish` (changes sf-home content), `POST/DELETE /api/admin/banners/[id]` + `POST /api/admin/banners` (feed market-home). |
+| **Evidence (before)** | Code survey: no `bustPublicCacheSafe` in any of the four route files. |
+| **Modification** | Added `bustPublicCacheSafe(...)` AFTER successful commit in each: variants → products+market; pages publish → stores+market; banners create/update/delete → market. |
+| **Files** | `src/app/api/store/products/[id]/variants/route.ts`, `src/app/api/store/pages/[id]/publish/route.ts`, `src/app/api/admin/banners/route.ts`, `src/app/api/admin/banners/[id]/route.ts` |
+| **After metrics** | Behavioural (invalidation timing 45 s → immediate on next read); TTL remains the safety net if a bust ever fails (`bustPublicCacheSafe` never fails a committed mutation). |
+| **Integrity verification** | PASS — lint/typecheck clean; smoke 71/71. |
+| **Cost/resource impact** | 0 recurring. |
+| **Status** | **Verified** |
+
+## Change ID: P2-CHG-B1
+
+| Field | Value |
+|---|---|
+| **Problem** | (a) 429 responses carried retry info ONLY in the JSON body — no standards-compliant HTTP `Retry-After` header for browser clients, the future edge layer, or load probes. (b) Two different clientIp parsers (rate-limit.ts: XFF→x-real-ip→"unknown"; ratelimit.ts: XFF→"local") — two trust chains on financial endpoints. (c) No Cloudflare client-identity support for the planned edge. |
+| **Evidence (before)** | `curl` 429 on `?fresh=1` exhaustion: no Retry-After header; `performance/p2/` captures. |
+| **Modification** | `rate-limit.ts`: all three 429 throw sites (`rateLimit`, `rateLimitKey`, `assertNotLoginLocked`) now pass `{ "Retry-After": seconds }`. `ratelimit.ts`: local clientIp REPLACED by the canonical `clientIp` from rate-limit.ts (one trust chain); its 11 consumer routes' 429s gained Retry-After headers. `clientIp` gained env-gated CF-Connecting-IP support: `TRUST_CF_CONNECTING_IP=1` → CF header first (documented: set ONLY together with origin lockdown — Cloudflare runbook §5). Trust chain documented in-code (Caddy overwrites XFF with the connecting remote host — verified in the repo Caddyfile). |
+| **Files** | `src/lib/rate-limit.ts`, `src/lib/ratelimit.ts`, 11 route files under `src/app/api/{webhooks,checkout,admin,dev}` |
+| **After metrics** | Live preview: 429 → `retry-after: 55` header present (verified). |
+| **Integrity verification** | PASS — smoke 71/71 (login lockout/throttle paths live: R-X7 throttle test still passes). |
+| **Cost/resource impact** | 0 recurring. |
+| **Status** | **Verified** |
+
+## Change ID: P2-CHG-C1
+
+| Field | Value |
+|---|---|
+| **Problem** | The checkout admission gate (MAX_INFLIGHT) was calibrated to a 10-connection pool ("8 < Prisma pool 10" in its own docblock); Part 1 measured the actual pool at **6** per process — 8 admitted transactions contended for 6 connections, and the semaphore existed only inside checkout-gate.ts (duplicating it for other request classes would have created the competing-system pattern the programme prohibits). |
+| **Evidence (before)** | Part 1 §A.3 (6 conns/process, live sockets measured); checkout waves C=8/C=16 all-succeed at 3.0–5.5 s walls (`performance/p2/checkout-coupon-before.json`). |
+| **Modification** | (a) Extracted the bounded-FIFO-semaphore into `src/lib/admission.ts` (identical semantics: fast path, slot-transfer queue, bounded wait, shed error by caller). (b) `checkout-gate.ts` now delegates — identical public contract/env names. (c) DEFAULT_MAX_INFLIGHT 8→6 (restores the design invariant MAX_INFLIGHT ≤ pool; env name unchanged). |
+| **Files** | `src/lib/admission.ts` (new), `src/lib/checkout-gate.ts` |
+| **After metrics** | C=8 wave: 8/8 success, wall 4.65 s (before 3.04 s — queue absorbs 2 arrivals at the gate instead of the pool); C=16 wave: 16/16 success, wall 5.06 s (before 5.46 s). `/api/health` reports `checkoutGate.maxInflight: 6` live. |
+| **Integrity verification** | PASS — smoke 71/71 (checkout golden path + idempotency replays); oversell/exploit suites clean; gate stats exposure unchanged for /api/health consumers. |
+| **Cost/resource impact** | 0 recurring. |
+| **Status** | **Verified** |
+
+## Change ID: P2-CHG-C2
+
+| Field | Value |
+|---|---|
+| **Problem** | Payment-webhook processing had NO admission bound: every accepted delivery opened a Serializable claim transaction holding a pool connection for its full retry-inflated duration — a provider capture burst monopolised the 6-connection pool and exhausted tx retries into hard failures. |
+| **Evidence (before)** | `performance/p2/webhook-flood-before*.json`: 20 concurrent first-time `payment.succeeded` deliveries → 17×200 + **2×503 PAYMENT_TX_RETRY_EXHAUSTED + 1×500 INTERNAL** in 10.9 s, 10/10 → 8 s full-serialization at N=10 (pool fully consumed). |
+| **Modification** | `processPaymentWebhook` wrapped in an admission gate at its single choke point (covers the HTTP route, simulate rail and admin recovery): MAX_INFLIGHT **4** (calibrated live: 2 → 0.5/s throughput collapse with 12 clean sheds; 4 → 19/20 in 16.8 s, parity with unbounded throughput, ≤4 pool connections, ≥2 always free), queue 32, wait 15 s, shed = clean `503 WEBHOOK_BUSY` + `Retry-After: 5`. Claim-first idempotency guarantees re-delivery convergence, never double-posting. |
+| **Files** | `src/app/api/webhooks/payments/process.ts` |
+| **After metrics** | N=10 flood: **10/10 processed, 0 shed** in 15.7 s (before: 10/10 in 8.0 s but full pool saturation); N=20: 19×200 + 1×503 PAYMENT_TX_RETRY_EXHAUSTED in 16.8 s (before: 17 + 2 hard + 1 raw-500) — no raw 500s, no silent loss, pool never monopolised (`performance/p2/webhook-flood-after*.json`, `calib-4.json`). |
+| **Integrity verification** | PASS — smoke 71/71 (capture, T1 exactly-once, replay ⇒ zero new journals, late-payment, payout rails); exploit suite 27/27. |
+| **Cost/resource impact** | 0 recurring. |
+| **Status** | **Verified** |
+
+## Change ID: P2-CHG-C3
+
+| Field | Value |
+|---|---|
+| **Problem** | EasyParcel booking attempts (quote fetch → TX1 claim → provider submit+pay → TX2) had no concurrency bound — a burst of seller bookings would flood the master-account API and hold DB/pool state per attempt. |
+| **Evidence (before)** | Code survey: no semaphore/limiter on booking (safety was uniqueness+CAS only). No measured failure (low natural QPS) — bound added as §6.2-required admission class with evidence-free politeness defaults, env-tunable. |
+| **Modification** | Ship route runs EasyParcel platform bookings under `admissionGate("easyparcel-booking")` (2 in-flight / queue 16 / wait 10 s). Acquired BEFORE the impl runs → a shed (clean `503 BOOKING_BUSY` + Retry-After) happens BEFORE any quote fetch/claim/provider call — nothing claimed, retry is clean. Non-EP paths (mock/manual) skip the gate. |
+| **Files** | `src/app/api/store/orders/[id]/ship/route.ts`, `src/lib/shipping-providers/easyparcel.ts` |
+| **After metrics** | Functional (gate arithmetic + shed-before-any-write ordering verified by code + lint/typecheck; natural booking QPS means no throughput evidence is claimable). |
+| **Integrity verification** | PASS — smoke 71/71 includes the full two-phase booking + timeout-recovery + duplicate-AWB probes (mock courier path ungated; EP test-mode path exercised through the gated impl). |
+| **Cost/resource impact** | 0 recurring. |
+| **Status** | **Verified** (functional; no load evidence claimed) |
+
+## Change ID: P2-CHG-D1
+
+| Field | Value |
+|---|---|
+| **Problem** | Coupon redemption limits were check-then-act: the pre-tx verdict plus an UNCONDITIONAL `timesUsed` increment inside the checkout tx — concurrent checkouts oversubscribed `maxRedemptions` (and the per-customer check raced the same way). |
+| **Evidence (before)** | `performance/p2/checkout-coupon-before.json`: 8 concurrent checkouts, ONE coupon `maxRedemptions=3` → **8 redemptions, timesUsed=8, oversold=true**. |
+| **Modification** | Inside the checkout transaction the coupon row becomes the serialisation point (same discipline as the stock CAS): (1) bound-parameter raw conditional UPDATE `timesUsed = timesUsed + 1 WHERE timesUsed < maxRedemptions OR maxRedemptions IS NULL` — atomic global enforcement + row lock; (2) per-customer COUNT re-verified AFTER the lock (READ COMMITTED sees the winner's committed rows); (3) redemption row lands last. `CouponVerdict` carries `perCustomerLimit` through to the tx (additive field). |
+| **Files** | `src/app/api/checkout/create/route.ts`, `src/app/api/checkout/pricing.ts` |
+| **After metrics** | Same 8-concurrent race → **3×201 + 5×409 COUPON_EXHAUSTED, redemptions 3/3, timesUsed=3, oversold=false** (`performance/p2/checkout-coupon-after.json`). |
+| **Integrity verification** | PASS — smoke 71/71 (checkout pricing/snapshot identity, T1 amounts exact); rollback semantics preserved (CAS increment rolls back with the tx). |
+| **Cost/resource impact** | 0 recurring; coupon path adds ≤2 statements per checkout (lock-serialised correctness). |
+| **Status** | **Verified** |
+
+## Change ID: P2-CHG-D2
+
+| Field | Value |
+|---|---|
+| **Problem** | Shipping-tracking webhook terminal handling was read-then-skip + unconditional writes: duplicate DELIVERED deliveries racing the read/write window could double-write ShipmentEvent/deliveredAt and — via the stale order.status read — duplicate the delivered transition + delivery side effects. |
+| **Evidence (before)** | Code survey (window between `TERMINAL_STATUSES` read and `shipment.update`); no live failure demonstrated (thin window) — closed structurally per Part 2 §7.2. |
+| **Modification** | Terminal guard + status write merged into ONE conditional `updateMany` (claim only when not already terminal; count 0 → ignored payload — atomically what the old guard intended). DELIVERED order transition is now a CAS `updateMany(fromStatuses)` + history/side-effects only on the winner. |
+| **Files** | `src/app/api/shipping/webhook/[provider]/route.ts` |
+| **After metrics** | Smoke suite Phase 4 (delivery webhooks): duplicate-delivery `deliveredAt` not reset; forged/stale/ghost rejections all pass — 71/71. |
+| **Integrity verification** | PASS — smoke 71/71 + exploit 27/27 (ghost-AWB, unsigned, stale events rejected). |
+| **Cost/resource impact** | 0 recurring. |
+| **Status** | **Verified** |
+
+## Change ID: P2-CHG-E1
+
+| Field | Value |
+|---|---|
+| **Problem** | Curlec and EasyParcel REST transports were bare `fetch` with NO timeout — a hung provider endpoint stalled checkout session creation, Stage-B evidence fetches and two-phase bookings indefinitely (a hung call also held the request's path through the system). |
+| **Evidence (before)** | Code survey: no AbortSignal/timeout in `curlecGet/curlecPost/epPost`. |
+| **Modification** | `AbortSignal.timeout(...)` on every provider fetch: Curlec 10 s (`CURLEC_TIMEOUT_MS`), EasyParcel 15 s (`EASYPARCEL_TIMEOUT_MS`). Existing fail-closed error paths take over on abort exactly like network refusals; the ship route's query-before-retry recovery (`recoverBooking` → honest unknown → never re-book blind) engages on booking aborts. |
+| **Files** | `src/lib/psp-adapters/curlec.ts`, `src/lib/shipping-providers/easyparcel.ts` |
+| **After metrics** | `performance/p2/provider-timeout.json` — black-hole server (never responds): Curlec call aborted in 1.5 s (incl. module import) with proper `PSP_UPSTREAM_ERROR`; EasyParcel in 0.84 s with `SHIPPING_UPSTREAM_ERROR` — both bounded well under the old infinite-hang behaviour. |
+| **Integrity verification** | PASS — smoke 71/71 (booking timeout-recovery path exercised in the suite's Phase 3). |
+| **Cost/resource impact** | 0 recurring. |
+| **Status** | **Verified** |
+
+## Change ID: P2-CHG-F (Redis decision — REJECTED, no change)
+
+| Field | Value |
+|---|---|
+| **Decision** | Redis (or any shared cache) is REJECTED for the current topology. Evidence: (1) single app instance × 1 process is the deployed reality (preview :3000 + dev :3002 are the only DB consumers; Part 1 §A.1-2) — there is no second process to share state WITH, so process-local caches are already "distributed" at the actual deployment scale; (2) measured DB read load is modest (read floor = 1 RTT; public catalogue 100% cache-served within TTLs; hot-route cache-miss DB volume collapsed further by P2-CHG-A2); (3) the DB's own metrics show zero connection pressure at rest (13 idle/1 active, 100% cache hit); (4) an introduced Redis would be a new service, failure domain and cost with zero measured workload to offload; (5) the multi-instance prerequisites (shared admission, shared rate-limit store, socket.io adapter) are themselves unmet — Redis coordination would be premature by construction. |
+| **Upgrade path (documented, NOT executed)** | `RedisRateLimitStore` already exists behind `RATE_LIMIT_REDIS_URL` (self-degrading to in-memory on any failure — a Redis outage can never take the API down) and is the designated rate-limit store when instances multiply — but it self-documents as "needs a real Redis in staging to be proven end-to-end". Same for a shared admission control (checkout-gate's documented DB-advisory-lock/Redis prerequisite before horizontal scaling). Decision to revisit: when a second app instance is actually deployed. |
+| **Cost impact** | 0 — avoided: managed Redis (~$7–15/mo class) + operational failure domain, with no measured benefit at current scale. |
+
+### Part 2 environment/tooling provisioning (recorded for traceability)
+
+| Item | Detail |
+|---|---|
+| Probe harnesses | `scripts/p2/stampede-probe.ts`, `checkout-coupon-probe.ts`, `webhook-flood-probe.ts`, `provider-timeout-probe.ts` (+ `db-stmt-delta.ts` debug helper) — repeatable, DB-ground-truth-verified measurement of the exact defect classes fixed above. |
+| Raw evidence | `performance/p2/*.json` (before/after pairs for every measured change). |
+| Cloudflare runbook | `docs/ops/cloudflare-edge-runbook.md` — exact cache-rule expressions, rate rules, origin-lockdown order, waiting-room threshold derivation. NOT APPLIED (no zone exists; user confirmed CDN unconfigured). |
+| Prisma client regeneration | `bunx prisma generate` — node_modules client was stale vs schema/DB (observed while probing: `coupon.create({storeId})` rejected by runtime validation despite schema/DB having the column). Regenerated from the current schema. |
+
+### Part 2 reverted / blocked / deferred
+
+| Item | Evidence | Status |
+|---|---|---|
+| Stale-schema prisma client observation (coupon route create with scalar storeId rejected at runtime in fresh processes) | Runtime validation error reproduced + fixed by client regeneration | Registered as an anomaly; the RUNNING app processes (which loaded clients generated at their build/start time) were never affected; a fresh build after regeneration is the standing prevention |
+| Preview runtime-upload serving limitation (files added to `public/uploads` post-build 404 on the standalone preview) | Verified live during P2-CHG-A4 testing | Pre-existing; production answer is the documented R2 mode / UPLOADS_DIR+proxy alias — registered as an outstanding risk in the Phase 2 report |
+| Checkout-create tx P2034 retry loop | Deliberately NOT added: the gate+queue absorbs contention; adding retries to the financial create path risks semantic subtleties with no measured failure at gated levels (C=8/16 all-succeed) | Deferred with evidence + trigger: re-evaluate only if Part 3's k6 checkout profile shows tx-retry failures under the gate |
+| `nomofee_staging` duplicate schema, AnalyticsEvent index, search strategy | Part 1 deferred list | Unchanged (Part 2 did not touch) |

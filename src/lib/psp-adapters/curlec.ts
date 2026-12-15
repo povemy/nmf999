@@ -70,6 +70,13 @@ import { safeEqualHex } from "@/lib/password";
 const CURLEC_API_BASE = process.env.CURLEC_API_BASE || "https://api.curlec.com";
 const CURLEC_V1 = `${CURLEC_API_BASE}/v1`;
 
+// PART 2 / P2-CHG-E1 — provider transport timeout (was: bare fetch, no
+// timeout — a hung Curlec endpoint would stall checkout session creation and
+// Stage-B evidence fetches indefinitely). Default 10 s per call; the
+// fail-closed error paths (502 PSP_UPSTREAM_ERROR / 502 PSP_EVIDENCE_UNAVAILABLE)
+// take over on abort exactly like a network refusal. Env-overridable.
+const CURLEC_TIMEOUT_MS = Number(process.env.CURLEC_TIMEOUT_MS ?? 10_000);
+
 /** Raw JSON type for provider responses (Razorpay-shaped subsets). */
 type CurlecEnvelope = { error?: { description?: string; code?: string } };
 
@@ -154,6 +161,7 @@ async function curlecGet<T extends CurlecEnvelope>(path: string): Promise<T> {
     res = await fetch(`${CURLEC_V1}${path}`, {
       method: "GET",
       headers: { Authorization: authHeader(creds), "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(CURLEC_TIMEOUT_MS),
     });
   } catch (e) {
     throw new PspAdapterError(502, "PSP_UPSTREAM_ERROR", `Curlec ${path} unreachable: ${e instanceof Error ? e.message : String(e)}`);
@@ -187,6 +195,7 @@ async function curlecPost<T extends CurlecEnvelope>(path: string, body: Record<s
         "X-Idempotency-Key": idempotencyKey,
       },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(CURLEC_TIMEOUT_MS),
     });
   } catch (e) {
     throw new PspAdapterError(502, "PSP_UPSTREAM_ERROR", `Curlec ${path} unreachable: ${e instanceof Error ? e.message : String(e)}`);

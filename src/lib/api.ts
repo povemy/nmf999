@@ -39,17 +39,45 @@ export class ApiError extends Error {
 }
 
 export function ok<T>(data: T, init?: ResponseInit): NextResponse {
-  return NextResponse.json({ data }, init);
+  return NextResponse.json({ data }, withDefaultCachePolicy(init));
 }
 
 /** Paged envelope: {data, meta}. `data` is usually an array, but composite
- *  payloads (e.g. {bucketCounts, orders}) are allowed too. */
-export function okPaged<T>(data: T, meta: { page: number; size: number; total: number }): NextResponse {
-  return NextResponse.json({ data, meta });
+ *  payloads (e.g. {bucketCounts, orders}) are allowed too. Public routes pass
+ *  `init.headers.Cache-Control` explicitly to opt out of the private default. */
+export function okPaged<T>(data: T, meta: { page: number; size: number; total: number }, init?: ResponseInit): NextResponse {
+  return NextResponse.json({ data, meta }, withDefaultCachePolicy(init));
 }
 
 export function fail(status: number, code: string, message: string, details?: unknown, headers?: Record<string, string>): NextResponse {
-  return NextResponse.json({ error: { code, message, details } }, { status, headers });
+  return NextResponse.json({ error: { code, message, details } }, withDefaultCachePolicy({ status, headers }));
+}
+
+// ============================================================================
+// PART 2 / P2-CHG-A1 (2026-12-15) — DEFAULT CACHE POLICY ON API RESPONSES.
+// ----------------------------------------------------------------------------
+// Every envelope response (ok/okPaged/fail) now communicates its caching
+// policy instead of leaving it implicit: `Cache-Control: private, no-store`
+// unless the caller explicitly sets a Cache-Control header. Rationale (Part 2
+// §4.2 strict public/private separation):
+//   • The overwhelming majority of these routes serve AUTHENTICATED, per-user
+//     data (buyer accounts, carts, orders, wallets, seller dashboards, admin)
+//     — those responses must never be storable by any shared cache.
+//   • Previously NO Cache-Control was emitted at all: correct-enough for
+//     browsers (no freshness info ⇒ no heuristic caching of JSON), but a
+//     shared cache/CDN in front of the origin (Cloudflare — planned) must
+//     never have to GUESS. An authenticated JSON response without no-store is
+//     one mis-configured cache rule away from being served to another user.
+//   • Public, cache-eligible routes (market/sf catalogue surfaces) opt OUT
+//     explicitly by passing their own public Cache-Control header — they keep
+//     serving `public, max-age=…, s-maxage=…, stale-while-revalidate=…`.
+//   • The 500 sanitized path in handle() sets the same default.
+// Contract: only added when the response has NO Cache-Control already.
+// ============================================================================
+function withDefaultCachePolicy(init?: ResponseInit): ResponseInit {
+  const headers = new Headers(init?.headers);
+  if (!headers.has("Cache-Control")) headers.set("Cache-Control", "private, no-store");
+  return { ...init, headers };
 }
 
 // ============================================================================
@@ -136,7 +164,7 @@ export function handle<Args extends unknown[]>(
       console.error(`[api] ref=${refId} unhandled error:`, e);
       return NextResponse.json(
         { error: { code: "INTERNAL", message: "Something went wrong on our side", meta: { refId } } },
-        { status: 500 }
+        { status: 500, headers: { "Cache-Control": "private, no-store" } }
       );
     } finally {
       if (tracked) {

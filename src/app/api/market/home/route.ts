@@ -485,7 +485,10 @@ export const GET = handle(async () => {
   // cache TTL: a shopper can never see data staler than the server cache
   // itself would have served, and checkout re-validates price/stock
   // transactionally regardless.
+  // PART 2 / P2-CHG-A3: s-maxage=60 added — authorises a future shared/edge
+  //  cache (Cloudflare runbook) up to the SAME 60 s TTL the process cache
+  //  already serves. Browser policy unchanged (15 s + 45 s swr).
   return ok(payload, {
-    headers: { "Cache-Control": "public, max-age=15, stale-while-revalidate=45" },
+    headers: { "Cache-Control": "public, max-age=15, s-maxage=60, stale-while-revalidate=45" },
   });
 });

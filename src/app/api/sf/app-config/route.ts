@@ -45,7 +45,9 @@ export const GET = handle(async (_req: NextRequest) => {
   // re-entries skip the server round-trip entirely. 30 s + 30 s
   // stale-while-revalidate stays within the 60 s server TTL: the browser can
   // never hold data staler than the server cache itself would have served.
+  // PART 2 / P2-CHG-A3: s-maxage=60 added — authorises a future shared/edge
+  //  cache up to the SAME 60 s TTL the process cache already serves.
   return ok(payload, {
-    headers: { "Cache-Control": "public, max-age=30, stale-while-revalidate=30" },
+    headers: { "Cache-Control": "public, max-age=30, s-maxage=60, stale-while-revalidate=30" },
   });
 });

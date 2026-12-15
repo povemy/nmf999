@@ -33,5 +33,7 @@ export const GET = handle(async () => {
     bannerUrl: s.bannerUrl,
     productCount: s._count.products,
   }));
-  return ok(payload);
+  // PART 2 / P2-CHG-A3 — public cache policy (TTL 60): browser 30 s < server
+  // 60 s; s-maxage=60 authorises a future edge to the same TTL; swr=30.
+  return ok(payload, { headers: { "Cache-Control": "public, max-age=30, s-maxage=60, stale-while-revalidate=30" } });
 });

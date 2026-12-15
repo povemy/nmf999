@@ -1,7 +1,7 @@
 // ============================================================================
 // FIN-2b (2b.6) — in-memory FIXED-WINDOW rate limiter for financial endpoints.
 //
-// KEY: client IP (x-forwarded-for first value, falling back to "local" for
+// KEY: client IP (x-forwarded-for first value, falling back to "unknown" for
 // same-process/script traffic) + route path — so the webhook route, the
 // payment simulate endpoint and each payout mutation get INDEPENDENT buckets.
 //
@@ -15,7 +15,15 @@
 // replace this with a shared store (Redis/Upstash counter, Postgres-backed
 // counter, or gateway-level limiting). The API surface below is deliberately
 // tiny so that swap is a one-file change with zero call-site edits.
+//
+// PART 2 / P2-CHG-B1 (2026-12-15): the local clientIp copy was REPLACED by
+// the canonical clientIp from lib/rate-limit.ts — ONE trust chain (including
+// its gated CF-Connecting-IP support) instead of two slightly-different
+// header parsers on the financial endpoints.
 // ============================================================================
+import { clientIp } from "./rate-limit";
+
+export { clientIp };
 
 type Bucket = { windowStart: number; count: number };
 
@@ -63,16 +71,11 @@ function sweepExpired(now: number) {
   }
 }
 
-/** Client IP for bucketing: first value of x-forwarded-for (leftmost hop as
- *  seen by the gateway), else "local" (direct/script traffic in-process). */
-function clientIp(req: Request): string {
-  const xff = req.headers.get("x-forwarded-for");
-  if (xff) {
-    const first = xff.split(",")[0]?.trim();
-    if (first) return first;
-  }
-  return "local";
-}
+// Client IP bucketing now comes from the canonical lib/rate-limit.ts clientIp
+// (P2-CHG-B1) — same XFF-first-hop semantics + the gated CF-Connecting-IP
+// chain, removing the second slightly-different parser. The "local" fallback
+// value became "unknown" (the canonical fallback) — a fixed constant either
+// way, so existing buckets age out within one window (≤1h) at most.
 
 /** Fixed-window limiter. Pure/synchronous — safe to call at the top of any
  *  route handler before ANY processing (fail-closed ordering). */

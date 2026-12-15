@@ -745,6 +745,41 @@ export const POST = handle(async (req: Request) => {
           txStatements++;
 
           if (g.coupon.valid && g.coupon.couponId) {
+            // PART 2 / P2-CHG-D1 — RACE-PROOF REDEMPTION (measured defect,
+            // 2026-12-15: 8 concurrent checkouts redeeming ONE coupon with
+            // maxRedemptions=3 produced 8 redemptions and timesUsed=8 — the
+            // pre-tx verdict is check-then-act and NOTHING inside the tx
+            // enforced the limit; performance/p2/checkout-coupon-before.json).
+            // The coupon row is now the serialisation point, exactly like the
+            // stock CAS above:
+            //   1. conditional UPDATE (timesUsed < maxRedemptions OR unlimited)
+            //      atomically enforces the GLOBAL limit AND takes the row lock;
+            //   2. the per-customer COUNT is re-verified AFTER the lock (READ
+            //      COMMITTED: a statement that waited on the row lock sees the
+            //      winner's committed rows) enforces perCustomerLimit;
+            //   3. the redemption row lands LAST. Concurrent same-coupon
+            //      checkouts serialise on the row lock; losers fail with 409.
+            // A failure rolls the CAS increment back with the transaction.
+            // Prisma cannot express the column-to-column comparison in a where
+            // clause, hence one bound-parameter raw UPDATE.
+            const claimed = await tx.$executeRawUnsafe(
+              `UPDATE "Coupon" SET "timesUsed" = "timesUsed" + 1 WHERE "id" = $1 AND ("maxRedemptions" IS NULL OR "timesUsed" < "maxRedemptions")`,
+              g.coupon.couponId
+            );
+            txStatements++;
+            if (claimed === 0) {
+              throw new ApiError(409, "COUPON_EXHAUSTED", `Coupon "${g.coupon.code}" has reached its redemption limit — remove the coupon and retry`);
+            }
+            const perCustomerLimit = g.coupon.perCustomerLimit ?? null;
+            if (perCustomerLimit != null && perCustomerLimit > 0 && customerEmail) {
+              const used = await tx.couponRedemption.count({
+                where: { couponId: g.coupon.couponId, customerEmail },
+              });
+              txStatements++;
+              if (used >= perCustomerLimit) {
+                throw new ApiError(409, "COUPON_CUSTOMER_LIMIT", `Coupon "${g.coupon.code}" has already been redeemed the maximum number of times by this account`);
+              }
+            }
             await tx.couponRedemption.create({
               data: {
                 couponId: g.coupon.couponId,
@@ -753,8 +788,6 @@ export const POST = handle(async (req: Request) => {
                 discountMinor: g.discountMinor,
               },
             });
-            txStatements++;
-            await tx.coupon.update({ where: { id: g.coupon.couponId }, data: { timesUsed: { increment: 1 } } });
             txStatements++;
           }
         }

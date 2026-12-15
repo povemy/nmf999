@@ -1,0 +1,13 @@
+{
+  "capturedAt": "2026-12-15T10:31:58.134Z",
+  "curlec": {
+    "abortedInMs": 1543,
+    "error": "PspAdapterError: Curlec /payments/pay_probe unreachable: The operation timed out.",
+    "passed": true
+  },
+  "easyparcel": {
+    "abortedInMs": 843,
+    "error": "ShippingProviderError: EasyParcel /rates/bulk unreachable: The operation timed out.",
+    "passed": true
+  }
+}

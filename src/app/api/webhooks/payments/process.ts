@@ -46,6 +46,7 @@ import { finintPostCommitHook } from "@/lib/finint/watchdog";
 import { postAffiliateCommissionsForOrder } from "@/lib/affiliate";
 import { assertTransition } from "@/lib/payout-state";
 import { withSerializableTxRetry } from "@/lib/tx-retry";
+import { admissionGate } from "@/lib/admission";
 import { resolvePspProvider, mockPspAllowed } from "@/lib/psp";
 import { resolvePspProviderAsync, hasProductionAdapter } from "@/lib/psp-registry";
 import { pspForMethod } from "@/lib/payment-methods";
@@ -143,7 +144,7 @@ async function autoSettleEnabled(): Promise<boolean> {
  * only ever run for the winner. The ledger dedupKeys (FIN-1) backstop this at
  * the posting layer, and the notification dedupKeys backstop the mail log.
  */
-export async function processPaymentWebhook(input: {
+export async function processPaymentWebhookImpl(input: {
   provider: string;
   body: { providerRef?: string; eventType?: string; amountMinor?: number; ts?: number; sig?: string; reason?: string; paymentId?: string;
           /** PSP processing charge reported by the provider with the payment
@@ -1373,4 +1374,61 @@ async function processPayoutEvent(args: {
 
 export function webhookPayloadJson(body: unknown): string {
   return toJson(body);
+}
+
+// ============================================================================
+// PART 2 / P2-CHG-C2 — WEBHOOK-PROCESSING ADMISSION CONTROL (2026-12-15)
+// ----------------------------------------------------------------------------
+// Every consumer above funnels through ONE choke point, so the gate covers
+// the HTTP webhook route, the simulate rail and admin recovery identically.
+// WHY (measured, performance/p2/webhook-flood-before*.json): 20 concurrent
+// first-time payment.succeeded deliveries with NO admission bound produced
+// 17×200 + 2×503 PAYMENT_TX_RETRY_EXHAUSTED + 1×500 in 10.9 s — each delivery
+// opens a Serializable claim transaction that HOLDS a pool connection for its
+// full (retry-inflated) duration, so a provider capture burst can monopolise
+// the 6-connection pool (starving reads/checkout) and exhaust tx retries into
+// hard failures the provider must re-deliver.
+// WHAT: bounded FIFO admission around the WHOLE processor (gate BEFORE any
+// DB work). CALIBRATED (performance/p2/webhook-flood-calib-4.json): at
+// MAX_INFLIGHT=2 throughput collapsed to ~0.5/s (8/20 processed, 12 clean
+// sheds); at 4 the burst processed 19/20 in 16.8 s (~1.13/s — parity with
+// the unbounded-before 17/20 in 10.9 s) while holding ≤4 of the 6 pool
+// connections (≥2 always free for reads/checkout) and reducing the before-
+// pathology (2× PAYMENT_TX_RETRY_EXHAUSTED + 1×500 INTERNAL) to one clean
+// retryable 503. Excess deliveries get a CLEAN retryable 503 WEBHOOK_BUSY +
+// Retry-After (the PSP's documented retry schedule re-delivers) — never a
+// raw 500 and never a silently lost financial event. Claim-first
+// idempotency (unchanged) guarantees a re-delivery converges, never
+// double-posts.
+// SCOPE: single-process (same documented 1×1 topology as every gate here).
+// ============================================================================
+const WEBHOOK_MAX_INFLIGHT = Number(process.env.WEBHOOK_ADMISSION_MAX_INFLIGHT ?? 4);
+const WEBHOOK_MAX_WAITING = Number(process.env.WEBHOOK_ADMISSION_MAX_WAITING ?? 32);
+// Wait budget 15 s: processor throughput is wallet-row-serialisation-bound
+// (~1.1/s measured), so a 10-delivery burst needs ~12 s to fully drain — the
+// queue holds arrivals while ≤4 in-flight transactions work; bursts beyond
+// the budget shed CLEANLY (503 WEBHOOK_BUSY + Retry-After → provider
+// re-delivery) instead of hard-failing mid-transaction.
+const WEBHOOK_WAIT_MS = Number(process.env.WEBHOOK_ADMISSION_WAIT_MS ?? 15_000);
+const WEBHOOK_RETRY_AFTER_S = Number(process.env.WEBHOOK_ADMISSION_RETRY_AFTER_S ?? 5);
+
+const webhookGate = admissionGate("payment-webhook", {
+  maxInflight: WEBHOOK_MAX_INFLIGHT,
+  maxWaiting: WEBHOOK_MAX_WAITING,
+  waitMs: WEBHOOK_WAIT_MS,
+});
+
+function webhookBusy(msWaited: number) {
+  return new ApiError(
+    503,
+    "WEBHOOK_BUSY",
+    "Payment webhook processing is at capacity — delivery is queued for retry; please re-deliver this event later",
+    { retriable: true, waitedMs: msWaited, maxInflight: WEBHOOK_MAX_INFLIGHT },
+    { "Retry-After": String(WEBHOOK_RETRY_AFTER_S) }
+  );
+}
+
+export async function processPaymentWebhook(input: Parameters<typeof processPaymentWebhookImpl>[0]): Promise<ProcessResult> {
+  const { result } = await webhookGate.run(() => processPaymentWebhookImpl(input), webhookBusy);
+  return result;
 }

@@ -26,7 +26,7 @@
 // platform shipment row — sellers close those via /deliver, unchanged).
 // ============================================================================
 import { db } from "@/lib/db";
-import { handle, ok, ApiError, transitionOrder, logActivity } from "@/lib/api";
+import { handle, ok, ApiError, logActivity } from "@/lib/api";
 import { rateLimit } from "@/lib/rate-limit";
 import { hmacSha256Hex, safeEqualHex } from "@/lib/password";
 import { safeEqual } from "@/lib/secretbox";
@@ -143,29 +143,37 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ provide
     // own — the pre-existing behaviour for the sandbox courier.
   }
 
-  // --- idempotent terminal guard ---
-  if (TERMINAL_STATUSES.includes(shipment.status as (typeof TERMINAL_STATUSES)[number])) {
-    const ignoredPayload: ShippingWebhookData = { orderNumber: shipment.order.orderNumber, shipmentStatus: shipment.status, ignored: true };
-    return ok(ignoredPayload);
-  }
-
   const description = String(body.description ?? status).slice(0, 300);
   const location = body.location != null ? String(body.location).slice(0, 120) : null;
   const occurredAt = body.occurredAt ? new Date(String(body.occurredAt)) : new Date();
   if (Number.isNaN(occurredAt.getTime())) throw new ApiError(400, "VALIDATION", "occurredAt is not a valid date");
 
-  await db.shipmentEvent.create({
-    data: { shipmentId: shipment.id, status, description, location, occurredAt, source: "courier_webhook" },
-  });
-
-  const updated = await db.shipment.update({
-    where: { id: shipment.id },
+  // --- idempotent terminal guard + status write as ONE atomic claim ---
+  // PART 2 / P2-CHG-D2 (2026-12-15): the previous read-then-skip guard raced a
+  // duplicate DELIVERED delivery in the window between the status READ and
+  // the UNCONDITIONAL update (double ShipmentEvent rows, double deliveredAt
+  // write, and — via the stale order.status read — a duplicated delivered
+  // transition + delivery side effects). The claim is now the conditional
+  // updateMany itself: only a shipment NOT already terminal can be claimed; a
+  // concurrent duplicate loses the claim (count 0) and returns the ignored
+  // payload. Non-terminal repeat events (IN_TRANSIT twice) still land exactly
+  // as before — append-only history plus the idempotent status write.
+  const claim = await db.shipment.updateMany({
+    where: { id: shipment.id, status: { notIn: [...TERMINAL_STATUSES] } },
     data: {
       status,
       lastSyncedAt: occurredAt,
       ...(status === "PICKED_UP" ? { pickedUpAt: occurredAt } : {}),
       ...(status === "DELIVERED" ? { deliveredAt: occurredAt } : {}),
     },
+  });
+  if (claim.count === 0) {
+    const ignoredPayload: ShippingWebhookData = { orderNumber: shipment.order.orderNumber, shipmentStatus: shipment.status, ignored: true };
+    return ok(ignoredPayload);
+  }
+
+  await db.shipmentEvent.create({
+    data: { shipmentId: shipment.id, status, description, location, occurredAt, source: "courier_webhook" },
   });
 
   // FULFILMENT POLICY (2026-12-12): PICKED_UP from the HMAC-verified webhook
@@ -181,21 +189,33 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ provide
   }
 
   if (status === "DELIVERED" && ["shipped", "processing"].includes(shipment.order.status)) {
-    await transitionOrder({
-      orderId: shipment.order.id,
-      toStatus: "delivered",
-      actor: "system",
-      note: `Courier confirmed delivery (AWB ${awb})`,
-      timestamps: { deliveredAt: occurredAt },
+    // PART 2 / P2-CHG-D2: the order transition is a CAS too — two concurrent
+    // DELIVERED deliveries cannot both transition the order / run delivery
+    // side effects (the stale `shipment.order.status` read is only the
+    // precondition hint; the conditional UPDATE is the authority).
+    const moved = await db.order.updateMany({
+      where: { id: shipment.order.id, status: { in: ["shipped", "processing"] } },
+      data: { status: "delivered", deliveredAt: occurredAt },
     });
-    await deliverySideEffects({
-      order: shipment.order,
-      storeSlug: shipment.order.store?.slug ?? null,
-      courierName: shipment.courierName,
-      awbNumber: awb,
-      note: `Delivered by ${shipment.courierName ?? "courier"}`,
-      deliveredAt: occurredAt,
-    });
+    if (moved.count === 1) {
+      await db.orderStatusHistory.create({
+        data: {
+          orderId: shipment.order.id,
+          fromStatus: shipment.order.status,
+          toStatus: "delivered",
+          actor: "system",
+          note: `Courier confirmed delivery (AWB ${awb})`,
+        },
+      });
+      await deliverySideEffects({
+        order: shipment.order,
+        storeSlug: shipment.order.store?.slug ?? null,
+        courierName: shipment.courierName,
+        awbNumber: awb,
+        note: `Delivered by ${shipment.courierName ?? "courier"}`,
+        deliveredAt: occurredAt,
+      });
+    }
   }
 
   await logActivity({
@@ -208,6 +228,6 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ provide
     meta: { orderNumber: shipment.order.orderNumber, awb, status },
   });
 
-  const payload: ShippingWebhookData = { orderNumber: shipment.order.orderNumber, shipmentStatus: updated.status };
+  const payload: ShippingWebhookData = { orderNumber: shipment.order.orderNumber, shipmentStatus: status };
   return ok(payload);
 });

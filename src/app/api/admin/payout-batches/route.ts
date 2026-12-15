@@ -70,7 +70,7 @@ export const GET = handle(async (req: NextRequest) => {
 // totalMinor/payoutCount only ever count payouts whose money actually moved.
 export const POST = handle(async (req: NextRequest) => {
   const rl = rateLimit(req, { limit: 20, windowMs: 60000 });
-  if (!rl.ok) throw new ApiError(429, "RATE_LIMITED", "Too many requests, retry later");
+  if (!rl.ok) throw new ApiError(429, "RATE_LIMITED", "Too many requests, retry later", { retryAfterSec: rl.retryAfterSec }, { "Retry-After": String(rl.retryAfterSec) });
 
   const admin = await requireCap("payouts.manage");
   const body = (await readBody(req).catch(() => ({}) as Record<string, never>)) as AdminPayoutBatchRunBody;

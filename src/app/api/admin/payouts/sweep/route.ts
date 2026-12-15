@@ -24,7 +24,7 @@ import type { AdminSweepData, AdminWalletCacheDrift } from "@/lib/types/api-cont
 //   • VERIFIED — every run ends with runLedgerInvariants() (balance + cache drift).
 export const POST = handle(async (req: NextRequest) => {
   const rl = rateLimit(req, { limit: 6, windowMs: 60000 });
-  if (!rl.ok) throw new ApiError(429, "RATE_LIMITED", "Too many requests, retry later");
+  if (!rl.ok) throw new ApiError(429, "RATE_LIMITED", "Too many requests, retry later", { retryAfterSec: rl.retryAfterSec }, { "Retry-After": String(rl.retryAfterSec) });
 
   const admin = await requireCap("payouts.manage");
 

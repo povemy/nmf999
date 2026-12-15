@@ -30,7 +30,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ ref: st
   // generator); default 10/min/IP unchanged for every other environment.
   const rl = rateLimit(req, { limit: Number(process.env.SIMULATE_RATE_LIMIT_PER_MIN ?? 10), windowMs: 60_000 });
   if (!rl.ok) {
-    throw new ApiError(429, "RATE_LIMITED", "Too many simulate requests", { retryAfterSec: rl.retryAfterSec });
+    throw new ApiError(429, "RATE_LIMITED", "Too many simulate requests", { retryAfterSec: rl.retryAfterSec }, { "Retry-After": String(rl.retryAfterSec) });
   }
 
   const { ref } = await ctx.params;

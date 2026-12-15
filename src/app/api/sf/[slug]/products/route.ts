@@ -99,5 +99,7 @@ export const GET = handle(async (req: Request, ctx: { params: Promise<{ slug: st
   const result = await loadSfProducts(slug, search, collectionSlug, source, limit, categoryId);
   if (result.notFound) throw new ApiError(404, "STORE_NOT_FOUND", "Store not found");
   const payload: SfProductCard[] = result.products.map((p) => toProductCard(p as ProductWithRelations));
-  return ok(payload);
+  // PART 2 / P2-CHG-A3 — public cache policy (TTL 45): browser 30 s < server
+  // 45 s; s-maxage=45 authorises a future edge to the same TTL; swr=15.
+  return ok(payload, { headers: { "Cache-Control": "public, max-age=30, s-maxage=45, stale-while-revalidate=15" } });
 });

@@ -211,5 +211,7 @@ export const GET = handle(async (req: Request, ctx: { params: Promise<{ slug: st
       cardStyle,
     },
   };
-  return ok(payload);
+  // PART 2 / P2-CHG-A3 — public cache policy (TTL 30): browser 20 s < server
+  // 30 s; s-maxage=30 authorises a future edge to the same TTL; swr=10.
+  return ok(payload, { headers: { "Cache-Control": "public, max-age=20, s-maxage=30, stale-while-revalidate=10" } });
 });

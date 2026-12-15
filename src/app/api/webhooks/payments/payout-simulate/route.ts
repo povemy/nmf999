@@ -29,7 +29,7 @@ export const dynamic = "force-dynamic";
 export const POST = handle(async (req: Request) => {
   const rl = rateLimit(req, { limit: 10, windowMs: 60_000 });
   if (!rl.ok) {
-    throw new ApiError(429, "RATE_LIMITED", "Too many simulate requests", { retryAfterSec: rl.retryAfterSec });
+    throw new ApiError(429, "RATE_LIMITED", "Too many simulate requests", { retryAfterSec: rl.retryAfterSec }, { "Retry-After": String(rl.retryAfterSec) });
   }
   if (process.env.NODE_ENV === "production" && !(await mockPspAllowed())) {
     // 404 (not 403): the endpoint simply does not exist in production.

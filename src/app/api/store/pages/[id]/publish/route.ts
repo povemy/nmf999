@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { handle, ok, ApiError, logActivity } from "@/lib/api";
 import { requireActiveSellerStore } from "@/lib/auth";
+import { bustPublicCacheSafe, PUBLIC_CACHE_TAGS } from "@/lib/public-cache";
 import type { SellerPagePublishData } from "@/lib/types/api-contract";
 
 export const dynamic = "force-dynamic";
@@ -30,6 +31,12 @@ export const POST = handle(async (_req: Request, ctx: { params: Promise<{ id: st
     entityId: page.id,
     meta: { slug: page.slug, publishedVersion: updated.publishedVersion },
   });
+
+  // PART 2 / P2-CHG-A5 (invalidation gap fix): the storefront home loader
+  // (sf-home, tags stores+market) serves this page's publishedJson — bust
+  // after the committed publish (previously the 45 s TTL was the only safety
+  // net, so a fresh publish could serve stale up to the TTL).
+  bustPublicCacheSafe(PUBLIC_CACHE_TAGS.stores, PUBLIC_CACHE_TAGS.market);
 
   const payload: SellerPagePublishData = {
     id: updated.id,

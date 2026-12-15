@@ -226,8 +226,33 @@ function getStore(): RateLimitStore {
   return selectedStore;
 }
 
-/** Best-effort client IP behind the Caddy gateway (x-forwarded-for first hop). */
+/** Best-effort client IP behind the Caddy gateway (x-forwarded-for first hop).
+ *
+ * PART 2 / P2-CHG-B1 (2026-12-15) — CLOUDFLARE-CONNECTING-IP support, gated.
+ * TRUST CHAIN (verified): the platform gateway (repo Caddyfile) OVERWRITES
+ * X-Forwarded-For / X-Real-IP with the ACTUAL connecting remote host
+ * (`header_up X-Forwarded-For {remote_host}`), so through the gateway those
+ * headers are authoritative and client-supplied values can never spoof the
+ * bucket key. Direct app-port access (loopback-only in this deployment) is
+ * the documented residual spoof surface — closed in production by origin
+ * lockdown (Cloudflare runbook §origin-lockdown).
+ * When the origin is ALSO placed behind Cloudflare (planned), set
+ * TRUST_CF_CONNECTING_IP=1 ONLY together with origin lockdown (only CF can
+ * reach the app): CF-Connecting-IP is then the verified client identity CF
+ * stamps on every proxied request — anything else that slips through cannot
+ * forge it, because the header is only meaningful on connections FROM
+ * Cloudflare and the app refuses direct non-CF traffic at the firewall.
+ * Order: CF-Connecting-IP (env-gated) → X-Forwarded-For first hop →
+ * X-Real-IP → "unknown". Never trusts arbitrary client headers unconditionally
+ * beyond the documented chain. */
 export function clientIp(req: Request): string {
+  if (process.env.TRUST_CF_CONNECTING_IP === "1") {
+    const cf = req.headers.get("cf-connecting-ip");
+    if (cf) {
+      const first = cf.split(",")[0].trim();
+      if (first) return first;
+    }
+  }
   const fwd = req.headers.get("x-forwarded-for");
   if (fwd) {
     const first = fwd.split(",")[0].trim();
@@ -238,7 +263,11 @@ export function clientIp(req: Request): string {
 
 /** Throws ApiError 429 RATE_LIMITED when `limit` requests per `windowMs` per
  *  IP+bucket is exceeded. Call at the top of a route handler (inside handle()),
- *  BEFORE any expensive work or side effects. */
+ *  BEFORE any expensive work or side effects.
+ *  PART 2 / P2-CHG-B1: the 429 now carries the HTTP `Retry-After` header
+ *  (seconds until the window resets) in addition to the body detail — a
+ *  standards-compliant backoff signal for browser clients, the future edge
+ *  rate-limit layer and the k6 probes (previously body-only). */
 export function rateLimit(req: Request, bucket: string, limit: number, windowMs = 60_000): void {
   const now = Date.now();
   const key = `${bucket}:${clientIp(req)}`;
@@ -247,7 +276,7 @@ export function rateLimit(req: Request, bucket: string, limit: number, windowMs 
     const retryAfterSeconds = Math.max(1, Math.ceil((resetAt - now) / 1000));
     throw new ApiError(429, "RATE_LIMITED", `Too many requests — retry in ${retryAfterSeconds}s`, {
       retryAfterSeconds,
-    });
+    }, { "Retry-After": String(retryAfterSeconds) });
   }
 }
 
@@ -268,7 +297,7 @@ export function rateLimitKey(identity: string, bucket: string, limit: number, wi
     const retryAfterSeconds = Math.max(1, Math.ceil((resetAt - now) / 1000));
     throw new ApiError(429, "RATE_LIMITED", `Too many requests — retry in ${retryAfterSeconds}s`, {
       retryAfterSeconds,
-    });
+    }, { "Retry-After": String(retryAfterSeconds) });
   }
 }
 
@@ -317,7 +346,7 @@ export function assertNotLoginLocked(identity: string): void {
     const retryAfterSeconds = Math.max(1, Math.ceil((e.lockedUntil - Date.now()) / 1000));
     throw new ApiError(429, "ACCOUNT_LOCKED", `Too many failed sign-in attempts — this account is locked for ${retryAfterSeconds}s`, {
       retryAfterSeconds,
-    });
+    }, { "Retry-After": String(retryAfterSeconds) });
   }
 }
 

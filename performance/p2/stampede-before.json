@@ -1,0 +1,30 @@
+{
+  "capturedAt": "2026-12-15T09:44:28.031Z",
+  "phase": "before",
+  "route": "GET /api/market/products?search=<unique>&sort=relevance",
+  "concurrency": 16,
+  "coldKey": "p2stampedemxoiltsg",
+  "burst": {
+    "statusCounts": {
+      "200": 16
+    },
+    "wallMs": 370,
+    "loaderExecutions": 17,
+    "loaderExecutionsPerRequest": 1.06,
+    "loaderStatementsInFamily": 22,
+    "clientLatencyMs": {
+      "p50": 244,
+      "p95": 370,
+      "max": 370
+    }
+  },
+  "warmHit": {
+    "status": 200,
+    "wallMs": 3,
+    "loaderExecutions": 1
+  },
+  "verdict": {
+    "stampedePresent": true,
+    "note": "ideal after fix: loaderExecutions == 2 (one findMany + one count) for the WHOLE burst; before: ~2 per request"
+  }
+}

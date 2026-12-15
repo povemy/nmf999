@@ -95,5 +95,7 @@ export const GET = handle(async (req: Request, ctx: { params: Promise<{ slug: st
       publishedVersion: home.publishedVersion,
     },
   };
-  return ok(payload);
+  // PART 2 / P2-CHG-A3 — public cache policy (TTL 45): browser 30 s < server
+  // 45 s; s-maxage=45 authorises a future edge to the same TTL; swr=15.
+  return ok(payload, { headers: { "Cache-Control": "public, max-age=30, s-maxage=45, stale-while-revalidate=15" } });
 });

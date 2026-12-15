@@ -28,6 +28,7 @@
 import {
   PspAdapterError,
 } from "@/lib/psp";
+import { admissionGate, type Admission } from "@/lib/admission";
 import type {
   ShippingBookingInput,
   ShippingBookingResult,
@@ -48,6 +49,28 @@ import {
 
 const EASYPARCEL_API_BASE = process.env.EASYPARCEL_API_BASE || "https://api.easyparcel.com";
 
+// PART 2 / P2-CHG-E1 — provider transport timeout (was: bare fetch, no
+// timeout — a hung EasyParcel endpoint would stall the seller's ship request
+// and the two-phase booking indefinitely). Default 15 s covers the submit+pay
+// pair; the ship route's timeout discipline (recoverBooking → honest unknown)
+// takes over on abort. Env-overridable.
+const EASYPARCEL_TIMEOUT_MS = Number(process.env.EASYPARCEL_TIMEOUT_MS ?? 15_000);
+
+// PART 2 / P2-CHG-C3 — bounded admission for EasyParcel booking attempts.
+// Budget 2 in-flight (master-account politeness + one pool-share for the
+// seller-facing request), bounded queue 16, wait 10 s. The busy error is
+// constructed by the CALLER (the ship route) so this module stays free of
+// server-only imports (client-graph discipline). Registered under one
+// process-wide name via lib/admission.ts.
+export function easyparcelBookingGate() {
+  return admissionGate("easyparcel-booking", {
+    maxInflight: Number(process.env.EASYPARCEL_BOOKING_MAX_INFLIGHT ?? 2),
+    maxWaiting: Number(process.env.EASYPARCEL_BOOKING_MAX_WAITING ?? 16),
+    waitMs: Number(process.env.EASYPARCEL_BOOKING_WAIT_MS ?? 10_000),
+  });
+}
+export type { Admission };
+
 export class ShippingProviderError extends PspAdapterError {}
 
 function isEasyparcelConfigured(): boolean {
@@ -60,7 +83,7 @@ export async function isEasyparcelActive(): Promise<boolean> {
   return Boolean(process.env.EASYPARCEL_API_KEY) || easyparcelTestModeEnabled() || (await easyparcelTestModeActive());
 }
 
-/** POST JSON to the EasyParcel API surface. */
+/** POST JSON to the EasyParcel API surface (bounded by EASYPARCEL_TIMEOUT_MS). */
 async function epPost<T>(path: string, payload: Record<string, unknown>): Promise<T> {
   const key = process.env.EASYPARCEL_API_KEY;
   if (!key) {
@@ -72,6 +95,7 @@ async function epPost<T>(path: string, payload: Record<string, unknown>): Promis
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
       body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(EASYPARCEL_TIMEOUT_MS),
     });
   } catch (e) {
     throw new ShippingProviderError(502, "SHIPPING_UPSTREAM_ERROR", `EasyParcel ${path} unreachable: ${e instanceof Error ? e.message : String(e)}`);

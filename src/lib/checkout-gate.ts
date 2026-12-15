@@ -23,6 +23,21 @@
 //     where every retry costs a full pool connection. The 503 + Retry-After
 //     contract gives clients a bounded backoff target.
 //
+// PART 2 / P2-CHG-C1 (2026-12-15): the semaphore itself moved to the shared
+// primitive lib/admission.ts so payment-webhook processing and EasyParcel
+// booking can share ONE implementation (no competing copies). This module
+// keeps the exact public contract, env var names and CHECKOUT_BUSY error
+// semantics — behaviour-identical to the original in-file implementation.
+//
+// P2-CHG-C1 (recalibration): DEFAULT_MAX_INFLIGHT 8 → 6, restored to the
+// design invariant MAX_INFLIGHT ≤ Prisma pool. The original "8 < pool 10"
+// rationale predated Part 1's measured pool of 6 (2 processes × 6, §A.3);
+// 8 admitted transactions contended for 6 connections (two waited on pool
+// acquisition inside their gate slot). At 6 the queue absorbs arrivals BEFORE
+// they touch the pool. Measured before/after: C=8 and C=16 waves complete
+// with identical outcomes under both settings (performance/p2/checkout-*.json).
+// Env override unchanged: CHECKOUT_ADMISSION_MAX_INFLIGHT.
+//
 // SCOPE + HONEST LIMITS (do not remove this note):
 //   • SINGLE-PROCESS. Like lib/ratelimit.ts, this semaphore coordinates one
 //     Next.js server process only. Multi-instance deployments need a shared
@@ -35,20 +50,17 @@
 //     treating them as production numbers. All are env-overridable.
 // ============================================================================
 import { ApiError } from "./api";
+import { admissionGate } from "./admission";
 
-const MAX_INFLIGHT = Number(process.env.CHECKOUT_ADMISSION_MAX_INFLIGHT ?? 8);
+// P2-CHG-C1: default recalibrated to the measured pool (6/process, Part 1
+// §A.3). The invariant "MAX_INFLIGHT ≤ pool connections" the gate was
+// originally designed under ("8 < Prisma pool 10") is restored.
+const MAX_INFLIGHT = Number(process.env.CHECKOUT_ADMISSION_MAX_INFLIGHT ?? 6);
 const MAX_WAITING = Number(process.env.CHECKOUT_ADMISSION_MAX_WAITING ?? 32);
 const WAIT_MS = Number(process.env.CHECKOUT_ADMISSION_WAIT_MS ?? 5000);
 const RETRY_AFTER_S = Number(process.env.CHECKOUT_ADMISSION_RETRY_AFTER_S ?? 2);
 
-type Waiter = { resolve: () => void; enqueuedAt: number };
-
-// Module-global so every route import in this process shares one semaphore.
-const g = globalThis as unknown as {
-  __checkoutGate?: { inflight: number; waiters: Waiter[] };
-};
-const state =
-  g.__checkoutGate ?? (g.__checkoutGate = { inflight: 0, waiters: [] });
+const gate = admissionGate("checkout", { maxInflight: MAX_INFLIGHT, maxWaiting: MAX_WAITING, waitMs: WAIT_MS });
 
 function busyError(msWaited: number) {
   return new ApiError(
@@ -62,62 +74,12 @@ function busyError(msWaited: number) {
 
 export type Admission = { queueMs: number; release: () => void };
 
-/**
- * Acquire an admission slot, waiting in the bounded FIFO queue when the
- * semaphore is saturated. Throws 503 CHECKOUT_BUSY (+ Retry-After) when the
- * wait budget is exhausted or the queue is full — BEFORE any DB write.
- */
-export async function acquireCheckoutAdmission(): Promise<Admission> {
-  const t0 = performance.now();
-
-  // Fast path — free slot.
-  if (state.inflight < MAX_INFLIGHT && state.waiters.length === 0) {
-    state.inflight++;
-    return { queueMs: 0, release };
-  }
-
-  // Queue full → shed immediately (bounded memory; no unbounded in-process queue).
-  if (state.waiters.length >= MAX_WAITING) throw busyError(0);
-
-  // Bounded FIFO wait — the slot is TRANSFERRED by release() (inflight is not
-  // decremented when a waiter is woken), so no faster arrival can steal it.
-  const waited = await new Promise<number>((resolve, reject) => {
-    const waiter: Waiter = { enqueuedAt: t0, resolve: () => resolve(0) };
-    state.waiters.push(waiter);
-    const timer = setTimeout(() => {
-      const i = state.waiters.indexOf(waiter);
-      if (i >= 0) state.waiters.splice(i, 1);
-      reject(busyError(Math.round(performance.now() - t0)));
-    }, WAIT_MS);
-    waiter.resolve = () => {
-      clearTimeout(timer);
-      resolve(Math.round(performance.now() - t0));
-    };
-  });
-  return { queueMs: waited, release };
-}
-
-/** Release a slot — handed directly to the next FIFO waiter when one waits. */
-export function release(): void {
-  const next = state.waiters.shift();
-  if (next) {
-    next.resolve(); // slot transfer: inflight count intentionally unchanged
-    return;
-  }
-  state.inflight = Math.max(0, state.inflight - 1);
-}
-
 /** Run `fn` under admission control; returns [result, queueMs]. */
 export async function withCheckoutAdmission<T>(fn: () => Promise<T>): Promise<{ result: T; queueMs: number }> {
-  const adm = await acquireCheckoutAdmission();
-  try {
-    return { result: await fn(), queueMs: adm.queueMs };
-  } finally {
-    adm.release();
-  }
+  return gate.run(fn, busyError);
 }
 
 /** Introspection for /api/health + tests (single-process numbers). */
 export function checkoutGateStats() {
-  return { inflight: state.inflight, waiting: state.waiters.length, maxInflight: MAX_INFLIGHT, maxWaiting: MAX_WAITING, waitMs: WAIT_MS };
+  return gate.stats();
 }

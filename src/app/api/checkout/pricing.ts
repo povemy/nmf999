@@ -130,6 +130,12 @@ export type CouponVerdict = {
   discountMinor: number;
   freeShip: boolean;
   couponId: string | null;
+  /** PART 2 / P2-CHG-D1: the coupon's perCustomerLimit carried THROUGH the
+   *  (advisory, pre-transaction) verdict so the checkout TRANSACTION can
+   *  re-verify the per-customer count AFTER acquiring the coupon row lock —
+   *  the authoritative enforcement point. Additive field: all existing
+   *  consumers construct verdicts from these functions only. */
+  perCustomerLimit?: number | null;
 };
 
 // SECURITY_AUDIT F-06/F-12: the canonical coupon-code shape (seller-chosen
@@ -226,7 +232,14 @@ export function couponVerdict(
     discountMinor = 0;
   }
   if (freeShip) shippingMinor = 0;
-  return { code, valid: true, discountMinor, freeShip, couponId: coupon.id };
+  return {
+    code,
+    valid: true,
+    discountMinor,
+    freeShip,
+    couponId: coupon.id,
+    perCustomerLimit: coupon.perCustomerLimit ?? null,
+  };
 }
 
 export type PricingResult = {

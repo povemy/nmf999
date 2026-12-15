@@ -1,0 +1,28 @@
+{
+  "capturedAt": "2026-12-15T10:17:22.468Z",
+  "phase": "calib-4",
+  "providerWebhook": "/api/webhooks/payments/curlec",
+  "groupsCreated": 20,
+  "paymentsMinted": 20,
+  "flood": {
+    "concurrency": 20,
+    "wallMs": 16844,
+    "statusCounts": {
+      "200": 19,
+      "503": 1
+    },
+    "errorCodes": [
+      "PAYMENT_TX_RETRY_EXHAUSTED"
+    ],
+    "latencyMs": {
+      "min": 3972,
+      "p50": 10850,
+      "max": 16843
+    }
+  },
+  "groundTruth": {
+    "groupsClaimedSucceeded": 19,
+    "paidOrders": 19,
+    "note": "expected: all N claimed, all N paid (failures = admission/pool contention pathology)"
+  }
+}

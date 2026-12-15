@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { handle, ok, ApiError } from "@/lib/api";
 import { requireActiveSellerStore } from "@/lib/auth";
+import { bustPublicCacheSafe, PUBLIC_CACHE_TAGS } from "@/lib/public-cache";
 import { ownProduct, recomputePrice } from "../../helpers";
 import type { SellerVariantCreateBody, SellerProductVariant } from "@/lib/types/api-contract";
 
@@ -41,6 +42,12 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   if (price !== product.priceMinor) {
     await db.product.update({ where: { id: product.id }, data: { priceMinor: price } });
   }
+
+  // PART 2 / P2-CHG-A5 (invalidation gap fix): a new variant changes the
+  // product's price/stock surface served by the pub:products / pub:market
+  // cached loaders — bust AFTER the committed writes (the 45 s TTL was the
+  // only previous safety net). Same tag set as PATCH /api/store/products/[id].
+  bustPublicCacheSafe(PUBLIC_CACHE_TAGS.products, PUBLIC_CACHE_TAGS.market);
 
   const payload: SellerProductVariant = {
     id: variant.id,

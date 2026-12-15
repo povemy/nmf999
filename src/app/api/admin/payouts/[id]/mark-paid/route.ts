@@ -20,7 +20,7 @@ type Ctx = { params: Promise<{ id: string }> };
 // (`payout_confirmed:payout:{id}`) backstops ledger-level exactly-once.
 export const POST = handle(async (req: NextRequest, ctx: Ctx) => {
   const rl = rateLimit(req, { limit: 20, windowMs: 60000 });
-  if (!rl.ok) throw new ApiError(429, "RATE_LIMITED", "Too many requests, retry later");
+  if (!rl.ok) throw new ApiError(429, "RATE_LIMITED", "Too many requests, retry later", { retryAfterSec: rl.retryAfterSec }, { "Retry-After": String(rl.retryAfterSec) });
 
   const admin = await requireCap("payouts.manage");
   const { id } = await ctx.params;

@@ -68,5 +68,7 @@ export const GET = async (req: Request) => {
 
   const data = await loadPixels(storeSlug);
 
-  return ok(data, { headers: { "cache-control": "public, max-age=30, stale-while-revalidate=60" } });
+  // PART 2 / P2-CHG-A3: s-maxage=60 added — authorises a future shared/edge
+  //  cache up to the SAME 60 s TTL the process cache already serves.
+  return ok(data, { headers: { "cache-control": "public, max-age=30, s-maxage=60, stale-while-revalidate=60" } });
 };

@@ -23,7 +23,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ provide
   // default unless an operator deliberately raises it for a known provider.
   const rl = rateLimit(req, { limit: Number(process.env.WEBHOOK_RATE_LIMIT_PER_MIN ?? 60), windowMs: 60_000 });
   if (!rl.ok) {
-    throw new ApiError(429, "RATE_LIMITED", "Too many webhook requests", { retryAfterSec: rl.retryAfterSec });
+    throw new ApiError(429, "RATE_LIMITED", "Too many webhook requests", { retryAfterSec: rl.retryAfterSec }, { "Retry-After": String(rl.retryAfterSec) });
   }
 
   const { provider } = await ctx.params;

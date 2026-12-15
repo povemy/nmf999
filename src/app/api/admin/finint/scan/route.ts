@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
 // ============================================================================
 export const POST = handle(async (req: NextRequest) => {
   const rl = rateLimit(req, { limit: 4, windowMs: 60000 });
-  if (!rl.ok) throw new ApiError(429, "RATE_LIMITED", "Manual scan rate limit — the scheduled rail owns the cadence");
+  if (!rl.ok) throw new ApiError(429, "RATE_LIMITED", "Manual scan rate limit — the scheduled rail owns the cadence", { retryAfterSec: rl.retryAfterSec }, { "Retry-After": String(rl.retryAfterSec) });
 
   const admin = await requireCap("finance.integrity");
 

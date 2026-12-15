@@ -1,0 +1,56 @@
+{
+  "capturedAt": "2026-12-15T09:49:36.894Z",
+  "phase": "before",
+  "fixture": {
+    "variantId": "cmvizi5so0065q7niaezt4jut",
+    "title": "Desk Mat — Felt & Cork",
+    "priceMinor": 6900,
+    "originalStock": 76
+  },
+  "waveC8": {
+    "concurrency": 8,
+    "wallMs": 3042,
+    "statusCounts": {
+      "201": 8
+    },
+    "errorCodes": [],
+    "latencyMs": {
+      "min": 1945,
+      "p50": 2535,
+      "max": 3042
+    },
+    "successes": 8
+  },
+  "waveC16": {
+    "concurrency": 16,
+    "wallMs": 5463,
+    "statusCounts": {
+      "201": 16
+    },
+    "errorCodes": [],
+    "latencyMs": {
+      "min": 2188,
+      "p50": 4473,
+      "max": 5462
+    },
+    "successes": 16
+  },
+  "couponRace": {
+    "code": "P2RACEMXOISR06",
+    "maxRedemptions": 3,
+    "perCustomerLimit": 99,
+    "concurrentAttempts": 8,
+    "wallMs": 4378,
+    "statusCounts": {
+      "201": 8
+    },
+    "errorCodes": [],
+    "actualRedemptions": 8,
+    "finalTimesUsed": 8,
+    "oversold": true
+  },
+  "cleanup": {
+    "groupsMarkedExpired": 32,
+    "note": "running expiry sweep cancels/restocks asynchronously"
+  }
+}

@@ -238,10 +238,23 @@ const nextConfig: NextConfig = {
     ? {}
     : {
         async headers() {
-          // Applies to pages, static assets AND /api/* responses (harmless for
-          // JSON, and keeps a single source of truth — the Caddyfile adds none
-          // of these).
-          return [{ source: "/:path*", headers: securityHeaders }];
+          return [
+            // Applies to pages, static assets AND /api/* responses (harmless for
+            // JSON, and keeps a single source of truth — the Caddyfile adds none
+            // of these).
+            { source: "/:path*", headers: securityHeaders },
+            // PART 2 / P2-CHG-A4 (2026-12-15) — immutable browser caching for
+            // seller-uploaded media. Upload objects are uuid/hash-addressed,
+            // create-if-missing and never overwritten (verified in
+            // src/lib/storage/index.ts guarantees + the local driver's serving
+            // contract), so a given /uploads/<path> byte-content NEVER changes
+            // — cache-forever is provably safe and removes a revalidation
+            // round-trip per image per shopper (previously served with the
+            // default max-age=0 + ETag revalidate). Repo-managed /stores/*
+            // assets are deliberately NOT included: their filenames CAN be
+            // rewritten in place (rebrand tooling) and must stay revalidating.
+            { source: "/uploads/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+          ];
         },
       }),
 };

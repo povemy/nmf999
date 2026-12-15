@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { handle, ok, auditAdmin } from "@/lib/api";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { bustPublicCacheSafe, PUBLIC_CACHE_TAGS } from "@/lib/public-cache";
 import { readBody, reqStr, str, optNum, optBool } from "@/app/api/admin/_helpers";
 import type { AdminBannerRow, BannerCreateBody } from "@/lib/types/api-contract";
 
@@ -61,6 +62,10 @@ export const POST = handle(async (req: NextRequest) => {
     entityId: created.id,
     after: { title, imageUrl, linkUrl: created.linkUrl },
   });
+
+  // PART 2 / P2-CHG-A5 (invalidation gap fix): marketplace banners feed the
+  // market-home loader (tag pub:market) — bust after the committed create.
+  bustPublicCacheSafe(PUBLIC_CACHE_TAGS.market);
 
   const payload: AdminBannerRow = serializeBanner(created);
   return ok(payload);
