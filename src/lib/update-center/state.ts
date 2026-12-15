@@ -98,6 +98,13 @@ export interface DeploymentState {
   releaseDir?: string | null;
   previousReleaseDir?: string | null;
   approvedBy?: string | null;
+  /** CONNECTION SNAPSHOT (GitHub Connection Manager, 2026-12-15): the
+   *  repository/branch the job was approved against, frozen at creation —
+   *  future connection changes never rewrite a historical deployment record
+   *  (feature spec §8.4/5). */
+  repoOwner?: string | null;
+  repoName?: string | null;
+  branch?: string | null;
 }
 
 export function freshStages(): UpdateStageState[] {
@@ -191,6 +198,9 @@ export function historyFromState(s: DeploymentState): UpdateHistoryEntry {
     commitCount: s.commits.length,
     safeMode: s.safeMode,
     acknowledgedAt: s.acknowledgedAt,
+    repoOwner: s.repoOwner ?? undefined,
+    repoName: s.repoName ?? undefined,
+    branch: s.branch ?? undefined,
   };
 }
 

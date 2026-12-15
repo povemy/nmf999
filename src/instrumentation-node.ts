@@ -151,6 +151,7 @@ const PRODUCTION_WARN_SECRETS = [
   { key: "METRICS_TOKEN", note: "GET /api/metrics stays disabled (503) until set — monitoring honesty: no token, no metrics" },
   { key: "IMPORT_CAP_SECRET", note: "import job-creation caps fail closed (503 IMPORT_CAP_SECRET_UNSET) until set" },
   { key: "RESEND_WEBHOOK_SECRET", note: "POST /api/webhooks/email/resend (delivery events + suppression sync) fails closed (503) until set" },
+  { key: "GITHUB_CONNECTION_ENC_KEY", note: "Admin GitHub Connection Manager (Update Center tab) fails closed (503) — the deployment PAT cannot be stored encrypted until a dedicated AES key is set (one-time VPS configuration)" },
 ] as const;
 
 function isSet(v: string | undefined): boolean {

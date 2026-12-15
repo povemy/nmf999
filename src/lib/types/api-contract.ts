@@ -9138,12 +9138,146 @@ export interface UpdateHistoryEntry {
   commitCount: number;
   safeMode: boolean;
   acknowledgedAt: string | null;
+  /** CONNECTION SNAPSHOT (GitHub Connection Manager, 2026-12-15 — spec §8.4/5):
+   *  the repository/branch the job was approved against, frozen at creation so
+   *  a future connection change can never rewrite what a historical deployment
+   *  was. Optional — legacy entries predate the field. */
+  repoOwner?: string;
+  repoName?: string;
+  branch?: string;
 }
 
 export interface UpdateHistoryData {
   entries: UpdateHistoryEntry[];
   /** Configured release retention (how many releases are kept on disk). */
   releaseRetention: number;
+}
+
+/* ----------------------------- GitHub Connection Manager (2026-12-15) */
+
+/** One verification step of a Test Connection run. */
+export interface GithubConnectionStage {
+  key: string;
+  label: string;
+  status: "success" | "failed";
+  httpStatus: number | null;
+  detail: string;
+  durationMs: number;
+}
+
+/** POST /api/admin/github/connection/test — outcome of one connection test. */
+export interface GithubConnectionTestData {
+  refId: string;
+  ok: boolean;
+  /** SUCCESS | AUTH_FAILED | REPO_NOT_FOUND | ACCESS_DENIED | BRANCH_NOT_FOUND | API_UNAVAILABLE | RATE_LIMITED | CONFIG_INVALID */
+  resultCode: string;
+  resultText: string;
+  stages: GithubConnectionStage[];
+  latestSha: string | null;
+  latestShortSha: string | null;
+  testedAt: string;
+  durationMs: number;
+  /** False when the test ran on the retained active token (PAT field empty). */
+  tokenProvided: boolean;
+}
+
+/** GET /api/admin/github/connection — the overview + form payload.
+ *  NEVER contains token material — only the constant-length mask. */
+export interface GithubConnectionData {
+  /** Where the active configuration lives: "database" (admin-managed) or
+   *  "environment" (server env / origin remote — the preserved fallback). */
+  source: "database" | "environment";
+  status: "connected" | "error" | "untested";
+  repoOwner: string;
+  repoName: string;
+  branch: string;
+  authMethod: "personal_access_token" | "public";
+  tokenMasked: string;
+  lastTest: {
+    refId: string;
+    at: string;
+    ok: boolean;
+    resultCode: string;
+    latestSha: string | null;
+    repoOwner: string;
+    repoName: string;
+    branch: string;
+    testedBy: string;
+  } | null;
+  lastConfigUpdate: { at: string; by: string; source: "database" | "environment" } | null;
+  /** True while a deployment job is in flight — Save & Activate is refused. */
+  deploymentActive: boolean;
+}
+
+/** PUT /api/admin/github/connection — result of Save & Activate. */
+export interface GithubConnectionSaveData {
+  activated: { repoOwner: string; repoName: string; branch: string; tokenReplaced: boolean };
+  previous: { source: "database" | "environment"; repoOwner: string; repoName: string; branch: string };
+  testRefId: string;
+  mirrorRetired: boolean;
+  activatedAt: string;
+}
+
+/** One connection-activity log row (never contains credential material). */
+export interface GithubConnectionLogRow {
+  id: string;
+  refId: string;
+  activityType: "test" | "config" | "api";
+  operation: string;
+  stage: string | null;
+  status: "success" | "warning" | "failed";
+  repoOwner: string | null;
+  repoName: string | null;
+  branch: string | null;
+  httpStatus: number | null;
+  errorText: string | null;
+  durationMs: number | null;
+  actorEmail: string | null;
+  createdAt: string;
+}
+
+/** GET /api/admin/github/connection/logs — activity log (newest first). */
+export interface GithubConnectionLogsData {
+  rows: GithubConnectionLogRow[];
+  total: number;
+}
+
+/** One configuration-change history entry (parsed, masked). */
+export interface GithubConnectionHistoryEntry {
+  refId: string;
+  at: string;
+  by: string | null;
+  operation: string;
+  repo: { before: string; after: string; changed: boolean } | null;
+  branch: { before: string; after: string; changed: boolean } | null;
+  tokenReplaced: boolean | null;
+  status: "success" | "warning" | "failed";
+}
+
+/** GET /api/admin/github/connection/history — configuration change history. */
+export interface GithubConnectionHistoryData {
+  entries: GithubConnectionHistoryEntry[];
+}
+
+/** POST /api/admin/github/connection/test — request body. */
+export interface GithubConnectionTestBody {
+  repoOwner: string;
+  repoName: string;
+  branch: string;
+  /** Optional new token to test. Empty/absent → the retained active token. */
+  token?: string;
+}
+
+/** PUT /api/admin/github/connection — request body. */
+export interface GithubConnectionSaveBody {
+  repoOwner: string;
+  repoName: string;
+  branch: string;
+  /** Optional replacement PAT. Empty/absent → keep the existing token. */
+  token?: string;
+  /** REQUIRED true when owner/name differs from the active repository — the
+   *  typed-confirmation dialog sets it (owner safeguard #2). */
+  confirmRepositorySwitch?: boolean;
 }
 
 /** GET /api/admin/updates/logs — sanitized deployment log of a job.

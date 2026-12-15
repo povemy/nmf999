@@ -383,3 +383,54 @@ The acknowledge flow was re-verified on the fixed route after a preview rebuild:
 | Verdict | **Ready for staging tests and VPS configuration.** Controlled production deployment only after: staging drill with safe mode off, live health-verification pass, and a live rollback drill — each witnessed before the first real update. |
 
 Reliability and recovery were prioritised over convenience throughout: a failed build never touches the running application; a failed verification restores the previous release and re-verifies it; a failed rollback is reported as the critical event it is — never as success.
+
+---
+
+## 21. GitHub Connection Manager (addendum — 2026-12-15)
+
+### What was implemented
+A **GitHub Connection** tab inside the existing System Update Center (navigation: System Updates | GitHub Connection — no separate admin menu item; the existing System Updates body is untouched). The tab manages the Update Center's OWN deployment-pipeline connection — repository, production branch, PAT — with the owner-mandated safeguards: **test before activation**, **typed admin confirmation for repository switches**, **the previous connection stays in force until the replacement is verified and activated**, and **every configuration change is recorded**.
+
+### UI design and navigation
+- **Connection Overview card** — status (Connected / Error / Not tested), repository `owner / name`, branch, authentication method, masked token (constant `••••••••••••••••`), last successful test (timestamp + commit SHA), last configuration update, configuration source badge (Database vs. Server environment), deployment-in-progress notice.
+- **Connection Configuration card** — owner / repository name / branch inputs + password-type PAT field (never pre-filled; empty = keep current; reveal toggle for the newly typed value only), **Test Connection** and **Save & Activate Connection** as separate actions, staged test results panel (per-step status, HTTP code, duration), pending-change hint.
+- **Connection Logs** right drawer (filters by type/status, refresh, copy, read-only) and **Configuration changes** history table.
+
+### Configuration storage architecture
+Three durable DB models (same durability reasoning as `UpdateDeployment` — they live in the remote database): `GithubConnection` (the singleton active row; its absence = the env/origin connection still in force), `GithubConnectionTest` (one row per test — the durable proof Save & Activate requires: repo + branch + SHA-256 token hash must match a successful test ≤60 min old), `GithubConnectionLog` (append-only activity, 90-day retention, opportunistic pruning).
+
+### Credential encryption
+PAT sealed with **AES-256-GCM** under a **dedicated key** `GITHUB_CONNECTION_ENC_KEY` (VPS one-time env; **fail-closed 503 in production without it**; deterministic dev fallback mirrors `lib/secretbox.ts`). The key is outside the database and outside git. Only the SHA-256 hash of the token travels (for test↔save matching); no API response, log row, or error message ever contains token material.
+
+### Test Connection functionality
+Server-side staged probes against the **fixed** `https://api.github.com`: (1) API connectivity, (2) PAT authentication (`/rate_limit` — scope-independent), (3) repository access (`/repos/{o}/{r}`), (4) production branch + tip SHA (`/repos/{o}/{r}/branches/{b}`), (5) commit read (`/commits/{sha}`). Classified results: SUCCESS / AUTH_FAILED / REPO_NOT_FOUND / ACCESS_DENIED / BRANCH_NOT_FOUND / API_UNAVAILABLE / RATE_LIMITED / CONFIG_INVALID. A failed test **never mutates** the active configuration.
+
+### Connection logging
+Every test writes per-stage + summary log rows with refIds (`gctest-…` / `ghconf-…`); activations and failed saves write config rows with before/after detail (masked). ActivityLog entries are written by the route layer for tests and activations.
+
+### Permission controls
+New capability `system.github` (superadmin/ops — same tier as `system.update`, added to the MFA-required list). Moderator: view-only on the overview + logs (403 on test/save/history endpoints — enforced server-side, mirrored in the UI).
+
+### Update Checker / Deployment Runner integration
+`checkForUpdates()` and the install route sync the DB connection into the config override at every operation boundary (`syncActiveConnectionIntoConfig`) — checker and runner resolve the SAME repository/branch/credential. Each deployment job freezes its connection snapshot into the job state + history entry and injects it into the runner's env (`GITHUB_REPO_OWNER/NAME/BRANCH/TOKEN/REMOTE_URL`) so an activation mid-flight can never retarget a running deployment. Config changes are refused while a deployment is active (409). Repository switches retire the mirror clone (renamed aside) so the next check re-clones fresh. **Nothing ever auto-deploys after a connection change.**
+
+### Tests performed (safe matrix, dev sandbox)
+1. Existing-repo test (env/origin credential, no PAT typed) → SUCCESS with latest commit SHA ✓
+2. Repository switch blocked without typed confirmation → 409 CONFIRMATION_REQUIRED ✓
+3. Save without test → 409 TEST_REQUIRED ✓
+4. Invalid PAT → AUTH_FAILED, active config unchanged ✓
+5. Nonexistent repo → REPO_NOT_FOUND ✓
+6. Invalid branch → BRANCH_NOT_FOUND ✓
+7. Moderator test/save attempts → 403 FORBIDDEN ✓
+8. Save with matching test → activation persisted (encrypted) + logs + ActivityLog ✓
+9. Persistence across restart (DB row survives; routes re-sync from DB) ✓
+10. Check route uses the activated DB connection ✓
+11. Configuration change during active deployment → 409 DEPLOYMENT_ACTIVE (simulated running state, cleaned up) ✓
+12. Secret redaction: token/Authorization material absent from logs and API responses ✓
+(UI-level: tab renders, test flow, logs drawer, history, typed-confirmation dialog verified with agent-browser.)
+
+### Outstanding limitations
+- Activation accepts `github.com` repositories only (identifier allow-lists); the remote URL is always the token-embedded HTTPS form.
+- `GITHUB_CONNECTION_ENC_KEY` rotation requires re-saving the PAT (documented).
+- Rate-limit/API-unavailable branches are classified but not force-tested (no production impact desired).
+- Mirror retirement on repo switch is best-effort; fetch converges via set-url + prune regardless.

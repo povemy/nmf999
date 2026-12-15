@@ -2070,6 +2070,103 @@ model UpdateDeployment {
   @@index([status])
 }
 
+// ============================================================================
+// GITHUB CONNECTION MANAGER (2026-12-15 — "GitHub Connection" tab in the
+// Admin System Update Center). Three durable tables back the feature:
+//   • GithubConnection — the SINGLETON active connection (id "active").
+//     Its absence means "no admin-managed connection yet — the Update Center
+//     falls back to the server-environment/origin configuration", which is
+//     the exact preservation contract: the previous working connection stays
+//     in force until a TESTED replacement is activated here.
+//   • GithubConnectionTest — one row per Test Connection run (the durable
+//     proof Save & Activate requires: repo + branch + credential-hash must
+//     match a recent SUCCESSFUL test before anything is persisted).
+//   • GithubConnectionLog — append-only activity log (test stages, config
+//     changes, outcomes) rendered by the "View Connection Logs" drawer.
+// All three live in the remote database (survives sandbox reboots, same
+// durability reasoning as UpdateDeployment). PATs are stored ONLY as
+// AES-256-GCM ciphertext (tokenCipher, key from GITHUB_CONNECTION_ENC_KEY on
+// the VPS — never in the DB, never in git) plus a SHA-256 hash for
+// test-to-save credential matching; neither is ever returned by any API.
+// ============================================================================
+model GithubConnection {
+  id          String   @id @default(cuid()) // "active" singleton
+  repoOwner   String
+  repoName    String
+  branch      String
+  /// AES-256-GCM sealed PAT ("v1:iv:tag:cipher" — openSecret-style). Never
+  /// selected into any API response.
+  tokenCipher String
+  /// SHA-256 hex of the active token — test↔save credential matching only.
+  tokenHash   String
+  /// Cosmetic-free status derived at read time from the latest test; stored
+  /// copy of the last test outcome for the overview card (ok flag + ts).
+  lastTestOk  Boolean?
+  lastTestAt  DateTime?
+  activatedAt DateTime
+  activatedBy String
+  updatedBy   String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model GithubConnectionTest {
+  id        String   @id // refId "gctest-…" — also the log correlation id
+  repoOwner String
+  repoName  String
+  branch    String
+  /// SHA-256 hex of the token ACTUALLY used for the test (provided or the
+  /// retained active one). Save & Activate compares its own token hash
+  /// against this — a test for credential A can never activate credential B.
+  tokenHash String
+  /// False when the test used the retained active token (PAT field empty).
+  tokenProvided Boolean
+  success   Boolean
+  /// Classified result code (SUCCESS | AUTH_FAILED | REPO_NOT_FOUND | …).
+  resultCode String
+  /// Staged results JSON (the same array the UI renders after a test).
+  stagesJson String
+  /// Latest commit SHA retrieved on the branch (success path only).
+  latestSha  String?
+  testedBy   String
+  testedAt   DateTime @default(now())
+  createdAt  DateTime @default(now())
+
+  @@index([repoOwner, repoName, branch, success, testedAt(sort: Desc)])
+}
+
+model GithubConnectionLog {
+  id           String   @id @default(cuid())
+  /// Correlation id: the GithubConnectionTest id, or "ghconf-…" for config
+  /// changes — the "Request or operation reference ID" the spec calls for.
+  refId        String
+  /// test | config | api
+  activityType String
+  /// Human operation label ("Connection test initiated", "New configuration saved", …).
+  operation    String
+  /// Verification stage key for test rows (api_reachable, authentication,
+  /// repository, branch, commit_read, summary) — null for config rows.
+  stage        String?
+  /// success | warning | failed
+  status       String
+  repoOwner    String?
+  repoName     String?
+  branch       String?
+  httpStatus   Int?
+  errorText    String?
+  durationMs   Int?
+  /// detailJson for config rows (before/after, masked) — kept raw for the
+  /// history endpoint; never contains credential material.
+  detailJson   String?
+  actorEmail   String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([createdAt(sort: Desc)])
+  @@index([activityType, createdAt(sort: Desc)])
+  @@index([refId])
+}
+
 model NotificationTemplate {
   id        String   @id @default(cuid())
   event     String

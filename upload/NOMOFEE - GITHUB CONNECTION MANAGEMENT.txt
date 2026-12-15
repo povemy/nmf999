@@ -1,0 +1,485 @@
+PROJECT: NOMOFEE — SYSTEM UPDATE CENTER
+FEATURE: GITHUB CONNECTION MANAGEMENT
+TASK: Add a dedicated "GitHub Connection" tab page inside the existing Admin System Update Center.
+
+IMPORTANT:
+This is an enhancement to the existing System Update Center, NOT a replacement or redesign of the existing update functionality.
+
+Inspect the existing implementation first, including its GitHub integration, environment configuration, authentication, RBAC, database and deployment runner.
+
+Preserve all existing deployment functionality.
+
+==================================================
+1. NEW TAB — GITHUB CONNECTION
+==================================================
+
+Inside the existing System Update Center, introduce a new navigation tab:
+
+- System Updates
+- GitHub Connection
+
+The new tab must open a dedicated page within the existing System Update Center layout.
+
+Do not create a separate Admin menu item or an entirely new module.
+
+Follow the existing NOMOFEE Admin UI design system.
+
+UI DESIGN OBJECTIVE:
+
+Create a modern, minimalist and professional GitHub Connection management page.
+
+The page should be easy to understand for an administrator without requiring technical knowledge.
+
+Recommended page structure:
+
+A. CONNECTION OVERVIEW CARD
+
+Display:
+
+- GitHub logo.
+- Connection status: Connected / Disconnected / Error.
+- Repository owner.
+- Repository name.
+- Connected production branch.
+- Authentication method.
+- Last successful connection test.
+- Last configuration update timestamp.
+
+Display the GitHub repository as:
+
+owner / repository-name
+
+For security, never display the complete Personal Access Token.
+
+Show only a masked representation, such as:
+
+••••••••••••••••
+
+Include a clear connection status indicator.
+
+B. CONNECTION CONFIGURATION CARD
+
+Provide editable configuration fields:
+
+1. GitHub Repository Owner
+2. GitHub Repository Name
+3. Production Branch
+4. Personal Access Token
+
+Personal Access Token field requirements:
+
+- Password-type input.
+- Never preload the existing token into the browser.
+- Allow administrators to replace the existing token.
+- Leaving the replacement token field empty must preserve the existing token.
+- Provide an optional reveal/hide toggle for newly entered credentials.
+- Never expose the saved token through API responses.
+
+Include two primary actions:
+
+[ Test Connection ]
+
+[ Save & Activate Connection ]
+
+IMPORTANT:
+Testing and saving must be separate actions.
+
+The administrator must be able to test a new configuration before activating it.
+
+==================================================
+2. TEST CONNECTION FUNCTIONALITY
+==================================================
+
+Implement a functional "Test Connection" button.
+
+This must perform an actual server-side connection test against the GitHub API.
+
+The test must verify:
+
+1. GitHub API connectivity.
+2. Personal Access Token authentication.
+3. Repository accessibility.
+4. Repository owner and name validity.
+5. Access to the configured production branch.
+6. Ability to retrieve the branch's latest commit SHA.
+7. Permission to read the commit information required by the Update Center.
+
+For the Personal Access Token, use the minimum required GitHub permissions.
+
+For a fine-grained PAT, use repository-specific read permissions, including Contents: Read and Metadata: Read, as required.
+
+Do not request unnecessary write permissions.
+
+TEST CONNECTION UI:
+
+When clicked, show an active testing state:
+
+"Testing GitHub connection..."
+
+Display the individual verification steps with their statuses.
+
+Possible results:
+
+- Connection Successful.
+- Authentication Failed.
+- Repository Not Found.
+- Access Denied.
+- Branch Not Found.
+- GitHub API Unavailable.
+- Rate Limit Exceeded.
+- Configuration Invalid.
+
+On success, display:
+
+<Connected Successfully>
+
+Include:
+- Repository.
+- Branch.
+- Retrieved commit SHA.
+- GitHub API response status.
+- Test completion timestamp.
+- Test duration.
+
+On failure, show an understandable error message and the relevant failed verification step.
+
+Never display tokens, secrets or sensitive HTTP headers.
+
+A failed test must not overwrite the currently active GitHub configuration.
+
+==================================================
+3. SAVE AND ACTIVATE CONNECTION
+==================================================
+
+When the administrator clicks "Save & Activate Connection":
+
+1. Validate all configuration fields.
+2. Ensure the proposed connection has passed a successful test.
+3. Verify that the tested repository, branch and credential correspond to the configuration being saved.
+4. Ensure no deployment is currently running.
+5. Securely persist the new configuration.
+6. Activate the new connection.
+7. Verify that the Update Center now uses the new repository and branch.
+8. Record the configuration change in the audit log.
+
+IMPORTANT:
+
+Preserve the existing working connection until the new connection has been successfully validated and activated.
+
+If saving or activation fails, retain the previous working configuration.
+
+Do not allow partial configuration changes to break the existing System Update Center.
+
+The Update Checker and Deployment Runner must both use the newly activated configuration.
+
+Do not allow the Update Checker to read one repository while the Deployment Runner deploys from another.
+
+They must use the same verified repository, branch and credential configuration.
+
+==================================================
+4. SECURE CONFIGURATION STORAGE
+==================================================
+
+The purpose of this feature is to allow administrators to change GitHub repositories, branches and credentials directly through the platform without editing source code or repeatedly modifying .env files.
+
+Implement persistent server-side configuration.
+
+Preferred approach:
+
+- Store repository owner, repository name and branch in an appropriately protected configuration store.
+- Store the Personal Access Token encrypted at rest.
+- Use authenticated server-side encryption with a dedicated encryption key.
+- Keep the encryption key outside the database and outside Git.
+- Never store credentials in localStorage or frontend JavaScript.
+- Never return decrypted credentials through API endpoints.
+- Never write credentials into application logs.
+
+Inspect the existing architecture and choose the most appropriate secure persistence method.
+
+Do not unnecessarily introduce a new database or configuration framework.
+
+The encryption key should normally be configured once on the VPS. Changing repository details or replacing the PAT should not require source-code modifications.
+
+IMPORTANT:
+
+The GitHub connection managed here is specifically for NOMOFEE's VPS-based System Update Center and deployment engine.
+
+It is separate from the AI IDE's existing GitHub integration.
+
+Do not modify, disconnect or interfere with the AI IDE's GitHub connection.
+
+==================================================
+5. CONNECTION LOGS
+==================================================
+
+Add a dedicated log feature inside the GitHub Connection tab.
+
+Provide a button:
+
+[ View Connection Logs ]
+
+When clicked, open a modern modal or side drawer displaying connection activity.
+
+The log viewer should make it easy for an administrator to understand what happened during connection tests, configuration changes and GitHub API operations.
+
+Log entries should contain:
+
+- Timestamp.
+- Activity type.
+- Operation performed.
+- Repository being accessed.
+- Branch involved.
+- Verification stage.
+- Success / Failed status.
+- HTTP response status where applicable.
+- Error description where relevant.
+- Test duration.
+- Request or operation reference ID.
+
+Example activities:
+
+- GitHub connection test initiated.
+- GitHub API reachable.
+- PAT authentication successful.
+- Repository access verified.
+- Production branch found.
+- Latest commit retrieved.
+- Connection test completed successfully.
+- Connection test failed.
+- New configuration saved.
+- GitHub connection activated.
+- Previous configuration preserved after failure.
+
+VISUAL DESIGN:
+
+Use clear, compact log entries.
+
+Differentiate:
+- Successful operations.
+- Warnings.
+- Failed operations.
+- Configuration changes.
+
+Provide:
+
+- Latest activity first.
+- Timestamp filtering where practical.
+- Activity-type filtering where practical.
+- Refresh Logs button.
+- Clear error details.
+- Copy Log action.
+
+Do not allow ordinary log viewing to delete or modify the underlying audit records.
+
+Never expose:
+- Personal Access Tokens.
+- SSH private keys.
+- Encryption keys.
+- Passwords.
+- HTTP Authorization headers.
+- Secret environment variables.
+
+Implement appropriate log retention and access control.
+
+==================================================
+6. CONNECTION MANAGEMENT PERMISSIONS
+==================================================
+
+Use the existing Admin authentication and RBAC implementation.
+
+ADMIN:
+- View connection details.
+- Configure repository.
+- Replace PAT.
+- Test connection.
+- Save and activate connection.
+- View connection logs.
+- View configuration change history.
+
+MODERATOR:
+- View connection status.
+- View non-sensitive repository information.
+- View connection test results and authorised logs.
+
+MODERATOR MUST NOT:
+- Change repository configuration.
+- Replace credentials.
+- Activate a new connection.
+- Modify connection security settings.
+
+All backend configuration endpoints must enforce authentication and permissions independently of frontend visibility.
+
+Protect all mutation endpoints with the existing CSRF protection and session verification.
+
+==================================================
+7. CONNECTION API REQUIREMENTS
+==================================================
+
+Integrate with the existing API architecture.
+
+Create appropriate endpoints, following existing naming conventions.
+
+Suggested endpoints:
+
+GET /api/admin/github/connection
+
+POST /api/admin/github/connection/test
+
+PUT /api/admin/github/connection
+
+GET /api/admin/github/connection/logs
+
+GET /api/admin/github/connection/history
+
+Requirements:
+
+- Server-side validation.
+- Admin-only mutation permissions.
+- Secure credential encryption/decryption.
+- Safe GitHub API requests.
+- No arbitrary external URL fetching.
+- Proper rate limiting.
+- Structured error responses.
+- Secure audit logging.
+- No credential disclosure.
+- No shell execution based on administrator input.
+
+The GitHub API destination must be fixed to the official GitHub API endpoint.
+
+Validate and safely encode repository identifiers and branch names.
+
+Do not use administrator-provided values as unrestricted filesystem paths or shell commands.
+
+==================================================
+8. DEPLOYMENT SAFETY AND INTEGRATION
+==================================================
+
+The new connection manager must integrate with the existing System Update Center.
+
+Important safeguards:
+
+1. Do not allow repository configuration changes while a deployment is actively running.
+2. Do not interrupt an existing deployment.
+3. Do not change the active deployment target midway through a deployment.
+4. Each deployment must retain its own repository, branch and approved commit SHA snapshot.
+5. A future connection change must not modify historical deployment records.
+6. Verify the connection before allowing a new update check.
+7. Preserve the previous working configuration when a replacement fails.
+8. Never automatically deploy after changing GitHub credentials or repository settings.
+
+A successful GitHub connection test does not constitute approval to install an update.
+
+Deployment approval must remain a separate Admin action.
+
+==================================================
+9. TESTING REQUIREMENTS
+==================================================
+
+Perform functional and security tests in a safe environment.
+
+Test:
+
+1. Successful connection using the existing repository.
+2. Successful connection using a different repository.
+3. Successful branch change.
+4. Successful PAT replacement.
+5. Invalid PAT.
+6. Repository not found.
+7. Repository access denied.
+8. Invalid branch.
+9. GitHub API unavailable.
+10. GitHub API rate limiting.
+11. Failed test preserving the existing configuration.
+12. Failed activation preserving the existing configuration.
+13. Configuration persistence after application restart.
+14. Update Checker using the activated repository.
+15. Deployment Runner using the same activated repository.
+16. Moderator attempting to modify configuration.
+17. Secret redaction in connection logs.
+18. Attempted configuration change during active deployment.
+
+Do not perform an actual production deployment during these tests.
+
+Do not disconnect the existing working GitHub connection while implementing or testing the feature.
+
+==================================================
+10. DOCUMENTATION
+==================================================
+
+Update the existing documentation:
+
+docs/ADMIN_UPDATE_CENTER_IMPLEMENTATION_REPORT.md
+
+Add a section covering:
+
+- GitHub Connection Manager implementation.
+- UI design and navigation.
+- Configuration storage architecture.
+- Credential encryption.
+- Test Connection functionality.
+- Connection logging.
+- Permission controls.
+- Update Checker integration.
+- Deployment Runner integration.
+- Tests performed.
+- Outstanding limitations.
+
+Also update:
+
+docs/ADMIN_UPDATE_CENTER_SERVER_GITHUB_SETUP.md
+
+Explain:
+
+- Initial GitHub connection setup.
+- Fine-grained Personal Access Token requirements.
+- How to configure the connection through the Admin UI.
+- How to test the connection.
+- How to replace an existing token.
+- How to change repositories.
+- How to change branches.
+- How to interpret connection logs.
+- What VPS-level secrets still require one-time configuration.
+- Recovery procedure if a new connection fails.
+
+Clearly distinguish between one-time VPS configuration and normal GitHub connection management performed inside NOMOFEE.
+
+Never include actual credentials in documentation.
+
+==================================================
+11. FINAL DELIVERY REQUIREMENTS
+==================================================
+
+Deliver:
+
+1. A new "GitHub Connection" tab inside the existing System Update Center.
+2. A modern connection overview card.
+3. Editable repository and branch configuration.
+4. Secure Personal Access Token replacement.
+5. Functional Test Connection button.
+6. Detailed connection verification results.
+7. Save & Activate Connection functionality.
+8. Connection Logs modal or drawer.
+9. Configuration change history.
+10. Admin-only configuration management.
+11. Safe integration with the existing Update Checker.
+12. Safe integration with the Deployment Runner.
+13. Updated Markdown documentation.
+14. Functional and security testing results.
+
+At completion, provide a concise report:
+
+A. WHAT WAS IMPLEMENTED
+B. HOW THE CONNECTION MANAGER WORKS
+C. WHAT I NEED TO CONFIGURE MANUALLY
+D. TEST RESULTS
+E. ANY REMAINING LIMITATIONS
+
+FINAL INSTRUCTION:
+
+Keep this feature simple from the administrator's perspective.
+
+I should be able to change from one GitHub repository to another, change the production branch, replace a Personal Access Token, test the connection and inspect connection logs entirely from the NOMOFEE Admin Backend.
+
+I should NOT need to edit application source code or manually modify .env every time I change my GitHub repository or token.
+
+Reliability, credential security and preservation of the existing working connection take priority over convenience.

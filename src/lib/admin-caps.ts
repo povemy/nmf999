@@ -45,6 +45,12 @@ export const ADMIN_CAPS: Record<string, string[]> = {
    *  requireAdmin surface (every admin role incl. moderator); this cap gates
    *  ONLY the destructive actions (task §7: moderator must NOT deploy). */
   "system.update": ["superadmin", "ops"],
+  /** GitHub Connection Manager ("GitHub Connection" tab in the Update
+   *  Center, 2026-12-15) — test the connection, replace the PAT, switch the
+   *  deployment repository/branch, activate a new connection, view the
+   *  configuration change history. Moderator stays VIEW-ONLY (status +
+   *  non-sensitive repo info + logs) exactly like the feature spec §6. */
+  "system.github": ["superadmin", "ops"],
   /** Financial Integrity Center (finint spec §7.5): view watchdog health,
    *  findings + evidence, scan history; run manual scans; resolve/false-positive
    *  findings; assign investigations; RELEASE containments (the only operation
@@ -84,6 +90,10 @@ export const MFA_REQUIRED_CAPS: AdminCap[] = [
   // admin must not be able to trigger one (defense in depth: superadmin/ops
   // already hold money caps and are gated by those anyway).
   "system.update",
+  // Managing the deployment repository + PAT is credential-grade
+  // infrastructure access — same mandatory-TOTP tier (same role set as
+  // system.update, which is already gated via the money caps).
+  "system.github",
   // Releasing a financial containment re-enables paused money flow — same
   // mandatory-TOTP tier as every other money-moving capability.
   "finance.integrity",

@@ -96,6 +96,7 @@ import { useApp } from "@/lib/app-store";
 import { roleHasCap } from "@/lib/admin-caps";
 import { cn } from "@/lib/utils";
 import { ConfirmDialog, fmtDT } from "./ui-bits";
+import { GithubConnectionTab } from "./github-connection";
 import type {
   DevServerHoldStatus,
   PausableServiceSnapshot,
@@ -736,6 +737,15 @@ export function UpdateCenterView() {
   const me = useApp((s) => s.me);
   const role = me.loaded && me.admin ? me.admin.role : "";
   const canDeploy = roleHasCap(role, "system.update");
+
+  // GITHUB CONNECTION MANAGER (2026-12-15): the Update Center now has TWO
+  // tabs — "System Updates" (this view's entire existing body, unchanged) and
+  // "GitHub Connection" (the connection manager). Tab state lives here so
+  // ALL the existing polling hooks keep running regardless of the active tab
+  // (a running deployment keeps being watched while an admin manages the
+  // connection). The tab is a presentation split only — every existing
+  // behavior contract is preserved verbatim.
+  const [ucTab, setUcTab] = useState<"updates" | "connection">("updates");
 
   const now = useNow(30_000);
   const nowSecond = useNow(1_000); // countdown clock for the log unlock
@@ -1514,6 +1524,43 @@ export function UpdateCenterView() {
             </div>
           </header>
 
+          {/* --------------------------- TAB BAR ---------------------------- */}
+          {/* System Updates | GitHub Connection — the feature spec's two-tab
+              navigation INSIDE the Update Center (never a separate menu item).
+              Both tabs are visible to every admin role; the GitHub Connection
+              tab itself degrades read-only for non-managers (server-enforced). */}
+          <div role="tablist" aria-label="Update Center sections" className="flex flex-wrap items-center gap-1.5 rounded-full bg-[#EEF3F8] p-1.5">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={ucTab === "updates"}
+              onClick={() => setUcTab("updates")}
+              className={cn(
+                "flex h-9 items-center gap-2 rounded-full px-4 text-[13px] font-bold transition-all",
+                ucTab === "updates" ? "bg-white text-[#10234F] shadow-[0_2px_8px_rgba(20,50,100,0.12)]" : "text-[#5A6B84] hover:text-[#10234F]"
+              )}
+            >
+              <Rocket className="h-4 w-4" aria-hidden /> System Updates
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={ucTab === "connection"}
+              onClick={() => setUcTab("connection")}
+              className={cn(
+                "flex h-9 items-center gap-2 rounded-full px-4 text-[13px] font-bold transition-all",
+                ucTab === "connection" ? "bg-white text-[#10234F] shadow-[0_2px_8px_rgba(20,50,100,0.12)]" : "text-[#5A6B84] hover:text-[#10234F]"
+              )}
+            >
+              <GitBranch className="h-4 w-4" aria-hidden /> GitHub Connection
+            </button>
+          </div>
+
+          {/* ---- TAB CONTENT split point: everything above (canvas with
+                header + tab bar + summary strip + live banners) stays common
+                Update Center chrome on BOTH tabs; the System Updates body
+                below swaps for the GitHub Connection manager. ---- */}
+
           {/* -------------------------- SUMMARY BAR -------------------------- */}
           <div className={cn(CARD, "flex flex-wrap items-center gap-y-2 px-2 py-3 sm:px-3")}>
             {summaryItem(
@@ -1621,6 +1668,14 @@ export function UpdateCenterView() {
           ) : null}
         </div>
       </div>
+
+      {/* ---- TAB BODY: the System Updates grid + dialogs render ONLY on the
+            updates tab; the GitHub Connection manager takes their place. All
+            existing behavior contracts live in the fragment below, untouched. */}
+      {ucTab === "connection" ? (
+        <GithubConnectionTab />
+      ) : (
+        <>
 
       {/* ============================ MAIN GRID ============================ */}
       {/* grid-cols-1 base = minmax(0,1fr) — without it the implicit auto track
@@ -2784,6 +2839,9 @@ export function UpdateCenterView() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+            </>
+          )}
     </div>
   );
 }

@@ -129,15 +129,49 @@ export interface UpdateCenterConfig {
 
 let cached: UpdateCenterConfig | null = null;
 
+/* ------------------------------------------------------------ GITHUB
+ * CONNECTION MANAGER OVERRIDE (2026-12-15 — "GitHub Connection" tab).
+ *
+ * updateCenterConfig() stays SYNCHRONOUS (github.ts/deploy.ts/runner call
+ * it deep inside sync code paths), but the Admin-managed connection lives
+ * in the DATABASE. The reconciliation point: every operation boundary that
+ * matters (update CHECK, INSTALL spawn, connection test/save) first awaits
+ * syncActiveConnectionIntoConfig() (lib/update-center/github-connection)
+ * which resolves the DB row and installs THIS override. Env/origin remain
+ * the fallback — no row installed = the previous working connection keeps
+ * serving, exactly the preservation contract the feature spec demands. */
+export interface ConnectionOverride {
+  repoOwner: string;
+  repoName: string;
+  branch: string;
+  githubToken: string | null;
+  remoteUrl: string;
+}
+
+let connectionOverride: ConnectionOverride | null = null;
+
+/** Install (or clear) the DB-managed active connection as the config
+ *  override and drop the memoized env config so the next updateCenterConfig()
+ *  rebuilds from env + override. Called ONLY by github-connection.ts. */
+export function setConnectionOverride(o: ConnectionOverride | null): void {
+  connectionOverride = o;
+  cached = null;
+}
+
+/** Read access for diagnostics (never the token). */
+export function getConnectionOverride(): ConnectionOverride | null {
+  return connectionOverride;
+}
+
 export function updateCenterConfig(): UpdateCenterConfig {
   if (cached) return cached;
   const origin = originGithubUrl();
   const parsed = origin ? parseGitRemoteUrl(origin) : null;
 
-  const repoOwner = envStr("GITHUB_REPO_OWNER", parsed?.owner ?? "povemy");
-  const repoName = envStr("GITHUB_REPO_NAME", parsed?.name ?? "nmf999");
-  const branch = envStr("GITHUB_BRANCH", "main");
-  const githubToken = envStr("GITHUB_TOKEN", "") || null;
+  let repoOwner = envStr("GITHUB_REPO_OWNER", parsed?.owner ?? "povemy");
+  let repoName = envStr("GITHUB_REPO_NAME", parsed?.name ?? "nmf999");
+  let branch = envStr("GITHUB_BRANCH", "main");
+  let githubToken = envStr("GITHUB_TOKEN", "") || null;
 
   let remoteUrl = envStr("GITHUB_REMOTE_URL", "");
   if (!remoteUrl) {
@@ -148,6 +182,17 @@ export function updateCenterConfig(): UpdateCenterConfig {
     } else {
       remoteUrl = `https://github.com/${repoOwner}/${repoName}.git`;
     }
+  }
+
+  // DB-managed active connection OVERRIDES env/origin on every field it
+  // carries (repo coordinates, branch, token, remote URL). The override is
+  // installed only after a tested Save & Activate — env stays the fallback.
+  if (connectionOverride) {
+    repoOwner = connectionOverride.repoOwner;
+    repoName = connectionOverride.repoName;
+    branch = connectionOverride.branch;
+    githubToken = connectionOverride.githubToken;
+    remoteUrl = connectionOverride.remoteUrl;
   }
 
   // RESOLVE() IS LOAD-BEARING: the default join(project, "..", root) contains
@@ -239,4 +284,17 @@ export function redactUrl(url: string): string {
     .replace(/x-access-token:[^@]+@/gi, "x-access-token:***@")
     .replace(/https:\/\/[^@/]+@github\.com/gi, "https://***@github.com")
     .replace(/(\/\/)[^@/]+@/g, "$1***@");
+}
+
+/** Extract ONLY the credential segment of a credential-bearing remote URL
+ *  (https://user:token@github.com/… or https://x-access-token:token@…).
+ *  Pure string plumbing for the connection manager's env/origin fallback —
+ *  the returned value is never logged. Returns null for credential-free
+ *  URLs (public https or ssh forms). */
+export function credentialFromRemoteUrl(url: string): string | null {
+  const m = url.match(/^https:\/\/([^:@/]+):([^@]+)@github\.com/i);
+  if (!m) return null;
+  // "x-access-token:<pat>" basic-auth carries the token in the password
+  // slot; user:pass origins (e.g. povemy:<pat>) likewise.
+  return m[2] ?? null;
 }

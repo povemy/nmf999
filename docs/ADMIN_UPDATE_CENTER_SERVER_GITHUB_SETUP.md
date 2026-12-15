@@ -487,3 +487,44 @@ Run each as the deployment user. Every check is read-only.
 - Deleting deployment history or audit logs (existing NOMOFEE purge rules apply).
 
 **Human-in-the-loop guarantees:** the system never deploys anything on a schedule or webhook by itself — GitHub pushes do not trigger anything. Every deployment starts with an administrator's explicit approval of a specific commit, and the outcome (success, rolled back, or rollback failed) is always reported honestly — a deployment that merely "finished running" is never shown as a success.
+
+---
+
+## L. GitHub Connection Manager — manage the connection from the Admin UI (2026-12-15)
+
+Everything in §C–§E configures the connection **through server-side files** (env, deploy key). The **GitHub Connection Manager** adds the day-to-day path: change repository, change branch, replace the Personal Access Token, test the connection and inspect connection logs — **entirely from the Admin backend** (`Admin → System Update Center → GitHub Connection` tab) without editing source code or `.env`.
+
+### L.1 One-time VPS configuration vs. normal management
+
+| One-time VPS setup (this guide §C/§E) | Normal management (Admin UI, repeatable) |
+|---|---|
+| Set `GITHUB_CONNECTION_ENC_KEY` (the AES key that encrypts the PAT in the database) | Switch repository |
+| Create the first fine-grained PAT (Contents: Read, Metadata: Read) | Change production branch |
+| (Optional) seed `GITHUB_REPO_OWNER` / `GITHUB_REPO_NAME` / `GITHUB_BRANCH` / `GITHUB_TOKEN` env as the starting connection | Replace the PAT |
+| --- | Test the connection, view logs, review change history |
+
+The env-based connection (or the checkout's origin) keeps working until an administrator **activates** a connection through the UI — the manager never disturbs a working connection before its replacement has passed a real test.
+
+### L.2 How to use it
+
+1. **Test** — enter owner/name/branch (PAT optional: leave empty to test with the retained credential) → `Test Connection`. The server performs the real staged checks: API reachable → PAT accepted → repository accessible → branch found → latest commit readable. The result (with the retrieved commit SHA, HTTP statuses, duration) displays inline and is recorded.
+2. **Activate** — `Save & Activate Connection` persists the *tested* configuration (encrypted at rest) and switches the Update Checker and Deployment Runner to it. A matching successful test from the last 60 minutes is **required** — testing and saving are deliberately separate actions.
+3. **Switching repositories** triggers a typed-confirmation dialog (re-type the new `owner/name`) — the admin's explicit confirmation is mandatory before the production repository changes.
+4. **PAT replacement** — type the new token in the form (it is never pre-filled, never displayed after saving, and never leaves the server decrypted). Leave it empty to keep the current token.
+5. **Logs** — `View Connection Logs` opens the activity drawer: every test stage, activation and preservation event, newest first, with HTTP statuses, durations and error text (never credential material).
+
+### L.3 Fine-grained PAT requirements (minimum)
+
+Repository → *Contents: Read-only* and *Metadata: Read-only*. Request **no write permissions** — the pipeline only reads.
+
+### L.4 What still requires one-time VPS work
+
+- `GITHUB_CONNECTION_ENC_KEY` must be set once in `.env` (any strong passphrase ≥16 chars) — until it is, the manager fails closed (503) rather than storing credentials under a derivable key.
+- Rotating that key later requires re-saving the PAT through the UI during a short maintenance moment (old ciphertext becomes unreadable).
+
+### L.5 Recovery if a new connection misbehaves
+
+- **A failed test changes nothing** — the active connection is untouched; just keep using the previous one.
+- **A failed activation preserves the previous configuration** — the log records the failed save.
+- If a wrong repository was activated and the Update Checker now degrades: open the GitHub Connection tab, set the fields back to the known-good repository/branch, `Test Connection`, then `Save & Activate` — the switch back is the same guarded flow.
+- Deployment history is never rewritten: every historical deployment row retains the repository/branch it was approved against.

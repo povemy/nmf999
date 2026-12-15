@@ -95,6 +95,16 @@ export function createDeploymentJob(inputSha: string, approvedBy: string): Creat
   // reads its own config from the injected env — no runtime re-read.
   const safeMode = effectiveSafeMode();
 
+  // CONNECTION SNAPSHOT (GitHub Connection Manager, 2026-12-15 — spec §8.3/4):
+  // the repository/branch/credential this job was approved against, frozen at
+  // creation. The runner's spawn env carries the GITHUB_* keys so its own
+  // updateCenterConfig() resolves EXACTLY this connection (a connection change
+  // mid-flight can never retarget a running deployment), and the job state +
+  // history entry record it so future connection changes never rewrite what a
+  // historical deployment was.
+  const cfg = updateCenterConfig();
+  const connectionSnapshot = { repoOwner: cfg.repoOwner, repoName: cfg.repoName, branch: cfg.branch };
+
   // 3. Persist initial state with the FROZEN changelog snapshot.
   const commits = changelogSnapshot(resolved.runningSha, resolved.fullSha);
   const state: DeploymentState = {
@@ -117,6 +127,9 @@ export function createDeploymentJob(inputSha: string, approvedBy: string): Creat
     releaseDir: null,
     previousReleaseDir: null,
     approvedBy,
+    repoOwner: connectionSnapshot.repoOwner,
+    repoName: connectionSnapshot.repoName,
+    branch: connectionSnapshot.branch,
   };
   try {
     writeDeploymentState(state);
@@ -156,6 +169,16 @@ export function createDeploymentJob(inputSha: string, approvedBy: string): Creat
         // Frozen-at-approval pipeline posture (explicit "0"/"1" — beats any
         // value the Next server process happened to inherit from .env).
         UPDATE_CENTER_SAFE_MODE: safeMode ? "1" : "0",
+        // FROZEN connection snapshot (GitHub Connection Manager §8): the
+        // runner fetches from the SAME repository/branch/credential approved
+        // here — even if an admin activates a different connection while
+        // this job runs. GITHUB_REMOTE_URL embeds the credential (never
+        // logged; the runner redacts URLs before any log line).
+        GITHUB_REPO_OWNER: connectionSnapshot.repoOwner,
+        GITHUB_REPO_NAME: connectionSnapshot.repoName,
+        GITHUB_BRANCH: connectionSnapshot.branch,
+        ...(cfg.githubToken ? { GITHUB_TOKEN: cfg.githubToken } : {}),
+        GITHUB_REMOTE_URL: cfg.remoteUrl,
       },
     });
     child.unref();

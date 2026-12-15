@@ -5,6 +5,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { readBody, reqStr } from "@/app/api/admin/_helpers";
 import { createDeploymentJob, DeployError } from "@/lib/update-center/deploy";
 import { updateCenterConfig } from "@/lib/update-center/config";
+import { syncActiveConnectionIntoConfig } from "@/lib/update-center/github-connection";
 import type { UpdateInstallBody, UpdateInstallData } from "@/lib/types/api-contract";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +24,10 @@ export const dynamic = "force-dynamic";
 export const POST = handle(async (req: NextRequest) => {
   rateLimit(req, "uc-install", 5);
   const admin = await requireCap("system.update");
+  // GITHUB CONNECTION MANAGER: resolve the DB-activated connection FIRST so
+  // both the SHA validation below and the runner spawn env freeze see the
+  // same repository/branch/credential (feature spec §3/§8.4).
+  await syncActiveConnectionIntoConfig();
   const body = (await readBody(req)) as UpdateInstallBody & Record<string, unknown>;
   const targetSha = reqStr(body, "targetSha", "Target commit SHA");
 
