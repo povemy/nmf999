@@ -54,25 +54,36 @@ export const POST = handle(async (req: Request) => {
   // 2. Retention purge — browsing/cart events only, bounded batch.
   //    (Prisma deleteMany has no `take`: select a bounded id batch, then delete
   //    by id — same bounded-work guarantee as the other tick routes.)
+  //    P1 OPTIMISATION (2026-12-15, performance Part 1 — measured): the purge
+  //    loop's findMany ran on EVERY tick even when nothing was stale — an
+  //    always-empty seq scan whose cost grows linearly with the events table
+  //    (the insert-heaviest table in the system: one row per beacon event).
+  //    pg_stat_statements showed the family at ~38k calls / 82k table seq
+  //    scans in the window. The OLDEST-first guard below reads the minimum
+  //    createdAt (already needed for reporting) BEFORE the loop and skips the
+  //    scan entirely when the oldest row is newer than the cutoff — identical
+  //    purge behaviour whenever stale rows actually exist.
   const days = await retentionDays();
   const cutoff = new Date(Date.now() - days * 86_400_000);
+  const oldest = await db.analyticsEvent.findFirst({ orderBy: { createdAt: "asc" }, select: { createdAt: true } });
   let purged = 0;
   let rounds = 0;
-  for (;;) {
-    const stale = await db.analyticsEvent.findMany({
-      where: { createdAt: { lt: cutoff } },
-      select: { id: true },
-      take: BATCH,
-    });
-    if (stale.length === 0) break;
-    const res = await db.analyticsEvent.deleteMany({ where: { id: { in: stale.map((s) => s.id) } } });
-    purged += res.count;
-    rounds += 1;
-    if (stale.length < BATCH || rounds >= 20) break; // ≤ 20k rows per tick
+  if (oldest && oldest.createdAt < cutoff) {
+    for (;;) {
+      const stale = await db.analyticsEvent.findMany({
+        where: { createdAt: { lt: cutoff } },
+        select: { id: true },
+        take: BATCH,
+      });
+      if (stale.length === 0) break;
+      const res = await db.analyticsEvent.deleteMany({ where: { id: { in: stale.map((s) => s.id) } } });
+      purged += res.count;
+      rounds += 1;
+      if (stale.length < BATCH || rounds >= 20) break; // ≤ 20k rows per tick
+    }
   }
 
   const remaining = await db.analyticsEvent.count();
-  const oldest = await db.analyticsEvent.findFirst({ orderBy: { createdAt: "asc" }, select: { createdAt: true } });
 
   const outcome: AnalyticsTickData = {
     ranAt: new Date().toISOString(),

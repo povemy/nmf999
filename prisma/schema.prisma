@@ -567,6 +567,13 @@ model ProductImage {
   sortOrder Int     @default(0)
   alt       String?
   product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  // P1 (2026-12-15, performance Part 1): read-path index on productId — every
+  // product card/detail render loads its images; the table previously had
+  // ONLY the pkey, so all 62,556 observed lookups in the stats window were
+  // full seq scans (pg_stat_user_tables: seq_scan=62,556, idx_scan=1).
+  // Insert-only-on-product-create workload — negligible write cost.
+  @@index([productId])
 }
 
 model ProductVariant {
@@ -1142,6 +1149,13 @@ model OrderStatusHistory {
   note       String?
   createdAt  DateTime @default(now())
   order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  // P1 (2026-12-15, performance Part 1): order-detail lookups filter by
+  // orderId and sort by createdAt; previously only the pkey existed, so all
+  // 4,622 observed reads in the stats window were full seq scans
+  // (pg_stat_user_tables: seq_scan=4,622, idx_scan=3). Append-only table —
+  // negligible write cost.
+  @@index([orderId, createdAt])
 }
 
 model PaymentIntent {

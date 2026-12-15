@@ -1,0 +1,194 @@
+{
+  "capturedAt": "2026-12-15T09:19:01.214Z",
+  "base": "http://127.0.0.1:3000",
+  "n": 40,
+  "concurrency": 4,
+  "note": "small-scale baseline calibration; same-host generator; not a load test",
+  "process": {
+    "rssMb": 220.8,
+    "heapUsedMb": 70.8,
+    "eventLoopLagP95Ms": 1
+  },
+  "routes": [
+    {
+      "name": "home-ssr",
+      "path": "/",
+      "n": 40,
+      "concurrency": 4,
+      "statuses": {
+        "200": 40
+      },
+      "rps": 331.05,
+      "p50": 10.72,
+      "p90": 18.93,
+      "p95": 21.86,
+      "p99": 22.03,
+      "max": 22.03,
+      "mean": 11.91,
+      "appRouteStats": null
+    },
+    {
+      "name": "market-home",
+      "path": "/api/market/home",
+      "n": 40,
+      "concurrency": 4,
+      "statuses": {
+        "200": 40
+      },
+      "rps": 405.07,
+      "p50": 9.46,
+      "p90": 14.1,
+      "p95": 15.95,
+      "p99": 16.42,
+      "max": 16.42,
+      "mean": 9.79,
+      "appRouteStats": {
+        "label": "GET /api/market/home",
+        "count": 164,
+        "avgMs": 6.1,
+        "minMs": 0.4,
+        "maxMs": 908.9,
+        "p50": 2,
+        "p90": 2,
+        "p95": 2,
+        "p99": 2,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 164
+        }
+      }
+    },
+    {
+      "name": "market-products",
+      "path": "/api/market/products?size=12&sort=newest",
+      "n": 40,
+      "concurrency": 4,
+      "statuses": {
+        "200": 40
+      },
+      "rps": 423.07,
+      "p50": 9.32,
+      "p90": 11.45,
+      "p95": 11.5,
+      "p99": 12.58,
+      "max": 12.58,
+      "mean": 9.43,
+      "appRouteStats": {
+        "label": "GET /api/market/products",
+        "count": 164,
+        "avgMs": 2.6,
+        "minMs": 0.3,
+        "maxMs": 375.1,
+        "p50": 2,
+        "p90": 2,
+        "p95": 2,
+        "p99": 2,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 164
+        }
+      }
+    },
+    {
+      "name": "pdp",
+      "path": "/api/sf/lumina-living/products/linen-cushion-sand",
+      "n": 40,
+      "concurrency": 4,
+      "statuses": {
+        "200": 40
+      },
+      "rps": 315.16,
+      "p50": 11.57,
+      "p90": 18.89,
+      "p95": 18.97,
+      "p99": 19.34,
+      "max": 19.34,
+      "mean": 12.67,
+      "appRouteStats": null
+    },
+    {
+      "name": "cart-stock",
+      "path": "/api/cart/stock?ids=cmvizi61q006hq7nia0cb57k7",
+      "n": 40,
+      "concurrency": 4,
+      "statuses": {
+        "200": 40
+      },
+      "rps": 87.58,
+      "p50": 44.57,
+      "p90": 47.55,
+      "p95": 47.74,
+      "p99": 51.43,
+      "max": 51.43,
+      "mean": 44.65,
+      "appRouteStats": {
+        "label": "GET /api/cart/stock",
+        "count": 165,
+        "avgMs": 154.4,
+        "minMs": 40.3,
+        "maxMs": 10000.8,
+        "p50": 50,
+        "p90": 400,
+        "p95": 800,
+        "p99": 1600,
+        "errors": 1,
+        "lastErrorAt": "2026-12-15T09:18:38.108Z",
+        "maxInFlight": 4,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 164,
+          "500": 1
+        }
+      }
+    },
+    {
+      "name": "health-ready",
+      "path": "/api/health/ready",
+      "n": 40,
+      "concurrency": 4,
+      "statuses": {
+        "200": 40
+      },
+      "rps": 88,
+      "p50": 43.33,
+      "p90": 46.54,
+      "p95": 50.03,
+      "p99": 50.13,
+      "max": 50.13,
+      "mean": 44.12,
+      "appRouteStats": null
+    },
+    {
+      "name": "health-live",
+      "path": "/api/health/live",
+      "n": 40,
+      "concurrency": 4,
+      "statuses": {
+        "200": 40
+      },
+      "rps": 455.53,
+      "p50": 8.76,
+      "p90": 10.17,
+      "p95": 10.2,
+      "p99": 12.26,
+      "max": 12.26,
+      "mean": 8.75,
+      "appRouteStats": null
+    }
+  ]
+}
