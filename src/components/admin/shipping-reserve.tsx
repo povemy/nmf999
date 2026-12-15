@@ -33,6 +33,8 @@ import {
   Lock,
   RefreshCw,
   RotateCcw,
+  TrendingDown,
+  TrendingUp,
   Truck,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -55,7 +57,8 @@ import {
   TONE_CLASS,
 } from "./ui-bits";
 import type { AdminNav } from "./nav";
-import type { AdminShippingReserveData, AdminShippingReserveItemRow } from "@/lib/types/api-contract";
+import type { AdminShippingReserveData, AdminShippingReserveItemRow, AdminShippingReserveSellerRow } from "@/lib/types/api-contract";
+import { formatMinor } from "@/lib/money";
 
 /* --------------------------------------------------- reserve status tones */
 
@@ -82,6 +85,17 @@ export function ShippingReserveView({ nav }: { nav: AdminNav }) {
   const d = data;
 
   const agingMax = Math.max(1, ...(d?.aging ?? []).map((b) => b.amountMinor));
+
+  // Per-seller P&L platform totals (the Σ footer of the panel).
+  const sellerTotals = (d?.sellers ?? []).reduce(
+    (a, s) => ({
+      sellers: a.sellers + 1,
+      creditedMinor: a.creditedMinor + s.unusedCreditedMinor,
+      borneMinor: a.borneMinor + s.shortfallBorneMinor,
+      netMinor: a.netMinor + s.netShippingPnlMinor,
+    }),
+    { sellers: 0, creditedMinor: 0, borneMinor: 0, netMinor: 0 }
+  );
 
   return (
     <div className="space-y-4">
@@ -290,6 +304,22 @@ export function ShippingReserveView({ nav }: { nav: AdminNav }) {
             </CardContent>
           </Card>
 
+          {/* ------------------------------- per-seller shipping P&L (Option A) */}
+          <Card className="py-0">
+            <CardHeader className="px-4 pt-4 sm:px-6 sm:pt-5">
+              <CardTitle className="text-sm font-extrabold tracking-tight text-slate-900">Seller shipping P&amp;L</CardTitle>
+              <CardDescription>
+                {sellerTotals.sellers} seller{sellerTotals.sellers === 1 ? "" : "s"} · unused credited {formatMinor(sellerTotals.creditedMinor)} · shortfalls borne {formatMinor(sellerTotals.borneMinor)} · net {formatMinor(sellerTotals.netMinor)}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="px-2 pb-4 sm:px-4">
+              <SellerPnlTable rows={d.sellers} />
+              <p className="px-2 text-[11px] text-muted-foreground">
+                Money truth from the journal: credits are T-EP2 legs to the seller's payable, debits are seller-borne T-EP3 shortfalls. Platform-absorbed shortfalls and retained surpluses never touch a seller account, so they never appear here.
+              </p>
+            </CardContent>
+          </Card>
+
           {/* ---------------------------------------------------- reserves list */}
           <Card className="py-0">
             <CardHeader className="px-4 pt-4 sm:px-6 sm:pt-5">
@@ -409,6 +439,107 @@ function ReserveTable({
           </Table>
         </div>
       )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------ per-seller shipping P&L */
+
+/** Option A panel — per-seller outcome of the two reconciliation tails:
+ *  unused shipping credited back (T-EP2, emerald) vs shortfall collected
+ *  (T-EP3 seller-borne, amber), with the net lifetime P&L as the headline.
+ *  Zero ledger change: this reads what already happened, it never posts. */
+function SellerPnlTable({ rows }: { rows: AdminShippingReserveSellerRow[] }) {
+  if (rows.length === 0) {
+    return (
+      <EmptyState
+        title="No seller shipping activity yet"
+        hint="Rows appear once a shipment reconciles with unused shipping returned or a shortfall collected — every leg lands here per seller."
+      />
+    );
+  }
+
+  const totals = rows.reduce(
+    (a, s) => ({
+      orders: a.orders + s.ordersWithShipping,
+      heldMinor: a.heldMinor + s.currentlyHeldMinor,
+      releasedMinor: a.releasedMinor + s.releasedMinor,
+      creditedMinor: a.creditedMinor + s.unusedCreditedMinor,
+      borneMinor: a.borneMinor + s.shortfallBorneMinor,
+      netMinor: a.netMinor + s.netShippingPnlMinor,
+    }),
+    { orders: 0, heldMinor: 0, releasedMinor: 0, creditedMinor: 0, borneMinor: 0, netMinor: 0 }
+  );
+
+  return (
+    <div className="max-h-[420px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(20,184,166,0.45)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-teal-600/30 hover:[&::-webkit-scrollbar-thumb]:bg-teal-600/50">
+      <Table>
+        <TableHeader className="sticky top-0 z-10 bg-card">
+          <TableRow>
+            <TableHead>Seller</TableHead>
+            <TableHead className="hidden text-right lg:table-cell">Orders</TableHead>
+            <TableHead className="hidden text-right md:table-cell">Currently held</TableHead>
+            <TableHead className="hidden text-right xl:table-cell">Released</TableHead>
+            <TableHead className="text-right">Unused credited</TableHead>
+            <TableHead className="text-right">Shortfalls borne</TableHead>
+            <TableHead className="text-right">Net P&amp;L</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((s) => (
+            <TableRow key={s.walletId} aria-label={`${s.sellerName ?? s.walletId} — shipping P&L`}>
+              <TableCell>
+                <p className="max-w-[180px] truncate text-sm font-medium">{s.sellerName ?? "—"}</p>
+                <p className="max-w-[180px] truncate text-[11px] text-muted-foreground">{s.sellerEmail ?? s.walletId}</p>
+              </TableCell>
+              <TableCell className="hidden text-right text-xs text-muted-foreground lg:table-cell">{s.ordersWithShipping || "—"}</TableCell>
+              <TableCell className="hidden text-right md:table-cell">
+                <Money minor={s.currentlyHeldMinor} muted className={cn(s.currentlyHeldMinor > 0 && "text-teal-700 dark:text-teal-300")} />
+              </TableCell>
+              <TableCell className="hidden text-right xl:table-cell"><Money minor={s.releasedMinor} muted /></TableCell>
+              <TableCell className="text-right">
+                <Money
+                  minor={s.unusedCreditedMinor}
+                  className={cn(s.unusedCreditedMinor > 0 && "text-emerald-700 dark:text-emerald-300")}
+                />
+                {s.unusedCreditEvents > 0 ? <p className="text-[11px] text-muted-foreground">{s.unusedCreditEvents} event{s.unusedCreditEvents === 1 ? "" : "s"}</p> : null}
+              </TableCell>
+              <TableCell className="text-right">
+                <Money
+                  minor={s.shortfallBorneMinor}
+                  muted={s.shortfallBorneMinor === 0}
+                  className={cn(s.shortfallBorneMinor > 0 && "text-amber-700 dark:text-amber-400")}
+                />
+                {s.shortfallEvents > 0 ? <p className="text-[11px] text-muted-foreground">{s.shortfallEvents} event{s.shortfallEvents === 1 ? "" : "s"}</p> : null}
+              </TableCell>
+              <TableCell className="text-right">
+                {s.netShippingPnlMinor > 0 ? (
+                  <span className="inline-flex items-center justify-end gap-1 tabular-nums font-semibold text-emerald-700 dark:text-emerald-300">
+                    <TrendingUp className="h-3.5 w-3.5" /> {formatMinor(s.netShippingPnlMinor)}
+                  </span>
+                ) : s.netShippingPnlMinor < 0 ? (
+                  <span className="inline-flex items-center justify-end gap-1 tabular-nums font-semibold text-rose-700 dark:text-rose-400">
+                    <TrendingDown className="h-3.5 w-3.5" /> {formatMinor(s.netShippingPnlMinor)}
+                  </span>
+                ) : (
+                  <Money minor={0} muted />
+                )}
+              </TableCell>
+            </TableRow>
+          ))}
+          <TableRow className="border-t-2 bg-muted/30 hover:bg-muted/30">
+            <TableCell className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Platform totals</TableCell>
+            <TableCell className="hidden text-right text-xs text-muted-foreground lg:table-cell">{totals.orders}</TableCell>
+            <TableCell className="hidden text-right md:table-cell"><Money minor={totals.heldMinor} muted bold /></TableCell>
+            <TableCell className="hidden text-right xl:table-cell"><Money minor={totals.releasedMinor} muted /></TableCell>
+            <TableCell className="text-right"><Money minor={totals.creditedMinor} bold className="text-emerald-700 dark:text-emerald-300" /></TableCell>
+            <TableCell className="text-right"><Money minor={totals.borneMinor} bold className="text-amber-700 dark:text-amber-400" /></TableCell>
+            <TableCell className="text-right">
+              <Money minor={totals.netMinor} bold className={cn(totals.netMinor >= 0 ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-400")} />
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
     </div>
   );
 }

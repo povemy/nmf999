@@ -6890,6 +6890,40 @@ export interface AdminShippingReserveSummary {
   oldestOpenDays: number | null;
 }
 
+/** GET /api/admin/shipping-reserve — per-seller shipping P&L row.
+ *  Read-only aggregation, ZERO ledger change (Option A): state from the
+ *  reserve rows + money truth from the journal (T-EP2 credits to the
+ *  seller's payable, T-EP3 seller-borne debits). Platform-absorbed
+ *  shortfalls and platform-retained surpluses never touch seller accounts
+ *  and therefore never appear here. */
+export interface AdminShippingReserveSellerRow {
+  walletId: string;
+  sellerName: string | null;
+  sellerEmail: string | null;
+  /** Paid orders whose frozen snapshot included buyer-funded shipping
+   *  (reserve rows exist). Legacy orders without a row count 0. */
+  ordersWithShipping: number;
+  /** Σ remaining across this seller's OPEN reserves — buyer shipping money
+   *  currently held for their orders. */
+  currentlyHeldMinor: number;
+  /** Unused buffer released by reconciliation (state rows, T-EP2/-R). */
+  releasedMinor: number;
+  /** Money actually CREDITED to the seller's payable via ledger T-EP2
+   *  (0 under platform_retain — released then goes to REVENUE_ADJUST). */
+  unusedCreditedMinor: number;
+  /** Number of T-EP2 credit events (shipments reconciled with unused shipping). */
+  unusedCreditEvents: number;
+  /** Seller-borne shortfall money DEBITED from the seller's payable via
+   *  ledger T-EP3 (platform-borne shortfalls debit REVENUE_ADJUST instead
+   *  and are excluded). */
+  shortfallBorneMinor: number;
+  /** Number of T-EP3 seller-borne events. */
+  shortfallEvents: number;
+  /** unusedCreditedMinor − shortfallBorneMinor — the seller's lifetime
+   *  shipping outcome on this platform. */
+  netShippingPnlMinor: number;
+}
+
 /** GET /api/admin/shipping-reserve — 200 payload (dashboard aggregate) */
 export interface AdminShippingReserveData {
   summary: AdminShippingReserveSummary;
@@ -6905,6 +6939,8 @@ export interface AdminShippingReserveData {
   prepaidBalanceMinor: number;
   aging: AdminShippingReserveAgingBucket[];
   items: AdminShippingReserveItemRow[];
+  /** Per-seller shipping P&L (Option A panel) — sorted shortfall-first. */
+  sellers: AdminShippingReserveSellerRow[];
   policy: { chargeProvider: string; unusedPolicy: string; shortfallBearer: string };
   shipments: {
     statusCounts: { status: string; count: number }[];
