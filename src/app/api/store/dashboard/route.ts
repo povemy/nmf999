@@ -42,7 +42,7 @@ export const GET = handle(async () => {
   // flight instead of 1 + 6 back-to-back). The card loop moved after the
   // batch — output identical, dependencies unchanged (wallet summary reads
   // the memoized safeRefresh, not these rows).
-  const [paidOrders, lowStock, latestOrders, unfulfilled, refundRequests, pendingProducts, wallet, openAfterSales, cancelledOrders] = await Promise.all([
+  const [paidOrders, lowStock, latestOrders, unfulfilled, refundRequests, pendingProducts, wallet, openAfterSales, cancelledOrders, processedRefunds] = await Promise.all([
     db.order.findMany({
       // TS1117 fix (R2-UI): the two `paidAt` keys were merged — Prisma ANDs the
       // conditions, so this is behavior-identical to the previous duplicate key.
@@ -82,13 +82,44 @@ export const GET = handle(async () => {
     // Orders page's "Cancelled" tab so the tile count always matches the
     // list it deep-links to.
     db.order.count({ where: { storeId: store.id, status: { in: ["cancelled", "closed"] } } }),
+    // 2026-12-15 fix — REFUND-AWARE REVENUE CARDS (owner-observed bug:
+    // approving the NM-104080 refund left "Last 7 days" at RM13,358 / 305
+    // orders — the cards were refund-blind). Folded into the same batch; the
+    // order relation filter mirrors the paid-orders window so the two always
+    // cover the same cohort.
+    db.refund.findMany({
+      where: { status: "processed", order: { storeId: store.id, paidAt: { not: null, gte: d30 } } },
+      select: { orderId: true, amountMinor: true, commissionReversalMinor: true },
+    }),
   ]);
 
   const cards: Record<string, SellerDashboardCard> = { today: { ...EMPTY }, "7d": { ...EMPTY }, "30d": { ...EMPTY } };
   const inWindow = (paidAt: Date, from: Date) => paidAt >= from;
+
+  // REFUND NETTING — per-order, as-of-now cohort view: each card counts the
+  // orders PAID in its window, netted against every refund already PROCESSED
+  // on those orders (money that actually went back to the buyer; approved-
+  // but-unprocessed refunds don't move money yet, matching the Insights tab's
+  // "processed refunds only" convention). Refund rows are grouped per order so
+  // partial refunds (admin partials, return refunds) net against revenue too.
+  const refundsByOrder = new Map<string, { amountMinor: number; commissionReversalMinor: number }>();
+  for (const r of processedRefunds) {
+    const acc = refundsByOrder.get(r.orderId) ?? { amountMinor: 0, commissionReversalMinor: 0 };
+    acc.amountMinor += r.amountMinor;
+    acc.commissionReversalMinor += r.commissionReversalMinor;
+    refundsByOrder.set(r.orderId, acc);
+  }
+  // Cancelled/closed orders are not sales (the refund that cancelled them is
+  // the money event; the Pending-actions tile keeps the cancellation visible).
+  const isStanding = (status: string) => status !== "cancelled" && status !== "closed";
+
   for (const o of paidOrders) {
+    if (!isStanding(o.status)) continue;
     const paidAt = o.paidAt as Date;
     const commission = o.items.reduce((s, i) => s + i.commissionMinor, 0);
+    const refunded = refundsByOrder.get(o.id);
+    const revenue = o.totalMinor - (refunded?.amountMinor ?? 0);
+    const commissionNet = commission - (refunded?.commissionReversalMinor ?? 0);
     const windows: [string, boolean][] = [
       ["today", inWindow(paidAt, t0)],
       ["7d", inWindow(paidAt, d7)],
@@ -97,9 +128,9 @@ export const GET = handle(async () => {
     for (const [key, hit] of windows) {
       if (!hit) continue;
       cards[key].orders += 1;
-      cards[key].revenueMinor += o.totalMinor;
-      cards[key].commissionMinor += commission;
-      cards[key].netMinor += o.totalMinor - commission;
+      cards[key].revenueMinor += revenue;
+      cards[key].commissionMinor += commissionNet;
+      cards[key].netMinor += revenue - commissionNet;
     }
   }
 

@@ -2298,3 +2298,18 @@ Operator: "there're few orphaned affiliate liability, and more from the load tes
 **Process note:** one JSX self-inflicted bug caught by lint and fixed — two inserted section comments were missing their closing `}` (`{/* … */` instead of `{/* … */}`), which cascaded into misleading parse-error positions far from the real site; found via incremental hunk-graft bisect against the HEAD version with bun's transpiler.
 
 **Files:** `src/app/api/admin/shipping-reserve/route.ts` (§3 per-seller aggregation) · `src/components/admin/shipping-reserve.tsx` (panel + SellerPnlTable) · `src/lib/types/api-contract.ts` (AdminShippingReserveSellerRow) · `scripts/verify-shipping-reserve-dashboard.ts` (V11–V15).
+
+## 2026-12-15 — Refund-aware seller dashboard revenue cards (owner-reported bug)
+
+**Prompt (owner):** logged in as lumina@nomofee.io, approved the buyer's cancel-refund request on NM-104080 (RM37.00) from the Overview's "Refund requests" tile, then returned to the dashboard — the "Last 7 days" card still read **305 orders / RM13,358** unchanged. Asked whether it should reflect the refund.
+
+**Diagnosis:** correct observation — the cards were refund-blind. `GET /api/store/dashboard` aggregated `totalMinor` over every order with a `paidAt` in the window; it never looked at Refund rows or order status. DB confirmed the refund itself was fully processed (order `cancelled`, Refund `processed` RM37.00 at 07:10, commission reversed RM1.00, C3 chain T5 posted) — only the read side was stale. The Insight tabs already net refunds (`processedRefundsFor`); the overview card was the only seller surface that didn't.
+
+**Implemented (read-side only, zero ledger/schema change):**
+- Card cohort is now **standing paid orders**: `cancelled`/`closed` orders drop out of `orders`/revenue entirely (a refunded-and-cancelled order is not a sale; the Pending-actions "Cancelled orders" tile keeps it visible).
+- **Per-order refund netting:** one batched query for `processed` refunds on the same paid-order cohort (status "processed" only — approved-but-unprocessed refunds move no money yet, matching the Insights convention), grouped per order; `revenueMinor −= amountMinor`, `commissionMinor −= commissionReversalMinor`, `netMinor` recomputed. Partial refunds on still-standing orders net too.
+- Semantics: as-of-now cohort view (window = paidAt; refunds net against their order regardless of processing date, so a refund processed later still removes its order from the visible window — what the owner expects). Differs from Insights' gross-sales convention (which keeps cancelled orders in gross and nets refunds by processedAt); the card is the sales pulse, Insights stays the analytics surface. Contract doc updated on `SellerDashboardCard`.
+
+**Verification:** expected values recomputed independently from the DB with the same logic → live API matches exactly: Today 0/RM0.00; **Last 7 days 261 orders / RM10,570.98 revenue / −RM256.36 commission / RM10,314.62 net** (was 305 / RM13,358: 44 cancelled orders excluded, 13 standing orders carry processed partial refunds). agent-browser as lumina on dev :3002: Overview cards render the new figures, card click still opens Insights, zero console/page errors. lint clean; tsc delta zero (pre-existing attic-script errors only). Temp probe scripts removed.
+
+**Files:** `src/app/api/store/dashboard/route.ts` (refund-aware card aggregation) · `src/lib/types/api-contract.ts` (SellerDashboardCard semantics doc).

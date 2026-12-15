@@ -4975,7 +4975,12 @@ export interface OnboardingData {
 /** POST /api/store/onboarding — KYC submission response */
 export type OnboardingResponse = ApiOk<OnboardingData>;
 
-/** GET /api/store/dashboard — revenue card bucket (renamed from blueprint `Card` to avoid card-style collision) */
+/** GET /api/store/dashboard — revenue card bucket (renamed from blueprint `Card` to avoid card-style collision).
+ *  Refund-aware since 2026-12-15: `orders` counts only standing paid orders
+ *  (cancelled/closed excluded — a refunded-and-cancelled order is not a sale);
+ *  `revenueMinor`/`commissionMinor`/`netMinor` net each order against its
+ *  PROCESSED refunds (money actually returned), so the cards move the moment a
+ *  refund is processed. Approved-but-unprocessed refunds change nothing yet. */
 export interface SellerDashboardCard {
   orders: number;
   revenueMinor: number;
