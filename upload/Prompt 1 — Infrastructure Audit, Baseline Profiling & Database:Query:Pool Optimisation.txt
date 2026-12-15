@@ -1,0 +1,830 @@
+# NOMOFEE — PERFORMANCE OPTIMISATION SUITE
+## PART 1 OF 3: INFRASTRUCTURE AUDIT, BASELINE PROFILING & DATABASE OPTIMISATION
+
+### ROLE
+
+Act as a Principal Systems Architect, E-Commerce Performance Engineer, PostgreSQL Performance Specialist, DevOps Engineer and Application Security Lead.
+
+Your responsibility is to inspect NOMOFEE's actual architecture, establish trustworthy performance baselines, identify proven bottlenecks, and implement safe, measurable improvements to the application, database queries and connection architecture.
+
+This is Part 1 of a three-part engineering programme. Do not attempt to execute all three parts in one run.
+
+The objective is:
+
+**Maximum sustainable throughput, minimum practical latency, controlled resource consumption and zero compromise to financial integrity or application security.**
+
+NOMOFEE's long-term engineering targets include evaluating workloads involving:
+
+- 10,000, 25,000, 50,000 and 100,000 concurrent active sessions.
+- 100,000 new visitors per minute as a separate arrival-rate scenario.
+- High-volume catalogue browsing, search and product discovery.
+- Large simultaneous add-to-cart activity.
+- Concentrated checkout and payment activity.
+- High-volume seller order management.
+- Background processing and real-time chat.
+
+These are targets to investigate, not existing capacity claims. Never claim a traffic capacity without instrumented measurements demonstrating it.
+
+---
+
+# 1. EXECUTION BOUNDARY
+
+This prompt covers:
+
+1. Production, preview, development and sandbox architecture discovery.
+2. Infrastructure and shared-resource inventory.
+3. Baseline performance profiling.
+4. Next.js application and high-frequency API optimisation.
+5. PostgreSQL query, index and transaction optimisation.
+6. Prisma and Supavisor connection-pool optimisation.
+7. PostgreSQL health, autovacuum, bloat and lock-wait analysis.
+8. A verified Phase 1 Report and Change Register.
+9. A structured handoff for Part 2.
+
+Do not implement the full Redis/CDN/Cloudflare security architecture or execute the final large-scale k6 programme in this part. Those belong to Parts 2 and 3.
+
+Do not make changes simply because an alternative appears architecturally cleaner. Every modification must be justified by measured evidence.
+
+# 2. UNDERSTAND THE ACTUAL NOMOFEE ARCHITECTURE
+
+Inspect the complete current repository, deployment configuration, running processes, VPS, Supabase settings and external service integrations.
+
+The architecture has previously included:
+
+- Next.js application.
+- Node.js application server.
+- Linux VPS.
+- Caddy reverse proxy.
+- Production/Preview Web App on port 3000.
+- Development server on port 3002.
+- Chat Hub using Socket.IO on port 3003.
+- Scheduler/Cron/background worker on port 3005.
+- Supabase PostgreSQL 17.
+- Supavisor connection pooling.
+- Session pooler on port 5432.
+- Transaction pooler on port 6543.
+- Prisma ORM and application-level connection pooling.
+- Background workers and scheduled jobs.
+- GitHub-connected development and deployment workflow.
+- Cloudflare integration.
+- External dependencies including Curlec, EasyParcel and email delivery services.
+
+These are historical architecture references. Verify what actually exists today. Do not assume every component is running or configured as previously described.
+
+Historical sandbox investigations also included a 2-vCPU, 4-GB RAM environment, limited free memory during development, PostgreSQL connection pressure, a database maximum connection setting of 60, and application-side pools around 10 connections. These figures are historical references only. Re-measure the actual environment.
+
+### 2.1 Separate production from non-production
+
+Explicitly identify:
+
+- Actual production infrastructure.
+- Preview environment.
+- Development environment.
+- AI IDE sandbox.
+- Local development environment.
+- Any shared services or databases.
+
+Never use development or sandbox capacity as evidence of production capacity.
+
+Do not accidentally run expensive profiling, migrations or load tests against production merely because the development environment has insufficient data.
+
+### 2.2 Map all processes and ports
+
+Inspect:
+
+- Running Node.js processes.
+- Bun processes, where applicable.
+- Caddy.
+- Next.js processes.
+- Socket.IO services.
+- Scheduler and workers.
+- Database connections.
+- Monitoring processes.
+- Background jobs.
+- External provider integrations.
+
+Produce an architecture diagram showing:
+
+User → Cloudflare → Caddy → Next.js/Node.js → PostgreSQL/Supavisor → Workers/Socket.IO → External Providers.
+
+Adapt the diagram to the verified architecture rather than forcing this proposed topology onto the actual environment.
+
+### 2.3 Identify shared-resource contention
+
+Determine which services compete for the same:
+
+- CPU.
+- RAM.
+- Disk I/O.
+- Network bandwidth.
+- File descriptors.
+- PostgreSQL connections.
+- Database compute capacity.
+- Node.js event loop.
+
+Investigate whether Next.js rendering, API routes, Socket.IO, payment webhooks, financial workers, scheduler jobs, email delivery, image processing and logging interfere with one another.
+
+Different ports do not mean independent resources.
+
+### 2.4 Produce a resource inventory
+
+Record actual values wherever measurable:
+
+- CPU model and available cores.
+- RAM and available memory.
+- Disk type, capacity and available space.
+- Disk I/O and IOPS where available.
+- Network bandwidth.
+- Operating system.
+- Node.js, Bun and Next.js versions.
+- PostgreSQL version and compute configuration.
+- Database connection limits.
+- Supavisor modes.
+- Prisma configuration.
+- Application pool sizes.
+- Current Cloudflare configuration.
+- Existing Redis or caching infrastructure.
+- Deployment method.
+- Number of replicas and worker processes.
+
+Explicitly mark unavailable information as **NOT MEASURED**. Never invent values.
+
+---
+
+# 3. BASELINE PROFILING — MEASURE BEFORE CHANGING CODE
+
+This is a mandatory gate.
+
+Before modifying application code, SQL queries, indexes, Prisma configuration or infrastructure, establish the current baseline.
+
+Do not skip measurements because instrumentation is inconvenient.
+
+Use safe, representative tests and avoid expensive production diagnostics that could interfere with live transactions.
+
+### 3.1 Application performance
+
+Measure:
+
+- Requests per second.
+- Successful requests per second.
+- HTTP 4xx and 5xx rates.
+- Timeout rate.
+- Response p50, p90, p95 and p99.
+- Maximum response time.
+- CPU and RAM utilisation.
+- Node.js heap usage.
+- Garbage collection pauses.
+- Event-loop delay and utilisation.
+- Active requests.
+- Concurrent connections.
+- Request queue length.
+- Process restarts.
+
+Measure important user journeys separately rather than reporting only a combined application average.
+
+### 3.2 Database performance
+
+Collect:
+
+- Active PostgreSQL connections.
+- Idle connections.
+- Waiting connections.
+- Connection acquisition time.
+- Prisma pool saturation.
+- Supavisor pool utilisation where available.
+- Query execution time.
+- Slow-query frequency.
+- Transactions per second.
+- Lock-wait duration.
+- Deadlocks.
+- Serialization failures.
+- Database CPU and memory.
+- Disk I/O.
+- Temporary file usage.
+- Cache hit ratio.
+- Rows scanned and rows returned.
+- Sequential scans on important tables.
+- Index utilisation.
+- Long-running transactions.
+- Idle-in-transaction sessions.
+
+Identify the most resource-intensive queries using available PostgreSQL statistics, including `pg_stat_statements` where enabled.
+
+Use representative execution plans:
+
+`EXPLAIN (ANALYZE, BUFFERS)`
+
+Only run `ANALYZE` against safe representative queries or controlled test data where execution is appropriate. Do not indiscriminately run potentially expensive plans against live production workloads.
+
+### 3.3 Worker and Socket.IO baseline
+
+For background workers, measure:
+
+- Queue depth.
+- Oldest pending job age.
+- Queue waiting time.
+- Job processing duration.
+- Job completion rate.
+- Failure and retry rates.
+- Dead-letter count.
+- Worker concurrency.
+- CPU and RAM.
+- Duplicate execution.
+- Stalled worker detection.
+
+For Socket.IO / Chat Hub, measure:
+
+- Concurrent connections.
+- Messages per second.
+- Connection establishment time.
+- Disconnect frequency.
+- Reconnection storms.
+- Message delivery latency.
+- Room and channel subscriptions.
+- Memory per connected client.
+- Event-loop delay.
+- Broadcast fanout cost.
+
+Do not ignore these services simply because their workloads are separate from the main HTTP application.
+
+### 3.4 Baseline record
+
+For every important endpoint and process, document:
+
+- Current measured performance.
+- Test conditions.
+- Database query count.
+- Query duration.
+- CPU and memory consumption.
+- Connection usage.
+- Identified bottleneck.
+- Proposed modification.
+- Expected benefit.
+- Measurement method.
+
+Record the exact test commands, environment, time window, workload and relevant configuration.
+
+---
+
+# 4. NEXT.JS AND APPLICATION EXECUTION OPTIMISATION
+
+Inspect the complete codebase, especially frequently accessed pages, server-side rendering and shared application utilities.
+
+### 4.1 Server and Client Component boundaries
+
+Inspect:
+
+- Server Components.
+- Client Components.
+- Server-side rendering.
+- Static rendering.
+- Incremental Static Regeneration.
+- Dynamic rendering.
+- Hydration.
+- Middleware.
+- Data fetching.
+- Layout-level queries.
+- Duplicate requests between layouts and pages.
+- Production bundle size.
+- Image loading.
+- JavaScript dependencies.
+
+Optimise public pages for efficient rendering and delivery.
+
+Avoid unnecessary Client Components, hydration and client-side JavaScript.
+
+Use static rendering or revalidation only when appropriate for the content and its freshness requirements.
+
+Do not compromise functionality, accessibility, permissions or data correctness.
+
+### 4.2 High-frequency API routes
+
+Prioritise:
+
+- Product listings.
+- Product details.
+- Category listings.
+- Search.
+- Filters and sorting.
+- Cart.
+- Checkout.
+- Order history.
+- Seller dashboards.
+- Seller order management.
+- Wallet summaries.
+- Admin dashboards.
+- Notifications.
+- Chat.
+
+Identify:
+
+- N+1 queries.
+- Repeated database calls.
+- Unnecessary joins.
+- Over-fetching.
+- Large JSON responses.
+- Excessive sequential awaits.
+- Unnecessary serial API calls.
+- Expensive synchronous transformations.
+- Inefficient pagination.
+- Repeated authentication/configuration lookups.
+
+Use field selection to retrieve only required data.
+
+Batch independent database operations where safe.
+
+Use concurrent execution only for genuinely independent operations. Never parallelise financial operations that require strict transactional ordering.
+
+Use cursor/keyset pagination for large frequently accessed datasets where appropriate.
+
+Do not fetch thousands of records to display a small page.
+
+### 4.3 Shared business logic
+
+Inspect repeated:
+
+- Permission calculations.
+- Fee calculations.
+- Product lookups.
+- Seller profile lookups.
+- Wallet summaries.
+- Configuration retrieval.
+- Database queries.
+- JSON transformations.
+
+Reduce duplicated work without bypassing authoritative financial validation.
+
+Financial calculations and security checks must remain correct even when their execution is optimised.
+
+### 4.4 CPU, memory and event-loop efficiency
+
+Investigate:
+
+- Memory leaks.
+- Unbounded arrays.
+- Unbounded caches.
+- Large JSON processing.
+- Excessive object cloning.
+- Expensive regular expressions.
+- Inefficient loops.
+- Repeated parsing.
+- Synchronous filesystem operations.
+- Blocking CPU-intensive operations.
+- Event-loop starvation.
+
+Move suitable non-interactive workloads to background workers only when measurements justify it.
+
+Do not blindly add worker threads, microservices or application processes.
+
+---
+
+# 5. POSTGRESQL 17 QUERY AND INDEX OPTIMISATION
+
+Database efficiency is a primary objective.
+
+Inspect the actual schema, indexes, query patterns and transaction paths.
+
+Pay particular attention to hot transactional tables such as:
+
+- Orders.
+- Order items.
+- Inventory and stock records.
+- Products.
+- Carts.
+- Payments.
+- Ledger/journal entries.
+- Seller allocations.
+- Refunds.
+- Payouts.
+- Other frequently written transactional tables discovered in the repository.
+
+### 5.1 Query analysis
+
+Identify:
+
+- N+1 patterns.
+- Missing or ineffective indexes.
+- Full-table scans.
+- Poor filtering.
+- Expensive sorting.
+- Inefficient joins.
+- Duplicate queries.
+- Unnecessary count queries.
+- Large result sets.
+- Expensive JSON operations.
+- Long-running transactions.
+- Lock contention.
+
+Use query plans and actual workload statistics to establish the root cause.
+
+### 5.2 Index strategy
+
+Create or modify indexes only when justified by workload evidence.
+
+Evaluate:
+
+- Composite indexes.
+- Partial indexes.
+- Covering indexes.
+- Foreign-key indexes.
+- Frequently filtered columns.
+- Sorting columns.
+- Cursor-pagination columns.
+
+Consider write overhead, index size, storage consumption and maintenance cost.
+
+Do not create multiple overlapping indexes simply because they appear useful.
+
+For each index change, measure the improvement to its target query and assess any write-performance regression.
+
+Use appropriate migration methods and consider lock impact. Do not introduce destructive production migrations or block critical write operations unnecessarily.
+
+### 5.3 PostgreSQL maintenance and health
+
+Perform a structured health assessment of:
+
+- Autovacuum configuration.
+- Per-table autovacuum settings.
+- Vacuum and analyze activity.
+- Dead tuples.
+- Dead-tuple accumulation.
+- Table bloat.
+- Index bloat.
+- Transaction ID age and wraparound risk.
+- Checkpoint behaviour.
+- WAL activity.
+- Temporary file usage.
+- `work_mem`.
+- Lock waits.
+- Long-running transactions.
+- Idle-in-transaction sessions.
+
+Pay particular attention to dead tuples and bloat in hot order, payment, inventory and ledger-related tables.
+
+Investigate whether autovacuum is keeping up with actual write volume.
+
+Do not globally increase `work_mem` blindly. Evaluate its potential per-operation and per-connection memory consumption.
+
+Do not run disruptive maintenance operations such as `VACUUM FULL` on production without a clearly approved maintenance strategy and a demonstrated need.
+
+Record current settings, observed problems, proposed adjustments and measured results.
+
+### 5.4 Transaction boundaries
+
+Inspect transaction boundaries across:
+
+- Checkout.
+- Inventory deductions.
+- Order creation.
+- Payment capture.
+- Seller allocation.
+- Refunds.
+- Returns.
+- Exchanges.
+- Payouts.
+- Wallet adjustments.
+- Financial reconciliation.
+
+Keep database transactions short.
+
+Never hold a database transaction open while waiting for:
+
+- Curlec API responses.
+- EasyParcel API responses.
+- Email delivery.
+- External HTTP requests.
+- Long-running processing.
+
+Use suitable outbox and background-job patterns where necessary.
+
+Preserve row locks, database constraints, transactional posting and existing financial protections.
+
+Do not weaken isolation or remove locks to improve throughput.
+
+---
+
+# 6. PRISMA, SUPAVISOR AND CONNECTION-POOL ENGINEERING
+
+Inspect the complete connection path:
+
+Next.js/Node.js → Prisma → Supavisor → Supabase PostgreSQL 17.
+
+Explicitly identify whether each workload uses:
+
+- Direct database connections.
+- Supavisor session pooler on port 5432.
+- Supavisor transaction pooler on port 6543.
+
+Verify the actual Prisma configuration and compatibility with the selected pooler.
+
+Inspect:
+
+- Connection string parameters.
+- `connection_limit`.
+- `pool_timeout`.
+- Connection acquisition behaviour.
+- Transaction behaviour.
+- Prepared-statement compatibility.
+- Session state assumptions.
+- Per-process connection pools.
+- Worker-specific database pools.
+
+### 6.1 Calculate total possible connections
+
+Calculate aggregate potential connection consumption across:
+
+- Every application replica.
+- Every Node.js process.
+- Every worker.
+- Every scheduler.
+- Socket.IO or other services that access the database.
+- Admin processes.
+- Monitoring processes.
+- Migration/maintenance processes.
+
+Use:
+
+`Total Potential Connections = Sum of (Instances × Processes per Instance × Pool Limit per Process)`
+
+Adjust the calculation for the actual architecture and pooler behaviour.
+
+Account for Supabase internal services and other consumers of PostgreSQL connections.
+
+Leave sufficient database connection headroom.
+
+### 6.2 Pool optimisation
+
+Do not blindly increase:
+
+- Prisma `connection_limit`.
+- Supavisor pool sizes.
+- PostgreSQL `max_connections`.
+- Number of application instances.
+
+Increasing connections can increase contention and reduce throughput.
+
+Optimise bounded application-side pools, connection reuse, connection-acquisition timeouts and query concurrency.
+
+Determine which workloads should use session pooling versus transaction pooling.
+
+Do not move a workload to transaction pooling without validating compatibility with Prisma, prepared statements and connection-specific behaviour.
+
+### 6.3 Database protection
+
+Evaluate:
+
+- Query timeouts.
+- Connection-acquisition timeouts.
+- Transaction timeouts.
+- Bounded concurrency.
+- Admission-control requirements.
+- Slow-query monitoring.
+- Connection-saturation alerts.
+- Lock-wait alerts.
+
+Checkout and critical payment processing must retain appropriate priority over non-essential reporting and analytics.
+
+Use read replicas, materialised views, cached aggregates or asynchronous reporting only where supported and where consistency requirements permit.
+
+The primary transactional database remains authoritative for:
+
+- Payment verification.
+- Stock deductions.
+- Refund eligibility.
+- Seller balances.
+- Payout eligibility.
+- Financial posting.
+
+---
+
+# 7. STRICT PROOF-PER-CHANGE GATE
+
+This requirement applies to every single code, SQL, index, query, Prisma, pool, configuration or infrastructure modification.
+
+No exceptions.
+
+Before making a change:
+
+1. Identify the confirmed problem.
+2. Capture the current baseline.
+3. Record the affected files, queries, processes or settings.
+4. Define the exact verification procedure.
+5. Define the expected measurable improvement.
+6. Estimate operational and implementation risk.
+
+After making the change, perform all three mandatory checks.
+
+### A. Before-and-after metrics
+
+Measure under comparable conditions:
+
+- Latency percentiles.
+- Throughput.
+- Error rate.
+- Query execution time.
+- Query count.
+- Connection usage.
+- CPU and RAM.
+- Relevant database and worker metrics.
+
+Compare actual measurements. A code review or theoretical explanation does not prove improvement.
+
+### B. Security and financial integrity pass
+
+Run relevant tests to verify:
+
+- Zero inventory overselling.
+- Zero negative stock.
+- Zero duplicate payment operations.
+- Zero duplicate financial ledger postings.
+- No incorrect seller allocation.
+- No wallet-to-ledger drift.
+- Authentication remains intact.
+- Authorisation remains intact.
+- Cross-tenant isolation remains intact.
+- Row locking and transactional financial protections remain effective.
+
+A modification affecting financial or security-sensitive execution must pass the relevant functional and regression tests before acceptance.
+
+### C. Cost and resource impact assessment
+
+Document:
+
+- Recurring infrastructure cost.
+- Campaign or traffic-spike scaling cost.
+- CPU impact.
+- RAM impact.
+- Database connection impact.
+- Database compute and I/O impact.
+- Storage impact.
+- Operational complexity.
+- Cheaper alternatives.
+
+Do not claim cost savings without actual pricing or measurable resource evidence.
+
+### Change Register
+
+Record every modification in a persistent Phase 1 Change Register.
+
+Include:
+
+| Field | Required information |
+|---|---|
+| Change ID | Unique identifier |
+| Problem | Confirmed bottleneck |
+| Evidence | Baseline metrics |
+| Modification | What changed |
+| Files/settings | Exact affected locations |
+| Before metrics | Actual measurements |
+| After metrics | Actual measurements |
+| Integrity verification | Pass/Fail and evidence |
+| Cost/resource impact | Actual or clearly labelled estimate |
+| Regression result | Pass/Fail |
+| Status | Verified, Reverted, Blocked or Pending |
+
+**Do not move to the next optimisation until the current modification has passed verification and been recorded.**
+
+If a change fails verification, revert it or safely contain it. Do not silently proceed.
+
+Do not batch unrelated modifications together in a way that prevents attribution of their individual performance impact.
+
+---
+
+# 8. IMPLEMENTATION AND OPERATIONAL DISCIPLINE
+
+- Inspect before modifying.
+- Prefer targeted modifications over application-wide rewrites.
+- Preserve existing business rules and compatibility.
+- Use version-controlled changes and appropriate backups.
+- Do not expose secrets in logs or reports.
+- Do not change production settings based on sandbox measurements.
+- Do not introduce new infrastructure without proven benefit.
+- Do not apply destructive migrations.
+- Do not perform unbounded performance tests.
+- Record commands, results and failures.
+- Do not claim a test passed unless it was actually executed.
+
+If a required measurement cannot be collected because permissions, tooling or infrastructure are unavailable, report the exact limitation.
+
+Do not fabricate substitute metrics.
+
+---
+
+# 9. MANDATORY 20 SAFETY RULES
+
+All 20 rules are non-negotiable throughout this project.
+
+1. Do not optimise blindly.
+2. Do not rewrite the entire application without evidence.
+3. Do not increase database connections without calculating total connection usage.
+4. Do not create excessive application instances that overwhelm PostgreSQL.
+5. Do not use stale cache data for financial decisions.
+6. Do not cache private user information publicly.
+7. Do not remove transactional protections.
+8. Do not weaken authentication or authorisation.
+9. Do not run uncontrolled production stress tests.
+10. Do not consume real PSP or EasyParcel credits during performance testing.
+11. Do not assume that one successful homepage load proves scalability.
+12. Do not assume that Cloudflare makes origin capacity unlimited.
+13. Do not claim 100,000 users are supported without properly measuring the relevant workload.
+14. Do not run a large load test from the same VPS being measured.
+15. Do not let the load generator become the unnoticed bottleneck.
+16. Do not introduce Redis or new infrastructure without establishing the expected benefit.
+17. Do not silently change historical financial records.
+18. Do not introduce destructive production migrations.
+19. Do not scale down infrastructure during active critical financial operations.
+20. Do not declare success based on average latency alone.
+
+These rules apply even when a performance improvement appears technically attractive.
+
+---
+
+# 10. PHASE 1 DELIVERABLES
+
+Create:
+
+`reports/NOMOFEE-PHASE-1-INFRASTRUCTURE-BASELINE-AND-DATABASE-OPTIMIZATION.md`
+
+This report must contain:
+
+**A. Verified Architecture**
+- Production versus sandbox topology.
+- Process and port inventory.
+- Database connection architecture.
+- External dependencies.
+- Shared-resource contention.
+- Architecture diagram.
+
+**B. Infrastructure Inventory**
+- CPU, memory, storage, network and software versions.
+- Database configuration.
+- Pool configuration.
+- Missing or unavailable information.
+
+**C. Baseline Performance**
+- Application latency percentiles and throughput.
+- API query counts.
+- PostgreSQL performance.
+- Connection-pool saturation.
+- Worker metrics.
+- Socket.IO metrics.
+- Identified bottlenecks.
+
+**D. Database Health**
+- Query plans.
+- Index analysis.
+- Autovacuum status.
+- Dead tuples and bloat.
+- `work_mem`.
+- Lock waits.
+- Long transactions.
+- Recommended maintenance actions.
+
+**E. Verified Optimisations**
+- Each modification.
+- Before-and-after metrics.
+- Security and financial regression results.
+- Cost/resource impact.
+- Reverted or blocked modifications.
+
+**F. Remaining Bottlenecks**
+- Ranked by severity.
+- Evidence.
+- Recommended next action.
+- Dependencies and risks.
+
+Maintain the persistent Change Register, preferably at:
+
+`reports/NOMOFEE-OPTIMIZATION-CHANGE-REGISTER.md`
+
+Do not generate multiple unnecessary reports. Keep the Phase 1 report concise, technical and evidence-based.
+
+---
+
+# 11. PART 1 HANDOFF — MANDATORY
+
+At completion, produce a clearly labelled handoff block containing:
+
+- Verified production architecture.
+- Verified sandbox architecture.
+- All relevant processes and ports.
+- Actual application and database configuration.
+- Baseline metrics and test conditions.
+- PostgreSQL health findings.
+- Prisma/Supavisor pool calculations.
+- Every verified modification.
+- Current Change Register location.
+- Remaining bottlenecks.
+- Outstanding risks.
+- Unavailable measurements.
+- Git branch and commit state.
+- Exact files changed.
+- Tests already executed.
+- Tests not yet executed.
+- Any required operational restrictions for Part 2.
+
+The handoff must contain verified facts, not assumptions.
+
+Do not start Part 2 automatically within this run. Complete the Phase 1 report and handoff first.
+
+**NEXT PART ACKNOWLEDGEMENT:** This is Part 1 of 3. The next prompt will be **Part 2 — Distributed Caching, Edge/CDN Control & Checkout/Security Concurrency Hardening**. Carry the verified handoff and Change Register forward. Do not repeat completed work unnecessarily.

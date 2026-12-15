@@ -1,0 +1,1983 @@
+# NOMOFEE — MAXIMUM PERFORMANCE OPTIMISATION, HIGH-CONCURRENCY SCALABILITY, DATABASE EFFICIENCY & INFRASTRUCTURE LOAD ENGINEERING
+
+## ROLE & OBJECTIVE
+
+You are acting as a Principal Performance Engineer, Distributed Systems Architect, Database Performance Specialist, Cloud Infrastructure Architect, DevOps Engineer and High-Concurrency Systems Engineer.
+
+Your task is to comprehensively inspect, optimise, stress-test and strengthen NOMOFEE's entire application and infrastructure to support the highest practical number of concurrent users and transactions while maintaining excellent response times, stability, financial correctness and operational reliability.
+
+This is a dedicated performance and scalability engineering project.
+
+I do not want superficial code cleanup, arbitrary server upgrades or simply adding Cloudflare and Redis.
+
+I want you to identify the actual performance limitations throughout NOMOFEE, remove unnecessary workload, optimise execution paths, reduce database pressure, improve caching, strengthen concurrency handling, and introduce scalable infrastructure where justified.
+
+The ultimate objective is:
+
+**MAXIMUM SUSTAINABLE THROUGHPUT + MINIMUM PRACTICAL LATENCY + CONTROLLED RESOURCE CONSUMPTION + ZERO FINANCIAL INTEGRITY COMPROMISE.**
+
+NOMOFEE must be prepared for substantial traffic spikes, influencer-driven campaigns, major product promotions and potentially very large numbers of simultaneous shoppers.
+
+Our long-term ambition includes evaluating the system against workloads such as:
+
+- 10,000 concurrent active sessions.
+- 25,000 concurrent active sessions.
+- 50,000 concurrent active sessions.
+- 100,000 concurrent active sessions.
+- 100,000 new visitors per minute as a separate arrival-rate scenario.
+- High-volume catalogue browsing.
+- Large simultaneous add-to-cart activity.
+- Heavy checkout submissions.
+- Concentrated payment activity.
+- High-volume seller order management.
+- Large background worker queues.
+- High-volume real-time chat and notifications.
+
+These are engineering targets to investigate and validate, NOT claims about existing capacity.
+
+Do not claim that NOMOFEE supports any particular capacity until it has been demonstrated through properly instrumented testing.
+
+The system must remain stable under normal traffic, peak traffic, sudden spikes and sustained load.
+
+---
+
+# 1. FIRST — UNDERSTAND NOMOFEE'S EXISTING ARCHITECTURE
+
+Before changing code or infrastructure, perform a complete architecture inspection.
+
+The previous NOMOFEE architecture has included:
+
+- Next.js application.
+- Node.js application server.
+- Linux VPS infrastructure.
+- Caddy reverse proxy.
+- Application server on port 3000.
+- Development server on port 3002.
+- Chat Hub / Socket.IO on port 3003.
+- Scheduler / Cron worker on port 3005.
+- Supabase PostgreSQL 17.
+- Supavisor connection pooling.
+- Session pooler on port 5432.
+- Transaction pooler on port 6543.
+- Application-level database connection pooling.
+- Background processing.
+- GitHub-connected development workflow.
+
+Previous sandbox investigations also recorded:
+
+- A 2-vCPU, 4-GB RAM development environment.
+- Limited available memory while development processes were running.
+- PostgreSQL connection pressure.
+- A database maximum connection setting of 60.
+- Previous application-side pool settings around 10 connections.
+- A separate transaction-pooler connectivity test.
+- Previous concurrent checkout tests showing substantial latency and database transaction errors.
+
+These are historical architecture and testing references, NOT guaranteed current configuration values.
+
+**Inspect the actual current repository, VPS, deployment configuration and Supabase settings before making any assumptions.**
+
+Identify the current production architecture separately from Preview, Development and Sandbox.
+
+Do not confuse the capacity of the development sandbox with the capacity of the actual production environment.
+
+### 1.1 Produce a complete infrastructure map
+
+Identify:
+
+- Every application process.
+- Every service and port.
+- Every reverse proxy.
+- Every database connection path.
+- Every database pool.
+- Every background worker.
+- Every scheduler.
+- Every real-time service.
+- Every external API dependency.
+- Every cache.
+- Every queue.
+- Every CDN integration.
+- Every application instance.
+- Every infrastructure bottleneck.
+
+Create an architecture diagram showing how traffic flows from the user through Cloudflare, the reverse proxy, application servers, database, Redis, workers and external providers.
+
+### 1.2 Identify shared-resource contention
+
+Determine whether the following components compete for the same CPU, memory, disk, network or database resources:
+
+- Next.js rendering.
+- API routes.
+- Socket.IO.
+- Scheduled workers.
+- Financial workers.
+- Payment webhooks.
+- Image processing.
+- Logging.
+- Database connections.
+- Background jobs.
+
+Do not assume that splitting services across different ports makes them independent.
+
+Multiple Node.js processes on the same VPS still compete for the same physical resources.
+
+### 1.3 Establish an infrastructure inventory
+
+Record:
+
+- CPU model and available cores.
+- RAM.
+- Disk type and IOPS, where available.
+- Disk capacity.
+- Network bandwidth.
+- Operating system.
+- Node.js and Bun versions.
+- Next.js version.
+- Database compute size.
+- Database connection limits.
+- Application pool sizes.
+- Database pooler modes.
+- Redis availability and configuration.
+- Cloudflare configuration.
+- Current deployment strategy.
+
+Identify unavailable information instead of guessing.
+
+Deliver an initial architecture and resource inventory before implementing optimisations.
+
+---
+
+# 2. PERFORMANCE BASELINE — MEASURE BEFORE OPTIMISING
+
+Do not immediately rewrite code.
+
+First establish the actual baseline performance.
+
+Measure both individual operations and complete user journeys.
+
+### 2.1 Application-level metrics
+
+Collect:
+
+- Requests per second.
+- Successful requests per second.
+- HTTP 4xx rate.
+- HTTP 5xx rate.
+- Timeout rate.
+- Response p50.
+- Response p90.
+- Response p95.
+- Response p99.
+- Maximum response time.
+- CPU utilisation.
+- Memory utilisation.
+- Node.js heap usage.
+- Garbage collection pauses.
+- Event-loop delay.
+- Event-loop utilisation.
+- Active requests.
+- Concurrent connections.
+- Request queue length.
+
+### 2.2 Database metrics
+
+This is a major priority.
+
+Measure:
+
+- Active PostgreSQL connections.
+- Idle connections.
+- Waiting connections.
+- Application pool saturation.
+- Connection acquisition time.
+- Query execution time.
+- Slow query frequency.
+- Transactions per second.
+- Lock wait duration.
+- Deadlocks.
+- Serialization failures.
+- Database CPU.
+- Database memory.
+- Disk I/O.
+- Temporary file usage.
+- Cache hit ratio.
+- Rows scanned.
+- Rows returned.
+- Sequential scans on important tables.
+- Index utilisation.
+- Long-running transactions.
+- Idle-in-transaction sessions.
+
+Identify the database queries consuming the most resources.
+
+Use PostgreSQL execution plans such as `EXPLAIN (ANALYZE, BUFFERS)` on safe representative queries where appropriate.
+
+Do not run expensive analysis against production traffic indiscriminately.
+
+### 2.3 Background worker metrics
+
+Measure:
+
+- Queue depth.
+- Queue waiting time.
+- Job processing time.
+- Job completion rate.
+- Job failure rate.
+- Retry count.
+- Dead-letter count.
+- Worker concurrency.
+- Worker CPU and memory.
+- Oldest pending job age.
+- Duplicate job execution.
+- Stalled worker detection.
+
+### 2.4 Real-time service metrics
+
+For Chat Hub / Socket.IO:
+
+- Concurrent connections.
+- Messages per second.
+- Connection establishment time.
+- Disconnect frequency.
+- Reconnection storms.
+- Message delivery latency.
+- Room/channel subscription count.
+- Memory per connected client.
+- Event-loop delay.
+- Broadcast fanout cost.
+
+### 2.5 Establish a baseline report
+
+For every important route and process, document:
+
+- Existing response time.
+- Database query count.
+- Database query duration.
+- CPU consumption.
+- Memory consumption.
+- Connection usage.
+- Bottleneck.
+- Proposed optimisation.
+- Expected measurable improvement.
+
+Do not claim an improvement based on code appearance.
+
+Every performance improvement must be supported by before-and-after measurements under comparable conditions.
+
+---
+
+# 3. APPLICATION CODE OPTIMISATION
+
+The objective is to reduce unnecessary execution, CPU consumption, memory usage, database calls and response latency.
+
+Inspect the complete codebase, including shared utilities and server-side rendering.
+
+### 3.1 Next.js optimisation
+
+Inspect:
+
+- Server Components.
+- Client Components.
+- Server-side rendering.
+- Static rendering.
+- Incremental Static Regeneration where appropriate.
+- Dynamic rendering.
+- API route handlers.
+- Data fetching.
+- Middleware.
+- Bundle size.
+- JavaScript hydration.
+- Image loading.
+- Layout rendering.
+- Repeated server-side computations.
+
+Optimise public pages for efficient rendering and caching.
+
+Avoid unnecessary client-side JavaScript.
+
+Do not turn components into Client Components without a real requirement.
+
+Avoid unnecessary hydration.
+
+Use appropriate server-side rendering and static generation strategies.
+
+Reduce duplicate data fetching between layouts, pages and components.
+
+Where appropriate, use request-level memoisation or shared data-fetching mechanisms to avoid repeated queries.
+
+Analyse production bundle sizes and eliminate unnecessary dependencies.
+
+Do not sacrifice functionality or accessibility merely to reduce bundle size.
+
+### 3.2 API route optimisation
+
+Inspect all high-frequency API routes.
+
+Prioritise:
+
+- Product listing.
+- Product details.
+- Category listings.
+- Search.
+- Filters.
+- Cart.
+- Checkout.
+- Order history.
+- Seller dashboard.
+- Seller order management.
+- Wallet summaries.
+- Admin dashboard.
+- Notifications.
+- Chat.
+
+Identify:
+
+- N+1 database queries.
+- Repeated queries.
+- Unnecessary joins.
+- Over-fetching.
+- Large JSON responses.
+- Synchronous CPU-heavy operations.
+- Excessive sequential awaits.
+- Unnecessary serial API calls.
+- Expensive transformations.
+- Inefficient pagination.
+- Repeated authentication or configuration queries.
+
+Where safe, batch queries or execute independent operations concurrently.
+
+Do not parallelise operations that require strict transactional ordering.
+
+Use field selection and return only the information needed by each endpoint.
+
+Implement appropriate pagination.
+
+Prefer cursor/keyset pagination for large frequently accessed datasets where suitable.
+
+Do not retrieve thousands of records when only a small page is required.
+
+### 3.3 Shared business logic optimisation
+
+Inspect common functions used by multiple routes.
+
+Look for repeated:
+
+- Permission calculations.
+- Fee calculations.
+- Product data retrieval.
+- Wallet calculations.
+- Seller profile lookups.
+- Configuration retrieval.
+- Database queries.
+- JSON transformations.
+
+Avoid repeating expensive calculations unnecessarily.
+
+However, do not allow performance optimisation to bypass authoritative financial validation.
+
+Performance improvements must preserve existing business rules.
+
+### 3.4 CPU and memory optimisation
+
+Investigate:
+
+- Memory leaks.
+- Unbounded arrays.
+- Unbounded caches.
+- Large JSON processing.
+- Excessive object cloning.
+- Expensive regular expressions.
+- Inefficient loops.
+- Repeated parsing.
+- Synchronous filesystem operations.
+- Blocking CPU operations.
+- Event-loop starvation.
+
+Move suitable CPU-intensive or non-interactive workloads into appropriate background workers.
+
+Do not blindly introduce worker threads or additional microservices without measurement.
+
+---
+
+# 4. DATABASE OPTIMISATION — HIGHEST PRIORITY
+
+Database efficiency is one of the most important areas of this project.
+
+The application must not unnecessarily overload PostgreSQL with repeated queries, excessive connections, inefficient joins or long-running transactions.
+
+### 4.1 Query optimisation
+
+Inspect frequently used queries throughout NOMOFEE.
+
+Identify:
+
+- N+1 patterns.
+- Missing indexes.
+- Unnecessary full-table scans.
+- Poor filtering.
+- Expensive sorting.
+- Incorrect joins.
+- Duplicate queries.
+- Unnecessary count queries.
+- Excessively large result sets.
+- Inefficient JSON operations.
+- Long transaction duration.
+
+Create indexes only when justified by query plans and actual workload.
+
+Consider:
+
+- Composite indexes.
+- Partial indexes.
+- Covering indexes where appropriate.
+- Correct foreign-key indexes.
+- Frequently filtered columns.
+- Sorting and pagination columns.
+
+Avoid creating unnecessary indexes that increase write cost and storage.
+
+### 4.2 Database transaction optimisation
+
+Inspect transaction boundaries across:
+
+- Checkout.
+- Inventory deductions.
+- Payment capture.
+- Seller allocation.
+- Refunds.
+- Returns.
+- Exchanges.
+- Payouts.
+- Wallet adjustments.
+- Financial reconciliation.
+
+Keep database transactions as short as possible.
+
+Do not keep database transactions open while waiting for:
+
+- Curlec API responses.
+- EasyParcel API responses.
+- Email delivery.
+- External HTTP requests.
+- Long-running processing.
+
+Use appropriate outbox and background-job patterns for external operations.
+
+Avoid unnecessary database locks.
+
+Where locks are necessary for financial or inventory correctness, preserve them.
+
+Do not weaken transaction isolation or remove row-level locks merely to improve throughput.
+
+### 4.3 Connection pool optimisation
+
+Inspect the entire database connection architecture.
+
+Calculate the potential database connection consumption across:
+
+- Every application replica.
+- Every application process.
+- Every worker.
+- Every scheduler.
+- Every real-time service.
+- Every admin process.
+- Every monitoring process.
+- Every migration or maintenance operation.
+
+Total possible application connections must be considered across all deployed instances.
+
+Do not increase `connection_limit`, Supavisor pool size or PostgreSQL maximum connections blindly.
+
+Inspect the actual Supabase connection mode.
+
+Determine whether each workload should use:
+
+- Direct connection.
+- Shared session pooler.
+- Shared transaction pooler.
+- Dedicated transaction pooler, if available and appropriate.
+
+Respect the limitations of transaction pooling.
+
+Verify compatibility with the current Prisma/driver configuration, prepared statements, session state and other connection-specific behaviour.
+
+Account for Supabase internal services consuming database connections.
+
+Leave sufficient connection headroom.
+
+Implement bounded application-side pools, proper timeouts, connection reuse and monitoring.
+
+The objective is to minimise database connection pressure while maintaining sufficient concurrent query throughput.
+
+### 4.4 Database workload separation
+
+Investigate whether database-heavy reporting, analytical queries, admin summaries and background processing can be isolated or optimised without interfering with checkout operations.
+
+Consider appropriate read replicas, materialised views, cached aggregates or asynchronous reporting only where supported and where data consistency requirements permit.
+
+Do not use eventually consistent data as the authority for:
+
+- Payment verification.
+- Stock deductions.
+- Refund eligibility.
+- Seller balances.
+- Payout eligibility.
+- Financial posting.
+
+The primary transactional database remains authoritative for financial and inventory operations.
+
+### 4.5 Database protection under spikes
+
+Introduce suitable:
+
+- Query timeouts.
+- Connection acquisition timeouts.
+- Transaction timeouts.
+- Bounded concurrency.
+- Admission control.
+- Slow-query alerts.
+- Connection saturation alerts.
+- Lock-wait monitoring.
+
+Checkout and payment operations must receive appropriate priority over non-essential analytics and reporting queries.
+
+---
+
+# 5. REDIS / DISTRIBUTED CACHING ARCHITECTURE
+
+Inspect whether NOMOFEE already has Redis or another shared caching layer.
+
+If it does, optimise the existing implementation.
+
+If it does not, evaluate whether introducing Redis or a compatible managed cache will materially reduce database pressure.
+
+Do not introduce Redis merely because it is popular.
+
+Demonstrate the expected benefit.
+
+### 5.1 High-value caching targets
+
+Consider caching:
+
+- Public product catalogue data.
+- Category information.
+- Public shop information.
+- Public product details.
+- Static promotional content.
+- Product image metadata.
+- Public navigation data.
+- Search suggestions.
+- Non-sensitive filter metadata.
+- Publicly accessible configurations.
+- Expensive read-only summaries.
+
+Use appropriate cache keys, TTLs and invalidation mechanisms.
+
+### 5.2 Cache invalidation
+
+When sellers update:
+
+- Product prices.
+- Product descriptions.
+- Images.
+- Product availability.
+- Inventory.
+- Shop information.
+- Categories.
+- Promotions.
+
+Invalidate or refresh relevant cached content correctly.
+
+Avoid allowing stale public information to persist indefinitely.
+
+Implement cache versioning or tagging where useful.
+
+### 5.3 Cache stampede prevention
+
+Implement suitable protection against many users requesting the same expired cache key simultaneously.
+
+Consider:
+
+- Single-flight request deduplication.
+- Distributed locks for cache regeneration.
+- Stale-while-revalidate.
+- Randomised TTL jitter.
+- Controlled cache warming.
+
+Do not create a Redis bottleneck through uncontrolled cache regeneration.
+
+### 5.4 Strict financial and inventory caching rules
+
+Redis must NEVER become the source of truth for:
+
+- Seller wallet balances.
+- Double-entry ledger balances.
+- Payment captures.
+- Refund records.
+- Payout eligibility.
+- Financial account ownership.
+- Authoritative inventory deductions.
+- Final checkout price validation.
+
+These must always be verified through the authoritative database and transactional business logic.
+
+Cached product prices and stock may be displayed to shoppers, but checkout must revalidate authoritative current prices and stock before committing.
+
+Do not allow Redis cache failures to create financial inconsistency.
+
+### 5.5 Distributed state
+
+Do not rely on local in-memory caches for state that must be shared across multiple application instances.
+
+Use a shared cache or appropriate central storage for cross-instance coordination.
+
+Database uniqueness and transactional constraints must remain authoritative for financial idempotency.
+
+---
+
+# 6. CLOUDFLARE OPTIMISATION — CDN, CACHE, SECURITY AND TRAFFIC CONTROL
+
+Inspect the existing Cloudflare configuration before introducing new rules.
+
+Do not assume the user has any particular Cloudflare plan or product entitlement.
+
+Evaluate the applicable capabilities and costs.
+
+## 6.1 CDN and static content
+
+Use Cloudflare CDN efficiently for:
+
+- JavaScript bundles.
+- CSS.
+- Fonts.
+- Public images.
+- Product thumbnails.
+- Static resources.
+- Public assets.
+- Other safely cacheable content.
+
+The objective is to serve as much public and static traffic as possible at the edge without unnecessarily reaching NOMOFEE's origin servers.
+
+Optimise:
+
+- Cache-Control.
+- ETag.
+- Immutable asset URLs.
+- Browser caching.
+- Image formats.
+- Image resizing.
+- Cache hit ratio.
+- Cache revalidation.
+- Cache invalidation.
+
+Investigate public catalogue page caching where the content can safely be cached.
+
+Do not cache authenticated or private user information.
+
+## 6.2 Strict cache separation
+
+Create explicit cache policies.
+
+PUBLIC CACHE-ELIGIBLE CONTENT:
+
+- Public product pages.
+- Public shop pages.
+- Public category information.
+- Static assets.
+- Public promotional content.
+
+PRIVATE / NO-STORE CONTENT:
+
+- Buyer accounts.
+- Seller dashboards.
+- Cart.
+- Checkout.
+- Payment status.
+- Order details.
+- Wallet balances.
+- Refund records.
+- Seller payouts.
+- Admin pages.
+- Financial reports.
+- Personal notifications.
+- Private chat.
+- Webhooks.
+
+Ensure authenticated responses cannot leak one user's data to another through CDN or shared cache keys.
+
+Where appropriate, return:
+
+`Cache-Control: private, no-store`
+
+Inspect cookies, authorisation headers and cache keys carefully.
+
+Never cache payment or financial mutation responses as public content.
+
+## 6.3 Cloudflare traffic protection
+
+Evaluate:
+
+- WAF.
+- Bot protection.
+- Rate limiting.
+- DDoS protection.
+- Turnstile where appropriate.
+- API abuse prevention.
+- Request filtering.
+- Origin protection.
+- Trusted origin access.
+
+Do not challenge or block legitimate shoppers unnecessarily.
+
+Protect high-risk endpoints such as:
+
+- Login.
+- Registration.
+- Password recovery.
+- Search.
+- Checkout.
+- Payment creation.
+- Seller payout requests.
+- Expensive public APIs.
+
+Use differentiated rate limits rather than one blanket limit for the whole website.
+
+Distributed rate limiting must remain consistent across multiple application replicas.
+
+## 6.4 Cloudflare Waiting Room
+
+Evaluate Cloudflare Waiting Room as an admission-control mechanism for exceptional traffic spikes.
+
+Do not treat it as a replacement for application optimisation or infrastructure scaling.
+
+Design a configurable Waiting Room strategy for:
+
+- Major campaigns.
+- Influencer launches.
+- Limited product releases.
+- Exceptional high-traffic events.
+- Temporary overload protection.
+
+The Waiting Room should be activated only when measured traffic approaches the safe operating capacity of the origin or when a planned event requires controlled admission.
+
+Configure its:
+
+- Total active users threshold.
+- New users per minute threshold.
+- Queue behaviour.
+- Visitor cookies.
+- Session duration.
+- Queue experience.
+- Origin capacity assumptions.
+
+Set thresholds using measured sustainable origin capacity, with sufficient safety headroom.
+
+Do not use arbitrary thresholds based on estimated visitors.
+
+Consider Cloudflare's distributed queue behaviour and the possibility of temporary threshold overshoot during sudden traffic spikes.
+
+Do not unnecessarily place every ordinary visitor into a queue.
+
+Static assets and safe public content should continue to benefit from CDN delivery.
+
+The waiting room must never bypass security requirements or permit queued users to directly access protected backend APIs.
+
+## 6.5 Application-side admission control
+
+Cloudflare protection alone is insufficient.
+
+Implement appropriate origin-side controls.
+
+Where necessary:
+
+- Limit expensive concurrent operations.
+- Apply bounded in-flight request limits.
+- Protect database-heavy endpoints.
+- Prevent uncontrolled queue growth.
+- Return appropriate retryable responses.
+- Preserve checkout capacity.
+- Reserve capacity for critical payment and order operations.
+
+Inspect any existing `MAX_INFLIGHT` mechanism and strengthen it rather than creating a competing admission-control system.
+
+---
+
+# 7. LOAD BALANCING AND HORIZONTAL SCALING
+
+Evaluate whether NOMOFEE should move from a single application VPS to multiple application instances.
+
+Do not immediately implement multiple servers before optimising the existing application.
+
+### 7.1 Stateless application architecture
+
+Prepare the application to run on multiple interchangeable instances.
+
+Avoid relying on:
+
+- Local filesystem session storage.
+- Local-only shared state.
+- Process-specific authentication state.
+- In-memory distributed coordination.
+- Local-only cache assumptions.
+
+Use appropriate shared session and cache infrastructure.
+
+Ensure each application instance can serve the same user safely.
+
+### 7.2 Load balancing
+
+Evaluate Cloudflare Load Balancing or another suitable load-balancing mechanism.
+
+Where multiple origin instances exist, configure:
+
+- Origin pools.
+- Health checks.
+- Readiness checks.
+- Failure detection.
+- Traffic distribution.
+- Failover.
+- Graceful recovery.
+- Connection draining.
+
+Never route traffic to an instance that is not ready to serve requests.
+
+Do not introduce a load balancer in front of a single overloaded server and claim that capacity has increased.
+
+### 7.3 Separate workload scaling
+
+Evaluate independently scalable infrastructure for:
+
+1. Web application instances.
+2. Database infrastructure.
+3. Background workers.
+4. Real-time chat services.
+5. Scheduled jobs.
+6. Cache infrastructure.
+7. Load-testing infrastructure.
+
+The database may remain a managed Supabase service.
+
+Do not assume that adding application instances also increases database capacity.
+
+### 7.4 Socket.IO / Chat Hub scalability
+
+Inspect the current Chat Hub architecture.
+
+If multiple Socket.IO instances are introduced, verify:
+
+- Shared message distribution.
+- Appropriate Socket.IO adapter.
+- Redis pub/sub or another supported shared transport.
+- Session affinity where required by the chosen transport configuration.
+- Reconnection behaviour.
+- Room membership consistency.
+- Broadcast fanout efficiency.
+- Graceful reconnection after scaling.
+
+Do not assume that a locally working Socket.IO service automatically scales across multiple application instances.
+
+### 7.5 Worker scalability
+
+Allow background workers to scale independently from web application instances.
+
+Scale according to:
+
+- Queue depth.
+- Queue waiting time.
+- Worker throughput.
+- Provider limits.
+- Database capacity.
+- CPU and memory.
+- Job priority.
+
+Implement bounded concurrency.
+
+Do not allow an increased worker count to overwhelm Supabase, Curlec, EasyParcel or other external providers.
+
+Ensure scheduler execution does not duplicate jobs across replicas.
+
+Use proper distributed job claiming, database locks or leader election where appropriate.
+
+Financial operations must remain idempotent.
+
+---
+
+# 8. BACKGROUND PROCESSING AND THIRD-PARTY PROVIDER CAPACITY
+
+The Facebook post correctly points out that performance can eventually be limited by external services.
+
+NOMOFEE depends on external services, including:
+
+- Curlec.
+- Curlec Route.
+- EasyParcel.
+- Email delivery providers.
+- Notification services.
+- Other configured integrations.
+
+The application must not assume these providers can handle unlimited requests.
+
+### 8.1 Payment provider protection
+
+For Curlec:
+
+- Respect actual merchant API limits.
+- Implement request timeouts.
+- Implement bounded concurrency.
+- Use appropriate retry policies.
+- Avoid duplicate payment creation.
+- Handle delayed webhooks.
+- Reconcile uncertain payment states.
+- Avoid repeatedly polling the provider unnecessarily.
+
+A delayed webhook must not cause the platform to create a duplicate payment or incorrectly mark an order unpaid.
+
+### 8.2 EasyParcel protection
+
+For EasyParcel:
+
+- Respect provider API limitations.
+- Bound booking concurrency.
+- Avoid duplicate AWB generation.
+- Avoid duplicate payment requests.
+- Use retry-safe operation tracking.
+- Reconcile uncertain booking outcomes.
+- Process tracking updates efficiently.
+
+### 8.3 Email and notification protection
+
+Email and notifications must not block buyer checkout or other critical user operations.
+
+Use queued delivery with:
+
+- Bounded throughput.
+- Provider-specific quotas.
+- Retry backoff.
+- Rate limiting.
+- Dead-letter handling.
+- Delivery status.
+- Monitoring.
+
+Do not create multiple provider accounts simply to bypass provider quotas or usage policies.
+
+Use legitimate quota increases or approved delivery infrastructure.
+
+### 8.4 Graceful degradation
+
+When an external provider slows down or becomes unavailable:
+
+- Do not crash the whole application.
+- Preserve existing valid financial records.
+- Record operations as pending where appropriate.
+- Prevent dangerous retries.
+- Show truthful user-facing status.
+- Reconcile provider state when service recovers.
+
+A third-party timeout must not automatically be interpreted as transaction failure.
+
+---
+
+# 9. DATABASE, APP SERVER AND WORKER ISOLATION
+
+Evaluate a scalable topology similar to the following.
+
+CLOUDFLARE
+  ↓
+CDN / WAF / RATE LIMITING / WAITING ROOM
+  ↓
+LOAD BALANCER
+  ↓
+MULTIPLE WEB APPLICATION INSTANCES
+  ↓
+SHARED CACHE / DATABASE POOLER
+  ↓
+SUPABASE POSTGRESQL
+
+Separate operational services:
+
+- Background worker fleet.
+- Scheduler service.
+- Real-time Chat Hub.
+- Email/notification workers.
+- Financial reconciliation workers.
+- Financial Integrity Watchdog.
+
+This is a target architecture for investigation, not an instruction to create every service immediately.
+
+Where the application can be safely improved within the existing deployment, preserve that approach.
+
+Avoid premature microservice fragmentation.
+
+The objective is to isolate workloads where it improves measurable capacity, stability and failure containment.
+
+---
+
+# 10. INFRASTRUCTURE AS CODE AND TEMPORARY CAPACITY SCALING
+
+Evaluate Terraform or an existing Infrastructure-as-Code solution.
+
+The objective is to make infrastructure changes reproducible.
+
+Prepare configurations for:
+
+- Application instance specifications.
+- Number of application instances.
+- Worker instance specifications.
+- Worker concurrency.
+- Cache specifications.
+- Load balancer configuration.
+- Network configuration.
+- Health checks.
+- Monitoring.
+- Deployment configuration.
+- Scaling policies.
+
+Where the hosting provider supports safe autoscaling:
+
+Implement appropriate policies based on measured signals.
+
+Potential scaling signals include:
+
+- CPU utilisation.
+- Memory pressure.
+- Request queue length.
+- Application latency.
+- Requests per second.
+- Worker queue depth.
+- Worker processing delay.
+
+Do not scale based on CPU alone.
+
+Do not automatically scale application servers beyond the database's safe connection and transaction capacity.
+
+### 10.1 Campaign capacity preparation
+
+Support controlled temporary scaling for major campaigns.
+
+The platform should be able to:
+
+1. Prepare additional application capacity.
+2. Verify application readiness.
+3. Warm caches.
+4. Verify database headroom.
+5. Verify worker capacity.
+6. Enable suitable traffic routing.
+7. Run a controlled pre-event load test.
+8. Increase traffic admission safely.
+9. Monitor live performance.
+10. Scale down gradually when demand subsides.
+
+Do not terminate instances while they are processing critical financial operations.
+
+Use graceful shutdown and request draining.
+
+### 10.2 Deployment and rollback
+
+Infrastructure and application changes must have:
+
+- Repeatable deployment steps.
+- Versioned configuration.
+- Safe secrets management.
+- Health checks.
+- Database migration strategy.
+- Rollback procedure.
+- Deployment logging.
+
+Do not introduce destructive database migrations during a high-traffic event.
+
+---
+
+# 11. PERFORMANCE MONITORING — GRAFANA, K6 AND SYSTEM OBSERVABILITY
+
+Implement a proper performance monitoring and testing environment.
+
+Inspect whether Grafana, Prometheus, OpenTelemetry or equivalent monitoring infrastructure already exists.
+
+Reuse existing services where appropriate.
+
+### 11.1 Grafana monitoring
+
+Build dashboards for:
+
+**Application Performance**
+- Requests per second.
+- Response time percentiles.
+- Error rate.
+- API endpoint latency.
+- CPU and memory.
+- Event-loop delay.
+- Garbage collection.
+- Active connections.
+
+**Database Performance**
+- Active connections.
+- Connection pool waiting.
+- Query execution time.
+- Slow queries.
+- Transaction duration.
+- Lock waits.
+- Deadlocks.
+- Database CPU and memory.
+- Cache hit ratio.
+
+**Cache**
+- Redis operations per second.
+- Cache hit ratio.
+- Cache miss ratio.
+- Cache latency.
+- Evictions.
+- Memory usage.
+- Connection count.
+- Cache regeneration frequency.
+
+**Background Workers**
+- Queue depth.
+- Job completion.
+- Job failures.
+- Processing delay.
+- Worker concurrency.
+- Oldest job age.
+
+**Real-Time Services**
+- Connected clients.
+- Reconnection rate.
+- Message throughput.
+- Broadcast latency.
+- Socket memory use.
+
+**Infrastructure**
+- Server CPU.
+- Server RAM.
+- Disk.
+- Network.
+- Open file descriptors.
+- Process restarts.
+- Origin saturation.
+- Load balancer health.
+
+### 11.2 Distributed tracing
+
+Where appropriate, introduce or strengthen OpenTelemetry tracing.
+
+Trace representative user requests across:
+
+Frontend
+→ API
+→ Database
+→ Redis
+→ Worker
+→ External Provider.
+
+Identify where time is spent.
+
+Do not instrument everything indiscriminately if the monitoring overhead becomes significant.
+
+Use sampling where suitable while preserving detailed traces for errors and critical operations.
+
+### 11.3 Grafana k6 load testing
+
+Use Grafana k6 or the existing preferred load-testing framework.
+
+Create reusable test scripts.
+
+Do not run all tests from the same application server being measured.
+
+Use separate load generators with sufficient network and CPU resources.
+
+For very large tests, evaluate distributed load generation.
+
+Verify that the load generator itself is not the bottleneck.
+
+Use realistic arrival-rate and virtual-user scenarios.
+
+Define measurable thresholds.
+
+Record all test results.
+
+---
+
+# 12. REALISTIC FULL A-TO-Z TRAFFIC SIMULATION
+
+This is one of the most important parts of the project.
+
+Do not simply send thousands of HTTP GET requests to the homepage and declare NOMOFEE capable of handling thousands of users.
+
+Simulate actual shopper behaviour.
+
+Use the Facebook post's funnel concept as a starting point.
+
+For example, its illustrative scenario describes:
+
+- 50,000 users entering the homepage.
+- 40,000 browsing products.
+- 30,000 adding items or quantities to cart.
+- 20,000 proceeding through checkout.
+- 10,000 submitting payment.
+
+These should be implemented as a realistic traffic funnel and user-session model, not as five independent endpoint floods or an assumption that every user remains active at every stage.
+
+Use realistic user journeys, session continuity, cookies, authentication, think time, browsing patterns and abandonment rates.
+
+### 12.1 Homepage traffic
+
+Simulate:
+
+- Homepage access.
+- Static assets.
+- Navigation.
+- Public promotional content.
+- Category discovery.
+- Initial product listings.
+
+Verify CDN cache performance and origin offloading.
+
+### 12.2 Product browsing
+
+Simulate:
+
+- Product list queries.
+- Category filters.
+- Search.
+- Sorting.
+- Pagination.
+- Product details.
+- Shop profiles.
+- Image loading.
+
+Measure database query counts and cache effectiveness.
+
+### 12.3 Add-to-cart activity
+
+Simulate:
+
+- Product selection.
+- Variant selection.
+- Quantity changes.
+- Add-to-cart.
+- Remove-from-cart.
+- Cart updates.
+- Repeated cart retrieval.
+
+Validate stock and pricing rules.
+
+Do not allow caching to bypass authoritative stock validation.
+
+### 12.4 Checkout activity
+
+Simulate:
+
+- Address retrieval.
+- Shipping calculation.
+- Product price verification.
+- Fee calculation.
+- Discount calculation.
+- Cart validation.
+- Checkout order creation.
+- Locked financial snapshot.
+
+Identify all database and external API bottlenecks.
+
+### 12.5 Payment submission
+
+Simulate a large volume of payment creation and capture events through controlled Curlec adapters or official sandbox infrastructure.
+
+Verify:
+
+- Idempotency.
+- Payment state transitions.
+- Seller allocations.
+- Platform fee accounting.
+- Database transaction performance.
+- Webhook processing.
+- Delayed callbacks.
+- Duplicate webhook protection.
+
+Never execute uncontrolled real-money transactions.
+
+### 12.6 Seller activity
+
+Include concurrent seller workflows:
+
+- Seller dashboard access.
+- Order listing.
+- Order details.
+- Order fulfilment.
+- Product updates.
+- Inventory updates.
+- Payout dashboard.
+- Notifications.
+
+### 12.7 Background and real-time activity
+
+Include:
+
+- Worker queues.
+- Scheduled jobs.
+- Chat activity.
+- Notifications.
+- Payment callbacks.
+- Tracking webhooks.
+- Financial reconciliation.
+
+The entire test must represent a busy marketplace, not merely a collection of independent API requests.
+
+---
+
+# 13. REQUIRED PERFORMANCE TEST TYPES
+
+Implement the following tests progressively.
+
+## 13.1 Baseline test
+
+Run a low-load test to establish normal response time, resource consumption and database query behaviour.
+
+## 13.2 Load test
+
+Gradually increase traffic to measure sustainable capacity.
+
+## 13.3 Stress test
+
+Increase traffic beyond the known operating capacity to identify the actual bottleneck and failure point.
+
+Do not continue pushing after critical safety limits are reached.
+
+## 13.4 Spike test
+
+Simulate sudden influencer or promotional traffic surges.
+
+Measure:
+
+- Time to degradation.
+- Error rate.
+- Queue growth.
+- Recovery time.
+- Whether the platform remains responsive.
+
+## 13.5 Soak test
+
+Maintain sustained traffic for an extended duration.
+
+Identify:
+
+- Memory leaks.
+- Connection accumulation.
+- Worker backlogs.
+- Cache degradation.
+- Slow resource exhaustion.
+- Database instability.
+
+## 13.6 Breakpoint test
+
+Identify the traffic level at which each major component begins to saturate.
+
+Determine whether the limiting factor is:
+
+- CDN/origin.
+- Application CPU.
+- Node.js event loop.
+- Database.
+- Connection pool.
+- Redis.
+- Worker queue.
+- External provider.
+- Network.
+- Real-time connections.
+
+## 13.7 Recovery and failover test
+
+Simulate:
+
+- One application instance becoming unhealthy.
+- Worker failure.
+- Redis unavailability.
+- Database pool saturation.
+- Temporary provider outage.
+- Network interruption.
+
+Verify that NOMOFEE recovers without corrupting financial or operational state.
+
+---
+
+# 14. PERFORMANCE TARGETS AND ACCEPTANCE THRESHOLDS
+
+Do not invent arbitrary performance claims.
+
+First measure the baseline.
+
+Then propose measurable service-level objectives (SLOs) based on NOMOFEE's actual user journeys and infrastructure.
+
+Create separate thresholds for:
+
+- Cached homepage.
+- Catalogue browsing.
+- Product details.
+- Search.
+- Cart.
+- Checkout.
+- Payment order creation.
+- Webhook processing.
+- Seller dashboard.
+- Seller order management.
+- Wallet summaries.
+- Admin financial operations.
+- Chat.
+- Background worker processing.
+
+Measure:
+
+- p50.
+- p90.
+- p95.
+- p99.
+- Request error rate.
+- Timeout rate.
+- Throughput.
+- Saturation.
+
+A 300ms response may be an appropriate target for an edge-cached public resource, but do not impose an unrealistic 300ms target on an operation involving multiple transactional database operations and an external PSP.
+
+Define targets that are achievable, measurable and meaningful.
+
+A performance test is not passed merely because the average response time is low while p99 is extremely slow.
+
+### Suggested operational goals
+
+- No unintended HTTP 5xx spike under supported load.
+- No database connection exhaustion.
+- No unbounded queue growth.
+- No uncontrolled memory growth.
+- No duplicate financial operations.
+- No financial invariant violations.
+- No overselling or negative inventory.
+- No incorrect seller balance.
+- No payment state corruption.
+- Graceful degradation when capacity is exceeded.
+- Predictable recovery after temporary overload.
+
+Report the maximum sustainable throughput and concurrency that were actually demonstrated.
+
+---
+
+# 15. OPTIMISATION AND REMEDIATION PROTOCOL
+
+Do not just identify performance problems.
+
+Find and fix them.
+
+For every bottleneck:
+
+1. Identify the affected component.
+2. Measure its current performance.
+3. Reproduce the bottleneck.
+4. Investigate the root cause.
+5. Implement the most appropriate optimisation.
+6. Rerun the same benchmark.
+7. Compare before-and-after performance.
+8. Verify no functional or security regression occurred.
+
+Prioritise improvements by:
+
+- User impact.
+- Resource savings.
+- Database workload reduction.
+- Latency improvement.
+- Throughput improvement.
+- Cost efficiency.
+- Implementation risk.
+
+Examples:
+
+- Replace N+1 queries with appropriate batching.
+- Add justified database indexes.
+- Reduce expensive repeated computations.
+- Introduce carefully controlled caching.
+- Shorten database transaction duration.
+- Reduce unnecessary database connections.
+- Move suitable work to background queues.
+- Optimise expensive API responses.
+- Reduce unnecessary frontend JavaScript.
+- Improve asset caching.
+- Introduce controlled application admission limits.
+- Scale workers independently.
+- Add application replicas where measured capacity requires them.
+
+Do not perform meaningless micro-optimisation simply to reduce a function from 10ms to 9ms.
+
+A 1ms improvement matters only when it produces a measurable impact at actual traffic volume or resource utilisation.
+
+Do not optimise one component at the expense of a different critical component.
+
+---
+
+# 16. STRICT FINANCIAL AND SECURITY PRESERVATION
+
+Performance optimisation must NEVER weaken NOMOFEE's financial integrity.
+
+Preserve all protections from the previous RRC audit and the Financial Integrity Watchdog project.
+
+The following must remain authoritative:
+
+- Double-entry journal.
+- Transactional financial posting.
+- Database constraints.
+- Seller entitlement validation.
+- Refund eligibility.
+- Payout reserves.
+- Idempotency.
+- Row locking.
+- Compare-and-swap protections.
+- Cross-tenant ownership.
+- Webhook signature verification.
+- Provider reconciliation.
+- Inventory concurrency protection.
+
+Do not remove row locks simply to increase throughput.
+
+Do not weaken database isolation without proving that all business invariants remain protected.
+
+Do not cache financial authorisation decisions.
+
+Do not bypass stock validation.
+
+Do not delay required security checks.
+
+Do not use Redis as the sole authority for financial idempotency.
+
+Do not sacrifice correctness to achieve a lower response time.
+
+If an optimisation creates a financial or security risk, reject that optimisation.
+
+---
+
+# 17. AUTOMATIC SCALING AND TRAFFIC ADMISSION
+
+Evaluate a multi-layer traffic-management strategy.
+
+The suggested architecture is:
+
+CLOUDFLARE CDN
+→ WAF / BOT FILTERING
+→ RATE LIMITING
+→ WAITING ROOM WHEN NECESSARY
+→ LOAD BALANCER
+→ APPLICATION INSTANCES
+→ SHARED CACHE
+→ DATABASE POOLER
+→ SUPABASE POSTGRESQL.
+
+Additional independent services:
+
+- Chat Hub.
+- Background worker fleet.
+- Scheduler.
+- Notification workers.
+- Financial processing workers.
+- Monitoring and reconciliation.
+
+The exact topology must depend on measured bottlenecks and actual hosting capabilities.
+
+### 17.1 Automatic admission control
+
+Protect the origin with configurable limits.
+
+When the application approaches its safe operating capacity:
+
+- Restrict unnecessary expensive requests.
+- Queue suitable background work.
+- Preserve capacity for checkout and payment operations.
+- Return appropriate retryable responses.
+- Activate Cloudflare Waiting Room if configured.
+- Prevent uncontrolled database pressure.
+
+Do not silently drop financial operations.
+
+### 17.2 Automatic scaling
+
+Where supported, scale application instances and workers based on actual resource pressure and traffic.
+
+Implement:
+
+- Scale-up thresholds.
+- Scale-down thresholds.
+- Cooldown.
+- Minimum instances.
+- Maximum instances.
+- Health validation.
+- Gradual traffic introduction.
+- Graceful removal.
+- Safe deployment.
+- Rollback.
+
+Do not allow rapid repeated scaling decisions that produce unstable infrastructure.
+
+Do not scale beyond the database's proven safe capacity.
+
+---
+
+# 18. PERFORMANCE COST OPTIMISATION
+
+The objective is not to spend unlimited money to achieve high capacity.
+
+It is to achieve the best possible capacity per unit of infrastructure cost.
+
+For every recommended infrastructure change, provide:
+
+- Current capacity.
+- Expected capacity improvement.
+- Resource requirements.
+- Estimated recurring cost.
+- Temporary campaign cost, if relevant.
+- Operational complexity.
+- Database impact.
+- Failure risks.
+- Cost-saving alternatives.
+
+Prioritise:
+
+1. Application optimisation.
+2. Database query reduction.
+3. Efficient caching.
+4. Proper connection management.
+5. Worker concurrency optimisation.
+6. CDN offloading.
+7. Horizontal application scaling.
+8. Database compute scaling when genuinely necessary.
+
+Do not recommend a large infrastructure bill before proving the existing architecture has been optimised.
+
+Do not introduce expensive managed services without explaining their measurable benefit.
+
+---
+
+# 19. AUTOMATED PERFORMANCE TESTING AND DELIVERABLES
+
+Create reusable performance-testing assets inside the repository.
+
+Suggested structure:
+
+`tests/performance/`
+
+Include:
+
+- Homepage load tests.
+- Catalogue browsing tests.
+- Product detail tests.
+- Cart tests.
+- Checkout tests.
+- Payment simulation tests.
+- Seller activity tests.
+- Worker load tests.
+- Chat connection tests.
+- Spike tests.
+- Soak tests.
+- Stress tests.
+- Recovery tests.
+
+Use Grafana k6 or an appropriate existing test framework.
+
+Create realistic arrival-rate scenarios as well as virtual-user scenarios.
+
+Use a separate load generator where appropriate.
+
+Capture metrics and test thresholds.
+
+Where available, integrate with Prometheus, Grafana and OpenTelemetry.
+
+Create repeatable test commands and environment configuration.
+
+Never place real credentials in test scripts.
+
+### Required reports
+
+Produce:
+
+1. Baseline Performance Report.
+2. Database Bottleneck Report.
+3. Application Profiling Report.
+4. Caching and CDN Effectiveness Report.
+5. Infrastructure Capacity Report.
+6. Load Test Report.
+7. Stress and Spike Test Report.
+8. Worker and Real-Time Capacity Report.
+9. Optimisation Change Register.
+10. Before-and-After Benchmark Report.
+11. Final Scalability Readiness Report.
+
+Suggested final Markdown file:
+
+`reports/NOMOFEE-PERFORMANCE-CAPACITY-OPTIMIZATION-AND-SCALABILITY-AUDIT.md`
+
+Include actual measured values, not fabricated estimates.
+
+---
+
+# 20. MANDATORY SEQUENTIAL EXECUTION PROTOCOL
+
+Execute the following phases automatically without requiring me to ask you to continue.
+
+## PHASE 1 — INFRASTRUCTURE AND APPLICATION AUDIT
+
+Inspect the complete architecture.
+
+Map all services, routes, database connections, workers and dependencies.
+
+Identify the current configuration and resource limitations.
+
+Generate the baseline architecture map.
+
+## PHASE 2 — PERFORMANCE PROFILING
+
+Measure current application, database, cache, worker and real-time performance.
+
+Identify the actual bottlenecks.
+
+Rank them by impact.
+
+## PHASE 3 — APPLICATION OPTIMISATION
+
+Optimise Next.js, API routes, shared code, frontend delivery, memory use and CPU-intensive operations.
+
+Run targeted benchmarks before and after each meaningful change.
+
+## PHASE 4 — DATABASE OPTIMISATION
+
+Optimise queries, indexes, transaction boundaries, connection pooling, query concurrency and background database load.
+
+Preserve transaction correctness.
+
+## PHASE 5 — REDIS AND CACHING
+
+Inspect existing infrastructure.
+
+Implement or improve appropriate shared caching.
+
+Introduce safe cache invalidation, cache-stampede protection and CDN integration.
+
+Do not cache authoritative financial or inventory decisions.
+
+## PHASE 6 — CLOUDFLARE AND TRAFFIC MANAGEMENT
+
+Optimise CDN rules, cache policies, WAF, rate limits and origin protection.
+
+Evaluate Waiting Room configuration using measured origin capacity.
+
+Evaluate Load Balancing only when there are multiple healthy origins to distribute traffic between.
+
+## PHASE 7 — SCALABLE INFRASTRUCTURE
+
+Evaluate independent scaling of app servers, workers and real-time services.
+
+Prepare Terraform or equivalent infrastructure configuration when justified.
+
+Implement safe horizontal scaling and deployment procedures.
+
+## PHASE 8 — OBSERVABILITY
+
+Implement or improve Grafana dashboards, system metrics, tracing and alerts.
+
+Ensure bottlenecks can be identified during actual load tests.
+
+## PHASE 9 — REALISTIC LOAD TESTING
+
+Execute progressively increasing load against complete buyer and seller user journeys.
+
+Run:
+
+- Baseline test.
+- Normal load test.
+- Peak load test.
+- Stress test.
+- Spike test.
+- Soak test.
+- Breakpoint test.
+- Recovery test.
+- Full marketplace traffic-funnel simulation.
+
+Test increasingly ambitious traffic levels.
+
+Do not jump directly to an unbounded 100,000-user test.
+
+Verify load-generator capacity before each large test.
+
+## PHASE 10 — FIND AND FIX
+
+Identify confirmed bottlenecks, errors and performance defects.
+
+Implement safe optimisations.
+
+Rerun the affected performance tests.
+
+Maintain a change register documenting actual improvement.
+
+## PHASE 11 — FUNCTIONAL AND FINANCIAL REGRESSION
+
+After optimisation, rerun:
+
+- Relevant unit tests.
+- Integration tests.
+- Payment smoke tests.
+- Financial invariant checks.
+- RRC exploit tests.
+- Concurrency tests.
+- Checkout and stock integrity tests.
+- Refund and payout tests.
+- Authentication and security tests.
+
+Performance improvements must not break NOMOFEE's financial controls.
+
+## PHASE 12 — FINAL CAPACITY VALIDATION
+
+Determine:
+
+- Maximum demonstrated concurrent users.
+- Maximum demonstrated new-user arrival rate.
+- Maximum sustainable requests per second.
+- Maximum sustainable checkout throughput.
+- Maximum payment-processing throughput under the simulated provider conditions.
+- Maximum worker throughput.
+- Database capacity and remaining headroom.
+- Application capacity and remaining headroom.
+- Cache effectiveness.
+- Peak resource utilisation.
+- Performance percentiles.
+- Error rates.
+- Recovery times.
+
+Clearly distinguish between:
+
+- Measured capacity.
+- Estimated capacity.
+- Theoretical capacity.
+- Unverified target capacity.
+
+## PHASE 13 — FINAL REPORT
+
+Generate:
+
+`reports/NOMOFEE-PERFORMANCE-CAPACITY-OPTIMIZATION-AND-SCALABILITY-AUDIT.md`
+
+Verify that the report exists and contains the actual results.
+
+---
+
+# 21. NON-NEGOTIABLE SAFETY REQUIREMENTS
+
+1. Do not optimise blindly.
+2. Do not rewrite the entire application without evidence.
+3. Do not increase database connections without calculating total connection usage.
+4. Do not create excessive application instances that overwhelm PostgreSQL.
+5. Do not use stale cache data for financial decisions.
+6. Do not cache private user information publicly.
+7. Do not remove transactional protections.
+8. Do not weaken authentication or authorisation.
+9. Do not run uncontrolled production stress tests.
+10. Do not consume real PSP or EasyParcel credits during performance testing.
+11. Do not assume that one successful homepage load proves scalability.
+12. Do not assume that Cloudflare makes origin capacity unlimited.
+13. Do not claim 100,000 users are supported without properly measuring the relevant workload.
+14. Do not run a large load test from the same VPS being measured.
+15. Do not let the load generator become the unnoticed bottleneck.
+16. Do not introduce Redis or new infrastructure without establishing the expected benefit.
+17. Do not silently change historical financial records.
+18. Do not introduce destructive production migrations.
+19. Do not scale down infrastructure during active critical financial operations.
+20. Do not declare success based on average latency alone.
+
+---
+
+# 22. FINAL ACCEPTANCE CRITERIA
+
+I want a measurable engineering result, not a collection of optimisation recommendations.
+
+At the end of this project, NOMOFEE must have:
+
+**APPLICATION**
+- Optimised server-side execution.
+- Reduced unnecessary database queries.
+- Efficient API routes.
+- Controlled CPU and memory consumption.
+- Reduced unnecessary frontend JavaScript.
+- Efficient public page delivery.
+
+**DATABASE**
+- Optimised critical queries.
+- Appropriate indexes.
+- Efficient transaction boundaries.
+- Controlled connection usage.
+- Reduced lock contention.
+- Adequate capacity headroom.
+
+**CACHING**
+- Appropriate CDN caching.
+- Effective catalogue caching.
+- Safe cache invalidation.
+- Redis or equivalent shared caching where justified.
+- No financial or inventory integrity compromise.
+
+**INFRASTRUCTURE**
+- Clear scaling architecture.
+- Appropriate load balancing where justified.
+- Independent worker scaling.
+- Real-time service scalability.
+- Automated and repeatable deployment configuration.
+- Safe scaling and rollback.
+
+**TRAFFIC MANAGEMENT**
+- DDoS and bot protection.
+- Controlled rate limits.
+- Application-side admission control.
+- Waiting Room strategy.
+- Graceful overload handling.
+
+**OBSERVABILITY**
+- Grafana monitoring.
+- Performance dashboards.
+- Database monitoring.
+- Worker monitoring.
+- Distributed tracing where appropriate.
+- Alerts for saturation and degradation.
+
+**LOAD TESTING**
+- Realistic complete user journeys.
+- Progressive concurrency tests.
+- Spike tests.
+- Stress tests.
+- Soak tests.
+- Recovery tests.
+- Verifiable performance benchmarks.
+
+**FINANCIAL AND SYSTEM CORRECTNESS**
+- Zero unintended duplicate financial transactions.
+- Zero wallet-to-ledger drift.
+- No inventory overselling.
+- No broken payment allocation.
+- No refund or payout integrity regression.
+- No silent financial failure during overload.
+
+---
+
+# 23. FINAL INSTRUCTION TO THE AI IDE
+
+Think beyond individual code optimisation.
+
+I want you to engineer NOMOFEE as a platform capable of serving a large marketplace population, not simply make the current website respond faster under light development traffic.
+
+Inspect the entire system, identify the actual bottlenecks, optimise application code, reduce database pressure, introduce appropriate caching, strengthen infrastructure and prove the resulting capacity with realistic load simulations.
+
+Do not assume that more CPU, more RAM, more database connections, more Redis or more servers automatically means better scalability.
+
+Every architectural decision must be supported by measurements.
+
+I want to achieve the highest practical and sustainable capacity that the application and infrastructure can support efficiently, while keeping operating costs reasonable.
+
+A successful outcome is one where NOMOFEE can handle substantial traffic without database exhaustion, application crashes, uncontrolled queues, serious latency spikes, incorrect transactions or financial integrity failures.
+
+**The priority is not to make the platform look fast. The priority is to make the entire platform genuinely capable of handling traffic at scale.**
+
+Start with architecture inspection and baseline measurements.
+
+Then proceed automatically through all optimisation, infrastructure, monitoring, load-testing, remediation and final verification phases.
+
+Do not stop after producing recommendations. Implement the safe, justified improvements and prove them through repeatable before-and-after tests.
+
+Deliver the final Markdown report with actual measurements, demonstrated capacity, infrastructure requirements, optimisation results, remaining bottlenecks and a realistic scalability readiness assessment.
