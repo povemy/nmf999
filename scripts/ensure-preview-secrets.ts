@@ -74,6 +74,15 @@ function main(): number {
   addHex("IMPORT_TOKEN_ENC_KEY");
   addHex("ORDER_ACCESS_SECRET");
   addHex("EMAIL_OTP_SECRET");
+  // GitHub Connection Manager (2026-12-15 — live degraded-check incident):
+  // AES key for the PAT sealed in the DB (connectionKey() fails CLOSED in
+  // NODE_ENV=production without it, which silently degraded Update Center
+  // checks to token-less git fetches → "could not read Username"). NOTE
+  // (sandbox reset): a fresh key makes the DB row's old cipher unreadable —
+  // recover by re-saving the connection in System Update Center → GitHub
+  // Connection (re-seals under the new key; the fetch-time auth hint in
+  // lib/update-center/github.ts names this exact path).
+  addHex("GITHUB_CONNECTION_ENC_KEY");
 
   // Email provider block — the only production-valid configuration (per
   // emailProviderProblem): resend + key + sender. Sandbox-dummy values.

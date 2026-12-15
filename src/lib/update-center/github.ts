@@ -48,12 +48,56 @@ function git(args: string[], cwd: string, timeoutMs = 60_000): string {
       // redacted rethrow below) and OUT of the job log. stdin → /dev/null
       // so a credential prompt can never hang the probe.
       stdio: ["ignore", "pipe", "pipe"],
+      // CREDENTIAL PROMPTS (2026-12-15 — "could not read Username for
+      // 'https://github.com': No such device or address" degraded check):
+      // under a server process there is no controlling TTY, so git's
+      // credential prompt cannot even open /dev/tty and dies with that
+      // cryptic ENXIO message the operator cannot act on. Forcing the
+      // prompt OFF (plus a no-op askpass so no helper UI can ever spawn)
+      // fails the fetch IMMEDIATELY with a recognizable signature, which
+      // fetchMirror's auth-hint below turns into an actionable instruction.
+      env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "/bin/true" },
     });
   } catch (e) {
     const err = e as { stderr?: string; message?: string };
     const raw = `${err.stderr?.toString() ?? ""} ${err.message ?? ""}`;
     throw new Error(`git ${args[0]} failed: ${redactUrl(raw).slice(0, 400)}`);
   }
+}
+
+/** Auth-required failure signatures (matched on the REDACTED, lowercased
+ *  message — never contains credential material). GitHub deliberately
+ *  answers a private-repo-you-may-not-see and a nonexistent repo with the
+ *  SAME "Repository not found", so one hint covers both. Returns null for
+ *  non-auth failures (network, disk, timeout…). */
+const AUTH_FETCH_HINT =
+  "GitHub requires authentication for this repository (it is private, or the credential was rejected). Configure or refresh the Personal Access Token in System Update Center → GitHub Connection. If a connection is already active there, the server's GITHUB_CONNECTION_ENC_KEY may be missing or rotated (the stored token cannot be decrypted) — re-saving the connection re-seals it under the current key.";
+
+function authFailureHint(message: string): string | null {
+  const m = message.toLowerCase();
+  if (
+    m.includes("could not read username") ||
+    m.includes("terminal prompts disabled") ||
+    m.includes("authentication failed") ||
+    m.includes("requested url returned error: 401") ||
+    m.includes("requested url returned error: 403") ||
+    m.includes("http 401") ||
+    m.includes("http 403") ||
+    m.includes("repository not found") ||
+    m.includes("not authorized")
+  ) {
+    return AUTH_FETCH_HINT;
+  }
+  return null;
+}
+
+/** Rethrow a git error with the auth hint appended when its (redacted)
+ *  message carries an auth-required signature. */
+function withAuthHint(e: unknown): unknown {
+  if (e instanceof Error && authFailureHint(e.message)) {
+    return new Error(`${e.message} — ${AUTH_FETCH_HINT}`);
+  }
+  return e;
 }
 
 /** Ensure the mirror clone exists (first use) — clone --mirror keeps ALL
@@ -63,7 +107,11 @@ function ensureMirror(): string {
   const p = deploymentPaths(cfg);
   ensureDeploymentRoot(cfg);
   if (!existsSync(join(p.repository, "config"))) {
-    git(["clone", "--mirror", cfg.remoteUrl, p.repository], p.root, 300_000);
+    try {
+      git(["clone", "--mirror", cfg.remoteUrl, p.repository], p.root, 300_000);
+    } catch (e) {
+      throw withAuthHint(e);
+    }
   }
   return p.repository;
 }
@@ -72,7 +120,11 @@ function ensureMirror(): string {
 export function fetchMirror(): void {
   const mirror = ensureMirror();
   git(["remote", "set-url", "origin", updateCenterConfig().remoteUrl], mirror, 10_000);
-  git(["fetch", "--prune", "origin"], mirror, 300_000);
+  try {
+    git(["fetch", "--prune", "origin"], mirror, 300_000);
+  } catch (e) {
+    throw withAuthHint(e);
+  }
 }
 
 /** Resolve a ref inside the mirror to a full 40-hex SHA, or null. */
@@ -245,7 +297,10 @@ export function checkForUpdates(): UpdateCheckData {
     return {
       ...base,
       degraded: true,
-      degradedReason: e instanceof Error ? e.message.slice(0, 300) : "git fetch failed",
+      // 600 (not 300): the auth-failure hint appended by withAuthHint() is
+      // what makes the degraded panel actionable — truncating mid-hint would
+      // reproduce the cryptic-prompt problem it exists to fix.
+      degradedReason: e instanceof Error ? e.message.slice(0, 600) : "git fetch failed",
     };
   }
 
@@ -289,7 +344,7 @@ export function checkForUpdates(): UpdateCheckData {
     return {
       ...base,
       degraded: true,
-      degradedReason: e instanceof Error ? e.message.slice(0, 300) : "commit comparison failed",
+      degradedReason: e instanceof Error ? e.message.slice(0, 600) : "commit comparison failed",
     };
   }
 }

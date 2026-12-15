@@ -171,9 +171,23 @@ export async function resolveActiveConnection(): Promise<ActiveConnection> {
     };
   }
   const token = openToken(row.tokenCipher);
+  // UNREADABLE CIPHER (2026-12-15 — live degraded-check incident): when the
+  // seal cannot be opened (GITHUB_CONNECTION_ENC_KEY missing/rotated on THIS
+  // server — production fails closed instead of deriving a dev key), the
+  // row's coordinates stay authoritative but a token-less remote URL must
+  // NOT be installed: a private repo would then degrade the Update Center
+  // with the cryptic "could not read Username" git error. When the
+  // env/origin fallback URL targets the SAME repository (this sandbox's
+  // origin embeds the PAT), keep the pipeline WORKING on that credential;
+  // a different repo gets the anonymous URL and the fetch-time auth hint
+  // names the recovery path (re-save the connection → re-seals under the
+  // current key).
+  const plainUrl = `https://github.com/${row.repoOwner}/${row.repoName}.git`;
+  const envUrlSameRepo =
+    env.repoOwner === row.repoOwner && env.repoName === row.repoName ? env.remoteUrl : null;
   const remoteUrl = token
     ? `https://x-access-token:${token}@github.com/${row.repoOwner}/${row.repoName}.git`
-    : `https://github.com/${row.repoOwner}/${row.repoName}.git`;
+    : (envUrlSameRepo ?? plainUrl);
   return {
     source: "database",
     repoOwner: row.repoOwner,
