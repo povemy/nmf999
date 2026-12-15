@@ -115,10 +115,10 @@ export function LowStockPanel({
                 </div>
                 <span
                   className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold tabular-nums ${
-                    v.stock === 0 ? "bg-[#FDE3E6] text-[#F0475A]" : "bg-[#FFF3D6] text-[#B25E09]"
+                    v.stock <= 0 ? "bg-[#FDE3E6] text-[#F0475A]" : "bg-[#FFF3D6] text-[#B25E09]"
                   }`}
                 >
-                  {v.stock} left
+                  {Math.max(v.stock, 0)} left
                 </span>
                 <Button
                   size="sm"

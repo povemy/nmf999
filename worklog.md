@@ -2313,3 +2313,22 @@ Operator: "there're few orphaned affiliate liability, and more from the load tes
 **Verification:** expected values recomputed independently from the DB with the same logic → live API matches exactly: Today 0/RM0.00; **Last 7 days 261 orders / RM10,570.98 revenue / −RM256.36 commission / RM10,314.62 net** (was 305 / RM13,358: 44 cancelled orders excluded, 13 standing orders carry processed partial refunds). agent-browser as lumina on dev :3002: Overview cards render the new figures, card click still opens Insights, zero console/page errors. lint clean; tsc delta zero (pre-existing attic-script errors only). Temp probe scripts removed.
 
 **Files:** `src/app/api/store/dashboard/route.ts` (refund-aware card aggregation) · `src/lib/types/api-contract.ts` (SellerDashboardCard semantics doc).
+
+## 2026-12-15 — Overview instant-reflection audit + negative-stock heal (owner-reported −1)
+
+**Prompt (owner):** two asks — (1) check that ALL Dashboard Overview cards instantly reflect order changes (refunds/returns/cancellations); (2) the Low stock card shows "Probe Exchange Candle −1 left" under lumina@nomofee.io — how can stock be negative?
+
+**(1) Instant-reflection audit — every Overview surface recomputes live per GET, and the client cannot serve stale data after the seller's own actions:**
+- Today / Last 7 days — refund-aware since the previous fix (processed refunds netted, cancelled/closed orders excluded).
+- Available e-wallet — `safeRefreshWalletCache` ledger truth per request.
+- Pending actions — unfulfilled = `status in (paid, processing)` (a cancellation leaves the set), openAfterSales = `requested/info_requested` returnRequests (a decision resolves out), cancelled = live count.
+- Low stock / Latest orders — live queries per GET.
+- Client cache (SLOW-008/009/010 settled 15s GET cache): every successful `apiSend` mutation clears the whole settled map, so a view switch back to Overview after ANY seller mutation forces a fresh GET — verified live end-to-end: approved NM-104079's cancel-refund (RM37.00) through the real UI (Refund requests → Respond → Approve), returned to Overview without reload, and every card moved: 7d 261→260 orders, RM10,570.98→RM10,533.98, commission −RM256.36→−RM255.36, net →RM10,278.62; unfulfilled 79→78; refund requests 45→44; cancelled 47→48; wallet pending RM6,755.12→RM6,727.12 (−RM28.00 = seller net of the refunded order); DB confirms order cancelled + refund processed + request resolved. Zero console/page errors. Nuance: changes made by OTHER actors (admin processing, buyer filing) can serve up to 15s-stale data on immediate re-entry — deliberate anti-chatter tradeoff, fresh after 15s or any own-action.
+
+**(2) −1 stock root cause:** `InventoryLog` shows SIX `exchange_replacement` decrements ~300ms apart (02:15:45.394→02:15:46.792) for ONE exchange (NM-103733, `replacementDispatchedAt` claimed once) — the pre-X-3 double-click bug: concurrent double-clicks all passed the stale pre-read guard. Seed 5 − 6 = −1. The guard (CAS claim on `replacementDispatchedAt: null` + conditional `stock ≥ 1` decrement) was fixed same-day; this row was residue, never healed. Platform-wide exactly 1 negative row.
+
+**Fixes:**
+- **Heal (data, via sanctioned path):** `POST /api/store/inventory/adjust` delta **+5** as lumina (reverses exactly the 5 phantom decrements; the 1 real dispatch stands) → stock **4**, auditable InventoryLog row with the reason string. Only 0/negative variants platform-wide: now zero.
+- **Display guard (defense-in-depth):** Low stock badge clamps `Math.max(stock, 0)` and treats `stock ≤ 0` as out-of-stock red — physical stock can never render as "−1 left" again even if a future regression slipped a negative through.
+
+**Files:** `src/components/seller/dashboard/activity-section.tsx` (badge clamp) · data heal via `/api/store/inventory/adjust` (no schema/API change).
