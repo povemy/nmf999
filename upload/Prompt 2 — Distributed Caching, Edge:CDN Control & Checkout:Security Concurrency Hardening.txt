@@ -1,0 +1,981 @@
+# NOMOFEE — PERFORMANCE OPTIMISATION SUITE
+## PART 2 OF 3: DISTRIBUTED CACHING, CLOUDFLARE EDGE CONTROL & CHECKOUT/SECURITY CONCURRENCY HARDENING
+
+### ROLE
+
+Act as a Principal Distributed Systems Architect, Application Security Lead, E-Commerce Financial Systems Engineer, Cloudflare Infrastructure Engineer and High-Concurrency Performance Engineer.
+
+Your responsibility is to strengthen NOMOFEE's caching architecture, edge traffic management, origin protection, request admission controls, checkout concurrency and payment/shipping integration security.
+
+This is Part 2 of a three-part engineering programme.
+
+The first priority is to use the verified architecture, performance baselines and Change Register delivered by Part 1. Do not repeat its completed work unless independent verification reveals a problem.
+
+The objective is:
+
+**Reduce unnecessary origin and database workload, protect NOMOFEE against abusive and exceptional traffic, and preserve absolute financial and inventory correctness under concurrency.**
+
+---
+
+# 1. EXECUTION BOUNDARY AND PART 1 HANDOFF
+
+Begin by inspecting:
+
+- The Part 1 report.
+- The persistent Change Register.
+- The verified infrastructure map.
+- Actual production and sandbox configuration.
+- Remaining bottlenecks.
+- Outstanding security and database risks.
+
+Verify the current repository state rather than blindly trusting a written handoff.
+
+Confirm the exact current configuration of:
+
+- Next.js and Node.js.
+- Caddy.
+- Socket.IO.
+- Supabase PostgreSQL 17.
+- Supavisor session pooler on port 5432.
+- Supavisor transaction pooler on port 6543.
+- Prisma.
+- Redis or any existing cache.
+- Cloudflare.
+- Curlec.
+- EasyParcel.
+- Background workers and scheduler.
+- Existing `MAX_INFLIGHT` or other admission-control mechanisms.
+
+Reuse existing infrastructure where appropriate.
+
+Do not create a competing caching, rate-limiting or admission-control system when a suitable existing implementation can be strengthened.
+
+Use Part 1's measured origin capacity and database headroom to guide all decisions.
+
+Do not treat estimated capacity as measured capacity.
+
+---
+
+# 2. STRICT PROOF-PER-CHANGE GATE
+
+Every single cache, query, code, security, Cloudflare, infrastructure or configuration modification must pass the following three requirements.
+
+### A. Before-and-after metrics
+
+Measure under comparable conditions:
+
+- Application p50, p90, p95 and p99 latency.
+- Requests per second.
+- Origin requests and cache offload.
+- Database query volume.
+- Query duration.
+- Database connection usage.
+- CPU and memory.
+- Cache hits, misses and regeneration.
+- Worker queue pressure.
+- Rate-limit and admission-control behaviour.
+
+A configuration change is not verified merely because it appears correct in the dashboard.
+
+### B. Security and financial integrity pass
+
+Prove relevant safeguards still work:
+
+- Zero inventory overselling.
+- Zero negative stock.
+- Zero duplicate payment processing.
+- Zero duplicate ledger postings.
+- Zero wallet-to-ledger drift.
+- Correct seller allocation.
+- Correct payment state transitions.
+- Correct authentication and authorisation.
+- Correct tenant isolation.
+- Valid webhook authentication.
+- Effective replay and duplicate-event protection.
+- Correct refund and payout protections.
+
+### C. Cost and resource impact assessment
+
+Document:
+
+- Recurring service cost.
+- Campaign scaling cost.
+- CPU and RAM impact.
+- Database connection impact.
+- Database I/O and query impact.
+- Cache storage and bandwidth impact.
+- Cloudflare plan or feature requirements.
+- Operational complexity.
+- Cheaper alternatives.
+
+### Change Register
+
+Record every modification in the existing persistent Change Register.
+
+Include baseline measurements, actual changes, before-and-after results, integrity tests, cost impact, rollback status and verification evidence.
+
+**Do not proceed to the next optimisation until the current change passes verification and is recorded.**
+
+If verification fails, revert or contain the change. Do not silently mark it complete.
+
+---
+
+# 3. DISTRIBUTED CACHING — REDIS ONLY WHEN JUSTIFIED
+
+Inspect existing caching infrastructure before deciding whether Redis is necessary.
+
+Redis must not be introduced merely because it is a common technology.
+
+Use Part 1's actual measurements to demonstrate that shared caching will materially reduce database or origin workload.
+
+Evaluate:
+
+- Current database read workload.
+- Repeated query patterns.
+- Public catalogue traffic.
+- Existing in-memory caching.
+- Cache miss frequency.
+- Cache regeneration cost.
+- Expected reduction in database operations.
+- Managed versus self-hosted Redis cost.
+- Operational and failure implications.
+
+If Redis is not justified, document why and improve the existing caching approach instead.
+
+### 3.1 Suitable cache targets
+
+Evaluate caching:
+
+- Public product catalogue data.
+- Public product details.
+- Category information.
+- Public shop information.
+- Static promotional content.
+- Product image metadata.
+- Public navigation data.
+- Search suggestions.
+- Non-sensitive filter metadata.
+- Public configuration.
+- Expensive read-only summaries.
+
+Use appropriate cache keys, TTLs, versioning and invalidation policies.
+
+Cache keys must correctly distinguish any parameters that affect the representation, including tenant, shop, locale, currency, filters or other relevant context.
+
+Do not allow one seller's or user's data to appear in another seller's or user's response.
+
+### 3.2 Strict cache invalidation
+
+When sellers update:
+
+- Product prices.
+- Product descriptions.
+- Images.
+- Product availability.
+- Inventory.
+- Shop details.
+- Categories.
+- Promotions.
+
+Ensure all affected cached content is invalidated or refreshed correctly.
+
+Use appropriate event-driven invalidation, versioning, cache tags or other reliable mechanisms.
+
+Consider race conditions between database commits and cache invalidation.
+
+A failed cache invalidation must not make stale information authoritative.
+
+Ensure cache updates are coordinated safely with committed database changes. Use an outbox or equivalent durable mechanism where appropriate.
+
+### 3.3 Cache stampede prevention
+
+Protect against many simultaneous requests regenerating the same expired key.
+
+Evaluate:
+
+- Single-flight request deduplication.
+- Distributed locks where justified.
+- Stale-while-revalidate.
+- Randomised TTL jitter.
+- Controlled cache warming.
+- Bounded cache regeneration concurrency.
+
+Prevent a cache miss from causing a sudden PostgreSQL query storm.
+
+Do not create a Redis bottleneck through uncontrolled regeneration or excessive locking.
+
+### 3.4 Financial and inventory restrictions
+
+Redis must NEVER become the authoritative source of truth for:
+
+- Seller wallet balances.
+- Double-entry ledger balances.
+- Payment captures.
+- Refund records.
+- Payout eligibility.
+- Financial account ownership.
+- Authoritative inventory deductions.
+- Final checkout price validation.
+- Seller financial entitlements.
+
+Cached prices and stock values may be used for public display.
+
+Before committing checkout, always revalidate the current authoritative price, stock, promotions, fees and relevant business rules against the primary transactional database.
+
+Preserve database constraints, row locks, conditional updates and transactional protections.
+
+Redis failure must not create financial inconsistency.
+
+### 3.5 Multi-instance consistency
+
+Do not rely on process-local memory for shared state across multiple app instances.
+
+Use appropriate shared storage for distributed coordination.
+
+Database constraints and transactional idempotency remain authoritative for financial operations.
+
+---
+
+# 4. CLOUDFLARE CDN AND EDGE CACHING CONTROL
+
+Inspect the existing Cloudflare account configuration and current plan capabilities.
+
+Do not assume access to a particular Cloudflare product or paid feature.
+
+Identify available functionality and costs before implementation.
+
+### 4.1 Public CDN optimisation
+
+Optimise Cloudflare delivery for:
+
+- JavaScript bundles.
+- CSS.
+- Fonts.
+- Public images.
+- Product thumbnails.
+- Static resources.
+- Immutable assets.
+- Other safely cacheable public content.
+
+Evaluate:
+
+- `Cache-Control`.
+- ETag.
+- Immutable asset URLs.
+- Browser caching.
+- Image formats.
+- Image resizing.
+- Cache hit ratio.
+- Cache revalidation.
+- Cache invalidation.
+
+Evaluate safe public catalogue caching where content and freshness requirements permit.
+
+The objective is to serve as much eligible traffic from the edge as practical without unnecessarily reaching NOMOFEE's origin.
+
+### 4.2 Strict public/private separation
+
+Establish explicit cache rules.
+
+**PUBLIC CACHE-ELIGIBLE CONTENT**
+
+- Public product pages.
+- Public shop pages.
+- Public category information.
+- Static assets.
+- Public promotional content.
+
+**PRIVATE / NO-STORE CONTENT**
+
+- Buyer accounts.
+- Seller dashboards.
+- Cart.
+- Checkout.
+- Payment status.
+- Order details.
+- Wallet balances.
+- Refund records.
+- Seller payouts.
+- Admin pages.
+- Financial reports.
+- Personal notifications.
+- Private chat.
+- Webhooks.
+- Authenticated APIs.
+
+For applicable private responses, return:
+
+`Cache-Control: private, no-store`
+
+Inspect cookies, authorisation headers, query parameters and cache keys.
+
+Ensure one authenticated response cannot be served to another user or tenant through a shared cache.
+
+Never cache payment or financial mutation responses as public content.
+
+Do not depend on Cloudflare cache configuration alone. Ensure application responses also communicate the correct caching policy.
+
+### 4.3 Origin lockdown
+
+Strengthen origin protection so traffic cannot simply bypass Cloudflare and reach the VPS directly.
+
+Inspect:
+
+- DNS and proxy configuration.
+- Origin firewall rules.
+- Allowed inbound ports.
+- Caddy exposure.
+- Direct origin access.
+- Trusted Cloudflare source IP handling.
+- Authenticated Origin Pulls or equivalent mechanisms where supported.
+- Health-check and administrative access requirements.
+
+Implement the strongest practical origin restriction supported by the actual infrastructure and Cloudflare plan.
+
+Do not lock out legitimate administration, deployment, monitoring or health-check operations.
+
+Do not leave unintended public origin ports exposed.
+
+Preserve a controlled recovery or break-glass access method.
+
+Verify that direct-origin requests are rejected or appropriately restricted after implementation.
+
+---
+
+# 5. WAF, RATE LIMITING AND BOT/ABUSE PROTECTION
+
+Inspect existing Cloudflare security configuration.
+
+Evaluate:
+
+- WAF.
+- Bot protection.
+- DDoS protection.
+- Rate limiting.
+- Turnstile where appropriate.
+- API abuse prevention.
+- Request filtering.
+- Trusted origin access.
+
+Do not challenge legitimate shoppers unnecessarily.
+
+### 5.1 Differentiated rate limits
+
+Do not apply one blanket limit to the entire website.
+
+Create route-specific policies for high-risk operations, including:
+
+- Login.
+- Registration.
+- Password recovery.
+- Search.
+- Expensive public APIs.
+- Cart mutations.
+- Checkout.
+- Payment creation.
+- Seller payout requests.
+- Other security-sensitive endpoints discovered in the application.
+
+Use separate limits according to operation cost and abuse risk.
+
+Ensure legitimate user journeys are not blocked merely because they generate multiple valid requests.
+
+### 5.2 Prevent IP and rate-limit spoofing
+
+Inspect how NOMOFEE determines the client's IP address.
+
+Do not trust arbitrary client-supplied:
+
+- `X-Forwarded-For`.
+- `X-Real-IP`.
+- `CF-Connecting-IP`.
+- Other proxy-related headers.
+
+Trust proxy headers only when received through verified trusted proxy infrastructure.
+
+Ensure Caddy and Node.js proxy trust settings correctly identify actual trusted proxies.
+
+Restrict direct origin access so attackers cannot bypass trusted proxy validation.
+
+Do not configure the application to trust every proxy indiscriminately.
+
+Where Cloudflare is the trusted edge, derive client identity from the verified Cloudflare connection and correctly configured proxy chain.
+
+Ensure distributed rate limits remain consistent across multiple app instances.
+
+Prevent attackers from bypassing limits by manipulating headers or selecting arbitrary client IP values.
+
+### 5.3 Protect multiple application replicas
+
+Do not depend on independent in-memory rate counters where a shared distributed limit is required.
+
+Use a suitable shared mechanism, subject to measured performance, availability and cost.
+
+Protect the shared rate-limit mechanism from becoming a new single point of failure.
+
+Define safe behaviour during Redis or shared-state outages.
+
+---
+
+# 6. WAITING ROOM AND ORIGIN-SIDE ADMISSION CONTROL
+
+Evaluate Cloudflare Waiting Room for:
+
+- Influencer launches.
+- Major campaigns.
+- Limited releases.
+- Temporary overload.
+- Exceptional traffic spikes.
+
+Do not activate it for normal traffic without evidence.
+
+### 6.1 Data-backed Waiting Room thresholds
+
+Derive configuration from Part 1's measured safe origin capacity.
+
+Evaluate:
+
+- Total active-user threshold.
+- New visitors per minute.
+- Queue behaviour.
+- Queue duration.
+- Visitor cookies.
+- Session duration.
+- Origin capacity assumptions.
+- Expected threshold overshoot.
+- Cloudflare feature and plan availability.
+
+Maintain sufficient safety headroom below the demonstrated saturation point.
+
+Do not choose arbitrary thresholds based on theoretical visitor numbers.
+
+Do not assume the Waiting Room provides perfectly instantaneous or exact global admission during a sudden spike.
+
+Ensure queued visitors cannot bypass the Waiting Room and directly overload protected backend APIs.
+
+Static assets and safe public resources should continue to benefit from CDN delivery.
+
+### 6.2 Origin-side admission control
+
+Cloudflare is not a replacement for application-side protection.
+
+Inspect any existing `MAX_INFLIGHT` mechanism and improve the existing implementation rather than creating competing systems.
+
+Use bounded in-flight controls for expensive operations.
+
+Evaluate separate concurrency budgets for:
+
+- Public read workloads.
+- Search and expensive queries.
+- Cart mutations.
+- Checkout.
+- Payment processing.
+- Webhook processing.
+- Background jobs.
+- Non-essential reporting.
+
+Account for actual database connection capacity when determining limits.
+
+Protect the application from:
+
+- Unbounded request queues.
+- Excessive simultaneous database operations.
+- Uncontrolled worker growth.
+- Repeated retry storms.
+- Event-loop starvation.
+
+Return appropriate retryable responses, with suitable `Retry-After` handling where applicable.
+
+Never silently drop or lose financial operations.
+
+### 6.3 Financial operation safety
+
+Admission control must not allow a request to be accepted without durable tracking and then silently disappear.
+
+Ensure checkout and payment operations remain idempotent.
+
+A client retry must not create a duplicate order or payment.
+
+If the application cannot safely process a critical operation, return a truthful failure or pending state rather than inventing success.
+
+---
+
+# 7. CHECKOUT AND FINANCIAL CONCURRENCY HARDENING
+
+Treat all buyer-controlled data as untrusted.
+
+Inspect the complete flow from cart creation to final payment and financial posting.
+
+### 7.1 Cart and price manipulation
+
+Prevent buyers from manipulating:
+
+- Product prices.
+- Variant prices.
+- Quantities.
+- Discounts.
+- Promo codes.
+- Shipping values.
+- Platform fees.
+- Seller allocations.
+- Final checkout totals.
+
+Never trust client-submitted totals as authoritative.
+
+Calculate the final financial snapshot using authoritative server-side logic and current database values.
+
+Validate:
+
+- Product ownership.
+- Seller ownership.
+- Variant validity.
+- Current price.
+- Available stock.
+- Promotion eligibility.
+- Promotion limits.
+- Shipping requirements.
+- Platform fee rules.
+- Applicable financial allocations.
+
+Persist a consistent order/checkout snapshot.
+
+### 7.2 Race-condition protection
+
+Investigate time-of-check/time-of-use vulnerabilities across:
+
+- Cart updates.
+- Stock reservations.
+- Checkout creation.
+- Promo redemption.
+- Payment creation.
+- Payment capture.
+- Order status transitions.
+- Seller allocation.
+
+Use appropriate database transactions, row-level locks, conditional updates, uniqueness constraints, compare-and-swap protections and idempotency keys.
+
+Ensure two simultaneous buyers cannot both acquire the same unavailable inventory.
+
+Ensure promotion limits cannot be exceeded through concurrent redemption.
+
+Do not solve race conditions using application-side checks alone.
+
+The authoritative database transaction must enforce critical invariants.
+
+### 7.3 Preserve financial integrity
+
+Preserve:
+
+- Double-entry journal.
+- Transactional financial posting.
+- Database constraints.
+- Seller entitlement validation.
+- Refund eligibility.
+- Payout reserves.
+- Idempotency.
+- Row locking.
+- Compare-and-swap protections.
+- Cross-tenant ownership.
+- Inventory concurrency protection.
+
+Do not remove protections to improve throughput.
+
+Do not cache financial authorisation decisions.
+
+Do not allow a performance optimisation to alter historical financial records.
+
+### 7.4 RRC and financial regression preservation
+
+Review existing RRC and Financial Integrity Watchdog protections.
+
+Confirm that checkout, payment, refund, return, exchange, seller allocation and payout flows retain their existing security and accounting safeguards.
+
+Do not assume an existing financial control is correct merely because it is present. Verify the actual execution paths and database constraints.
+
+---
+
+# 8. CURLEC AND EASYPARCEL WEBHOOK SECURITY
+
+Inspect the actual Curlec and EasyParcel integrations.
+
+Do not assume their webhook formats, authentication mechanisms or supported headers. Verify the provider-specific implementation and documentation available within the project or official integration configuration.
+
+### 8.1 Signature/authentication verification
+
+For each provider, verify the supported webhook authentication mechanism.
+
+Where provider-supported signatures exist:
+
+- Validate signatures server-side.
+- Use the original raw request body where required.
+- Use the correct signing algorithm.
+- Protect webhook secrets.
+- Compare signatures safely.
+- Reject invalid signatures.
+- Record validation failures without exposing secrets.
+
+Do not parse and re-serialize webhook content before verifying a signature when the provider requires raw-body verification.
+
+If a provider does not support a particular signature method, do not invent one. Document the supported authentication mechanism and implement the strongest valid alternative.
+
+### 8.2 Replay-window protection
+
+Where the provider supplies signed timestamps or event metadata, enforce the appropriate replay window.
+
+Reject expired or invalid signed requests according to the provider's documented protocol.
+
+Do not invent a timestamp field or assume a specific tolerance without verifying the integration.
+
+### 8.3 Idempotency and duplicate protection
+
+Protect webhook processing against:
+
+- Duplicate delivery.
+- Delayed delivery.
+- Concurrent delivery.
+- Out-of-order events.
+- Retries.
+- Replay attempts.
+- Uncertain provider states.
+
+Use durable event identifiers or suitable semantic idempotency keys backed by database uniqueness and transactional logic.
+
+A valid signature does not mean the event has never been processed before.
+
+A duplicate webhook must not create:
+
+- A second payment.
+- A second ledger posting.
+- A second seller allocation.
+- A duplicate refund.
+- A duplicate EasyParcel booking or AWB.
+- An incorrect order state transition.
+
+### 8.4 Safe processing
+
+Do not hold database transactions open while waiting for provider requests.
+
+Use durable webhook receipt, event processing and reconciliation patterns.
+
+Ensure retries cannot create duplicate financial actions.
+
+Treat provider timeouts as uncertain outcomes where appropriate, not automatic proof of transaction failure.
+
+---
+
+# 9. PROVIDER AND WORKER RESILIENCE
+
+Protect external provider integrations from uncontrolled concurrency.
+
+### Curlec
+
+- Respect actual merchant API limits.
+- Use bounded concurrency.
+- Set appropriate timeouts.
+- Use retry policies with exponential backoff and jitter.
+- Avoid duplicate payment creation.
+- Handle delayed webhooks.
+- Reconcile uncertain payment states.
+- Avoid excessive provider polling.
+
+### EasyParcel
+
+- Respect actual API limits.
+- Bound booking concurrency.
+- Prevent duplicate AWB generation.
+- Prevent duplicate booking/payment requests.
+- Use retry-safe operation tracking.
+- Reconcile uncertain booking results.
+- Process tracking updates efficiently.
+
+### Email and notifications
+
+Use queued delivery with:
+
+- Bounded throughput.
+- Provider-specific quotas.
+- Retry backoff.
+- Rate limiting.
+- Dead-letter handling.
+- Delivery status.
+- Monitoring.
+
+Do not create multiple provider accounts to bypass quotas or usage policies.
+
+### Graceful degradation
+
+When providers slow down or fail:
+
+- Do not crash the entire application.
+- Preserve valid financial records.
+- Record pending operations where appropriate.
+- Prevent dangerous retries.
+- Show truthful user-facing status.
+- Reconcile provider state after recovery.
+
+Do not let provider failures corrupt existing orders, payment states or seller allocations.
+
+---
+
+# 10. HORIZONTAL SCALING AND WORKLOAD ISOLATION
+
+Evaluate whether NOMOFEE requires separate infrastructure for:
+
+1. Web application instances.
+2. PostgreSQL/database capacity.
+3. Background workers.
+4. Socket.IO Chat Hub.
+5. Scheduler.
+6. Cache.
+7. Monitoring.
+8. Load generation.
+
+Do not implement multiple servers without evidence that the existing application and database are appropriately optimised.
+
+### 10.1 Application readiness for multiple instances
+
+Inspect and reduce reliance on:
+
+- Local filesystem session storage.
+- Process-local shared state.
+- In-memory distributed coordination.
+- Local-only cache assumptions.
+- Instance-specific authentication state.
+
+Use appropriate shared infrastructure.
+
+### 10.2 Load balancing and health
+
+Evaluate Cloudflare Load Balancing or a suitable alternative only when multiple healthy origins actually exist.
+
+Verify:
+
+- Origin pools.
+- Health checks.
+- Readiness checks.
+- Failure detection.
+- Traffic distribution.
+- Failover.
+- Graceful recovery.
+- Connection draining.
+
+Do not place a load balancer in front of one overloaded server and claim capacity has increased.
+
+### 10.3 Socket.IO
+
+If multiple Socket.IO instances are introduced, verify:
+
+- Shared message distribution.
+- Appropriate Socket.IO adapter.
+- Redis pub/sub or another supported transport.
+- Session affinity where required by the selected transport.
+- Reconnection behaviour.
+- Room membership consistency.
+- Broadcast fanout efficiency.
+- Graceful reconnection after scaling.
+
+### 10.4 Worker and scheduler scaling
+
+Allow workers to scale independently where justified.
+
+Scale according to:
+
+- Queue depth.
+- Queue waiting time.
+- Job throughput.
+- Provider limits.
+- Database capacity.
+- CPU and RAM.
+- Job priority.
+
+Prevent scheduler duplication across replicas through appropriate distributed job claiming, locks or leader election.
+
+Do not increase worker concurrency beyond the safe capacity of Supabase, Curlec or EasyParcel.
+
+Financial jobs must remain idempotent.
+
+### 10.5 Infrastructure as Code and campaign preparation
+
+Evaluate Terraform or the existing Infrastructure-as-Code approach.
+
+Where justified, prepare reproducible configurations for:
+
+- Application instances.
+- Worker instances.
+- Worker concurrency.
+- Cache.
+- Load balancer.
+- Network.
+- Health checks.
+- Monitoring.
+- Deployment.
+- Scaling policies.
+
+Evaluate autoscaling with CPU, memory, request latency, queue depth and other measurable signals.
+
+Do not scale beyond proven database capacity.
+
+Prepare campaign procedures covering:
+
+1. Additional capacity preparation.
+2. Readiness verification.
+3. Cache warming.
+4. Database headroom verification.
+5. Worker capacity verification.
+6. Traffic routing.
+7. Controlled pre-event testing.
+8. Safe admission increases.
+9. Live monitoring.
+10. Gradual scale-down.
+
+Do not terminate instances during active critical financial operations.
+
+---
+
+# 11. COST AND OPERATIONAL EFFICIENCY
+
+Do not spend unlimited money to achieve capacity.
+
+For every recommended service or infrastructure change, document:
+
+- Current capability.
+- Measured problem.
+- Expected capacity or workload benefit.
+- Resource requirements.
+- Recurring cost.
+- Temporary campaign cost.
+- Database impact.
+- Operational complexity.
+- Failure risks.
+- Cheaper alternatives.
+
+Prioritise:
+
+1. Application and query efficiency.
+2. Safe caching.
+3. CDN offloading.
+4. Proper connection management.
+5. Admission control.
+6. Worker optimisation.
+7. Horizontal scaling where justified.
+8. Database scaling only when genuinely required.
+
+Do not introduce expensive managed services without a measurable reason.
+
+---
+
+# 12. MANDATORY 20 SAFETY RULES
+
+These rules remain mandatory across all three parts.
+
+1. Do not optimise blindly.
+2. Do not rewrite the entire application without evidence.
+3. Do not increase database connections without calculating total connection usage.
+4. Do not create excessive application instances that overwhelm PostgreSQL.
+5. Do not use stale cache data for financial decisions.
+6. Do not cache private user information publicly.
+7. Do not remove transactional protections.
+8. Do not weaken authentication or authorisation.
+9. Do not run uncontrolled production stress tests.
+10. Do not consume real PSP or EasyParcel credits during performance testing.
+11. Do not assume that one successful homepage load proves scalability.
+12. Do not assume that Cloudflare makes origin capacity unlimited.
+13. Do not claim 100,000 users are supported without properly measuring the relevant workload.
+14. Do not run a large load test from the same VPS being measured.
+15. Do not let the load generator become the unnoticed bottleneck.
+16. Do not introduce Redis or new infrastructure without establishing the expected benefit.
+17. Do not silently change historical financial records.
+18. Do not introduce destructive production migrations.
+19. Do not scale down infrastructure during active critical financial operations.
+20. Do not declare success based on average latency alone.
+
+---
+
+# 13. PHASE 2 DELIVERABLES
+
+Create:
+
+`reports/NOMOFEE-PHASE-2-CACHING-EDGE-SECURITY-AND-CONCURRENCY.md`
+
+Include:
+
+**A. Caching Architecture**
+- Existing caching assessment.
+- Redis justification or rejection.
+- Cache policies.
+- Invalidation strategy.
+- Stampede protection.
+- Public/private separation.
+- Before-and-after cache and database metrics.
+
+**B. Cloudflare and Origin Security**
+- CDN configuration.
+- Cache rules.
+- WAF and bot protection.
+- Rate limits.
+- Trusted IP/proxy configuration.
+- Origin lockdown.
+- Waiting Room strategy and evidence-backed thresholds.
+
+**C. Admission Control**
+- Existing and modified `MAX_INFLIGHT` implementation.
+- Request classes and concurrency budgets.
+- Overload behaviour.
+- Retry behaviour.
+- Database headroom considerations.
+
+**D. Checkout and Financial Security**
+- Cart and pricing validation.
+- Promo concurrency safeguards.
+- Stock and order concurrency protections.
+- Webhook verification.
+- Replay-window and idempotency controls.
+- RRC and financial regression results.
+
+**E. Infrastructure Readiness**
+- Multi-instance readiness.
+- Worker isolation.
+- Socket.IO scaling considerations.
+- Autoscaling and Infrastructure-as-Code evaluation.
+- Campaign scaling plan.
+
+**F. Proof and Change Register**
+- All modifications.
+- Before-and-after measurements.
+- Security and financial integrity verification.
+- Resource/cost impact.
+- Regressions.
+- Reversions.
+- Outstanding risks.
+
+Do not create unnecessary individual reports. Keep the Phase 2 report concise and evidence-based.
+
+---
+
+# 14. PART 2 HANDOFF — MANDATORY
+
+Provide a structured handoff containing:
+
+- Verified Part 1 baseline and architecture references.
+- Current caching architecture.
+- Redis decision and supporting evidence.
+- Cloudflare configuration and available entitlements.
+- Origin-lockdown state.
+- Rate-limit configuration.
+- Trusted proxy/IP configuration.
+- Waiting Room thresholds and their source measurements.
+- `MAX_INFLIGHT` implementation and configuration.
+- Checkout concurrency safeguards.
+- Webhook authentication and replay protection.
+- Financial regression results.
+- Worker and Socket.IO architecture.
+- Every verified Part 2 change.
+- Updated Change Register location.
+- Exact files and configuration changed.
+- Git branch and commit state.
+- Outstanding bottlenecks and unresolved risks.
+- Safe operating limits established so far.
+
+Do not start the full observability and load-testing programme in this run.
+
+**NEXT PART ACKNOWLEDGEMENT:** This is Part 2 of 3. The next prompt will be **Part 3 — Observability, Realistic k6 Load/Spike/Soak Testing & Final Capacity Report**. Carry the verified Part 1 and Part 2 handoffs and the complete Change Register forward.
