@@ -1,0 +1,19 @@
+{
+  "suite": "sandbox-benchmark-cleanup-manifest",
+  "mode": "DRY-RUN ONLY — nothing deleted by this script; execution happens only on explicit owner request",
+  "at": "2026-12-16T09:39:07.203Z",
+  "tools": {
+    "tests/performance/fixtures/cleanup.ts": "deletes per RUN_ID: the run's 2 [LT] fixture products (variants cascade; orders keep snapshot copies) + that run's [LT] pool shoppers + their sessions",
+    "scripts/purge-loadtest-data-2026-12-04.ts": "the proven 14-phase FK-safe order/evidence purge pattern (prior load-test purge) — the right tool for full [LT] order-history removal at the eventual final reset"
+  },
+  "counts": {
+    "ltFixtureProducts": 52,
+    "distinctRunIds": 26,
+    "ltShoppers": 1126,
+    "ltSessions": 1538,
+    "ltOrders": 1401,
+    "ltPaidOrders": 652,
+    "ledgerTransactions": 1991
+  },
+  "note": "Historical financial records are never modified by any cleanup path (verify.ts gates order-touching cleanup); the ledger remains the financial authority at all times."
+}

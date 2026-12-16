@@ -134,8 +134,9 @@ if (probe.status !== 200) {
 log(`health OK (dbFingerprint=${fingerprint}, nodeEnv=${health.body?.data?.deployment?.nodeEnv})`);
 
 // ---------------------------------------------------------------- fixtures
-log(`creating [LT] fixtures (FLASH_STOCK=${FLASH_STOCK})`);
+log(`creating [LT] fixtures (FLASH_STOCK=${FLASH_STOCK}${knobs.POOL ? `, POOL=${knobs.POOL}` : ""})`);
 const fxEnv = { ...process.env, RUN_ID, FLASH_STOCK };
+if (knobs.POOL) fxEnv.POOL = knobs.POOL;
 execFileSync("bun", ["tests/performance/fixtures/setup.ts"], { env: fxEnv, stdio: "inherit" });
 
 // ---------------------------------------------------------------- before

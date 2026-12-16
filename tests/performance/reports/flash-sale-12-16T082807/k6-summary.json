@@ -1,0 +1,639 @@
+{
+    "metrics": {
+        "funnel_search_ms": {
+            "avg": 0,
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0,
+            "thresholds": {
+                "p(95)<800": false
+            }
+        },
+        "http_req_waiting": {
+            "min": 4.22642,
+            "med": 5084.4139225,
+            "max": 8312.794,
+            "p(90)": 7065.885307099999,
+            "p(95)": 7600.974031999994,
+            "avg": 4865.152340207145
+        },
+        "data_sent": {
+            "count": 70224,
+            "rate": 3575.939550922164
+        },
+        "vus": {
+            "value": 8,
+            "min": 8,
+            "max": 50
+        },
+        "funnel_cart_ms": {
+            "avg": 0,
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0,
+            "thresholds": {
+                "p(95)<1500": false,
+                "p(99)<2500": false
+            }
+        },
+        "http_req_connecting": {
+            "p(95)": 0.11648789999999994,
+            "avg": 0.04001050714285716,
+            "min": 0,
+            "med": 0,
+            "max": 0.42529,
+            "p(90)": 0.09748740000000002
+        },
+        "flash_webhook_ms": {
+            "min": 4005,
+            "med": 6239,
+            "max": 7969,
+            "p(90)": 7629,
+            "p(95)": 7799,
+            "avg": 6162.555555555556
+        },
+        "funnel_browse_ms": {
+            "p(95)": 0,
+            "avg": 0,
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "p(90)": 0,
+            "thresholds": {
+                "p(95)<800": false
+            }
+        },
+        "funnel_home_ms": {
+            "avg": 0,
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0,
+            "thresholds": {
+                "p(95)<800": false,
+                "p(99)<1500": false
+            }
+        },
+        "data_received": {
+            "count": 262971,
+            "rate": 13390.983134619964
+        },
+        "http_req_failed": {
+            "passes": 0,
+            "fails": 140,
+            "thresholds": {
+                "rate<0.10": false
+            },
+            "value": 0
+        },
+        "vus_max": {
+            "value": 50,
+            "min": 50,
+            "max": 50
+        },
+        "http_req_tls_handshaking": {
+            "p(90)": 0,
+            "p(95)": 0,
+            "avg": 0,
+            "min": 0,
+            "med": 0,
+            "max": 0
+        },
+        "http_reqs": {
+            "count": 140,
+            "rate": 7.129066090355191
+        },
+        "flash_buyers_total": {
+            "count": 100,
+            "rate": 5.092190064539422
+        },
+        "http_req_duration{expected_response:true}": {
+            "p(95)": 7601.115164649993,
+            "avg": 4865.323234471425,
+            "min": 4.53785,
+            "med": 5084.5376105,
+            "max": 8312.913498,
+            "p(90)": 7065.9875686000005
+        },
+        "iterations": {
+            "count": 50,
+            "rate": 2.546095032269711
+        },
+        "checkout_create_total": {
+            "rate": 2.546095032269711,
+            "count": 50
+        },
+        "funnel_seller_ms": {
+            "avg": 0,
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0,
+            "thresholds": {
+                "p(95)<2000": false
+            }
+        },
+        "journey_total": {
+            "count": 0,
+            "rate": 0
+        },
+        "funnel_checkout_ms": {
+            "p(90)": 0,
+            "p(95)": 0,
+            "avg": 0,
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "thresholds": {
+                "p(95)<3000": false,
+                "p(99)<5000": false
+            }
+        },
+        "journey_total{outcome:aborted}": {
+            "rate": 0,
+            "count": 0,
+            "thresholds": {
+                "rate<0.05": false
+            }
+        },
+        "funnel_payment_ms": {
+            "avg": 0,
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0,
+            "thresholds": {
+                "p(95)<5000": false
+            }
+        },
+        "funnel_webhook_ms": {
+            "avg": 0,
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0,
+            "thresholds": {
+                "p(95)<6000": false,
+                "p(99)<10000": false
+            }
+        },
+        "retry_total": {
+            "count": 29,
+            "rate": 1.4767351187164324
+        },
+        "http_req_sending": {
+            "max": 0.184982,
+            "p(90)": 0.05103750000000002,
+            "p(95)": 0.06504915,
+            "avg": 0.031336585714285714,
+            "min": 0.007213,
+            "med": 0.025689999999999998
+        },
+        "http_req_duration": {
+            "avg": 4865.323234471425,
+            "min": 4.53785,
+            "med": 5084.5376105,
+            "max": 8312.913498,
+            "p(90)": 7065.9875686000005,
+            "p(95)": 7601.115164649993
+        },
+        "flash_checkout_ms": {
+            "med": 8234,
+            "max": 13034,
+            "p(90)": 12740.6,
+            "p(95)": 12927.75,
+            "avg": 8636.98,
+            "min": 4055
+        },
+        "paid_orders_total": {
+            "count": 9,
+            "rate": 0.458297105808548
+        },
+        "funnel_stage_total": {
+            "count": 50,
+            "rate": 2.546095032269711
+        },
+        "funnel_store_ms": {
+            "avg": 0,
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0,
+            "thresholds": {
+                "p(95)<1500": false
+            }
+        },
+        "http_req_receiving": {
+            "max": 0.686112,
+            "p(90)": 0.26034150000000017,
+            "p(95)": 0.3226586,
+            "avg": 0.13955767857142864,
+            "min": 0.047941,
+            "med": 0.10553199999999999
+        },
+        "funnel_pdp_ms": {
+            "avg": 0,
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0,
+            "thresholds": {
+                "p(95)<1500": false,
+                "p(99)<2500": false
+            }
+        },
+        "http_req_blocked": {
+            "p(95)": 0.17083599999999993,
+            "avg": 0.06118784999999995,
+            "min": 0.001366,
+            "med": 0.0075355000000000005,
+            "max": 0.525585,
+            "p(90)": 0.14754550000000005
+        },
+        "iteration_duration": {
+            "avg": 15436.260396019996,
+            "min": 10113.551389,
+            "med": 15979.790441000001,
+            "max": 19532.173889,
+            "p(90)": 19082.6889218,
+            "p(95)": 19199.57665815
+        }
+    },
+    "setup_data": {
+        "fx": {
+            "flash": {
+                "productId": "cmxpvbjqi0001ohytlothkhp7",
+                "stock": 10,
+                "variantId": "cmxpvbjt00003ohytmf7luxqu",
+                "initialStock": 10,
+                "priceMinor": 1000
+            },
+            "note": "[LT]-owned fixtures; cleanup ONLY via cleanup.ts (same RUN_ID)",
+            "runId": "flash-sale-12-16T082807",
+            "sessions": [
+                {
+                    "userId": "cmxpvbk0s0008ohyttqdrwtyd",
+                    "cookie": "sm_session=e95bfb64b0428df86a5ebb64603cf91c77de8d65b5b7d141a956f876f795a41a",
+                    "email": "lt-flash-sale-12-16T082807-p0@lt.test"
+                },
+                {
+                    "cookie": "sm_session=2ebd18f56277f1192851347f7e2fb62dff4ab5d5b1b0eb699669637f005d8d2b",
+                    "email": "lt-flash-sale-12-16T082807-p1@lt.test",
+                    "userId": "cmxpvbk7b0009ohyti20d8z1d"
+                },
+                {
+                    "userId": "cmxpvbkbj000aohythieaqjyd",
+                    "cookie": "sm_session=e3749e51f6c63a0d9700629e93102d296e4aea21795fa2b66d4530c2995cfab0",
+                    "email": "lt-flash-sale-12-16T082807-p2@lt.test"
+                },
+                {
+                    "email": "lt-flash-sale-12-16T082807-p3@lt.test",
+                    "userId": "cmxpvbkft000bohyth16e8t2i",
+                    "cookie": "sm_session=2baa86b767a367b66cd6b99b4e904ce9263ffd9a216facb5a2ff8a14bcd02511"
+                },
+                {
+                    "cookie": "sm_session=5aad996ca10315075b8e304c25fd48fdaf201809ee1dd23bd6e1070a130bd6ae",
+                    "email": "lt-flash-sale-12-16T082807-p4@lt.test",
+                    "userId": "cmxpvbkk1000cohyt80pbnc0o"
+                },
+                {
+                    "cookie": "sm_session=7360cb70b6aa2a3e122fd1db5ee4133b2fd1632bf730643ffe039b5865aa0a49",
+                    "email": "lt-flash-sale-12-16T082807-p5@lt.test",
+                    "userId": "cmxpvbkoa000dohyt0j2b7tuy"
+                },
+                {
+                    "cookie": "sm_session=d8691a2fcc04ac661cacf1998202e5f3d680f92d7bf6895205e119b97147f470",
+                    "email": "lt-flash-sale-12-16T082807-p6@lt.test",
+                    "userId": "cmxpvbksh000eohytynk28iv2"
+                },
+                {
+                    "email": "lt-flash-sale-12-16T082807-p7@lt.test",
+                    "userId": "cmxpvbkwq000fohytuyi0rlnx",
+                    "cookie": "sm_session=8128d4d2fd65f13aab2829597342a59b0a07de601f5cbefa0d2e90eae137f590"
+                },
+                {
+                    "cookie": "sm_session=25b5207bc0273c434acb59aeabc0315fe12feda1594d2bfd93bc2b134f311a14",
+                    "email": "lt-flash-sale-12-16T082807-p8@lt.test",
+                    "userId": "cmxpvbl0x000gohytap8vnghv"
+                },
+                {
+                    "cookie": "sm_session=51d192279c3bbcf09b2cfeb392d2428a2cbf2ffb0a1f8fe216f0bf16590ee4f7",
+                    "email": "lt-flash-sale-12-16T082807-p9@lt.test",
+                    "userId": "cmxpvbl56000hohytovi0x3fx"
+                },
+                {
+                    "cookie": "sm_session=2c485eb9584385fe5b94d7fa92782c51eb4309bb81c7d1725c574408ac9071ab",
+                    "email": "lt-flash-sale-12-16T082807-p10@lt.test",
+                    "userId": "cmxpvbl9e000iohytq8dh3efl"
+                },
+                {
+                    "cookie": "sm_session=f390fe64bb75b38ce765e101f1dba641fa8f3ae3dce771592b72244ff92fb15c",
+                    "email": "lt-flash-sale-12-16T082807-p11@lt.test",
+                    "userId": "cmxpvbldl000johytc6c2m2t9"
+                },
+                {
+                    "cookie": "sm_session=dd9cbef671b9a4ff7374d7671cb6d012faa7c5fb9e2e0618817bb431885ba8a4",
+                    "email": "lt-flash-sale-12-16T082807-p12@lt.test",
+                    "userId": "cmxpvblht000kohytbvoilx4y"
+                },
+                {
+                    "email": "lt-flash-sale-12-16T082807-p13@lt.test",
+                    "userId": "cmxpvblm1000lohytweuzp9hi",
+                    "cookie": "sm_session=9f0c78b566e074b0e57e2bc1e985cb2817068c46c67a6216616e9708025789c0"
+                },
+                {
+                    "email": "lt-flash-sale-12-16T082807-p14@lt.test",
+                    "userId": "cmxpvblq8000mohythjn1uow3",
+                    "cookie": "sm_session=f37db3853f14c70cce05cdd436c94e45dca72920a4bf1118bfeb4ad63d4d8dfe"
+                },
+                {
+                    "cookie": "sm_session=261990e362e14109a262d93c704434c3d9254f2298c95657b08d363d67779338",
+                    "email": "lt-flash-sale-12-16T082807-p15@lt.test",
+                    "userId": "cmxpvbluf000nohyt0ecqmhaa"
+                },
+                {
+                    "cookie": "sm_session=eeb954e93d6df0a4d02906f0f1600ba4859dadc6f7e64e5fc48643fc81047ee4",
+                    "email": "lt-flash-sale-12-16T082807-p16@lt.test",
+                    "userId": "cmxpvblym000oohytfdpueqke"
+                },
+                {
+                    "email": "lt-flash-sale-12-16T082807-p17@lt.test",
+                    "userId": "cmxpvbm2v000pohytdgj3z9dy",
+                    "cookie": "sm_session=00d9574192c2bf6f5ee7085c665f8cae97e9a3f7f1ecab8b77b4e0ab75abd67a"
+                },
+                {
+                    "cookie": "sm_session=a8dfd3ac87380608565db683ab1ce6c9af8659f1163e4ce603825f726996c918",
+                    "email": "lt-flash-sale-12-16T082807-p18@lt.test",
+                    "userId": "cmxpvbm73000qohyt4c4ap5qr"
+                },
+                {
+                    "cookie": "sm_session=58d3d35d0b8d4003aa31a574bb2517a875539c75b90ca57120eb1777f6ccfd3f",
+                    "email": "lt-flash-sale-12-16T082807-p19@lt.test",
+                    "userId": "cmxpvbmbd000rohytwk3kj31f"
+                },
+                {
+                    "cookie": "sm_session=edec30b4e2f9bec2ae806837368f49e02d2e0386980d764d41077c01565f970e",
+                    "email": "lt-flash-sale-12-16T082807-p20@lt.test",
+                    "userId": "cmxpvbmfn000sohytvp4cp1x6"
+                },
+                {
+                    "cookie": "sm_session=921881fa236b0939a9c1d72450dfb26389f01715d8751ba6a99b998dc772ec3e",
+                    "email": "lt-flash-sale-12-16T082807-p21@lt.test",
+                    "userId": "cmxpvbmju000tohytz7oc4yk4"
+                },
+                {
+                    "userId": "cmxpvbmo3000uohytu7g49myl",
+                    "cookie": "sm_session=847ab75e408ea4c6676026a137dd0058b31bdd37f7424a97b5e12747f0e1e611",
+                    "email": "lt-flash-sale-12-16T082807-p22@lt.test"
+                },
+                {
+                    "userId": "cmxpvbmsa000vohytj6isfbh9",
+                    "cookie": "sm_session=b02c1924904bc9f9249b50cb2c850343b54886471bedbbb9cff53a96560dacdd",
+                    "email": "lt-flash-sale-12-16T082807-p23@lt.test"
+                },
+                {
+                    "cookie": "sm_session=e71520f771cc7a19ae6b95f29d110ddb1fc751ec4a3a96ac51159e2a68c1787b",
+                    "email": "lt-flash-sale-12-16T082807-p24@lt.test",
+                    "userId": "cmxpvbmwh000wohytssnmtro5"
+                },
+                {
+                    "email": "lt-flash-sale-12-16T082807-p25@lt.test",
+                    "userId": "cmxpvbn0s000xohyt06yfps6l",
+                    "cookie": "sm_session=ffe885259fcab6ab67dc21a281365c63ab3052f15f880df03ddfc71e7afa6730"
+                },
+                {
+                    "userId": "cmxpvbn4z000yohyt1nrn4wue",
+                    "cookie": "sm_session=6db217259ae55b918076a46d0106450e858055d1ff715afc28a5768d7bb6b429",
+                    "email": "lt-flash-sale-12-16T082807-p26@lt.test"
+                },
+                {
+                    "cookie": "sm_session=42bb1e3a03fa39c3a91ac76ebba950ac9bd948d33170e1c66d9a89852d657f7d",
+                    "email": "lt-flash-sale-12-16T082807-p27@lt.test",
+                    "userId": "cmxpvbn98000zohytmbr0rfpv"
+                },
+                {
+                    "cookie": "sm_session=bb85cf3da1f28d2dfacd97cab516ba15ea8972992c49930237e2e1acf54a282b",
+                    "email": "lt-flash-sale-12-16T082807-p28@lt.test",
+                    "userId": "cmxpvbndg0010ohytlzslhmur"
+                },
+                {
+                    "cookie": "sm_session=cb57054f05be33096f59b33efd3ee8b594dfc29b8827cd422187965a3568aeec",
+                    "email": "lt-flash-sale-12-16T082807-p29@lt.test",
+                    "userId": "cmxpvbnho0011ohytluxacyoe"
+                },
+                {
+                    "cookie": "sm_session=ed9128176ffd580524fc2be9825218164272e36e967d91f54769a30886e95b4f",
+                    "email": "lt-flash-sale-12-16T082807-p30@lt.test",
+                    "userId": "cmxpvbnlx0012ohytkwmpihz2"
+                },
+                {
+                    "cookie": "sm_session=ab96f534eb470794fb1c75f95a0f9e2b312ea811f8555711590f0261d72f043f",
+                    "email": "lt-flash-sale-12-16T082807-p31@lt.test",
+                    "userId": "cmxpvbnq40013ohyt0o7ypx90"
+                },
+                {
+                    "userId": "cmxpvbnud0014ohytyrn8bahx",
+                    "cookie": "sm_session=5a2a2650631294e113f81b0c417de1f3325d1f1edb54674423b4e244d973fb75",
+                    "email": "lt-flash-sale-12-16T082807-p32@lt.test"
+                },
+                {
+                    "cookie": "sm_session=6372052952a4d9151039cdb58b21114f254f9cbadf66658e6415bb5307f541c7",
+                    "email": "lt-flash-sale-12-16T082807-p33@lt.test",
+                    "userId": "cmxpvbnyn0015ohytkgda8eyb"
+                },
+                {
+                    "cookie": "sm_session=786c560a290e2fdf6117d38b6d0af0d4a82d9557844d62912c2d470041a423c3",
+                    "email": "lt-flash-sale-12-16T082807-p34@lt.test",
+                    "userId": "cmxpvbo2w0016ohytaj3zszb4"
+                },
+                {
+                    "email": "lt-flash-sale-12-16T082807-p35@lt.test",
+                    "userId": "cmxpvbo780017ohytk8hu0k4z",
+                    "cookie": "sm_session=b8acea107d88561949091884aab587f023134fc75a86d9de89bfd84c76eb6b68"
+                },
+                {
+                    "cookie": "sm_session=83c6073a51e018803b63204bb76cb9d269e2c046fab2250bd20a20ebfa9d7016",
+                    "email": "lt-flash-sale-12-16T082807-p36@lt.test",
+                    "userId": "cmxpvbobh0018ohyta534rdt5"
+                },
+                {
+                    "email": "lt-flash-sale-12-16T082807-p37@lt.test",
+                    "userId": "cmxpvbofq0019ohytjmijiu4d",
+                    "cookie": "sm_session=93fa419204b4bc593900d7bc6a122d750970bb9bb230ac4e2cd1d24f663009c9"
+                },
+                {
+                    "cookie": "sm_session=791cd08d48fd3636f27959715655b5c76d42968cc8ab42ed9cca4e241dfdff32",
+                    "email": "lt-flash-sale-12-16T082807-p38@lt.test",
+                    "userId": "cmxpvbokj001aohytodclm3fq"
+                },
+                {
+                    "cookie": "sm_session=86484582f6cfce33e42a52f5faaece634d975aa17271b4b0a447f8bb0f77235d",
+                    "email": "lt-flash-sale-12-16T082807-p39@lt.test",
+                    "userId": "cmxpvbop8001bohytnm00bgko"
+                },
+                {
+                    "cookie": "sm_session=8928a7b16aa3ea86bb9031b4d18c326412a565dde50db60607dcede548549329",
+                    "email": "lt-flash-sale-12-16T082807-p40@lt.test",
+                    "userId": "cmxpvbotj001cohytqub74ds5"
+                },
+                {
+                    "cookie": "sm_session=1a792d36edc53b8acdbdebbc5728d3bfa6fbacf3a001b296a07a091f481ef306",
+                    "email": "lt-flash-sale-12-16T082807-p41@lt.test",
+                    "userId": "cmxpvboxu001dohytq806ff1g"
+                },
+                {
+                    "userId": "cmxpvbp23001eohyt3noc7ax9",
+                    "cookie": "sm_session=00f5907b78b11bff81814de579c1eab08aa102dd0fa05175b09de80ed838bc29",
+                    "email": "lt-flash-sale-12-16T082807-p42@lt.test"
+                },
+                {
+                    "cookie": "sm_session=be81b640a1be92c2793691d5f561d5a12aa3e8841d3a17c893ee342a97050c83",
+                    "email": "lt-flash-sale-12-16T082807-p43@lt.test",
+                    "userId": "cmxpvbp6b001fohytqaatmh1g"
+                },
+                {
+                    "cookie": "sm_session=da920e6e79366ceb3be9caf002fce44ea3a0904e23957e115e998782467b79eb",
+                    "email": "lt-flash-sale-12-16T082807-p44@lt.test",
+                    "userId": "cmxpvbpal001gohytig5rq479"
+                },
+                {
+                    "cookie": "sm_session=9f869a773c0bdf39526092f70837b55d3ff67fee4c229921eb360c1659b6a161",
+                    "email": "lt-flash-sale-12-16T082807-p45@lt.test",
+                    "userId": "cmxpvbpev001hohyte6ykglkk"
+                },
+                {
+                    "cookie": "sm_session=bc26a8b9bef6a5b59ba2c6f4c36220f97a915e1ef3abc47e9c27be79fe5533fc",
+                    "email": "lt-flash-sale-12-16T082807-p46@lt.test",
+                    "userId": "cmxpvbpj5001iohytfn7h5drg"
+                },
+                {
+                    "cookie": "sm_session=2faf359f875075fa0c3600283e65d08b9bf0ea3360fac3359d971f78e5ac53ce",
+                    "email": "lt-flash-sale-12-16T082807-p47@lt.test",
+                    "userId": "cmxpvbpnm001johytchb9xrbf"
+                },
+                {
+                    "cookie": "sm_session=0a2c509ac21fb4393bb626e5e795c141104ba2091240d1bb3e19d22153d8b97b",
+                    "email": "lt-flash-sale-12-16T082807-p48@lt.test",
+                    "userId": "cmxpvbprv001kohytli0j0suq"
+                },
+                {
+                    "cookie": "sm_session=08627050b0285ddde673c2a57750205b8ca316fed1693cd28eba0f15f2e6fbf1",
+                    "email": "lt-flash-sale-12-16T082807-p49@lt.test",
+                    "userId": "cmxpvbpw5001lohytj0fy3sqf"
+                },
+                {
+                    "cookie": "sm_session=bfc4c281a299415fdd96fe959f336a67193fb0eb13cfed73c56dc07e647371bb",
+                    "email": "lt-flash-sale-12-16T082807-p50@lt.test",
+                    "userId": "cmxpvbq0f001mohytqmdm09zw"
+                },
+                {
+                    "cookie": "sm_session=6e1c8ee4f9386a95497776e09b366379e656eb3fcfb9f47d4a0083eb54de7e7c",
+                    "email": "lt-flash-sale-12-16T082807-p51@lt.test",
+                    "userId": "cmxpvbq4n001nohyt5l6l1cjj"
+                },
+                {
+                    "cookie": "sm_session=021469b8d911ed015e02556848660a8af416e84cbdd6e4145468b2f17b5d1274",
+                    "email": "lt-flash-sale-12-16T082807-p52@lt.test",
+                    "userId": "cmxpvbq8w001oohytybduw560"
+                },
+                {
+                    "cookie": "sm_session=689e1302ebd5e5b263b5f830129376e4f9bd199891a9f3693c6eabd771c68c79",
+                    "email": "lt-flash-sale-12-16T082807-p53@lt.test",
+                    "userId": "cmxpvbqd6001pohytv6nfncft"
+                },
+                {
+                    "cookie": "sm_session=938e8dd61a749eaf37b0d651f668db96a2314f3ea7e0996227d9fb382804848c",
+                    "email": "lt-flash-sale-12-16T082807-p54@lt.test",
+                    "userId": "cmxpvbqhq001qohyty80u8dch"
+                },
+                {
+                    "cookie": "sm_session=9b3cc001ce9c33afea33e697ce57972c9cbf619c590fa27bed10e2a6c7fbeff8",
+                    "email": "lt-flash-sale-12-16T082807-p55@lt.test",
+                    "userId": "cmxpvbqlz001rohyt1lpnu45o"
+                },
+                {
+                    "cookie": "sm_session=c9bb726471b3e6f07de6a1d0a5f753c522dcd5187e046f8d04ffcc804328b29e",
+                    "email": "lt-flash-sale-12-16T082807-p56@lt.test",
+                    "userId": "cmxpvbqq7001sohytb6ghkq8m"
+                },
+                {
+                    "cookie": "sm_session=210e88ddb2f18999838162a539ea6dbd1c6f5789d5bc672a49f687c3287316b8",
+                    "email": "lt-flash-sale-12-16T082807-p57@lt.test",
+                    "userId": "cmxpvbquh001tohytr371fgto"
+                },
+                {
+                    "cookie": "sm_session=31357a6db8a561f00cf683d451c9f768ee48c8beff3ba75734bc40462993df53",
+                    "email": "lt-flash-sale-12-16T082807-p58@lt.test",
+                    "userId": "cmxpvbqyp001uohytp4dsahn0"
+                },
+                {
+                    "cookie": "sm_session=7180b92d8af2b549f8c641f15c31636f928ae43a79c38a31bc562cf79add9e1a",
+                    "email": "lt-flash-sale-12-16T082807-p59@lt.test",
+                    "userId": "cmxpvbr2y001vohytmn8b5ycx"
+                }
+            ],
+            "slugRotation": [
+                "lumina-living|aurora-ceramic-vase",
+                "lumina-living|linen-cushion-sand",
+                "lumina-living|teak-serving-board",
+                "lumina-living|candle-neroli",
+                "lumina-living|rattan-wall-mirror",
+                "lumina-living|stoneware-mug-set",
+                "lumina-living|waffle-towel-set",
+                "lumina-living|jute-basket",
+                "lumina-living|brass-incense-holder",
+                "lumina-living|olive-wood-spoons",
+                "bytebazaar|pulse-anc-earbuds",
+                "bytebazaar|mk65-tactile",
+                "bytebazaar|usbc-hub-8in1",
+                "bytebazaar|desk-mat-felt",
+                "bytebazaar|bt-bookshelf-speakers",
+                "bytebazaar|action-cam-lite",
+                "bytebazaar|rgb-light-bars",
+                "bytebazaar|portable-espresso",
+                "glow-theory|barrier-repair-serum",
+                "glow-theory|gentle-gel-cleanser",
+                "glow-theory|mineral-spf50",
+                "glow-theory|sheet-mask-5",
+                "glow-theory|sleeping-mask",
+                "glow-theory|vitc-ampoules",
+                "warung-satu|kuih-raya-tin",
+                "warung-satu|sambal-bundle",
+                "glow-theory|peptide-eye-complex",
+                "lumina-living|probe-exchange-candle"
+            ],
+            "storeSlug": "bytebazaar",
+            "contended": {
+                "productId": "cmxpvbjvc0005ohyt5c7pdzku",
+                "stock": 500,
+                "variantId": "cmxpvbjwj0007ohytylm2vsok",
+                "initialStock": 500,
+                "priceMinor": 1000
+            },
+            "createdAt": "2026-12-16T08:28:18.252Z"
+        },
+        "guard": {
+            "runId": "flash-sale-12-16T082807",
+            "base": "http://127.0.0.1:3000",
+            "confirmed": "sandbox-preview",
+            "fingerprint": "aa338c2b6272e14c"
+        }
+    },
+    "root_group": {
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {},
+        "checks": {},
+        "name": ""
+    }
+}

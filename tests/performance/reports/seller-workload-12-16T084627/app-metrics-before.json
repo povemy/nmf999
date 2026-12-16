@@ -1,0 +1,1016 @@
+{
+  "data": {
+    "ts": "2026-12-16T08:46:35.415Z",
+    "uptimeSec": 120,
+    "process": {
+      "pid": 6821,
+      "nodeVersion": "v24.23.0",
+      "rssMb": 242.5,
+      "heapUsedMb": 56.6,
+      "heapTotalMb": 127.3,
+      "fdCount": 35,
+      "fdLimit": 100000
+    },
+    "eventLoopLag": {
+      "lastMs": 1,
+      "p95Ms": 1,
+      "maxMs": 2,
+      "samples": 256
+    },
+    "memoryTrend": {
+      "rssDeltaMb60s": 58.5,
+      "samples": 60
+    },
+    "inFlight": {
+      "now": 0,
+      "max": 40
+    },
+    "totals": {
+      "requests": 187,
+      "errors": 4,
+      "errorRate": 2.14,
+      "startedAt": "2026-12-16T08:44:36.089Z"
+    },
+    "events": [
+      {
+        "key": "webhook.payments:processed",
+        "count": 18,
+        "lastAt": "2026-12-16T08:46:00.115Z"
+      },
+      {
+        "key": "webhook.payments:duplicate",
+        "count": 8,
+        "lastAt": "2026-12-16T08:45:54.944Z"
+      },
+      {
+        "key": "cron.health_watch:ran",
+        "count": 4,
+        "lastAt": "2026-12-16T08:46:08.958Z"
+      },
+      {
+        "key": "cron.finint_watch:ran-skipped",
+        "count": 4,
+        "lastAt": "2026-12-16T08:46:09.138Z"
+      },
+      {
+        "key": "cron.expiry_sweep:ran",
+        "count": 4,
+        "lastAt": "2026-12-16T08:46:10.817Z"
+      }
+    ],
+    "routes": [
+      {
+        "label": "GET /api/sf/app-config",
+        "count": 20,
+        "avgMs": 21.9,
+        "minMs": 0.3,
+        "maxMs": 428.2,
+        "p50": 2,
+        "p90": 2,
+        "p95": 2,
+        "p99": 800,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 20
+        }
+      },
+      {
+        "label": "POST /api/cron/expiry-sweep",
+        "count": 4,
+        "avgMs": 1231.7,
+        "minMs": 619,
+        "maxMs": 2027,
+        "p50": 800,
+        "p90": 3200,
+        "p95": 3200,
+        "p99": 3200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 4
+        }
+      },
+      {
+        "label": "POST /api/cron/refund-reconcile",
+        "count": 4,
+        "avgMs": 475.1,
+        "minMs": 174.4,
+        "maxMs": 1000.1,
+        "p50": 400,
+        "p90": 1600,
+        "p95": 1600,
+        "p99": 1600,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 4
+        }
+      },
+      {
+        "label": "POST /api/cron/analytics-tick",
+        "count": 4,
+        "avgMs": 840,
+        "minMs": 356.7,
+        "maxMs": 1529.9,
+        "p50": 800,
+        "p90": 1600,
+        "p95": 1600,
+        "p99": 1600,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 4
+        }
+      },
+      {
+        "label": "POST /api/cron/affiliate-tick",
+        "count": 4,
+        "avgMs": 1033.3,
+        "minMs": 460.1,
+        "maxMs": 2022.2,
+        "p50": 800,
+        "p90": 3200,
+        "p95": 3200,
+        "p99": 3200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 4
+        }
+      },
+      {
+        "label": "POST /api/cron/session-purge",
+        "count": 4,
+        "avgMs": 167.4,
+        "minMs": 0.2,
+        "maxMs": 669.1,
+        "p50": 2,
+        "p90": 800,
+        "p95": 800,
+        "p99": 800,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 4
+        }
+      },
+      {
+        "label": "POST /api/cron/order-maintenance",
+        "count": 4,
+        "avgMs": 821.7,
+        "minMs": 376.8,
+        "maxMs": 1674.2,
+        "p50": 800,
+        "p90": 3200,
+        "p95": 3200,
+        "p99": 3200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 4
+        }
+      },
+      {
+        "label": "POST /api/cron/webhook-delivery",
+        "count": 4,
+        "avgMs": 10167.4,
+        "minMs": 8654.2,
+        "maxMs": 13493.2,
+        "p50": 12800,
+        "p90": 13493,
+        "p95": 13493,
+        "p99": 13493,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 4
+        }
+      },
+      {
+        "label": "POST /api/cron/health-watch",
+        "count": 4,
+        "avgMs": 483.5,
+        "minMs": 149.6,
+        "maxMs": 1146,
+        "p50": 400,
+        "p90": 1600,
+        "p95": 1600,
+        "p99": 1600,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 4
+        }
+      },
+      {
+        "label": "POST /api/cron/review-moderation",
+        "count": 4,
+        "avgMs": 699.9,
+        "minMs": 303.1,
+        "maxMs": 1373.9,
+        "p50": 800,
+        "p90": 1600,
+        "p95": 1600,
+        "p99": 1600,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 4
+        }
+      },
+      {
+        "label": "POST /api/cron/fulfilment-watch",
+        "count": 4,
+        "avgMs": 743.5,
+        "minMs": 0.2,
+        "maxMs": 2973.3,
+        "p50": 2,
+        "p90": 3200,
+        "p95": 3200,
+        "p99": 3200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 4
+        }
+      },
+      {
+        "label": "POST /api/cron/finint-watch",
+        "count": 4,
+        "avgMs": 710.1,
+        "minMs": 322.4,
+        "maxMs": 1360.4,
+        "p50": 800,
+        "p90": 1600,
+        "p95": 1600,
+        "p99": 1600,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 4
+        }
+      },
+      {
+        "label": "POST /api/cron/settlement-maturity",
+        "count": 4,
+        "avgMs": 190.1,
+        "minMs": 0.1,
+        "maxMs": 516.5,
+        "p50": 2,
+        "p90": 800,
+        "p95": 800,
+        "p99": 800,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 4
+        }
+      },
+      {
+        "label": "GET /api/health",
+        "count": 4,
+        "avgMs": 602.2,
+        "minMs": 87.1,
+        "maxMs": 1178.4,
+        "p50": 200,
+        "p90": 1600,
+        "p95": 1600,
+        "p99": 1600,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 4
+        }
+      },
+      {
+        "label": "POST /api/cart/items",
+        "count": 35,
+        "avgMs": 2408.9,
+        "minMs": 1004.1,
+        "maxMs": 4377.1,
+        "p50": 3200,
+        "p90": 6400,
+        "p95": 6400,
+        "p99": 6400,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 20,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "201": 35
+        }
+      },
+      {
+        "label": "POST /api/checkout/create",
+        "count": 46,
+        "avgMs": 3825,
+        "minMs": 181.4,
+        "maxMs": 7629.4,
+        "p50": 6400,
+        "p90": 12800,
+        "p95": 12800,
+        "p99": 12800,
+        "errors": 2,
+        "lastErrorAt": "2026-12-16T08:45:45.141Z",
+        "maxInFlight": 20,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 20,
+          "201": 24,
+          "503": 2
+        }
+      },
+      {
+        "label": "GET /api/health/scheduler",
+        "count": 6,
+        "avgMs": 100.8,
+        "minMs": 42.9,
+        "maxMs": 187.1,
+        "p50": 100,
+        "p90": 200,
+        "p95": 200,
+        "p99": 200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 6
+        }
+      },
+      {
+        "label": "POST /api/webhooks/payments/fpx_toyyibpay",
+        "count": 28,
+        "avgMs": 7799.5,
+        "minMs": 520.7,
+        "maxMs": 13796.5,
+        "p50": 12800,
+        "p90": 12800,
+        "p95": 12800,
+        "p99": 13797,
+        "errors": 2,
+        "lastErrorAt": "2026-12-16T08:45:47.070Z",
+        "maxInFlight": 14,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 26,
+          "503": 2
+        }
+      }
+    ],
+    "db": {
+      "note": "prisma-observed op durations (client side, includes network + pool wait); PG server exec time comes from pg_stat_statements probes",
+      "aggregates": [
+        {
+          "key": "LedgerTransaction.findMany",
+          "count": 2,
+          "avgMs": 750.8,
+          "maxMs": 821.2,
+          "errors": 0
+        },
+        {
+          "key": "ProductVariant.findUnique",
+          "count": 35,
+          "avgMs": 464.3,
+          "maxMs": 892.5,
+          "errors": 0
+        },
+        {
+          "key": "CartItem.update",
+          "count": 12,
+          "avgMs": 371.7,
+          "maxMs": 536.1,
+          "errors": 0
+        },
+        {
+          "key": "Session.findUnique",
+          "count": 81,
+          "avgMs": 350.9,
+          "maxMs": 1071.5,
+          "errors": 0
+        },
+        {
+          "key": "AnalyticsEvent.createMany",
+          "count": 4,
+          "avgMs": 349.1,
+          "maxMs": 802.8,
+          "errors": 0
+        },
+        {
+          "key": "Review.count",
+          "count": 4,
+          "avgMs": 344.7,
+          "maxMs": 834.4,
+          "errors": 0
+        },
+        {
+          "key": "AnalyticsEvent.findFirst",
+          "count": 4,
+          "avgMs": 328.8,
+          "maxMs": 779.9,
+          "errors": 0
+        },
+        {
+          "key": "AffiliateCommission.findMany",
+          "count": 4,
+          "avgMs": 327.2,
+          "maxMs": 828.6,
+          "errors": 0
+        },
+        {
+          "key": "Session.deleteMany",
+          "count": 1,
+          "avgMs": 324.2,
+          "maxMs": 324.2,
+          "errors": 0
+        },
+        {
+          "key": "Cart.findUnique",
+          "count": 149,
+          "avgMs": 318.6,
+          "maxMs": 1090.1,
+          "errors": 0
+        },
+        {
+          "key": "PaymentGroup.findUnique",
+          "count": 90,
+          "avgMs": 302.4,
+          "maxMs": 793.8,
+          "errors": 0
+        },
+        {
+          "key": "ShopperUser.findUnique",
+          "count": 81,
+          "avgMs": 300.7,
+          "maxMs": 740.6,
+          "errors": 0
+        },
+        {
+          "key": "AffiliateCommissionEntry.updateMany",
+          "count": 4,
+          "avgMs": 287.2,
+          "maxMs": 405.2,
+          "errors": 0
+        },
+        {
+          "key": "FinScan.findFirst",
+          "count": 5,
+          "avgMs": 277.5,
+          "maxMs": 790,
+          "errors": 0
+        },
+        {
+          "key": "Order.findMany",
+          "count": 14,
+          "avgMs": 272.4,
+          "maxMs": 837.9,
+          "errors": 0
+        },
+        {
+          "key": "ShopperUser.findMany",
+          "count": 4,
+          "avgMs": 258.4,
+          "maxMs": 497.4,
+          "errors": 0
+        },
+        {
+          "key": "CartItem.create",
+          "count": 23,
+          "avgMs": 256,
+          "maxMs": 875.2,
+          "errors": 0
+        },
+        {
+          "key": "Store.findMany",
+          "count": 4,
+          "avgMs": 233.6,
+          "maxMs": 484.8,
+          "errors": 0
+        },
+        {
+          "key": "EmailOtpChallenge.deleteMany",
+          "count": 1,
+          "avgMs": 225.4,
+          "maxMs": 225.4,
+          "errors": 0
+        },
+        {
+          "key": "Review.findMany",
+          "count": 4,
+          "avgMs": 219,
+          "maxMs": 332,
+          "errors": 0
+        },
+        {
+          "key": "PspCredential.findMany",
+          "count": 1,
+          "avgMs": 216.9,
+          "maxMs": 216.9,
+          "errors": 0
+        },
+        {
+          "key": "PaymentGroup.count",
+          "count": 4,
+          "avgMs": 215.5,
+          "maxMs": 343.4,
+          "errors": 0
+        },
+        {
+          "key": "ProductVariant.updateMany",
+          "count": 24,
+          "avgMs": 195.4,
+          "maxMs": 1171.4,
+          "errors": 0
+        },
+        {
+          "key": "PaymentReconciliation.findMany",
+          "count": 4,
+          "avgMs": 194.1,
+          "maxMs": 346.5,
+          "errors": 0
+        },
+        {
+          "key": "LedgerTransaction.create",
+          "count": 33,
+          "avgMs": 191.4,
+          "maxMs": 356.7,
+          "errors": 0
+        },
+        {
+          "key": "ProductVariant.findMany",
+          "count": 64,
+          "avgMs": 181.3,
+          "maxMs": 783.1,
+          "errors": 0
+        },
+        {
+          "key": "Setting.findMany",
+          "count": 42,
+          "avgMs": 177.5,
+          "maxMs": 707.2,
+          "errors": 0
+        },
+        {
+          "key": "Cart.create",
+          "count": 23,
+          "avgMs": 175.2,
+          "maxMs": 442.3,
+          "errors": 0
+        },
+        {
+          "key": "AnalyticsEvent.count",
+          "count": 4,
+          "avgMs": 174.3,
+          "maxMs": 339.9,
+          "errors": 0
+        },
+        {
+          "key": "Order.findUnique",
+          "count": 112,
+          "avgMs": 172.8,
+          "maxMs": 795.7,
+          "errors": 0
+        }
+      ],
+      "slowRing": [
+        {
+          "model": "PaymentGroup",
+          "op": "findUnique",
+          "ms": 455.5,
+          "route": "POST /api/webhooks/payments/fpx_toyyibpay",
+          "ts": "2026-12-16T08:45:53.179Z"
+        },
+        {
+          "model": "LedgerTransaction",
+          "op": "create",
+          "ms": 150.5,
+          "route": "POST /api/webhooks/payments/fpx_toyyibpay",
+          "ts": "2026-12-16T08:45:53.590Z"
+        },
+        {
+          "model": "PaymentGroup",
+          "op": "findUnique",
+          "ms": 255.3,
+          "route": "POST /api/webhooks/payments/fpx_toyyibpay",
+          "ts": "2026-12-16T08:45:53.700Z"
+        },
+        {
+          "model": "ShippingReserve",
+          "op": "upsert",
+          "ms": 112.8,
+          "route": "POST /api/webhooks/payments/fpx_toyyibpay",
+          "ts": "2026-12-16T08:45:53.778Z"
+        },
+        {
+          "model": "LedgerLine",
+          "op": "findMany",
+          "ms": 155.9,
+          "route": "POST /api/webhooks/payments/fpx_toyyibpay",
+          "ts": "2026-12-16T08:45:53.908Z"
+        },
+        {
+          "model": "LedgerTransaction",
+          "op": "create",
+          "ms": 165.4,
+          "route": "POST /api/webhooks/payments/fpx_toyyibpay",
+          "ts": "2026-12-16T08:45:54.015Z"
+        },
+        {
+          "model": "ShippingReserve",
+          "op": "upsert",
+          "ms": 125,
+          "route": "POST /api/webhooks/payments/fpx_toyyibpay",
+          "ts": "2026-12-16T08:45:54.222Z"
+        },
+        {
+          "model": "PaymentGroup",
+          "op": "findUnique",
+          "ms": 237.5,
+          "route": "POST /api/webhooks/payments/fpx_toyyibpay",
+          "ts": "2026-12-16T08:45:54.430Z"
+        },
+        {
+          "model": "PaymentGroup",
+          "op": "findUnique",
+          "ms": 257.2,
+          "route": "POST /api/webhooks/payments/fpx_toyyibpay",
+          "ts": "2026-12-16T08:45:54.474Z"
+        },
+        {
+          "model": "ProductVariant",
+          "op": "findMany",
+          "ms": 164.6,
+          "route": "POST /api/checkout/create",
+          "ts": "2026-12-16T08:45:55.011Z"
+        },
+        {
+          "model": "LedgerTransaction",
+          "op": "create",
+          "ms": 150.9,
+          "route": "POST /api/webhooks/payments/fpx_toyyibpay",
+          "ts": "2026-12-16T08:45:55.030Z"
+        },
+        {
+          "model": "ShippingReserve",
+          "op": "upsert",
+          "ms": 114,
+          "route": "POST /api/webhooks/payments/fpx_toyyibpay",
+          "ts": "2026-12-16T08:45:55.221Z"
+        },
+        {
+          "model": "ProductVariant",
+          "op": "findMany",
+          "ms": 164.6,
+          "route": "POST /api/checkout/create",
+          "ts": "2026-12-16T08:45:55.743Z"
+        },
+        {
+          "model": "LedgerLine",
+          "op": "findMany",
+          "ms": 163.3,
+          "route": "POST /api/webhooks/payments/fpx_toyyibpay",
+          "ts": "2026-12-16T08:45:56.096Z"
+        },
+        {
+          "model": "PaymentGroup",
+          "op": "findUnique",
+          "ms": 259.2,
+          "route": "POST /api/webhooks/payments/fpx_toyyibpay",
+          "ts": "2026-12-16T08:45:56.106Z"
+        },
+        {
+          "model": "PaymentGroup",
+          "op": "updateMany",
+          "ms": 169.6,
+          "route": "POST /api/webhooks/payments/fpx_toyyibpay",
+          "ts": "2026-12-16T08:45:56.320Z"
+        },
+        {
+          "model": "PaymentGroup",
+          "op": "findUnique",
+          "ms": 257.5,
+          "route": "POST /api/webhooks/payments/fpx_toyyibpay",
+          "ts": "2026-12-16T08:45:56.856Z"
+        },
+        {
+          "model": "PaymentGroup",
+          "op": "updateMany",
+          "ms": 129.3,
+          "route": "POST /api/webhooks/payments/fpx_toyyibpay",
+          "ts": "2026-12-16T08:45:57.030Z"
+        },
+        {
+          "model": "PaymentGroup",
+          "op": "findUnique",
+          "ms": 257,
+          "route": "POST /api/webhooks/payments/fpx_toyyibpay",
+          "ts": "2026-12-16T08:45:57.421Z"
+        },
+        {
+          "model": "PaymentGroup",
+          "op": "findUnique",
+          "ms": 266.4,
+          "route": "POST /api/webhooks/payments/fpx_toyyibpay",
+          "ts": "2026-12-16T08:45:58.144Z"
+        },
+        {
+          "model": "FinScan",
+          "op": "updateMany",
+          "ms": 167.3,
+          "route": "POST /api/webhooks/payments/fpx_toyyibpay",
+          "ts": "2026-12-16T08:45:58.222Z"
+        },
+        {
+          "model": "LedgerTransaction",
+          "op": "create",
+          "ms": 170.7,
+          "route": "POST /api/webhooks/payments/fpx_toyyibpay",
+          "ts": "2026-12-16T08:45:58.286Z"
+        },
+        {
+          "model": "ShippingReserve",
+          "op": "upsert",
+          "ms": 127.4,
+          "route": "POST /api/webhooks/payments/fpx_toyyibpay",
+          "ts": "2026-12-16T08:45:58.498Z"
+        },
+        {
+          "model": "Setting",
+          "op": "findUnique",
+          "ms": 391.3,
+          "route": "POST /api/webhooks/payments/fpx_toyyibpay",
+          "ts": "2026-12-16T08:45:58.786Z"
+        },
+        {
+          "model": "Setting",
+          "op": "findUnique",
+          "ms": 391.2,
+          "route": "POST /api/webhooks/payments/fpx_toyyibpay",
+          "ts": "2026-12-16T08:45:58.786Z"
+        },
+        {
+          "model": "PaymentWebhookLog",
+          "op": "update",
+          "ms": 259.6,
+          "route": "POST /api/webhooks/payments/fpx_toyyibpay",
+          "ts": "2026-12-16T08:45:58.892Z"
+        },
+        {
+          "model": "PspCredential",
+          "op": "findMany",
+          "ms": 216.9,
+          "route": "POST /api/webhooks/payments/fpx_toyyibpay",
+          "ts": "2026-12-16T08:45:59.003Z"
+        },
+        {
+          "model": "WebhookEndpoint",
+          "op": "findMany",
+          "ms": 117.3,
+          "route": "POST /api/webhooks/payments/fpx_toyyibpay",
+          "ts": "2026-12-16T08:45:59.010Z"
+        },
+        {
+          "model": "LedgerTransaction",
+          "op": "create",
+          "ms": 176.4,
+          "route": "POST /api/webhooks/payments/fpx_toyyibpay",
+          "ts": "2026-12-16T08:45:59.081Z"
+        },
+        {
+          "model": "ShippingReserve",
+          "op": "upsert",
+          "ms": 133.2,
+          "route": "POST /api/webhooks/payments/fpx_toyyibpay",
+          "ts": "2026-12-16T08:45:59.302Z"
+        },
+        {
+          "model": "FinFinding",
+          "op": "findFirst",
+          "ms": 100.8,
+          "route": "POST /api/webhooks/payments/fpx_toyyibpay",
+          "ts": "2026-12-16T08:45:59.739Z"
+        },
+        {
+          "model": "LedgerLine",
+          "op": "findMany",
+          "ms": 132.5,
+          "route": "POST /api/webhooks/payments/fpx_toyyibpay",
+          "ts": "2026-12-16T08:45:59.979Z"
+        },
+        {
+          "model": "WebhookDelivery",
+          "op": "findMany",
+          "ms": 112.7,
+          "route": "POST /api/cron/webhook-delivery",
+          "ts": "2026-12-16T08:46:08.919Z"
+        },
+        {
+          "model": "Review",
+          "op": "findMany",
+          "ms": 113.6,
+          "route": "POST /api/cron/review-moderation",
+          "ts": "2026-12-16T08:46:08.924Z"
+        },
+        {
+          "model": "Setting",
+          "op": "findUnique",
+          "ms": 110.6,
+          "route": "POST /api/cron/settlement-maturity",
+          "ts": "2026-12-16T08:46:08.928Z"
+        },
+        {
+          "model": "AffiliateCommission",
+          "op": "findMany",
+          "ms": 134.7,
+          "route": "POST /api/cron/affiliate-tick",
+          "ts": "2026-12-16T08:46:08.971Z"
+        },
+        {
+          "model": "AnalyticsEvent",
+          "op": "findFirst",
+          "ms": 153.2,
+          "route": "POST /api/cron/analytics-tick",
+          "ts": "2026-12-16T08:46:08.992Z"
+        },
+        {
+          "model": "PaymentGroup",
+          "op": "findMany",
+          "ms": 236.6,
+          "route": "POST /api/cron/expiry-sweep",
+          "ts": "2026-12-16T08:46:09.027Z"
+        },
+        {
+          "model": "FinScan",
+          "op": "findFirst",
+          "ms": 124.9,
+          "route": "POST /api/cron/finint-watch",
+          "ts": "2026-12-16T08:46:09.035Z"
+        },
+        {
+          "model": "WebhookDelivery",
+          "op": "findUnique",
+          "ms": 133,
+          "route": "POST /api/cron/webhook-delivery",
+          "ts": "2026-12-16T08:46:09.052Z"
+        },
+        {
+          "model": "Review",
+          "op": "count",
+          "ms": 129.5,
+          "route": "POST /api/cron/review-moderation",
+          "ts": "2026-12-16T08:46:09.054Z"
+        },
+        {
+          "model": "Setting",
+          "op": "upsert",
+          "ms": 132.5,
+          "route": "POST /api/cron/settlement-maturity",
+          "ts": "2026-12-16T08:46:09.061Z"
+        },
+        {
+          "model": "Shipment",
+          "op": "findMany",
+          "ms": 132.9,
+          "route": "POST /api/cron/order-maintenance",
+          "ts": "2026-12-16T08:46:09.105Z"
+        },
+        {
+          "model": "Setting",
+          "op": "upsert",
+          "ms": 102.4,
+          "route": "POST /api/cron/finint-watch",
+          "ts": "2026-12-16T08:46:09.138Z"
+        },
+        {
+          "model": "AffiliateCommissionEntry",
+          "op": "updateMany",
+          "ms": 170.6,
+          "route": "POST /api/cron/affiliate-tick",
+          "ts": "2026-12-16T08:46:09.142Z"
+        },
+        {
+          "model": "WebhookDelivery",
+          "op": "findUnique",
+          "ms": 133.1,
+          "route": "POST /api/cron/webhook-delivery",
+          "ts": "2026-12-16T08:46:15.053Z"
+        },
+        {
+          "model": "WebhookDelivery",
+          "op": "updateMany",
+          "ms": 175.9,
+          "route": "POST /api/cron/webhook-delivery",
+          "ts": "2026-12-16T08:46:18.086Z"
+        },
+        {
+          "model": "LedgerTransaction",
+          "op": "findMany",
+          "ms": 680.4,
+          "route": "GET /api/health",
+          "ts": "2026-12-16T08:46:27.698Z"
+        },
+        {
+          "model": "Store",
+          "op": "count",
+          "ms": 116,
+          "route": "GET /api/health",
+          "ts": "2026-12-16T08:46:28.019Z"
+        },
+        {
+          "model": "Order",
+          "op": "count",
+          "ms": 138.2,
+          "route": "GET /api/health",
+          "ts": "2026-12-16T08:46:28.041Z"
+        }
+      ]
+    },
+    "prismaMetrics": {
+      "available": false,
+      "reason": "`metrics` preview feature must be enabled in order to access metrics API"
+    }
+  }
+}

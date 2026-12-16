@@ -1,17 +1,17 @@
 {
-  "runId": "funnel-12-16T040843",
-  "createdAt": "2026-12-16T04:08:53.331Z",
+  "runId": "sio-bench-4",
+  "createdAt": "2026-12-16T09:30:35.483Z",
   "storeSlug": "bytebazaar",
   "flash": {
-    "productId": "cmxpm1zs20001p3tz07fdt9ta",
-    "variantId": "cmxpm1zw20003p3tzpfnh61ma",
+    "productId": "cmxpxjla20001ohrynh89jxy3",
+    "variantId": "cmxpxjlca0003ohryz623whoz",
     "priceMinor": 1000,
     "stock": 3000,
     "initialStock": 3000
   },
   "contended": {
-    "productId": "cmxpm1zyx0005p3tzjiqln1va",
-    "variantId": "cmxpm20070007p3tzc5j35x4t",
+    "productId": "cmxpxjleh0005ohrygfjbijrp",
+    "variantId": "cmxpxjlfl0007ohrycq0gblzn",
     "priceMinor": 1000,
     "stock": 500,
     "initialStock": 500
@@ -48,204 +48,404 @@
   ],
   "sessions": [
     {
-      "email": "lt-funnel-12-16T040843-p0@lt.test",
-      "cookie": "sm_session=3ecc605d6cabb704adcbd67b8b40588ea4f6b4d1fe6d592fd25b5bdd7732015d",
-      "userId": "cmxpm20590008p3tztf3fnd7c"
+      "email": "lt-sio-bench-4-p0@lt.test",
+      "cookie": "sm_session=ef27aff402c3e49322795089d0b157de61120d71e2308a6c718a3e61a37a989a",
+      "userId": "cmxpxjljt0008ohry6g1y12q7"
     },
     {
-      "email": "lt-funnel-12-16T040843-p1@lt.test",
-      "cookie": "sm_session=e3a55dbf3bb0b55071f5776440e0e0c1adb76e5c4ba0ca8417e16a020ee1012c",
-      "userId": "cmxpm20c60009p3tzww2pe3u7"
+      "email": "lt-sio-bench-4-p1@lt.test",
+      "cookie": "sm_session=cd71183e8df34722ec144384aa66005ba78f2b98b70a0474b0b48413c66feb7e",
+      "userId": "cmxpxjlqa0009ohryw5ggalgv"
     },
     {
-      "email": "lt-funnel-12-16T040843-p2@lt.test",
-      "cookie": "sm_session=8d945c8de126cf7763c2948d294f94760c43a2829b230dbeb572e224637096fe",
-      "userId": "cmxpm20gp000ap3tzw8x3e2fh"
+      "email": "lt-sio-bench-4-p2@lt.test",
+      "cookie": "sm_session=4cba8f0fe9c13879d5d89cd0b45748598685084a622e256f2c12cb79ff4e4411",
+      "userId": "cmxpxjlug000aohry3otjezw1"
     },
     {
-      "email": "lt-funnel-12-16T040843-p3@lt.test",
-      "cookie": "sm_session=cd2cd0d58b3ebf89d8d4804571201baea074b09088209104c0ac4f0922a2e369",
-      "userId": "cmxpm20l6000bp3tzu4mohfku"
+      "email": "lt-sio-bench-4-p3@lt.test",
+      "cookie": "sm_session=c1573f2246cbfcc2d153c9dbbc58161250fd37597389097b2f911b45c7e8a469",
+      "userId": "cmxpxjlyl000bohry3vcn9k1q"
     },
     {
-      "email": "lt-funnel-12-16T040843-p4@lt.test",
-      "cookie": "sm_session=f0f31b43cb0f2947db09e4bfdf054b24f97e214ab75a4b135759b603fd48323d",
-      "userId": "cmxpm20pp000cp3tz2opvm2uf"
+      "email": "lt-sio-bench-4-p4@lt.test",
+      "cookie": "sm_session=13cf31fba5f1f63b3b3a6d8090aee15c028273a1e7483818b29574b6aef66c8c",
+      "userId": "cmxpxjm2s000cohry7zxz1tl1"
     },
     {
-      "email": "lt-funnel-12-16T040843-p5@lt.test",
-      "cookie": "sm_session=b1f252c47e13fb1fe9a3d243842a7e4055adcd79932a13ee4979df745fc3dcf0",
-      "userId": "cmxpm20u7000dp3tzyna7wamb"
+      "email": "lt-sio-bench-4-p5@lt.test",
+      "cookie": "sm_session=902d19ffaa6f5f4983d5f24f3ba7520794a7eda3a013cdf217be4b3a888c1190",
+      "userId": "cmxpxjm70000dohryb333k7w6"
     },
     {
-      "email": "lt-funnel-12-16T040843-p6@lt.test",
-      "cookie": "sm_session=978d9c1e7bee4363ef74f329eaa972adb210bcf0e3d945f360929c0de2df55c6",
-      "userId": "cmxpm20yo000ep3tzmbuet0jm"
+      "email": "lt-sio-bench-4-p6@lt.test",
+      "cookie": "sm_session=c80a1508f61afe99aeea39a6025a1eefe130567e63662d337da64f49c7c5158f",
+      "userId": "cmxpxjmba000eohryn4c8ul6j"
     },
     {
-      "email": "lt-funnel-12-16T040843-p7@lt.test",
-      "cookie": "sm_session=90d52e5fc79ffaa53744a4ebd5221b6ac39056f74d01ff6f63e3aa47f2576c3c",
-      "userId": "cmxpm213d000fp3tzkj6ws4kz"
+      "email": "lt-sio-bench-4-p7@lt.test",
+      "cookie": "sm_session=9197488d9f8bb267f198eb4b23aef335204b6b4c744ecb587b455fd6f1eed507",
+      "userId": "cmxpxjmfi000fohrykoq71fu2"
     },
     {
-      "email": "lt-funnel-12-16T040843-p8@lt.test",
-      "cookie": "sm_session=f6770c45cbc37e919edeb5b4aae44ac345fa3eb3fa62b9ce77171f360f89540e",
-      "userId": "cmxpm217t000gp3tzcanbjwgj"
+      "email": "lt-sio-bench-4-p8@lt.test",
+      "cookie": "sm_session=8194dc282d6ad20b6ca0d09985571ee1c343b28c5f3bbe213c9cb6c2354ee98b",
+      "userId": "cmxpxjmjo000gohryu12cxl2f"
     },
     {
-      "email": "lt-funnel-12-16T040843-p9@lt.test",
-      "cookie": "sm_session=899dfaaa3bb96fba2ee803fa93046c7ddbedada279ec2ebd45618ebd895f36c0",
-      "userId": "cmxpm21cc000hp3tz79d0xped"
+      "email": "lt-sio-bench-4-p9@lt.test",
+      "cookie": "sm_session=639c8e5d62d58199d5617c5c636aa4dd654be5256d9d0105d17f17f5cd873a2c",
+      "userId": "cmxpxjmnw000hohryykgc4gc1"
     },
     {
-      "email": "lt-funnel-12-16T040843-p10@lt.test",
-      "cookie": "sm_session=f489293b78321ca82c604cfdd4333c56613792ffd99c8bc96ea1a09ec0b9dd80",
-      "userId": "cmxpm21gu000ip3tzb06v3peu"
+      "email": "lt-sio-bench-4-p10@lt.test",
+      "cookie": "sm_session=627d8dd5cfc8942c148f7542a34d3be149358d847e731df89b3ede3f790cc5b6",
+      "userId": "cmxpxjms4000iohrya9zmppx2"
     },
     {
-      "email": "lt-funnel-12-16T040843-p11@lt.test",
-      "cookie": "sm_session=130a0e6a8bb1db05d7e9513884e842f8e80c6b715adab02312364d6ac8c2c903",
-      "userId": "cmxpm21lb000jp3tzlwqb4wl6"
+      "email": "lt-sio-bench-4-p11@lt.test",
+      "cookie": "sm_session=1665ca96bf5cdb5dfc6490aa21ee4f83d01f44d7d2a25fd4ac9c54c4b19154c8",
+      "userId": "cmxpxjmwc000johryjnql8xhx"
     },
     {
-      "email": "lt-funnel-12-16T040843-p12@lt.test",
-      "cookie": "sm_session=50781fc0ad2c960880f0a267ba27ac5e7965b3264ea3f5a2d1579bc3216a02e9",
-      "userId": "cmxpm21pu000kp3tz8izt0caj"
+      "email": "lt-sio-bench-4-p12@lt.test",
+      "cookie": "sm_session=e59a3442371d64496a77fbb4fa05af2cac5afaac769d2fa03346fcbc16045513",
+      "userId": "cmxpxjn0i000kohry95d2h0dy"
     },
     {
-      "email": "lt-funnel-12-16T040843-p13@lt.test",
-      "cookie": "sm_session=2b1c8833466a25802f35b0583c324f5209caecaad958e73ab52f27634a1482c8",
-      "userId": "cmxpm21ua000lp3tz1rt8k4yg"
+      "email": "lt-sio-bench-4-p13@lt.test",
+      "cookie": "sm_session=2846b295c1694d740cae73fc80c408242bc2fa79692add465c1e579fd7b41267",
+      "userId": "cmxpxjn4q000lohrypkdl36qa"
     },
     {
-      "email": "lt-funnel-12-16T040843-p14@lt.test",
-      "cookie": "sm_session=16c2f51ac5bc93414ba8387d84b1f086c00a07330bd568d0d368115dcc4dddbc",
-      "userId": "cmxpm21yt000mp3tzz9i9b11l"
+      "email": "lt-sio-bench-4-p14@lt.test",
+      "cookie": "sm_session=75b508955f7225e49f1deb2ce983fd90140ed6034ddb1463d4680accdd9dd4dd",
+      "userId": "cmxpxjn8x000mohryg6wtb02g"
     },
     {
-      "email": "lt-funnel-12-16T040843-p15@lt.test",
-      "cookie": "sm_session=76b11710c97e9dc64849b0a001f310df2ea59bb6ca19c50c372c35d0e5df8396",
-      "userId": "cmxpm223c000np3tz70eggzhk"
+      "email": "lt-sio-bench-4-p15@lt.test",
+      "cookie": "sm_session=481ccaf716b33d395eda2ba508d789e107e2aed93f7ef4b751175e6319c966b5",
+      "userId": "cmxpxjnd5000nohry0hq8wwj1"
     },
     {
-      "email": "lt-funnel-12-16T040843-p16@lt.test",
-      "cookie": "sm_session=419d2f25c158f4c2f24fc95ad33bb376344cc03f5a2d3dace5249c1d22718214",
-      "userId": "cmxpm227v000op3tz64eysenq"
+      "email": "lt-sio-bench-4-p16@lt.test",
+      "cookie": "sm_session=5eb9c2685a5c6dc92df3621d73302b6e0d09cce356c23c03b3744296f9313ffa",
+      "userId": "cmxpxjnhe000oohryt2kqftl0"
     },
     {
-      "email": "lt-funnel-12-16T040843-p17@lt.test",
-      "cookie": "sm_session=f37ce9e62d8976ff7446f2a9e62f37aa902926546a23071ff6d7a5868b751984",
-      "userId": "cmxpm22cd000pp3tzu2g5wjf4"
+      "email": "lt-sio-bench-4-p17@lt.test",
+      "cookie": "sm_session=bb499cd10a44bf71cc98750d0f69ab8dd6199614a9d5d417ccae19be3a88e85b",
+      "userId": "cmxpxjnlk000pohry30w5fbvo"
     },
     {
-      "email": "lt-funnel-12-16T040843-p18@lt.test",
-      "cookie": "sm_session=d85825f1ce54fb1c99909081c2670ecd3a406c5a0f8b43180bec50ef1fc4a93d",
-      "userId": "cmxpm22gv000qp3tz2q5yi1tn"
+      "email": "lt-sio-bench-4-p18@lt.test",
+      "cookie": "sm_session=d95a088e0db53f2569963ca3a2bae22261854d4010130423da39e31fb611c6ce",
+      "userId": "cmxpxjnpr000qohrylj5ppmb3"
     },
     {
-      "email": "lt-funnel-12-16T040843-p19@lt.test",
-      "cookie": "sm_session=346d2d9c4293c99bc09d5513f6b6645ee7ff641a585f22abe1f390a1018a246c",
-      "userId": "cmxpm22lc000rp3tzk00nlpqk"
+      "email": "lt-sio-bench-4-p19@lt.test",
+      "cookie": "sm_session=55d74bb34158bf9b546461c620a4ee303ee5f71b7eef19c5b402a88d6711e2c1",
+      "userId": "cmxpxjntx000rohryo2qceau1"
     },
     {
-      "email": "lt-funnel-12-16T040843-p20@lt.test",
-      "cookie": "sm_session=58a69cd80dac8ee7ac8384a3e7fda094509cb32cf02be656cd8bb28426dcd96b",
-      "userId": "cmxpm22q0000sp3tzxa2b9hzv"
+      "email": "lt-sio-bench-4-p20@lt.test",
+      "cookie": "sm_session=e26f04e42ad5f03250dd0f88d6737a6f82825e8c172d4c783b90a372310fce10",
+      "userId": "cmxpxjny7000sohryrtdohqe2"
     },
     {
-      "email": "lt-funnel-12-16T040843-p21@lt.test",
-      "cookie": "sm_session=0b63858ce88b55337b35604a1c2a5bda0e5757a3bf36f72670abf393b1f9b2b9",
-      "userId": "cmxpm22uj000tp3tzkfb5gted"
+      "email": "lt-sio-bench-4-p21@lt.test",
+      "cookie": "sm_session=edaac45306d3fabc8ad8d175ad8185d2f7586c74289c96524cb3a275feb16cab",
+      "userId": "cmxpxjo2e000tohry6mvj0bwz"
     },
     {
-      "email": "lt-funnel-12-16T040843-p22@lt.test",
-      "cookie": "sm_session=0a197a90163b4305e2520be5a7587b88af7ee04ddcc2f08b0405299d6c9e4317",
-      "userId": "cmxpm22z1000up3tz34x8q1qw"
+      "email": "lt-sio-bench-4-p22@lt.test",
+      "cookie": "sm_session=5a737d1a5009f4d120af7b7e94cd9882ff603c9b1dee3f6967587f33189ac823",
+      "userId": "cmxpxjo6j000uohrykimoruf9"
     },
     {
-      "email": "lt-funnel-12-16T040843-p23@lt.test",
-      "cookie": "sm_session=f8baf1c9599111fe033ad8dcdab53acafbf5d67811e6ee55af3003edfadba120",
-      "userId": "cmxpm233j000vp3tzcfcxuy9x"
+      "email": "lt-sio-bench-4-p23@lt.test",
+      "cookie": "sm_session=223f8e346867149130e1a3e598bd3852bb8a29c50317575403b00bf973f7ab0b",
+      "userId": "cmxpxjoaq000vohryai260rtu"
     },
     {
-      "email": "lt-funnel-12-16T040843-p24@lt.test",
-      "cookie": "sm_session=6be7f5f554e81fba99bf68598dd1926030cf8188aaedb9995781c40858bdb248",
-      "userId": "cmxpm2380000wp3tzjuxv5d3n"
+      "email": "lt-sio-bench-4-p24@lt.test",
+      "cookie": "sm_session=09f8610422403500386a93470a252542de311419a8bac80d53526998babf0faa",
+      "userId": "cmxpxjoew000wohryduiavn4a"
     },
     {
-      "email": "lt-funnel-12-16T040843-p25@lt.test",
-      "cookie": "sm_session=52bcc2f6defc4170261f470c06c5acd10af343982d0b1f74a4d5e72dec95e2b5",
-      "userId": "cmxpm23cj000xp3tzpsjxcqio"
+      "email": "lt-sio-bench-4-p25@lt.test",
+      "cookie": "sm_session=df45ae3dc1d658535b9acc0c61a727e87c66cd1e533d2d94751f63a2a94083a9",
+      "userId": "cmxpxjoj1000xohryr0wmaph8"
     },
     {
-      "email": "lt-funnel-12-16T040843-p26@lt.test",
-      "cookie": "sm_session=e0be0a5a050d9df318a5b0c1fdc3287a090b259e3d09d051d39a21514616eba3",
-      "userId": "cmxpm23h2000yp3tzkg9lvg28"
+      "email": "lt-sio-bench-4-p26@lt.test",
+      "cookie": "sm_session=d71a1511ab4b7dcea4df4477d5cd6ea8f2017176f5ccd7823883296b20369a6e",
+      "userId": "cmxpxjon7000yohrya0b3x4dk"
     },
     {
-      "email": "lt-funnel-12-16T040843-p27@lt.test",
-      "cookie": "sm_session=ed2f372cca3ac028f7e6104af7ccd519b421d188958978575dd74cee18681033",
-      "userId": "cmxpm23ll000zp3tz00cmy47a"
+      "email": "lt-sio-bench-4-p27@lt.test",
+      "cookie": "sm_session=9c96a77ece0727fd5e4824ca419631cc9c5d09b6b1f35cbd885f4b57e85388a6",
+      "userId": "cmxpxjork000zohryghqg4dex"
     },
     {
-      "email": "lt-funnel-12-16T040843-p28@lt.test",
-      "cookie": "sm_session=676d32c04c1cf8adf65fd5d37183397e52a94c19bf254ac36af7c5533e4832fc",
-      "userId": "cmxpm23q20010p3tzn7btn5du"
+      "email": "lt-sio-bench-4-p28@lt.test",
+      "cookie": "sm_session=737f9515e14b114b7becee2b839137bcccb1b628b96e68417161ae89965b93d6",
+      "userId": "cmxpxjovp0010ohrykkmtkt2z"
     },
     {
-      "email": "lt-funnel-12-16T040843-p29@lt.test",
-      "cookie": "sm_session=07e601029aed28751da5080899025cf7d9d31911fddccef98ad0a0d27252866d",
-      "userId": "cmxpm23uk0011p3tzfwmwenhv"
+      "email": "lt-sio-bench-4-p29@lt.test",
+      "cookie": "sm_session=2883a0e8f9f047d664d6670882af436becbad799e5aa8ead62560323751e7f21",
+      "userId": "cmxpxjozv0011ohryimijntyz"
     },
     {
-      "email": "lt-funnel-12-16T040843-p30@lt.test",
-      "cookie": "sm_session=519f1f7f811565a707283feb3c71c67820b2a1674338dbe9a9fa4fb51a2597cd",
-      "userId": "cmxpm23z10012p3tzir39fds9"
+      "email": "lt-sio-bench-4-p30@lt.test",
+      "cookie": "sm_session=eb476df6ddcf6a3c050a8d9d103d04850ffeb65d4697e4ad6fbd97c926203a0d",
+      "userId": "cmxpxjp400012ohrylsfqvi73"
     },
     {
-      "email": "lt-funnel-12-16T040843-p31@lt.test",
-      "cookie": "sm_session=3fa98fcdc09ea6760030c6a199655f78af263cce09da8d6be8fef0f029981257",
-      "userId": "cmxpm243j0013p3tznyc0eiuo"
+      "email": "lt-sio-bench-4-p31@lt.test",
+      "cookie": "sm_session=1d1e94d2ad0e016306672a0616643b8d6675845c29bdc55d9af6f09ea03da231",
+      "userId": "cmxpxjp850013ohryc1ctsarx"
     },
     {
-      "email": "lt-funnel-12-16T040843-p32@lt.test",
-      "cookie": "sm_session=e5947d8d11ebc39361b2daa94c5bd3e0afa40933ffb970fd7e4c549e40ed0cc8",
-      "userId": "cmxpm24810014p3tza5vjpvrk"
+      "email": "lt-sio-bench-4-p32@lt.test",
+      "cookie": "sm_session=a855d450a3b9642a35c097f97fe72b0d1ba66e2b85f6ab82fe9bf35636391b49",
+      "userId": "cmxpxjpcc0014ohrycnjuv9is"
     },
     {
-      "email": "lt-funnel-12-16T040843-p33@lt.test",
-      "cookie": "sm_session=6e657383f2f11d71604d41762033881390c5d64404a6080fd170d0fec9cc30df",
-      "userId": "cmxpm24ck0015p3tz1w75bbfb"
+      "email": "lt-sio-bench-4-p33@lt.test",
+      "cookie": "sm_session=2b89d19386c9bab8486df61dcc542da633638d26574c5b2f23100a860e66c3ca",
+      "userId": "cmxpxjpgh0015ohry2h8u1bcv"
     },
     {
-      "email": "lt-funnel-12-16T040843-p34@lt.test",
-      "cookie": "sm_session=1e68a358994db37f9957c9f0b9a739ff9cd1131edfcbc14cc10ce83175645240",
-      "userId": "cmxpm24h30016p3tzw5eq9o3r"
+      "email": "lt-sio-bench-4-p34@lt.test",
+      "cookie": "sm_session=d3ecc7226b2d5d61134311647f4b234157eff872b3efe754d32367aeb70b7d35",
+      "userId": "cmxpxjpko0016ohryj3gxf1wj"
     },
     {
-      "email": "lt-funnel-12-16T040843-p35@lt.test",
-      "cookie": "sm_session=b1c22457a1a5093835f3e5ce9e3ab9675d30f164238fc6af68c8b3234d0b861b",
-      "userId": "cmxpm24lk0017p3tzcn07sjmj"
+      "email": "lt-sio-bench-4-p35@lt.test",
+      "cookie": "sm_session=eb0181756a7e8c5a7d053e960d1f2095b111ccbfb641ca3e9098e9692d498d3d",
+      "userId": "cmxpxjpov0017ohryiwnsseh8"
     },
     {
-      "email": "lt-funnel-12-16T040843-p36@lt.test",
-      "cookie": "sm_session=458f1b5e338e9efc2298efebfedad25bd93c47c71478117a5daf3d55ff31a5e7",
-      "userId": "cmxpm24q20018p3tzt3vzytoy"
+      "email": "lt-sio-bench-4-p36@lt.test",
+      "cookie": "sm_session=b698e69a100548046d1f0dd3c96526c4f6e234c571617476acdc1074dbbaa692",
+      "userId": "cmxpxjpt00018ohry9keb896e"
     },
     {
-      "email": "lt-funnel-12-16T040843-p37@lt.test",
-      "cookie": "sm_session=18341c37f0b91856af838369c275a6c7d7e72ae7187f395e9ca4cc0ff8c47bd6",
-      "userId": "cmxpm24ui0019p3tz8nahqnn6"
+      "email": "lt-sio-bench-4-p37@lt.test",
+      "cookie": "sm_session=edc0b3f6701e1c3d92cb1b94c2771cfb25282affb1d4e0303a44dc6d78e0192d",
+      "userId": "cmxpxjpx70019ohry5w9nkp5m"
     },
     {
-      "email": "lt-funnel-12-16T040843-p38@lt.test",
-      "cookie": "sm_session=e23c2d049664defbfa4d556ff92b389f82330e07f4e4b2f3f2ff60095d437454",
-      "userId": "cmxpm24yz001ap3tz303p82in"
+      "email": "lt-sio-bench-4-p38@lt.test",
+      "cookie": "sm_session=6be6447c991a862255d0ea792b9aca1d7c5c15598547916f61342b909b4e39ea",
+      "userId": "cmxpxjq1c001aohryk1c1j8tq"
     },
     {
-      "email": "lt-funnel-12-16T040843-p39@lt.test",
-      "cookie": "sm_session=074a09c767b742ea401128133d36d1aedadf0a0f8af2e338084e396ef138b387",
-      "userId": "cmxpm253g001bp3tzrwei9hap"
+      "email": "lt-sio-bench-4-p39@lt.test",
+      "cookie": "sm_session=a7176d733c54634711b6c4c806e29b31f8a4aa46eed6822faa91a439e839ea1f",
+      "userId": "cmxpxjq5i001bohrywf2xmfrv"
+    },
+    {
+      "email": "lt-sio-bench-4-p40@lt.test",
+      "cookie": "sm_session=e71d8ce5923c80e780d72d082b93e7a167a47672769c956cb395658aec14d4b2",
+      "userId": "cmxpxjq9p001cohry3crgsqz7"
+    },
+    {
+      "email": "lt-sio-bench-4-p41@lt.test",
+      "cookie": "sm_session=c0603429b0fb1b361613ed5e2c07896e64163d9d4f2bafbecb056459f1a62acb",
+      "userId": "cmxpxjqe3001dohryebcwfifl"
+    },
+    {
+      "email": "lt-sio-bench-4-p42@lt.test",
+      "cookie": "sm_session=f5acd07f41224b3c1a2030bc8bf04faba3ee1f6fe430a313cca52a3b01a1c452",
+      "userId": "cmxpxjqi9001eohrycva7mbdj"
+    },
+    {
+      "email": "lt-sio-bench-4-p43@lt.test",
+      "cookie": "sm_session=666d149ea87428297a08be8164384e189123fb678a43063dde38ff606424c141",
+      "userId": "cmxpxjqme001fohrywcqzu6sk"
+    },
+    {
+      "email": "lt-sio-bench-4-p44@lt.test",
+      "cookie": "sm_session=1da73c33aee20afe0d2b82ccdf282997db60766b269528e324547a7969781247",
+      "userId": "cmxpxjqqk001gohry7ot6av5l"
+    },
+    {
+      "email": "lt-sio-bench-4-p45@lt.test",
+      "cookie": "sm_session=d0fcd917a925649322aefbee6d8b941af892249a1bcc80e5fa8eac77425bf0f3",
+      "userId": "cmxpxjqup001hohryrkksnu47"
+    },
+    {
+      "email": "lt-sio-bench-4-p46@lt.test",
+      "cookie": "sm_session=a9d3b11c996a192d5d6f588fd7e76d261d8ea005a2e529a13ae3429c71368c17",
+      "userId": "cmxpxjqyu001iohryyerw3da1"
+    },
+    {
+      "email": "lt-sio-bench-4-p47@lt.test",
+      "cookie": "sm_session=9eb95a3578ac0468208fd6096d0ee5639bfce05981d8ae25059afa40c2afadad",
+      "userId": "cmxpxjr31001johrybrrfy0jk"
+    },
+    {
+      "email": "lt-sio-bench-4-p48@lt.test",
+      "cookie": "sm_session=c80c48a7cf4210acde84e219fbbb21edcbd966ccf9aaffe3037e32f4d0d9ebce",
+      "userId": "cmxpxjr75001kohry9nsarfeh"
+    },
+    {
+      "email": "lt-sio-bench-4-p49@lt.test",
+      "cookie": "sm_session=d8438709aae50c8a12b2cd7fcb4d69a53fadc4076b610afb2c23343aa0a7fe24",
+      "userId": "cmxpxjrba001lohryuem53g6s"
+    },
+    {
+      "email": "lt-sio-bench-4-p50@lt.test",
+      "cookie": "sm_session=53690c72d6423786c00d73fcd245136c583b5c3188ae0880a37c2bc40a8e2888",
+      "userId": "cmxpxjrff001mohryoip3w6d8"
+    },
+    {
+      "email": "lt-sio-bench-4-p51@lt.test",
+      "cookie": "sm_session=ec56eb6084bb757e0cf888792a1b0aec2559177f198cc594b71fb5087f9ecf1f",
+      "userId": "cmxpxjrjj001nohryw83jvrh4"
+    },
+    {
+      "email": "lt-sio-bench-4-p52@lt.test",
+      "cookie": "sm_session=2cb60823c25d7102acdbd9a5c0cd2bf7a6c71d03be1f003cf66b26056bf53921",
+      "userId": "cmxpxjrnp001oohry14sqvi1t"
+    },
+    {
+      "email": "lt-sio-bench-4-p53@lt.test",
+      "cookie": "sm_session=158a6e51a58109ef093335cf6b37a6f523c387658fd0363199a752d3699d89d4",
+      "userId": "cmxpxjrrt001pohryhn9kwmac"
+    },
+    {
+      "email": "lt-sio-bench-4-p54@lt.test",
+      "cookie": "sm_session=cb2e6ec666d32e3bf832fa9f6272656525b7bf8c600ac04caf0c1f7443156af0",
+      "userId": "cmxpxjrvy001qohry0hf4j4tm"
+    },
+    {
+      "email": "lt-sio-bench-4-p55@lt.test",
+      "cookie": "sm_session=7d53b92c45505c691f9cc426d35b0d16bd9a44c7edc34aa5d5e27151c5e467c5",
+      "userId": "cmxpxjs02001rohryeevz9ahc"
+    },
+    {
+      "email": "lt-sio-bench-4-p56@lt.test",
+      "cookie": "sm_session=6d4abba99c0c4b294b1d2a2fccc5b2bf59e1fe1837e94e05f37799ce8d979529",
+      "userId": "cmxpxjs46001sohryqmnjrad3"
+    },
+    {
+      "email": "lt-sio-bench-4-p57@lt.test",
+      "cookie": "sm_session=ff587aa85bd2a9178c720b6cc2e65613bcf3754aedadb53aa6313d687e4bc907",
+      "userId": "cmxpxjs8b001tohryx3x1nurj"
+    },
+    {
+      "email": "lt-sio-bench-4-p58@lt.test",
+      "cookie": "sm_session=95cf8200adc0e0221f5c434dbede66a9d772e57213a61581ccd5bca8eb11cab1",
+      "userId": "cmxpxjscg001uohryr0ftc78s"
+    },
+    {
+      "email": "lt-sio-bench-4-p59@lt.test",
+      "cookie": "sm_session=7423c2c3dcfb152ead0cc373e09a19ffba1155046fb4b0066b74859d0d15b10d",
+      "userId": "cmxpxjsgk001vohry7050ityt"
+    },
+    {
+      "email": "lt-sio-bench-4-p60@lt.test",
+      "cookie": "sm_session=9d710c97604390de0d64de8587bf75e000e10464d8f8dc12aba03beb48581646",
+      "userId": "cmxpxjsko001wohry0izjaq4v"
+    },
+    {
+      "email": "lt-sio-bench-4-p61@lt.test",
+      "cookie": "sm_session=4ec4bb1a0feb7144d221f971bc36d53a4c1eeb5503c98ff0143679f24b4b3bd1",
+      "userId": "cmxpxjsos001xohryfci0931k"
+    },
+    {
+      "email": "lt-sio-bench-4-p62@lt.test",
+      "cookie": "sm_session=c9d278d58d53c648f401b2cb67dbd042e514beb327d9debcf0a048dda319ca2e",
+      "userId": "cmxpxjssw001yohry0tbw27sp"
+    },
+    {
+      "email": "lt-sio-bench-4-p63@lt.test",
+      "cookie": "sm_session=d23940fa67b9ba3023fa7cd44b3dfef52369404ae45c59fcce6aed5cc666d897",
+      "userId": "cmxpxjsx0001zohrygugd8sx1"
+    },
+    {
+      "email": "lt-sio-bench-4-p64@lt.test",
+      "cookie": "sm_session=6983e035e3c41e634edf1675fdfcd14bcf9c4947668582960f72f384da77ea24",
+      "userId": "cmxpxjt140020ohryeigw7hjd"
+    },
+    {
+      "email": "lt-sio-bench-4-p65@lt.test",
+      "cookie": "sm_session=cefacd9af55a43a07c0a6cf6c178f7fae827536be6416f19bb926c216ad3f2f1",
+      "userId": "cmxpxjt590021ohrybvqjkv6b"
+    },
+    {
+      "email": "lt-sio-bench-4-p66@lt.test",
+      "cookie": "sm_session=298366a46c876612df84fae71fa053e08ac007e22c46482658cba9a563990a78",
+      "userId": "cmxpxjt9e0022ohrye3q0yi6c"
+    },
+    {
+      "email": "lt-sio-bench-4-p67@lt.test",
+      "cookie": "sm_session=b9498ef42fc7f73bd0d7092e452f825313f035e90971155356bd2126199e7c08",
+      "userId": "cmxpxjtdi0023ohry22mvu4bi"
+    },
+    {
+      "email": "lt-sio-bench-4-p68@lt.test",
+      "cookie": "sm_session=2bbcc82a4fea6d59acdbf280f8dc4dbf4e3c96e7e74fb8450a89d17d21e2fc32",
+      "userId": "cmxpxjthm0024ohrymddy99sm"
+    },
+    {
+      "email": "lt-sio-bench-4-p69@lt.test",
+      "cookie": "sm_session=c0d3b78c1eaec2b82f10694f04d0c46dda7268e3347ed1122c7160aed8044fc5",
+      "userId": "cmxpxjtls0025ohry4wrlafmh"
+    },
+    {
+      "email": "lt-sio-bench-4-p70@lt.test",
+      "cookie": "sm_session=06d9bedd6714cb432118871182ff76231e8167e1ee0f9448ca915dd2a69ff624",
+      "userId": "cmxpxjtpv0026ohrynonyrq4t"
+    },
+    {
+      "email": "lt-sio-bench-4-p71@lt.test",
+      "cookie": "sm_session=3758840baa4071c94f3bec150700e13df7e9358d815e141b1acaf0fae937d127",
+      "userId": "cmxpxjtu20027ohrynmbguhco"
+    },
+    {
+      "email": "lt-sio-bench-4-p72@lt.test",
+      "cookie": "sm_session=e98b495f8a1b70177b6185df51e1b226f8b6669a7082545177171d6a9589fb40",
+      "userId": "cmxpxjty60028ohrydd0gpes2"
+    },
+    {
+      "email": "lt-sio-bench-4-p73@lt.test",
+      "cookie": "sm_session=94fff6448f4d5b46467e6ec4dfbda475d53832b568a6a6ef4ad0a6b97818ec1c",
+      "userId": "cmxpxju2a0029ohryn0hx93mv"
+    },
+    {
+      "email": "lt-sio-bench-4-p74@lt.test",
+      "cookie": "sm_session=a8fea5d446a12a2ab351cc15f06930f8e4a0d1f61cbcfad7b33792e0afbc34f1",
+      "userId": "cmxpxju6e002aohry8ha6jw7p"
+    },
+    {
+      "email": "lt-sio-bench-4-p75@lt.test",
+      "cookie": "sm_session=d0a53e6b2cc5cf8833e84170538672ace1fe438a94d98b80cedeefaf6637d742",
+      "userId": "cmxpxjuaj002bohrybcf502pn"
+    },
+    {
+      "email": "lt-sio-bench-4-p76@lt.test",
+      "cookie": "sm_session=214f8eb7d725470e83589a33fa58d4f78c50844dd68ee68033a2b418c1779d5e",
+      "userId": "cmxpxjueo002cohry4npz4x80"
+    },
+    {
+      "email": "lt-sio-bench-4-p77@lt.test",
+      "cookie": "sm_session=4804b2a8d08cd65bbc1c2b4f639a63121eaa3ab411eb0dd7605f5f2e1f99967f",
+      "userId": "cmxpxjuit002dohryvo4ueft5"
+    },
+    {
+      "email": "lt-sio-bench-4-p78@lt.test",
+      "cookie": "sm_session=25bdea0be9da74a374a9f22b6b9bdde47108a2ba04f4e71bf639dc34192e6a98",
+      "userId": "cmxpxjumy002eohrym2xmj4ff"
+    },
+    {
+      "email": "lt-sio-bench-4-p79@lt.test",
+      "cookie": "sm_session=c54f8376c16eb3fbe6843b6ae58c53ae62c0e9339fadec5cb944fd18128ae25c",
+      "userId": "cmxpxjur2002fohrydijjnj5l"
     }
   ],
   "note": "[LT]-owned fixtures; cleanup ONLY via cleanup.ts (same RUN_ID)"

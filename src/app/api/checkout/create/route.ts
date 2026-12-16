@@ -101,6 +101,9 @@ export const POST = handle(async (req: Request) => {
     const s = checkoutGateStats();
     return { gateActive: s.inflight, gateQueued: s.waiting };
   };
+  // [BENCH-B1] Hoisted OUT of the try so the P2002 race-loser catch (below) can
+  // verify winner ownership. See the catch block for the full contract.
+  let me: ShopperUserDTO | null = null;
 
   try {
     // PHASE 2.2 GUEST CHECKOUT RESTORATION — account OR verified guest.
@@ -109,7 +112,6 @@ export const POST = handle(async (req: Request) => {
     // path); NO session (or a non-shopper session) means the GUEST path, which
     // is gated below on the "gcv:v1:" verified-email token.
     const sess = await getSession();
-    let me: ShopperUserDTO | null = null;
     if (sess?.userType === "shopper") {
       const shopper = await db.shopperUser.findUnique({ where: { id: sess.userId } });
       if (!shopper || shopper.status !== "active") {
@@ -888,6 +890,49 @@ export const POST = handle(async (req: Request) => {
     }
     return result;
   } catch (e) {
+    // [BENCH-B1] SIMULTANEOUS-DUPLICATE IDEMPOTENCY RACE (found by benchmark
+    // TEST 8, 2026-12-16): two requests carrying the SAME Idempotency-Key can
+    // both pass the pre-transaction idempotency lookups (PaymentGroup + legacy
+    // Order both read "absent") and both proceed to PaymentGroup creation; the
+    // (idemKey) unique constraint makes exactly ONE winner. The loser's
+    // transaction rolls back CLEANLY (DB-side proof: zero oversell, zero
+    // duplicate orders, stock arithmetic exact) — but before this fix the
+    // loser answered an unhandled 500 instead of the idempotent replay
+    // contract. By the time the loser sees P2002, the winner's transaction has
+    // COMMITTED (PostgreSQL unique-index conflicts resolve at commit), so a
+    // fresh read reliably sees the winner's group: convert the race loser to
+    // the SAME duplicate:true payload the sequential replay path serves.
+    // Guests (me=null) get a semantic 409 instead — safe and retryable, never
+    // an unhandled 500 (the guest replay branch's gcv re-verification is not
+    // attempted here; a guest double-submit simply retries).
+    // Duck-typed (NOT instanceof): the standalone preview bundles Prisma in a
+    // separate chunk from the "@prisma/client" the route imports, so the error
+    // class identity does not survive across chunks — verified live in the
+    // first fix attempt (instanceof never matched; the 500 persisted).
+    const asPrisma = e as { code?: string; meta?: { target?: unknown } } | null;
+    const p2002 =
+      typeof e === "object" && e !== null && asPrisma?.code === "P2002" &&
+      JSON.stringify(asPrisma?.meta?.target ?? "").includes("idemKey");
+    if (p2002) {
+      const winner = await db.paymentGroup.findUnique({
+        where: { idemKey },
+        include: { orders: { orderBy: { createdAt: "asc" } } },
+      });
+      if (winner && me && winner.shopperId === me.id) {
+        timing.emit(200, { gateWaitMs: 0, ...gateStats() });
+        const payload: CreateCheckoutData = {
+          orderNumber: winner.orders[0]?.orderNumber ?? "",
+          orderNumbers: winner.orders.map((o) => o.orderNumber),
+          orderPaymentRef: winner.ref,
+          paymentRef: winner.ref,
+          totalMinor: winner.totalMinor,
+          status: winner.orders[0]?.status ?? "payment_pending",
+          duplicate: true,
+        };
+        return ok(payload);
+      }
+      throw new ApiError(409, "CHECKOUT_IN_PROGRESS", "This checkout is already being created; retry with the same Idempotency-Key");
+    }
     // Error path anatomy (status 0 — the HTTP status is only known to handle()).
     timing.emit(0, { gateWaitMs: 0, ...gateStats() });
     throw e;

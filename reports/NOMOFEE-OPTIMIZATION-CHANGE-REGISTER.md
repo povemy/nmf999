@@ -336,3 +336,45 @@ Programme context: Part 2 — Distributed Caching, Edge/CDN Control & Checkout/S
 | sellerPerformanceEvent duplicate-insert rejections at preview boot (4× `Unique constraint failed (orderId,type)` in prisma:error log) | `/tmp/p3-build.log` 2026-12-16 02:41 UTC, preview-process stderr | A cron/order rail attempts inserts the DB's own unique constraint correctly rejects — data integrity PRESERVED by the constraint; the rail lacks a pre-check (noise, not loss). Registered for a follow-up with the §10 gate; NOT fixed in Part 3 (no blind mid-programme business-logic change). |
 | Preview env lacks the shipping webhook secret → 8/71 smoke-payment-flow checks fail-closed (503 SHIPPING_SECRET_UNSET) on :3000 while :3002 (the suite's documented default target) passes | Live suite runs 2026-12-16 | Environment precondition delta (dev boot env carries a secret .env does not), not a load-induced regression. Production answer: set the shipping secret in the deployment env (documented in the final report's §L). |
 | CSRF gate 403 CSRF_REJECTED on cookie-bearing mutations without browser attribution | Live 2026-12-16 (journey wiring phase) | The gate (F-01/F-19) working exactly as built under load traffic — test clients now send real browser attribution (Origin + sec-fetch-site). No app change made. |
+
+---
+
+## BENCHMARK-ERA ENTRIES (Sandbox Performance Benchmark programme, 2026-12-16)
+
+## Change ID: BENCH-TST-1 — Sandbox benchmark scenario suite
+
+| Field | Value |
+|---|---|
+| **Problem** | The benchmark programme's TEST 4–9 require concurrency-by-VU stages, arrival-rate brackets, isolated catalogue pressure, flash-sale inventory contention, checkout/payment idempotency focus, and seller-side isolation — profiles the Part 3 ladder (arrival-rate-driven funnel) did not isolate. |
+| **Modification** | 6 new scenarios in `tests/performance/scenarios/`: `sandbox-concurrency.js` (constant-VU stages, one stage per run), `sandbox-arrival.js` (constant-arrival-rate brackets), `catalogue-pressure.js` (read-only listings/search/filters/PDP/stores — no cart/checkout), `flash-sale.js` (per-vu-iterations: N buyers race FLASH_STOCK units through the real checkout+inventory logic), `checkout-idempotency.js` (sequential double-submit + simultaneous VU pairs sharing idem key + duplicate/out-of-order webhooks), `seller-workload.js` (seller-side reads + [LT]-owned description mutation). `run.ts` extended: POOL knob forwarded to fixture generation (60-shopper pool for the 50-buyer flash bracket). `fixtures/verify.ts` extended: idem-key/T1 verification now covers all three key families (`lt-p3-`, `lt-b7-`, `lt-b8-`). All scenarios fail-closed through the existing guard; all syntax-validated (`k6 inspect`) and executed live. |
+| **Files** | `tests/performance/scenarios/{sandbox-concurrency,sandbox-arrival,catalogue-pressure,flash-sale,checkout-idempotency,seller-workload}.js` · `tests/performance/run.ts` (POOL pass-through) · `tests/performance/fixtures/verify.ts` (key families) |
+| **After metrics** | Full programme executed this date — per-run evidence in `tests/performance/reports/<RUN_ID>/` (smoke, baseline, 5 VU stages, 4 arrival brackets, 2 catalogue brackets, 2 flash brackets, 3 idempotency runs incl. the B1/B2 before/after pair, seller run, spike, soak, recovery). |
+| **Integrity verification** | Every run: DB-side integrity PASS (stock arithmetic, idem uniqueness, exactly-once T1, ledger balance). |
+| **Cost/resource impact** | 0 recurring; scenario files only. |
+| **Status** | **Verified** |
+
+## Change ID: BENCH-B1 — Simultaneous-duplicate checkout idempotency race closed
+
+| Field | Value |
+|---|---|
+| **Problem** | FOUND BY BENCHMARK TEST 8 (2026-12-16, run `checkout-idempotency-12-16T082850`): two simultaneous requests with the SAME Idempotency-Key both pass the pre-transaction idempotency lookups (PaymentGroup + legacy Order both absent) and both reach `paymentGroup.create`; the `(idemKey)` unique constraint makes exactly one winner — the loser's transaction rolled back CLEANLY (DB-side proof in the same run: zero oversell, stock arithmetic exact, 0 duplicate orders) but the loser answered an unhandled **P2002 → 500**, firing the raw-5xx abort guard at 15.18% (12/79 requests) and aborting the test at 16 s. |
+| **Evidence (before)** | `tests/performance/reports/checkout-idempotency-12-16T082850/`: http_req_failed **15.18%** (12/79), run aborted at 16 s, 14 iterations interrupted; preview.log: `[api] unhandled error … Invalid prisma.paymentGroup.create() … Unique constraint failed on the fields: (idemKey)`, CHECKOUT_TIMING status:0 traces with txStatements:0 (clean rollback). |
+| **Modification** | Route catch converts the race loser to the idempotent replay contract: P2002-on-idemKey (duck-typed `code==="P2002"` + `meta.target` contains "idemKey" — NOT instanceof, which fails across the standalone build's split Prisma chunks, verified live in the first fix attempt) → re-read the committed winner group → return the same `duplicate:true` payload the sequential replay path serves (account holders, ownership-checked via the hoisted `me`); guests get a semantic `409 CHECKOUT_IN_PROGRESS`. |
+| **Files** | `src/app/api/checkout/create/route.ts` (P2002 race-loser conversion; `me` hoisted out of try) |
+| **After metrics** | Same test after fix: **http_req_failed 0.00% (0/104), 30/30 iterations completed**, replay responses 200 `duplicate:true`; controlled probe (`scripts/bench-race-probe.ts`): loser 200/2 087 ms vs 500 before, DB truth paymentGroups=1 orders=1. |
+| **Integrity verification** | Before AND after runs: 0 oversell, 0 duplicate idem orders, exactly-once T1 (16 paid → 16 T1), ledger 0 drift. |
+| **Cost/resource impact** | One extra findUnique read ONLY on the race-loser path (never on the hot path). |
+| **Status** | **Verified** |
+
+## Change ID: BENCH-B2 — Concurrent first-add cart creation race closed
+
+| Field | Value |
+|---|---|
+| **Problem** | FOUND BY THE SAME TEST 8 RUN: two simultaneous add-to-cart calls for the same signed-in shopper (the pair model's shared session) both run `findCartForShopper` → no cart → both `createCartForShopper`; `Cart.shopperId` is UNIQUE → one create wins, the loser surfaced unhandled **P2002 → 500** (registry: +4 errors on `POST /api/cart/items`). |
+| **Evidence (before)** | `checkout-idempotency-12-16T083952` app-metrics delta: `POST /api/cart/items` +4 errors; k6 raw failures 4/106 (3.77%). |
+| **Modification** | `ensureCartForCaller` catches P2002 (duck-typed, same cross-chunk discipline) and falls through to the re-read of the winner's cart — converges instead of 500ing. |
+| **Files** | `src/app/api/cart/cart.ts` |
+| **After metrics** | Controlled probe (4 concurrent adds, same session): **201,201,201,201** (previously 500s among them). Definitive re-run: **http_req_failed 0.00%**, zero cart-route error delta. |
+| **Integrity verification** | No money path touched; cart contents remain correct (duplicate-line quirk from the constraint-free CartItem insert is a cosmetic known behavior, documented, unchanged). |
+| **Cost/resource impact** | One extra findUnique read ONLY on the race-loser path. |
+| **Status** | **Verified** |

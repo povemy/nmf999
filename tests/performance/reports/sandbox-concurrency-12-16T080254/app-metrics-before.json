@@ -1,0 +1,1988 @@
+{
+  "data": {
+    "ts": "2026-12-16T08:03:03.574Z",
+    "uptimeSec": 1785,
+    "process": {
+      "pid": 1709,
+      "nodeVersion": "v24.23.0",
+      "rssMb": 262.1,
+      "heapUsedMb": 72.1,
+      "heapTotalMb": 75.5,
+      "fdCount": 36,
+      "fdLimit": 100000
+    },
+    "eventLoopLag": {
+      "lastMs": 1,
+      "p95Ms": 1,
+      "maxMs": 2,
+      "samples": 256
+    },
+    "memoryTrend": {
+      "rssDeltaMb60s": 11.1,
+      "samples": 60
+    },
+    "inFlight": {
+      "now": 0,
+      "max": 50
+    },
+    "totals": {
+      "requests": 7165,
+      "errors": 1,
+      "errorRate": 0.01,
+      "startedAt": "2026-12-16T07:33:19.622Z"
+    },
+    "events": [
+      {
+        "key": "webhook.payments:processed",
+        "count": 72,
+        "lastAt": "2026-12-16T08:01:26.657Z"
+      },
+      {
+        "key": "cron.health_watch:ran",
+        "count": 59,
+        "lastAt": "2026-12-16T08:02:39.059Z"
+      },
+      {
+        "key": "cron.expiry_sweep:ran",
+        "count": 59,
+        "lastAt": "2026-12-16T08:02:39.175Z"
+      },
+      {
+        "key": "cron.finint_watch:ran-skipped",
+        "count": 52,
+        "lastAt": "2026-12-16T08:02:39.154Z"
+      },
+      {
+        "key": "cron.finint_watch:ran",
+        "count": 7,
+        "lastAt": "2026-12-16T08:01:17.052Z"
+      },
+      {
+        "key": "webhook.payments:duplicate",
+        "count": 2,
+        "lastAt": "2026-12-16T07:59:28.309Z"
+      }
+    ],
+    "routes": [
+      {
+        "label": "GET /api/sf/app-config",
+        "count": 360,
+        "avgMs": 1.5,
+        "minMs": 0.1,
+        "maxMs": 413.6,
+        "p50": 2,
+        "p90": 2,
+        "p95": 2,
+        "p99": 2,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 360
+        }
+      },
+      {
+        "label": "POST /api/cron/expiry-sweep",
+        "count": 59,
+        "avgMs": 683.7,
+        "minMs": 250,
+        "maxMs": 7586,
+        "p50": 800,
+        "p90": 1600,
+        "p95": 1600,
+        "p99": 12800,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 59
+        }
+      },
+      {
+        "label": "POST /api/cron/refund-reconcile",
+        "count": 59,
+        "avgMs": 256.7,
+        "minMs": 100.9,
+        "maxMs": 1628.3,
+        "p50": 200,
+        "p90": 400,
+        "p95": 800,
+        "p99": 3200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 59
+        }
+      },
+      {
+        "label": "POST /api/cron/analytics-tick",
+        "count": 59,
+        "avgMs": 835.9,
+        "minMs": 265.1,
+        "maxMs": 5302.8,
+        "p50": 800,
+        "p90": 1600,
+        "p95": 6400,
+        "p99": 6400,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 59
+        }
+      },
+      {
+        "label": "POST /api/cron/affiliate-tick",
+        "count": 59,
+        "avgMs": 763.3,
+        "minMs": 355.4,
+        "maxMs": 4173.3,
+        "p50": 800,
+        "p90": 1600,
+        "p95": 3200,
+        "p99": 6400,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 59
+        }
+      },
+      {
+        "label": "POST /api/cron/session-purge",
+        "count": 59,
+        "avgMs": 27.3,
+        "minMs": 0.1,
+        "maxMs": 746.1,
+        "p50": 2,
+        "p90": 2,
+        "p95": 800,
+        "p99": 800,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 59
+        }
+      },
+      {
+        "label": "POST /api/cron/order-maintenance",
+        "count": 59,
+        "avgMs": 588.1,
+        "minMs": 256.1,
+        "maxMs": 3199.1,
+        "p50": 800,
+        "p90": 1600,
+        "p95": 1600,
+        "p99": 3200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 59
+        }
+      },
+      {
+        "label": "POST /api/cron/webhook-delivery",
+        "count": 59,
+        "avgMs": 12868.2,
+        "minMs": 7722.9,
+        "maxMs": 36225.1,
+        "p50": 12800,
+        "p90": 36225,
+        "p95": 36225,
+        "p99": 36225,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 2,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 59
+        }
+      },
+      {
+        "label": "POST /api/cron/health-watch",
+        "count": 59,
+        "avgMs": 306.6,
+        "minMs": 122.4,
+        "maxMs": 1797,
+        "p50": 400,
+        "p90": 800,
+        "p95": 800,
+        "p99": 3200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 59
+        }
+      },
+      {
+        "label": "POST /api/cron/review-moderation",
+        "count": 59,
+        "avgMs": 482,
+        "minMs": 208.1,
+        "maxMs": 2538.7,
+        "p50": 400,
+        "p90": 800,
+        "p95": 1600,
+        "p99": 3200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 59
+        }
+      },
+      {
+        "label": "POST /api/cron/fulfilment-watch",
+        "count": 59,
+        "avgMs": 671.2,
+        "minMs": 0.1,
+        "maxMs": 22777.1,
+        "p50": 2,
+        "p90": 3200,
+        "p95": 6400,
+        "p99": 22777,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 59
+        }
+      },
+      {
+        "label": "POST /api/cron/finint-watch",
+        "count": 59,
+        "avgMs": 1469.3,
+        "minMs": 237.7,
+        "maxMs": 19480,
+        "p50": 400,
+        "p90": 6400,
+        "p95": 12800,
+        "p99": 19480,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 59
+        }
+      },
+      {
+        "label": "POST /api/cron/settlement-maturity",
+        "count": 59,
+        "avgMs": 153.8,
+        "minMs": 0.1,
+        "maxMs": 1810.1,
+        "p50": 2,
+        "p90": 400,
+        "p95": 800,
+        "p99": 3200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 59
+        }
+      },
+      {
+        "label": "GET /api/health",
+        "count": 15,
+        "avgMs": 589.7,
+        "minMs": 83.2,
+        "maxMs": 1133.5,
+        "p50": 1600,
+        "p90": 1600,
+        "p95": 1600,
+        "p99": 1600,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 15
+        }
+      },
+      {
+        "label": "GET /api/health/scheduler",
+        "count": 83,
+        "avgMs": 124.4,
+        "minMs": 38.3,
+        "maxMs": 822,
+        "p50": 100,
+        "p90": 400,
+        "p95": 800,
+        "p99": 1600,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 83
+        }
+      },
+      {
+        "label": "GET /api/market/home",
+        "count": 961,
+        "avgMs": 218,
+        "minMs": 0.4,
+        "maxMs": 1847.5,
+        "p50": 2,
+        "p90": 800,
+        "p95": 1600,
+        "p99": 1600,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 50,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 961
+        }
+      },
+      {
+        "label": "GET /api/market/search/suggest",
+        "count": 555,
+        "avgMs": 136.7,
+        "minMs": 0,
+        "maxMs": 1175.6,
+        "p50": 2,
+        "p90": 400,
+        "p95": 800,
+        "p99": 1600,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 5,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 352,
+          "429": 203
+        }
+      },
+      {
+        "label": "GET /api/market/products",
+        "count": 1504,
+        "avgMs": 191.3,
+        "minMs": 0.2,
+        "maxMs": 1619.8,
+        "p50": 200,
+        "p90": 800,
+        "p95": 800,
+        "p99": 1600,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 7,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 1504
+        }
+      },
+      {
+        "label": "POST /api/auth/shopper/register",
+        "count": 1,
+        "avgMs": 1309.5,
+        "minMs": 1309.5,
+        "maxMs": 1309.5,
+        "p50": 1600,
+        "p90": 1600,
+        "p95": 1600,
+        "p99": 1600,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 1
+        }
+      },
+      {
+        "label": "POST /api/cart/items",
+        "count": 441,
+        "avgMs": 1271.3,
+        "minMs": 514.5,
+        "maxMs": 4476.6,
+        "p50": 1600,
+        "p90": 3200,
+        "p95": 3200,
+        "p99": 6400,
+        "errors": 1,
+        "lastErrorAt": "2026-12-16T07:58:51.935Z",
+        "maxInFlight": 8,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "201": 440,
+          "500": 1
+        }
+      },
+      {
+        "label": "GET /api/cart",
+        "count": 644,
+        "avgMs": 646.8,
+        "minMs": 180.1,
+        "maxMs": 2662.4,
+        "p50": 400,
+        "p90": 1600,
+        "p95": 3200,
+        "p99": 3200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 9,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 644
+        }
+      },
+      {
+        "label": "PATCH /api/cart/items/:id",
+        "count": 186,
+        "avgMs": 1442.4,
+        "minMs": 242.7,
+        "maxMs": 4789.1,
+        "p50": 1600,
+        "p90": 3200,
+        "p95": 6400,
+        "p99": 6400,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 6,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 185,
+          "404": 1
+        }
+      },
+      {
+        "label": "GET /api/cart/stock",
+        "count": 204,
+        "avgMs": 171.1,
+        "minMs": 37.1,
+        "maxMs": 1061.6,
+        "p50": 100,
+        "p90": 800,
+        "p95": 800,
+        "p99": 800,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 4,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 204
+        }
+      },
+      {
+        "label": "GET /api/checkout/methods",
+        "count": 159,
+        "avgMs": 173,
+        "minMs": 36.7,
+        "maxMs": 858.1,
+        "p50": 100,
+        "p90": 800,
+        "p95": 800,
+        "p99": 800,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 2,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 159
+        }
+      },
+      {
+        "label": "POST /api/checkout/quote",
+        "count": 159,
+        "avgMs": 308.3,
+        "minMs": 145.8,
+        "maxMs": 1106.1,
+        "p50": 400,
+        "p90": 800,
+        "p95": 800,
+        "p99": 1600,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 2,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 159
+        }
+      },
+      {
+        "label": "POST /api/checkout/create",
+        "count": 159,
+        "avgMs": 3042.7,
+        "minMs": 201.1,
+        "maxMs": 9380.8,
+        "p50": 3200,
+        "p90": 12800,
+        "p95": 12800,
+        "p99": 12800,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 7,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "201": 158,
+          "400": 1
+        }
+      },
+      {
+        "label": "POST /api/webhooks/payments/fpx_toyyibpay",
+        "count": 74,
+        "avgMs": 5330.4,
+        "minMs": 1077.5,
+        "maxMs": 18098.9,
+        "p50": 6400,
+        "p90": 18099,
+        "p95": 18099,
+        "p99": 18099,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 5,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 74
+        }
+      },
+      {
+        "label": "GET /api/sf/lumina-living/products/teak-serving-board",
+        "count": 23,
+        "avgMs": 773.9,
+        "minMs": 0.6,
+        "maxMs": 1968.5,
+        "p50": 800,
+        "p90": 3200,
+        "p95": 3200,
+        "p99": 3200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 2,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 23
+        }
+      },
+      {
+        "label": "GET /api/sf/trailkit-outdoors",
+        "count": 28,
+        "avgMs": 109,
+        "minMs": 0.1,
+        "maxMs": 351.5,
+        "p50": 50,
+        "p90": 400,
+        "p95": 400,
+        "p99": 400,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "404": 28
+        }
+      },
+      {
+        "label": "GET /api/sf/trailkit-outdoors/products",
+        "count": 28,
+        "avgMs": 102.3,
+        "minMs": 0.1,
+        "maxMs": 426.2,
+        "p50": 50,
+        "p90": 400,
+        "p95": 400,
+        "p99": 800,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "404": 28
+        }
+      },
+      {
+        "label": "GET /api/sf/glow-theory/products/mineral-spf50",
+        "count": 23,
+        "avgMs": 762.1,
+        "minMs": 0.6,
+        "maxMs": 2375.9,
+        "p50": 800,
+        "p90": 1600,
+        "p95": 1600,
+        "p99": 3200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 23
+        }
+      },
+      {
+        "label": "GET /api/sf/lumina-living/products/candle-neroli",
+        "count": 27,
+        "avgMs": 819.3,
+        "minMs": 0.5,
+        "maxMs": 3198,
+        "p50": 800,
+        "p90": 3200,
+        "p95": 3200,
+        "p99": 3200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 27
+        }
+      },
+      {
+        "label": "GET /api/sf/lumina-living",
+        "count": 19,
+        "avgMs": 798.4,
+        "minMs": 0.6,
+        "maxMs": 3679.1,
+        "p50": 800,
+        "p90": 3200,
+        "p95": 6400,
+        "p99": 6400,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 2,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 19
+        }
+      },
+      {
+        "label": "GET /api/sf/warung-satu",
+        "count": 36,
+        "avgMs": 99.3,
+        "minMs": 0.1,
+        "maxMs": 649,
+        "p50": 50,
+        "p90": 400,
+        "p95": 800,
+        "p99": 800,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 2,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "404": 36
+        }
+      },
+      {
+        "label": "GET /api/sf/warung-satu/products",
+        "count": 36,
+        "avgMs": 89.2,
+        "minMs": 0.1,
+        "maxMs": 551.6,
+        "p50": 50,
+        "p90": 400,
+        "p95": 800,
+        "p99": 800,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 2,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "404": 36
+        }
+      },
+      {
+        "label": "GET /api/sf/lumina-living/products",
+        "count": 19,
+        "avgMs": 551.9,
+        "minMs": 0.3,
+        "maxMs": 1814.7,
+        "p50": 400,
+        "p90": 1600,
+        "p95": 3200,
+        "p99": 3200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 2,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 19
+        }
+      },
+      {
+        "label": "GET /api/sf/lumina-living/products/linen-cushion-sand",
+        "count": 28,
+        "avgMs": 818.9,
+        "minMs": 0.6,
+        "maxMs": 2121.1,
+        "p50": 800,
+        "p90": 3200,
+        "p95": 3200,
+        "p99": 3200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 28
+        }
+      },
+      {
+        "label": "GET /api/sf/bytebazaar/products/mk65-tactile",
+        "count": 22,
+        "avgMs": 920,
+        "minMs": 0.6,
+        "maxMs": 2834.7,
+        "p50": 800,
+        "p90": 3200,
+        "p95": 3200,
+        "p99": 3200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 2,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 22
+        }
+      },
+      {
+        "label": "GET /api/sf/lumina-living/products/rattan-wall-mirror",
+        "count": 14,
+        "avgMs": 714,
+        "minMs": 486.6,
+        "maxMs": 1798.5,
+        "p50": 800,
+        "p90": 1600,
+        "p95": 3200,
+        "p99": 3200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 14
+        }
+      },
+      {
+        "label": "GET /api/sf/glow-theory",
+        "count": 28,
+        "avgMs": 585.3,
+        "minMs": 0.4,
+        "maxMs": 2257.1,
+        "p50": 400,
+        "p90": 3200,
+        "p95": 3200,
+        "p99": 3200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 28
+        }
+      },
+      {
+        "label": "GET /api/sf/glow-theory/products",
+        "count": 28,
+        "avgMs": 431.8,
+        "minMs": 0.3,
+        "maxMs": 1486.6,
+        "p50": 400,
+        "p90": 1600,
+        "p95": 1600,
+        "p99": 1600,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 28
+        }
+      },
+      {
+        "label": "GET /api/sf/bytebazaar/products/portable-espresso",
+        "count": 11,
+        "avgMs": 751.8,
+        "minMs": 463.5,
+        "maxMs": 1891,
+        "p50": 800,
+        "p90": 1600,
+        "p95": 3200,
+        "p99": 3200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 11
+        }
+      },
+      {
+        "label": "GET /api/sf/bytebazaar/products/:tok",
+        "count": 154,
+        "avgMs": 862.4,
+        "minMs": 0.5,
+        "maxMs": 2901,
+        "p50": 800,
+        "p90": 3200,
+        "p95": 3200,
+        "p99": 3200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 4,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 154
+        }
+      },
+      {
+        "label": "GET /api/sf/glow-theory/products/sheet-mask-5",
+        "count": 15,
+        "avgMs": 754.1,
+        "minMs": 0.6,
+        "maxMs": 1807.1,
+        "p50": 800,
+        "p90": 3200,
+        "p95": 3200,
+        "p99": 3200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 2,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 15
+        }
+      },
+      {
+        "label": "GET /api/sf/bytebazaar/products/action-cam-lite",
+        "count": 12,
+        "avgMs": 806.2,
+        "minMs": 0.7,
+        "maxMs": 2267.7,
+        "p50": 800,
+        "p90": 3200,
+        "p95": 3200,
+        "p99": 3200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 12
+        }
+      },
+      {
+        "label": "GET /api/sf/bytebazaar/products/pulse-anc-earbuds",
+        "count": 18,
+        "avgMs": 1114.6,
+        "minMs": 0.7,
+        "maxMs": 2705.6,
+        "p50": 1600,
+        "p90": 3200,
+        "p95": 3200,
+        "p99": 3200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 18
+        }
+      },
+      {
+        "label": "GET /api/sf/lumina-living/products/aurora-ceramic-vase",
+        "count": 16,
+        "avgMs": 898.3,
+        "minMs": 0.6,
+        "maxMs": 2029.4,
+        "p50": 800,
+        "p90": 3200,
+        "p95": 3200,
+        "p99": 3200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 16
+        }
+      },
+      {
+        "label": "GET /api/sf/bytebazaar/products/rgb-light-bars",
+        "count": 11,
+        "avgMs": 799.1,
+        "minMs": 0.8,
+        "maxMs": 2016.1,
+        "p50": 800,
+        "p90": 3200,
+        "p95": 3200,
+        "p99": 3200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 2,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 11
+        }
+      },
+      {
+        "label": "GET /api/sf/glow-theory/products/sleeping-mask",
+        "count": 23,
+        "avgMs": 701.4,
+        "minMs": 0.6,
+        "maxMs": 2631.9,
+        "p50": 800,
+        "p90": 1600,
+        "p95": 3200,
+        "p99": 3200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 2,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 23
+        }
+      },
+      {
+        "label": "GET /api/sf/glow-theory/products/barrier-repair-serum",
+        "count": 23,
+        "avgMs": 735.2,
+        "minMs": 0.5,
+        "maxMs": 2143.5,
+        "p50": 800,
+        "p90": 3200,
+        "p95": 3200,
+        "p99": 3200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 2,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 23
+        }
+      },
+      {
+        "label": "GET /api/sf/glow-theory/products/peptide-eye-complex",
+        "count": 17,
+        "avgMs": 815,
+        "minMs": 0.6,
+        "maxMs": 1857.1,
+        "p50": 800,
+        "p90": 3200,
+        "p95": 3200,
+        "p99": 3200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 2,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 17
+        }
+      },
+      {
+        "label": "GET /api/sf/lumina-living/products/olive-wood-spoons",
+        "count": 17,
+        "avgMs": 798.2,
+        "minMs": 0.7,
+        "maxMs": 2645.8,
+        "p50": 800,
+        "p90": 3200,
+        "p95": 3200,
+        "p99": 3200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 2,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 17
+        }
+      },
+      {
+        "label": "GET /api/sf/lumina-living/products/jute-basket",
+        "count": 19,
+        "avgMs": 729,
+        "minMs": 0.6,
+        "maxMs": 1913.4,
+        "p50": 800,
+        "p90": 1600,
+        "p95": 3200,
+        "p99": 3200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 19
+        }
+      },
+      {
+        "label": "GET /api/sf/glow-theory/products/gentle-gel-cleanser",
+        "count": 16,
+        "avgMs": 894.4,
+        "minMs": 1,
+        "maxMs": 2205.5,
+        "p50": 800,
+        "p90": 3200,
+        "p95": 3200,
+        "p99": 3200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 2,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 16
+        }
+      },
+      {
+        "label": "GET /api/sf/bytebazaar",
+        "count": 38,
+        "avgMs": 707.9,
+        "minMs": 0.4,
+        "maxMs": 3909.5,
+        "p50": 400,
+        "p90": 3200,
+        "p95": 6400,
+        "p99": 6400,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 2,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 38
+        }
+      },
+      {
+        "label": "GET /api/sf/bytebazaar/products",
+        "count": 38,
+        "avgMs": 363.3,
+        "minMs": 0.2,
+        "maxMs": 1272.3,
+        "p50": 400,
+        "p90": 1600,
+        "p95": 1600,
+        "p99": 1600,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 2,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 38
+        }
+      },
+      {
+        "label": "GET /api/sf/lumina-living/products/stoneware-mug-set",
+        "count": 46,
+        "avgMs": 688.1,
+        "minMs": 0.6,
+        "maxMs": 2445.7,
+        "p50": 800,
+        "p90": 1600,
+        "p95": 3200,
+        "p99": 3200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 3,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 46
+        }
+      },
+      {
+        "label": "GET /api/sf/lumina-living/products/waffle-towel-set",
+        "count": 15,
+        "avgMs": 1096.1,
+        "minMs": 0.7,
+        "maxMs": 2604.5,
+        "p50": 800,
+        "p90": 3200,
+        "p95": 3200,
+        "p99": 3200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 15
+        }
+      },
+      {
+        "label": "GET /api/sf/lumina-living/products/brass-incense-holder",
+        "count": 20,
+        "avgMs": 823.4,
+        "minMs": 0.8,
+        "maxMs": 2062.7,
+        "p50": 800,
+        "p90": 1600,
+        "p95": 3200,
+        "p99": 3200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 2,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 20
+        }
+      },
+      {
+        "label": "GET /api/sf/bytebazaar/products/bt-bookshelf-speakers",
+        "count": 14,
+        "avgMs": 714.6,
+        "minMs": 0.8,
+        "maxMs": 1292.8,
+        "p50": 800,
+        "p90": 1600,
+        "p95": 1600,
+        "p99": 1600,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 14
+        }
+      },
+      {
+        "label": "GET /api/sf/glow-theory/products/vitc-ampoules",
+        "count": 23,
+        "avgMs": 722.2,
+        "minMs": 0.5,
+        "maxMs": 2421.4,
+        "p50": 800,
+        "p90": 1600,
+        "p95": 3200,
+        "p99": 3200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 2,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 23
+        }
+      },
+      {
+        "label": "GET /api/sf/bytebazaar/products/desk-mat-felt",
+        "count": 18,
+        "avgMs": 838.7,
+        "minMs": 0.6,
+        "maxMs": 2122.5,
+        "p50": 800,
+        "p90": 3200,
+        "p95": 3200,
+        "p99": 3200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 2,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 18
+        }
+      },
+      {
+        "label": "GET /api/sf/bytebazaar/products/usbc-hub-8in1",
+        "count": 16,
+        "avgMs": 802.5,
+        "minMs": 0.6,
+        "maxMs": 2630.7,
+        "p50": 800,
+        "p90": 3200,
+        "p95": 3200,
+        "p99": 3200,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 3,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 16
+        }
+      },
+      {
+        "label": "GET /api/sf/lumina-living/products/probe-exchange-candle",
+        "count": 13,
+        "avgMs": 726.3,
+        "minMs": 443.8,
+        "maxMs": 1468.4,
+        "p50": 800,
+        "p90": 1600,
+        "p95": 1600,
+        "p99": 1600,
+        "errors": 0,
+        "lastErrorAt": null,
+        "maxInFlight": 1,
+        "inFlight": 0,
+        "dbMsTotal": 0,
+        "dbCountTotal": 0,
+        "dbAvgMsPerReq": 0,
+        "byStatus": {
+          "200": 13
+        }
+      }
+    ],
+    "db": {
+      "note": "prisma-observed op durations (client side, includes network + pool wait); PG server exec time comes from pg_stat_statements probes",
+      "aggregates": [
+        {
+          "key": "LedgerTransaction.findMany",
+          "count": 8,
+          "avgMs": 599.9,
+          "maxMs": 697.9,
+          "errors": 0
+        },
+        {
+          "key": "FeaturedSlot.findMany",
+          "count": 114,
+          "avgMs": 489,
+          "maxMs": 1260.5,
+          "errors": 0
+        },
+        {
+          "key": "Product.findFirst",
+          "count": 541,
+          "avgMs": 410.7,
+          "maxMs": 1289.9,
+          "errors": 0
+        },
+        {
+          "key": "Product.findMany",
+          "count": 2582,
+          "avgMs": 328.9,
+          "maxMs": 1619,
+          "errors": 0
+        },
+        {
+          "key": "Cart.findUnique",
+          "count": 2261,
+          "avgMs": 309.4,
+          "maxMs": 1168.7,
+          "errors": 0
+        },
+        {
+          "key": "ProductVariant.findUnique",
+          "count": 441,
+          "avgMs": 296.9,
+          "maxMs": 1135.4,
+          "errors": 0
+        },
+        {
+          "key": "LedgerTransaction.create",
+          "count": 79,
+          "avgMs": 284,
+          "maxMs": 377.5,
+          "errors": 0
+        },
+        {
+          "key": "PaymentGroup.findUnique",
+          "count": 235,
+          "avgMs": 283.5,
+          "maxMs": 1285,
+          "errors": 0
+        },
+        {
+          "key": "AnalyticsEvent.createMany",
+          "count": 456,
+          "avgMs": 276.8,
+          "maxMs": 1136.9,
+          "errors": 0
+        },
+        {
+          "key": "FinScan.updateMany",
+          "count": 23,
+          "avgMs": 269,
+          "maxMs": 984,
+          "errors": 0
+        },
+        {
+          "key": "CartItem.findUnique",
+          "count": 186,
+          "avgMs": 259.9,
+          "maxMs": 932.5,
+          "errors": 0
+        },
+        {
+          "key": "Category.findMany",
+          "count": 114,
+          "avgMs": 258.7,
+          "maxMs": 840.1,
+          "errors": 0
+        },
+        {
+          "key": "Campaign.findMany",
+          "count": 114,
+          "avgMs": 257.2,
+          "maxMs": 970.4,
+          "errors": 0
+        },
+        {
+          "key": "AffiliateCommissionEntry.updateMany",
+          "count": 59,
+          "avgMs": 243.1,
+          "maxMs": 790.6,
+          "errors": 0
+        },
+        {
+          "key": "PspCredential.findMany",
+          "count": 23,
+          "avgMs": 234.5,
+          "maxMs": 541.5,
+          "errors": 0
+        },
+        {
+          "key": "ProductVariant.findMany",
+          "count": 475,
+          "avgMs": 219.2,
+          "maxMs": 1105.6,
+          "errors": 0
+        },
+        {
+          "key": "ReturnRequest.findMany",
+          "count": 6,
+          "avgMs": 214.4,
+          "maxMs": 857.2,
+          "errors": 0
+        },
+        {
+          "key": "ShippingReserve.upsert",
+          "count": 79,
+          "avgMs": 211.5,
+          "maxMs": 313.1,
+          "errors": 0
+        },
+        {
+          "key": "Session.deleteMany",
+          "count": 3,
+          "avgMs": 210.8,
+          "maxMs": 405.3,
+          "errors": 0
+        },
+        {
+          "key": "MarketplaceBanner.findMany",
+          "count": 114,
+          "avgMs": 204.6,
+          "maxMs": 1045.4,
+          "errors": 0
+        },
+        {
+          "key": "FeeHoliday.findMany",
+          "count": 158,
+          "avgMs": 190.8,
+          "maxMs": 1047.6,
+          "errors": 0
+        },
+        {
+          "key": "Review.groupBy",
+          "count": 541,
+          "avgMs": 187.3,
+          "maxMs": 995.1,
+          "errors": 0
+        },
+        {
+          "key": "WebhookEndpoint.findMany",
+          "count": 76,
+          "avgMs": 186.3,
+          "maxMs": 925.6,
+          "errors": 0
+        },
+        {
+          "key": "StoreFollow.count",
+          "count": 62,
+          "avgMs": 186,
+          "maxMs": 905.3,
+          "errors": 0
+        },
+        {
+          "key": "PaymentWebhookLog.update",
+          "count": 74,
+          "avgMs": 184.2,
+          "maxMs": 852.6,
+          "errors": 0
+        },
+        {
+          "key": "ShopperUser.findMany",
+          "count": 271,
+          "avgMs": 183.2,
+          "maxMs": 1025.4,
+          "errors": 0
+        },
+        {
+          "key": "Review.findMany",
+          "count": 59,
+          "avgMs": 182.8,
+          "maxMs": 918.8,
+          "errors": 0
+        },
+        {
+          "key": "PaymentWebhookLog.create",
+          "count": 74,
+          "avgMs": 182.8,
+          "maxMs": 831.8,
+          "errors": 0
+        },
+        {
+          "key": "AnalyticsEvent.findFirst",
+          "count": 59,
+          "avgMs": 181.3,
+          "maxMs": 726,
+          "errors": 0
+        },
+        {
+          "key": "Product.count",
+          "count": 830,
+          "avgMs": 180.4,
+          "maxMs": 978.6,
+          "errors": 0
+        }
+      ],
+      "slowRing": [
+        {
+          "model": "Setting",
+          "op": "findUnique",
+          "ms": 312.4,
+          "route": "POST /api/cron/finint-watch",
+          "ts": "2026-12-16T08:02:09.122Z"
+        },
+        {
+          "model": "Setting",
+          "op": "findUnique",
+          "ms": 312.5,
+          "route": "POST /api/cron/finint-watch",
+          "ts": "2026-12-16T08:02:09.122Z"
+        },
+        {
+          "model": "Setting",
+          "op": "findUnique",
+          "ms": 312.5,
+          "route": "POST /api/cron/finint-watch",
+          "ts": "2026-12-16T08:02:09.122Z"
+        },
+        {
+          "model": "AffiliateCommission",
+          "op": "findMany",
+          "ms": 141.8,
+          "route": "POST /api/cron/affiliate-tick",
+          "ts": "2026-12-16T08:02:09.139Z"
+        },
+        {
+          "model": "Setting",
+          "op": "upsert",
+          "ms": 131.8,
+          "route": "POST /api/cron/refund-reconcile",
+          "ts": "2026-12-16T08:02:09.146Z"
+        },
+        {
+          "model": "Setting",
+          "op": "upsert",
+          "ms": 103.5,
+          "route": "POST /api/cron/health-watch",
+          "ts": "2026-12-16T08:02:09.192Z"
+        },
+        {
+          "model": "WebhookDelivery",
+          "op": "findUnique",
+          "ms": 135.9,
+          "route": "POST /api/cron/webhook-delivery",
+          "ts": "2026-12-16T08:02:09.223Z"
+        },
+        {
+          "model": "Review",
+          "op": "count",
+          "ms": 145.7,
+          "route": "POST /api/cron/review-moderation",
+          "ts": "2026-12-16T08:02:09.257Z"
+        },
+        {
+          "model": "FinScan",
+          "op": "findFirst",
+          "ms": 176.8,
+          "route": "POST /api/cron/finint-watch",
+          "ts": "2026-12-16T08:02:09.299Z"
+        },
+        {
+          "model": "AnalyticsEvent",
+          "op": "findFirst",
+          "ms": 340.7,
+          "route": "POST /api/cron/analytics-tick",
+          "ts": "2026-12-16T08:02:09.331Z"
+        },
+        {
+          "model": "AffiliateCommissionEntry",
+          "op": "updateMany",
+          "ms": 220.6,
+          "route": "POST /api/cron/affiliate-tick",
+          "ts": "2026-12-16T08:02:09.359Z"
+        },
+        {
+          "model": "WebhookDelivery",
+          "op": "findUnique",
+          "ms": 138.3,
+          "route": "POST /api/cron/webhook-delivery",
+          "ts": "2026-12-16T08:02:09.361Z"
+        },
+        {
+          "model": "Order",
+          "op": "findMany",
+          "ms": 289.4,
+          "route": "POST /api/cron/order-maintenance",
+          "ts": "2026-12-16T08:02:09.365Z"
+        },
+        {
+          "model": "Order",
+          "op": "findMany",
+          "ms": 377.3,
+          "route": "POST /api/cron/expiry-sweep",
+          "ts": "2026-12-16T08:02:09.409Z"
+        },
+        {
+          "model": "WebhookDelivery",
+          "op": "findUnique",
+          "ms": 852.5,
+          "route": "POST /api/cron/webhook-delivery",
+          "ts": "2026-12-16T08:02:15.550Z"
+        },
+        {
+          "model": "FinScan",
+          "op": "updateMany",
+          "ms": 984,
+          "route": "POST /api/webhooks/payments/fpx_toyyibpay",
+          "ts": "2026-12-16T08:02:16.006Z"
+        },
+        {
+          "model": "FinScan",
+          "op": "create",
+          "ms": 111.7,
+          "route": "POST /api/webhooks/payments/fpx_toyyibpay",
+          "ts": "2026-12-16T08:02:16.179Z"
+        },
+        {
+          "model": "Setting",
+          "op": "findUnique",
+          "ms": 1967.7,
+          "route": "POST /api/webhooks/payments/fpx_toyyibpay",
+          "ts": "2026-12-16T08:02:18.147Z"
+        },
+        {
+          "model": "Setting",
+          "op": "findUnique",
+          "ms": 1967.7,
+          "route": "POST /api/webhooks/payments/fpx_toyyibpay",
+          "ts": "2026-12-16T08:02:18.147Z"
+        },
+        {
+          "model": "WebhookDelivery",
+          "op": "findUnique",
+          "ms": 2163.6,
+          "route": "POST /api/cron/webhook-delivery",
+          "ts": "2026-12-16T08:02:18.410Z"
+        },
+        {
+          "model": "PspCredential",
+          "op": "findMany",
+          "ms": 269.2,
+          "route": "POST /api/webhooks/payments/fpx_toyyibpay",
+          "ts": "2026-12-16T08:02:18.416Z"
+        },
+        {
+          "model": "WebhookDelivery",
+          "op": "findUnique",
+          "ms": 211,
+          "route": "POST /api/cron/webhook-delivery",
+          "ts": "2026-12-16T08:02:18.621Z"
+        },
+        {
+          "model": "WebhookDelivery",
+          "op": "updateMany",
+          "ms": 132.8,
+          "route": "POST /api/cron/webhook-delivery",
+          "ts": "2026-12-16T08:02:20.916Z"
+        },
+        {
+          "model": "FinFinding",
+          "op": "count",
+          "ms": 101.3,
+          "route": "POST /api/webhooks/payments/fpx_toyyibpay",
+          "ts": "2026-12-16T08:02:23.714Z"
+        },
+        {
+          "model": "FinScan",
+          "op": "update",
+          "ms": 101.6,
+          "route": "POST /api/webhooks/payments/fpx_toyyibpay",
+          "ts": "2026-12-16T08:02:23.816Z"
+        },
+        {
+          "model": "Review",
+          "op": "findMany",
+          "ms": 116,
+          "route": "POST /api/cron/review-moderation",
+          "ts": "2026-12-16T08:02:38.920Z"
+        },
+        {
+          "model": "PaymentGroup",
+          "op": "findMany",
+          "ms": 144.5,
+          "route": "POST /api/cron/expiry-sweep",
+          "ts": "2026-12-16T08:02:38.931Z"
+        },
+        {
+          "model": "Setting",
+          "op": "findUnique",
+          "ms": 122.4,
+          "route": "POST /api/cron/settlement-maturity",
+          "ts": "2026-12-16T08:02:38.933Z"
+        },
+        {
+          "model": "PaymentReconciliation",
+          "op": "findMany",
+          "ms": 145.6,
+          "route": "POST /api/cron/refund-reconcile",
+          "ts": "2026-12-16T08:02:38.934Z"
+        },
+        {
+          "model": "Setting",
+          "op": "findUnique",
+          "ms": 151.5,
+          "route": "POST /api/cron/finint-watch",
+          "ts": "2026-12-16T08:02:38.960Z"
+        },
+        {
+          "model": "Setting",
+          "op": "findUnique",
+          "ms": 151.5,
+          "route": "POST /api/cron/finint-watch",
+          "ts": "2026-12-16T08:02:38.960Z"
+        },
+        {
+          "model": "Setting",
+          "op": "findUnique",
+          "ms": 151.5,
+          "route": "POST /api/cron/finint-watch",
+          "ts": "2026-12-16T08:02:38.960Z"
+        },
+        {
+          "model": "AffiliateCommission",
+          "op": "findMany",
+          "ms": 103.4,
+          "route": "POST /api/cron/affiliate-tick",
+          "ts": "2026-12-16T08:02:38.977Z"
+        },
+        {
+          "model": "WebhookDelivery",
+          "op": "findUnique",
+          "ms": 129.5,
+          "route": "POST /api/cron/webhook-delivery",
+          "ts": "2026-12-16T08:02:39.017Z"
+        },
+        {
+          "model": "AnalyticsEvent",
+          "op": "findFirst",
+          "ms": 146.3,
+          "route": "POST /api/cron/analytics-tick",
+          "ts": "2026-12-16T08:02:39.020Z"
+        },
+        {
+          "model": "Order",
+          "op": "findMany",
+          "ms": 148.1,
+          "route": "POST /api/cron/order-maintenance",
+          "ts": "2026-12-16T08:02:39.025Z"
+        },
+        {
+          "model": "Review",
+          "op": "count",
+          "ms": 125,
+          "route": "POST /api/cron/review-moderation",
+          "ts": "2026-12-16T08:02:39.046Z"
+        },
+        {
+          "model": "Setting",
+          "op": "upsert",
+          "ms": 116,
+          "route": "POST /api/cron/refund-reconcile",
+          "ts": "2026-12-16T08:02:39.050Z"
+        },
+        {
+          "model": "Setting",
+          "op": "upsert",
+          "ms": 100.6,
+          "route": "POST /api/cron/health-watch",
+          "ts": "2026-12-16T08:02:39.059Z"
+        },
+        {
+          "model": "FinScan",
+          "op": "findFirst",
+          "ms": 103.3,
+          "route": "POST /api/cron/finint-watch",
+          "ts": "2026-12-16T08:02:39.063Z"
+        },
+        {
+          "model": "Setting",
+          "op": "upsert",
+          "ms": 132.6,
+          "route": "POST /api/cron/settlement-maturity",
+          "ts": "2026-12-16T08:02:39.065Z"
+        },
+        {
+          "model": "WebhookDelivery",
+          "op": "findUnique",
+          "ms": 117.4,
+          "route": "POST /api/cron/webhook-delivery",
+          "ts": "2026-12-16T08:02:39.134Z"
+        },
+        {
+          "model": "PaymentGroup",
+          "op": "count",
+          "ms": 126.1,
+          "route": "POST /api/cron/expiry-sweep",
+          "ts": "2026-12-16T08:02:39.135Z"
+        },
+        {
+          "model": "Shipment",
+          "op": "findMany",
+          "ms": 120.4,
+          "route": "POST /api/cron/order-maintenance",
+          "ts": "2026-12-16T08:02:39.146Z"
+        },
+        {
+          "model": "AnalyticsEvent",
+          "op": "count",
+          "ms": 129.7,
+          "route": "POST /api/cron/analytics-tick",
+          "ts": "2026-12-16T08:02:39.150Z"
+        },
+        {
+          "model": "AffiliateCommissionEntry",
+          "op": "updateMany",
+          "ms": 226,
+          "route": "POST /api/cron/affiliate-tick",
+          "ts": "2026-12-16T08:02:39.203Z"
+        },
+        {
+          "model": "WebhookDelivery",
+          "op": "updateMany",
+          "ms": 168.2,
+          "route": "POST /api/cron/webhook-delivery",
+          "ts": "2026-12-16T08:02:47.354Z"
+        },
+        {
+          "model": "LedgerTransaction",
+          "op": "findMany",
+          "ms": 694.6,
+          "route": "GET /api/health",
+          "ts": "2026-12-16T08:02:55.148Z"
+        },
+        {
+          "model": "Store",
+          "op": "count",
+          "ms": 135.7,
+          "route": "GET /api/health",
+          "ts": "2026-12-16T08:02:55.491Z"
+        },
+        {
+          "model": "Order",
+          "op": "count",
+          "ms": 154.7,
+          "route": "GET /api/health",
+          "ts": "2026-12-16T08:02:55.510Z"
+        }
+      ]
+    },
+    "prismaMetrics": {
+      "available": false,
+      "reason": "`metrics` preview feature must be enabled in order to access metrics API"
+    }
+  }
+}

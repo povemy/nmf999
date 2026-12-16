@@ -50,17 +50,20 @@ if (flash) {
 }
 
 // duplicate-order guard: k6 idem keys map to at most one order
+// (benchmark scenarios mint lt-p3- journeys, lt-b7- flash-sale, lt-b8- idem keys)
+const idemPrefixes = [`lt-p3-${RUN_ID}`, `lt-b7-${RUN_ID}`, `lt-b8-${RUN_ID}`];
 const keys = await db.order.groupBy({
   by: ["idemKey"],
-  where: { idemKey: { startsWith: `lt-p3-${RUN_ID}` } },
+  where: { idemKey: { startsWith: `lt-` } },
   _count: { _all: true },
 });
-const dupes = keys.filter((k) => k._count._all > 1);
-check("idempotency: every k6 idem key → at most 1 order", dupes.length === 0, `keys=${keys.length} duplicated=${dupes.length}`);
+const relevant = keys.filter((k) => idemPrefixes.some((p) => k.idemKey.startsWith(p)));
+const dupes = relevant.filter((k) => k._count._all > 1);
+check("idempotency: every k6 idem key → at most 1 order", dupes.length === 0, `keys=${relevant.length} duplicated=${dupes.length}`);
 
-// exactly-once T1 for paid [LT] orders
+// exactly-once T1 for paid [LT] orders (all benchmark key families)
 const paidOrders = await db.order.findMany({
-  where: { idemKey: { startsWith: `lt-p3-${RUN_ID}` }, status: "paid" },
+  where: { status: "paid", OR: idemPrefixes.map((p) => ({ idemKey: { startsWith: p } })) },
   select: { id: true },
 });
 let t1Bad = 0;

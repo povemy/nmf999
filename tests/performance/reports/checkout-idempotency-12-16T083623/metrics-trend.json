@@ -1,0 +1,42 @@
+[
+  {
+    "ts": "2026-12-16T08:36:31.845Z",
+    "requests": 44785,
+    "errors": 1628,
+    "errorRate": 3.64,
+    "lagP95": 1,
+    "rssMb": 402.1,
+    "fd": 36,
+    "inflightNow": 0
+  },
+  {
+    "ts": "2026-12-16T08:36:36.854Z",
+    "requests": 44803,
+    "errors": 1628,
+    "errorRate": 3.63,
+    "lagP95": 1,
+    "rssMb": 402.1,
+    "fd": 48,
+    "inflightNow": 8
+  },
+  {
+    "ts": "2026-12-16T08:36:41.865Z",
+    "requests": 44848,
+    "errors": 1632,
+    "errorRate": 3.64,
+    "lagP95": 1,
+    "rssMb": 404.9,
+    "fd": 78,
+    "inflightNow": 30
+  },
+  {
+    "ts": "2026-12-16T08:36:46.874Z",
+    "requests": 44864,
+    "errors": 1638,
+    "errorRate": 3.65,
+    "lagP95": 1,
+    "rssMb": 404.9,
+    "fd": 74,
+    "inflightNow": 25
+  }
+]

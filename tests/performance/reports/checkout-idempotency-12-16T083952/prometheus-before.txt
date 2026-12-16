@@ -1,0 +1,336 @@
+nomofee_up 1
+nomofee_uptime_seconds 47
+nomofee_process_rss_mb 171.8
+nomofee_process_heap_used_mb 49.9
+nomofee_process_heap_total_mb 54.4
+nomofee_process_fd_count 36
+nomofee_process_fd_limit 100000
+nomofee_eventloop_lag_ms{stat="last"} 0
+nomofee_eventloop_lag_ms{stat="p95"} 1
+nomofee_eventloop_lag_ms{stat="max"} 8
+nomofee_memory_rss_delta_60s_mb 24.9
+# TYPE nomofee_http_requests_total counter
+nomofee_http_requests_total 26
+# TYPE nomofee_http_errors_total counter
+nomofee_http_errors_total 0
+nomofee_http_error_rate_pct 0
+nomofee_inflight{stat="now"} 0
+nomofee_inflight{stat="max"} 12
+# TYPE nomofee_route_requests_total counter
+nomofee_route_requests_total{route="GET /api/sf/app-config",status="200"} 8
+nomofee_route_requests_total{route="GET /api/health",status="200"} 2
+nomofee_route_requests_total{route="POST /api/cron/expiry-sweep",status="200"} 1
+nomofee_route_requests_total{route="POST /api/cron/refund-reconcile",status="200"} 1
+nomofee_route_requests_total{route="POST /api/cron/analytics-tick",status="200"} 1
+nomofee_route_requests_total{route="POST /api/cron/affiliate-tick",status="200"} 1
+nomofee_route_requests_total{route="POST /api/cron/session-purge",status="200"} 1
+nomofee_route_requests_total{route="POST /api/cron/order-maintenance",status="200"} 1
+nomofee_route_requests_total{route="POST /api/cron/webhook-delivery",status="200"} 1
+nomofee_route_requests_total{route="POST /api/cron/health-watch",status="200"} 1
+nomofee_route_requests_total{route="POST /api/cron/review-moderation",status="200"} 1
+nomofee_route_requests_total{route="POST /api/cron/fulfilment-watch",status="200"} 1
+nomofee_route_requests_total{route="POST /api/cron/finint-watch",status="200"} 1
+nomofee_route_requests_total{route="POST /api/cron/settlement-maturity",status="200"} 1
+nomofee_route_requests_total{route="POST /api/cart/items",status="201"} 1
+nomofee_route_requests_total{route="POST /api/checkout/create",status="200"} 1
+nomofee_route_requests_total{route="POST /api/checkout/create",status="201"} 1
+nomofee_route_requests_total{route="GET /api/health/scheduler",status="200"} 1
+nomofee_route_latency_ms{route="GET /api/sf/app-config",stat="avg"} 1.1
+nomofee_route_latency_ms{route="GET /api/sf/app-config",stat="min"} 0.4
+nomofee_route_latency_ms{route="GET /api/sf/app-config",stat="max"} 4.6
+nomofee_route_latency_ms{route="GET /api/sf/app-config",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/app-config",stat="p90"} 5
+nomofee_route_latency_ms{route="GET /api/sf/app-config",stat="p95"} 5
+nomofee_route_latency_ms{route="GET /api/sf/app-config",stat="p99"} 5
+nomofee_route_errors_total{route="GET /api/sf/app-config"} 0
+nomofee_route_inflight{route="GET /api/sf/app-config",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/app-config",stat="max"} 1
+nomofee_route_db_count_total{route="GET /api/sf/app-config"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/app-config"} 0
+nomofee_route_latency_ms{route="GET /api/health",stat="avg"} 799.2
+nomofee_route_latency_ms{route="GET /api/health",stat="min"} 111.9
+nomofee_route_latency_ms{route="GET /api/health",stat="max"} 1486.6
+nomofee_route_latency_ms{route="GET /api/health",stat="p50"} 200
+nomofee_route_latency_ms{route="GET /api/health",stat="p90"} 1600
+nomofee_route_latency_ms{route="GET /api/health",stat="p95"} 1600
+nomofee_route_latency_ms{route="GET /api/health",stat="p99"} 1600
+nomofee_route_errors_total{route="GET /api/health"} 0
+nomofee_route_inflight{route="GET /api/health",stat="now"} 0
+nomofee_route_inflight{route="GET /api/health",stat="max"} 1
+nomofee_route_db_count_total{route="GET /api/health"} 0
+nomofee_route_db_ms_total{route="GET /api/health"} 0
+nomofee_route_latency_ms{route="POST /api/cron/expiry-sweep",stat="avg"} 2438
+nomofee_route_latency_ms{route="POST /api/cron/expiry-sweep",stat="min"} 2438
+nomofee_route_latency_ms{route="POST /api/cron/expiry-sweep",stat="max"} 2438
+nomofee_route_latency_ms{route="POST /api/cron/expiry-sweep",stat="p50"} 3200
+nomofee_route_latency_ms{route="POST /api/cron/expiry-sweep",stat="p90"} 3200
+nomofee_route_latency_ms{route="POST /api/cron/expiry-sweep",stat="p95"} 3200
+nomofee_route_latency_ms{route="POST /api/cron/expiry-sweep",stat="p99"} 3200
+nomofee_route_errors_total{route="POST /api/cron/expiry-sweep"} 0
+nomofee_route_inflight{route="POST /api/cron/expiry-sweep",stat="now"} 0
+nomofee_route_inflight{route="POST /api/cron/expiry-sweep",stat="max"} 1
+nomofee_route_db_count_total{route="POST /api/cron/expiry-sweep"} 0
+nomofee_route_db_ms_total{route="POST /api/cron/expiry-sweep"} 0
+nomofee_route_latency_ms{route="POST /api/cron/refund-reconcile",stat="avg"} 305.5
+nomofee_route_latency_ms{route="POST /api/cron/refund-reconcile",stat="min"} 305.5
+nomofee_route_latency_ms{route="POST /api/cron/refund-reconcile",stat="max"} 305.5
+nomofee_route_latency_ms{route="POST /api/cron/refund-reconcile",stat="p50"} 400
+nomofee_route_latency_ms{route="POST /api/cron/refund-reconcile",stat="p90"} 400
+nomofee_route_latency_ms{route="POST /api/cron/refund-reconcile",stat="p95"} 400
+nomofee_route_latency_ms{route="POST /api/cron/refund-reconcile",stat="p99"} 400
+nomofee_route_errors_total{route="POST /api/cron/refund-reconcile"} 0
+nomofee_route_inflight{route="POST /api/cron/refund-reconcile",stat="now"} 0
+nomofee_route_inflight{route="POST /api/cron/refund-reconcile",stat="max"} 1
+nomofee_route_db_count_total{route="POST /api/cron/refund-reconcile"} 0
+nomofee_route_db_ms_total{route="POST /api/cron/refund-reconcile"} 0
+nomofee_route_latency_ms{route="POST /api/cron/analytics-tick",stat="avg"} 571.5
+nomofee_route_latency_ms{route="POST /api/cron/analytics-tick",stat="min"} 571.5
+nomofee_route_latency_ms{route="POST /api/cron/analytics-tick",stat="max"} 571.5
+nomofee_route_latency_ms{route="POST /api/cron/analytics-tick",stat="p50"} 800
+nomofee_route_latency_ms{route="POST /api/cron/analytics-tick",stat="p90"} 800
+nomofee_route_latency_ms{route="POST /api/cron/analytics-tick",stat="p95"} 800
+nomofee_route_latency_ms{route="POST /api/cron/analytics-tick",stat="p99"} 800
+nomofee_route_errors_total{route="POST /api/cron/analytics-tick"} 0
+nomofee_route_inflight{route="POST /api/cron/analytics-tick",stat="now"} 0
+nomofee_route_inflight{route="POST /api/cron/analytics-tick",stat="max"} 1
+nomofee_route_db_count_total{route="POST /api/cron/analytics-tick"} 0
+nomofee_route_db_ms_total{route="POST /api/cron/analytics-tick"} 0
+nomofee_route_latency_ms{route="POST /api/cron/affiliate-tick",stat="avg"} 701.7
+nomofee_route_latency_ms{route="POST /api/cron/affiliate-tick",stat="min"} 701.7
+nomofee_route_latency_ms{route="POST /api/cron/affiliate-tick",stat="max"} 701.7
+nomofee_route_latency_ms{route="POST /api/cron/affiliate-tick",stat="p50"} 800
+nomofee_route_latency_ms{route="POST /api/cron/affiliate-tick",stat="p90"} 800
+nomofee_route_latency_ms{route="POST /api/cron/affiliate-tick",stat="p95"} 800
+nomofee_route_latency_ms{route="POST /api/cron/affiliate-tick",stat="p99"} 800
+nomofee_route_errors_total{route="POST /api/cron/affiliate-tick"} 0
+nomofee_route_inflight{route="POST /api/cron/affiliate-tick",stat="now"} 0
+nomofee_route_inflight{route="POST /api/cron/affiliate-tick",stat="max"} 1
+nomofee_route_db_count_total{route="POST /api/cron/affiliate-tick"} 0
+nomofee_route_db_ms_total{route="POST /api/cron/affiliate-tick"} 0
+nomofee_route_latency_ms{route="POST /api/cron/session-purge",stat="avg"} 633.5
+nomofee_route_latency_ms{route="POST /api/cron/session-purge",stat="min"} 633.5
+nomofee_route_latency_ms{route="POST /api/cron/session-purge",stat="max"} 633.5
+nomofee_route_latency_ms{route="POST /api/cron/session-purge",stat="p50"} 800
+nomofee_route_latency_ms{route="POST /api/cron/session-purge",stat="p90"} 800
+nomofee_route_latency_ms{route="POST /api/cron/session-purge",stat="p95"} 800
+nomofee_route_latency_ms{route="POST /api/cron/session-purge",stat="p99"} 800
+nomofee_route_errors_total{route="POST /api/cron/session-purge"} 0
+nomofee_route_inflight{route="POST /api/cron/session-purge",stat="now"} 0
+nomofee_route_inflight{route="POST /api/cron/session-purge",stat="max"} 1
+nomofee_route_db_count_total{route="POST /api/cron/session-purge"} 0
+nomofee_route_db_ms_total{route="POST /api/cron/session-purge"} 0
+nomofee_route_latency_ms{route="POST /api/cron/order-maintenance",stat="avg"} 633.5
+nomofee_route_latency_ms{route="POST /api/cron/order-maintenance",stat="min"} 633.5
+nomofee_route_latency_ms{route="POST /api/cron/order-maintenance",stat="max"} 633.5
+nomofee_route_latency_ms{route="POST /api/cron/order-maintenance",stat="p50"} 800
+nomofee_route_latency_ms{route="POST /api/cron/order-maintenance",stat="p90"} 800
+nomofee_route_latency_ms{route="POST /api/cron/order-maintenance",stat="p95"} 800
+nomofee_route_latency_ms{route="POST /api/cron/order-maintenance",stat="p99"} 800
+nomofee_route_errors_total{route="POST /api/cron/order-maintenance"} 0
+nomofee_route_inflight{route="POST /api/cron/order-maintenance",stat="now"} 0
+nomofee_route_inflight{route="POST /api/cron/order-maintenance",stat="max"} 1
+nomofee_route_db_count_total{route="POST /api/cron/order-maintenance"} 0
+nomofee_route_db_ms_total{route="POST /api/cron/order-maintenance"} 0
+nomofee_route_latency_ms{route="POST /api/cron/webhook-delivery",stat="avg"} 8990.2
+nomofee_route_latency_ms{route="POST /api/cron/webhook-delivery",stat="min"} 8990.2
+nomofee_route_latency_ms{route="POST /api/cron/webhook-delivery",stat="max"} 8990.2
+nomofee_route_latency_ms{route="POST /api/cron/webhook-delivery",stat="p50"} 12800
+nomofee_route_latency_ms{route="POST /api/cron/webhook-delivery",stat="p90"} 12800
+nomofee_route_latency_ms{route="POST /api/cron/webhook-delivery",stat="p95"} 12800
+nomofee_route_latency_ms{route="POST /api/cron/webhook-delivery",stat="p99"} 12800
+nomofee_route_errors_total{route="POST /api/cron/webhook-delivery"} 0
+nomofee_route_inflight{route="POST /api/cron/webhook-delivery",stat="now"} 0
+nomofee_route_inflight{route="POST /api/cron/webhook-delivery",stat="max"} 1
+nomofee_route_db_count_total{route="POST /api/cron/webhook-delivery"} 0
+nomofee_route_db_ms_total{route="POST /api/cron/webhook-delivery"} 0
+nomofee_route_latency_ms{route="POST /api/cron/health-watch",stat="avg"} 310
+nomofee_route_latency_ms{route="POST /api/cron/health-watch",stat="min"} 310
+nomofee_route_latency_ms{route="POST /api/cron/health-watch",stat="max"} 310
+nomofee_route_latency_ms{route="POST /api/cron/health-watch",stat="p50"} 400
+nomofee_route_latency_ms{route="POST /api/cron/health-watch",stat="p90"} 400
+nomofee_route_latency_ms{route="POST /api/cron/health-watch",stat="p95"} 400
+nomofee_route_latency_ms{route="POST /api/cron/health-watch",stat="p99"} 400
+nomofee_route_errors_total{route="POST /api/cron/health-watch"} 0
+nomofee_route_inflight{route="POST /api/cron/health-watch",stat="now"} 0
+nomofee_route_inflight{route="POST /api/cron/health-watch",stat="max"} 1
+nomofee_route_db_count_total{route="POST /api/cron/health-watch"} 0
+nomofee_route_db_ms_total{route="POST /api/cron/health-watch"} 0
+nomofee_route_latency_ms{route="POST /api/cron/review-moderation",stat="avg"} 479.6
+nomofee_route_latency_ms{route="POST /api/cron/review-moderation",stat="min"} 479.6
+nomofee_route_latency_ms{route="POST /api/cron/review-moderation",stat="max"} 479.6
+nomofee_route_latency_ms{route="POST /api/cron/review-moderation",stat="p50"} 800
+nomofee_route_latency_ms{route="POST /api/cron/review-moderation",stat="p90"} 800
+nomofee_route_latency_ms{route="POST /api/cron/review-moderation",stat="p95"} 800
+nomofee_route_latency_ms{route="POST /api/cron/review-moderation",stat="p99"} 800
+nomofee_route_errors_total{route="POST /api/cron/review-moderation"} 0
+nomofee_route_inflight{route="POST /api/cron/review-moderation",stat="now"} 0
+nomofee_route_inflight{route="POST /api/cron/review-moderation",stat="max"} 1
+nomofee_route_db_count_total{route="POST /api/cron/review-moderation"} 0
+nomofee_route_db_ms_total{route="POST /api/cron/review-moderation"} 0
+nomofee_route_latency_ms{route="POST /api/cron/fulfilment-watch",stat="avg"} 2894.5
+nomofee_route_latency_ms{route="POST /api/cron/fulfilment-watch",stat="min"} 2894.5
+nomofee_route_latency_ms{route="POST /api/cron/fulfilment-watch",stat="max"} 2894.5
+nomofee_route_latency_ms{route="POST /api/cron/fulfilment-watch",stat="p50"} 3200
+nomofee_route_latency_ms{route="POST /api/cron/fulfilment-watch",stat="p90"} 3200
+nomofee_route_latency_ms{route="POST /api/cron/fulfilment-watch",stat="p95"} 3200
+nomofee_route_latency_ms{route="POST /api/cron/fulfilment-watch",stat="p99"} 3200
+nomofee_route_errors_total{route="POST /api/cron/fulfilment-watch"} 0
+nomofee_route_inflight{route="POST /api/cron/fulfilment-watch",stat="now"} 0
+nomofee_route_inflight{route="POST /api/cron/fulfilment-watch",stat="max"} 1
+nomofee_route_db_count_total{route="POST /api/cron/fulfilment-watch"} 0
+nomofee_route_db_ms_total{route="POST /api/cron/fulfilment-watch"} 0
+nomofee_route_latency_ms{route="POST /api/cron/finint-watch",stat="avg"} 556
+nomofee_route_latency_ms{route="POST /api/cron/finint-watch",stat="min"} 556
+nomofee_route_latency_ms{route="POST /api/cron/finint-watch",stat="max"} 556
+nomofee_route_latency_ms{route="POST /api/cron/finint-watch",stat="p50"} 800
+nomofee_route_latency_ms{route="POST /api/cron/finint-watch",stat="p90"} 800
+nomofee_route_latency_ms{route="POST /api/cron/finint-watch",stat="p95"} 800
+nomofee_route_latency_ms{route="POST /api/cron/finint-watch",stat="p99"} 800
+nomofee_route_errors_total{route="POST /api/cron/finint-watch"} 0
+nomofee_route_inflight{route="POST /api/cron/finint-watch",stat="now"} 0
+nomofee_route_inflight{route="POST /api/cron/finint-watch",stat="max"} 1
+nomofee_route_db_count_total{route="POST /api/cron/finint-watch"} 0
+nomofee_route_db_ms_total{route="POST /api/cron/finint-watch"} 0
+nomofee_route_latency_ms{route="POST /api/cron/settlement-maturity",stat="avg"} 393.9
+nomofee_route_latency_ms{route="POST /api/cron/settlement-maturity",stat="min"} 393.9
+nomofee_route_latency_ms{route="POST /api/cron/settlement-maturity",stat="max"} 393.9
+nomofee_route_latency_ms{route="POST /api/cron/settlement-maturity",stat="p50"} 400
+nomofee_route_latency_ms{route="POST /api/cron/settlement-maturity",stat="p90"} 400
+nomofee_route_latency_ms{route="POST /api/cron/settlement-maturity",stat="p95"} 400
+nomofee_route_latency_ms{route="POST /api/cron/settlement-maturity",stat="p99"} 400
+nomofee_route_errors_total{route="POST /api/cron/settlement-maturity"} 0
+nomofee_route_inflight{route="POST /api/cron/settlement-maturity",stat="now"} 0
+nomofee_route_inflight{route="POST /api/cron/settlement-maturity",stat="max"} 1
+nomofee_route_db_count_total{route="POST /api/cron/settlement-maturity"} 0
+nomofee_route_db_ms_total{route="POST /api/cron/settlement-maturity"} 0
+nomofee_route_latency_ms{route="POST /api/cart/items",stat="avg"} 1097.3
+nomofee_route_latency_ms{route="POST /api/cart/items",stat="min"} 1097.3
+nomofee_route_latency_ms{route="POST /api/cart/items",stat="max"} 1097.3
+nomofee_route_latency_ms{route="POST /api/cart/items",stat="p50"} 1600
+nomofee_route_latency_ms{route="POST /api/cart/items",stat="p90"} 1600
+nomofee_route_latency_ms{route="POST /api/cart/items",stat="p95"} 1600
+nomofee_route_latency_ms{route="POST /api/cart/items",stat="p99"} 1600
+nomofee_route_errors_total{route="POST /api/cart/items"} 0
+nomofee_route_inflight{route="POST /api/cart/items",stat="now"} 0
+nomofee_route_inflight{route="POST /api/cart/items",stat="max"} 1
+nomofee_route_db_count_total{route="POST /api/cart/items"} 0
+nomofee_route_db_ms_total{route="POST /api/cart/items"} 0
+nomofee_route_latency_ms{route="POST /api/checkout/create",stat="avg"} 1999.9
+nomofee_route_latency_ms{route="POST /api/checkout/create",stat="min"} 1929.9
+nomofee_route_latency_ms{route="POST /api/checkout/create",stat="max"} 2070
+nomofee_route_latency_ms{route="POST /api/checkout/create",stat="p50"} 3200
+nomofee_route_latency_ms{route="POST /api/checkout/create",stat="p90"} 3200
+nomofee_route_latency_ms{route="POST /api/checkout/create",stat="p95"} 3200
+nomofee_route_latency_ms{route="POST /api/checkout/create",stat="p99"} 3200
+nomofee_route_errors_total{route="POST /api/checkout/create"} 0
+nomofee_route_inflight{route="POST /api/checkout/create",stat="now"} 0
+nomofee_route_inflight{route="POST /api/checkout/create",stat="max"} 2
+nomofee_route_db_count_total{route="POST /api/checkout/create"} 0
+nomofee_route_db_ms_total{route="POST /api/checkout/create"} 0
+nomofee_route_latency_ms{route="GET /api/health/scheduler",stat="avg"} 80
+nomofee_route_latency_ms{route="GET /api/health/scheduler",stat="min"} 80
+nomofee_route_latency_ms{route="GET /api/health/scheduler",stat="max"} 80
+nomofee_route_latency_ms{route="GET /api/health/scheduler",stat="p50"} 100
+nomofee_route_latency_ms{route="GET /api/health/scheduler",stat="p90"} 100
+nomofee_route_latency_ms{route="GET /api/health/scheduler",stat="p95"} 100
+nomofee_route_latency_ms{route="GET /api/health/scheduler",stat="p99"} 100
+nomofee_route_errors_total{route="GET /api/health/scheduler"} 0
+nomofee_route_inflight{route="GET /api/health/scheduler",stat="now"} 0
+nomofee_route_inflight{route="GET /api/health/scheduler",stat="max"} 1
+nomofee_route_db_count_total{route="GET /api/health/scheduler"} 0
+nomofee_route_db_ms_total{route="GET /api/health/scheduler"} 0
+# TYPE nomofee_event_total counter
+nomofee_event_total{event="cron.health_watch:ran"} 1
+nomofee_event_total{event="cron.finint_watch:ran-skipped"} 1
+nomofee_event_total{event="cron.expiry_sweep:ran"} 1
+# TYPE nomofee_db_query_total counter
+nomofee_db_query_total{op="LedgerTransaction.findMany"} 1
+nomofee_db_query_duration_ms{op="LedgerTransaction.findMany",stat="avg"} 941.7
+nomofee_db_query_duration_ms{op="LedgerTransaction.findMany",stat="max"} 941.7
+nomofee_db_query_total{op="Session.deleteMany"} 1
+nomofee_db_query_duration_ms{op="Session.deleteMany",stat="avg"} 365.9
+nomofee_db_query_duration_ms{op="Session.deleteMany",stat="max"} 365.9
+nomofee_db_query_total{op="ProductVariant.findUnique"} 1
+nomofee_db_query_duration_ms{op="ProductVariant.findUnique",stat="avg"} 322.7
+nomofee_db_query_duration_ms{op="ProductVariant.findUnique",stat="max"} 322.7
+nomofee_db_query_total{op="AffiliateCommissionEntry.updateMany"} 1
+nomofee_db_query_duration_ms{op="AffiliateCommissionEntry.updateMany",stat="avg"} 267
+nomofee_db_query_duration_ms{op="AffiliateCommissionEntry.updateMany",stat="max"} 267
+nomofee_db_query_total{op="PaymentGroup.findMany"} 1
+nomofee_db_query_duration_ms{op="PaymentGroup.findMany",stat="avg"} 250.2
+nomofee_db_query_duration_ms{op="PaymentGroup.findMany",stat="max"} 250.2
+nomofee_db_query_total{op="PaymentGroup.create"} 2
+nomofee_db_query_duration_ms{op="PaymentGroup.create",stat="avg"} 242.6
+nomofee_db_query_duration_ms{op="PaymentGroup.create",stat="max"} 399.6
+nomofee_db_query_total{op="Store.count"} 2
+nomofee_db_query_duration_ms{op="Store.count",stat="avg"} 220.7
+nomofee_db_query_duration_ms{op="Store.count",stat="max"} 330.2
+nomofee_db_query_total{op="Order.findMany"} 5
+nomofee_db_query_duration_ms{op="Order.findMany",stat="avg"} 210.5
+nomofee_db_query_duration_ms{op="Order.findMany",stat="max"} 329.5
+nomofee_db_query_total{op="Order.count"} 2
+nomofee_db_query_duration_ms{op="Order.count",stat="avg"} 208.7
+nomofee_db_query_duration_ms{op="Order.count",stat="max"} 330.5
+nomofee_db_query_total{op="EmailOtpChallenge.deleteMany"} 1
+nomofee_db_query_duration_ms{op="EmailOtpChallenge.deleteMany",stat="avg"} 205.3
+nomofee_db_query_duration_ms{op="EmailOtpChallenge.deleteMany",stat="max"} 205.3
+nomofee_db_query_total{op="ProductVariant.findMany"} 4
+nomofee_db_query_duration_ms{op="ProductVariant.findMany",stat="avg"} 200.6
+nomofee_db_query_duration_ms{op="ProductVariant.findMany",stat="max"} 335.7
+nomofee_db_query_total{op="Product.count"} 2
+nomofee_db_query_duration_ms{op="Product.count",stat="avg"} 192.7
+nomofee_db_query_duration_ms{op="Product.count",stat="max"} 303.4
+nomofee_db_query_total{op="AffiliateCommission.findMany"} 1
+nomofee_db_query_duration_ms{op="AffiliateCommission.findMany",stat="avg"} 192
+nomofee_db_query_duration_ms{op="AffiliateCommission.findMany",stat="max"} 192
+nomofee_db_query_total{op="Review.count"} 1
+nomofee_db_query_duration_ms{op="Review.count",stat="avg"} 179
+nomofee_db_query_duration_ms{op="Review.count",stat="max"} 179
+nomofee_db_query_total{op="AnalyticsEvent.count"} 1
+nomofee_db_query_duration_ms{op="AnalyticsEvent.count",stat="avg"} 174.3
+nomofee_db_query_duration_ms{op="AnalyticsEvent.count",stat="max"} 174.3
+nomofee_db_query_total{op="AnalyticsEvent.createMany"} 1
+nomofee_db_query_duration_ms{op="AnalyticsEvent.createMany",stat="avg"} 169.4
+nomofee_db_query_duration_ms{op="AnalyticsEvent.createMany",stat="max"} 169.4
+nomofee_db_query_total{op="FinScan.findFirst"} 1
+nomofee_db_query_duration_ms{op="FinScan.findFirst",stat="avg"} 168.3
+nomofee_db_query_duration_ms{op="FinScan.findFirst",stat="max"} 168.3
+nomofee_db_query_total{op="AnalyticsEvent.findFirst"} 1
+nomofee_db_query_duration_ms{op="AnalyticsEvent.findFirst",stat="avg"} 154.4
+nomofee_db_query_duration_ms{op="AnalyticsEvent.findFirst",stat="max"} 154.4
+nomofee_db_query_total{op="WebhookDelivery.updateMany"} 1
+nomofee_db_query_duration_ms{op="WebhookDelivery.updateMany",stat="avg"} 147.8
+nomofee_db_query_duration_ms{op="WebhookDelivery.updateMany",stat="max"} 147.8
+nomofee_db_query_total{op="Review.findMany"} 1
+nomofee_db_query_duration_ms{op="Review.findMany",stat="avg"} 137.7
+nomofee_db_query_duration_ms{op="Review.findMany",stat="max"} 137.7
+nomofee_db_query_total{op="Cart.findUnique"} 6
+nomofee_db_query_duration_ms{op="Cart.findUnique",stat="avg"} 127.6
+nomofee_db_query_duration_ms{op="Cart.findUnique",stat="max"} 357.7
+nomofee_db_query_total{op="Setting.findUnique"} 19
+nomofee_db_query_duration_ms{op="Setting.findUnique",stat="avg"} 118.6
+nomofee_db_query_duration_ms{op="Setting.findUnique",stat="max"} 218.2
+nomofee_db_query_total{op="AffiliateCommission.count"} 1
+nomofee_db_query_duration_ms{op="AffiliateCommission.count",stat="avg"} 118.1
+nomofee_db_query_duration_ms{op="AffiliateCommission.count",stat="max"} 118.1
+nomofee_db_query_total{op="Setting.upsert"} 12
+nomofee_db_query_duration_ms{op="Setting.upsert",stat="avg"} 117.4
+nomofee_db_query_duration_ms{op="Setting.upsert",stat="max"} 221.9
+nomofee_db_query_total{op="PaymentGroup.findUnique"} 3
+nomofee_db_query_duration_ms{op="PaymentGroup.findUnique",stat="avg"} 112
+nomofee_db_query_duration_ms{op="PaymentGroup.findUnique",stat="max"} 176.9
+nomofee_db_query_total{op="Product.findMany"} 3
+nomofee_db_query_duration_ms{op="Product.findMany",stat="avg"} 109.6
+nomofee_db_query_duration_ms{op="Product.findMany",stat="max"} 163.6
+nomofee_db_query_total{op="Shipment.findMany"} 2
+nomofee_db_query_duration_ms{op="Shipment.findMany",stat="avg"} 95.4
+nomofee_db_query_duration_ms{op="Shipment.findMany",stat="max"} 109.5
+nomofee_db_query_total{op="LedgerLine.findMany"} 1
+nomofee_db_query_duration_ms{op="LedgerLine.findMany",stat="avg"} 93
+nomofee_db_query_duration_ms{op="LedgerLine.findMany",stat="max"} 93
+nomofee_db_query_total{op="PaymentReconciliation.findMany"} 1
+nomofee_db_query_duration_ms{op="PaymentReconciliation.findMany",stat="avg"} 92.3
+nomofee_db_query_duration_ms{op="PaymentReconciliation.findMany",stat="max"} 92.3
+nomofee_db_query_total{op="Setting.findMany"} 4
+nomofee_db_query_duration_ms{op="Setting.findMany",stat="avg"} 91.9
+nomofee_db_query_duration_ms{op="Setting.findMany",stat="max"} 133.3

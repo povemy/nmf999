@@ -1,0 +1,35 @@
+{
+  "suite": "p3-socketio-driver",
+  "runId": "sio-bench-1",
+  "at": "2026-12-16T09:29:32.065Z",
+  "target": "http://127.0.0.1:3003",
+  "clients": 40,
+  "messages": 100,
+  "connectedCount": 40,
+  "connectMs": {
+    "mean": 22,
+    "p95": 26,
+    "max": 26
+  },
+  "deliveryMs": {
+    "mean": 1,
+    "p95": 1,
+    "max": 2
+  },
+  "errors": [],
+  "hub": {
+    "before": {
+      "connectedNow": 0,
+      "rssMb": 56.7,
+      "lagP95": 0
+    },
+    "after": {
+      "connectedNow": 0,
+      "rssMb": 58.5,
+      "lagP95": 1,
+      "handshakeRejects": 0,
+      "broadcasts": 200
+    }
+  },
+  "note": "connect handshake + relay delivery measured on real socket.io clients; hub metrics from its /metrics endpoint (token-gated)."
+}

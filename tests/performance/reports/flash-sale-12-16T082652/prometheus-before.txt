@@ -1,0 +1,1033 @@
+nomofee_up 1
+nomofee_uptime_seconds 3224
+nomofee_process_rss_mb 358.8
+nomofee_process_heap_used_mb 75.4
+nomofee_process_heap_total_mb 84.5
+nomofee_process_fd_count 36
+nomofee_process_fd_limit 100000
+nomofee_eventloop_lag_ms{stat="last"} 1
+nomofee_eventloop_lag_ms{stat="p95"} 1
+nomofee_eventloop_lag_ms{stat="max"} 25
+nomofee_memory_rss_delta_60s_mb -182.4
+# TYPE nomofee_http_requests_total counter
+nomofee_http_requests_total 44043
+# TYPE nomofee_http_errors_total counter
+nomofee_http_errors_total 1551
+nomofee_http_error_rate_pct 3.52
+nomofee_inflight{stat="now"} 0
+nomofee_inflight{stat="max"} 394
+# TYPE nomofee_route_requests_total counter
+nomofee_route_requests_total{route="GET /api/sf/app-config",status="200"} 606
+nomofee_route_requests_total{route="POST /api/cron/expiry-sweep",status="200"} 103
+nomofee_route_requests_total{route="POST /api/cron/expiry-sweep",status="500"} 4
+nomofee_route_requests_total{route="POST /api/cron/refund-reconcile",status="200"} 104
+nomofee_route_requests_total{route="POST /api/cron/refund-reconcile",status="500"} 3
+nomofee_route_requests_total{route="POST /api/cron/analytics-tick",status="200"} 105
+nomofee_route_requests_total{route="POST /api/cron/analytics-tick",status="500"} 2
+nomofee_route_requests_total{route="POST /api/cron/affiliate-tick",status="200"} 104
+nomofee_route_requests_total{route="POST /api/cron/affiliate-tick",status="500"} 3
+nomofee_route_requests_total{route="POST /api/cron/session-purge",status="200"} 106
+nomofee_route_requests_total{route="POST /api/cron/session-purge",status="500"} 1
+nomofee_route_requests_total{route="POST /api/cron/order-maintenance",status="200"} 102
+nomofee_route_requests_total{route="POST /api/cron/order-maintenance",status="500"} 5
+nomofee_route_requests_total{route="POST /api/cron/webhook-delivery",status="200"} 106
+nomofee_route_requests_total{route="POST /api/cron/webhook-delivery",status="500"} 1
+nomofee_route_requests_total{route="POST /api/cron/health-watch",status="200"} 106
+nomofee_route_requests_total{route="POST /api/cron/health-watch",status="500"} 1
+nomofee_route_requests_total{route="POST /api/cron/review-moderation",status="200"} 104
+nomofee_route_requests_total{route="POST /api/cron/review-moderation",status="500"} 3
+nomofee_route_requests_total{route="POST /api/cron/fulfilment-watch",status="200"} 107
+nomofee_route_requests_total{route="POST /api/cron/finint-watch",status="200"} 105
+nomofee_route_requests_total{route="POST /api/cron/finint-watch",status="500"} 2
+nomofee_route_requests_total{route="POST /api/cron/settlement-maturity",status="200"} 106
+nomofee_route_requests_total{route="POST /api/cron/settlement-maturity",status="500"} 1
+nomofee_route_requests_total{route="GET /api/health",status="200"} 29
+nomofee_route_requests_total{route="GET /api/health/scheduler",status="200"} 178
+nomofee_route_requests_total{route="GET /api/health/scheduler",status="503"} 5
+nomofee_route_requests_total{route="GET /api/market/home",status="200"} 5613
+nomofee_route_requests_total{route="GET /api/market/search/suggest",status="200"} 982
+nomofee_route_requests_total{route="GET /api/market/search/suggest",status="429"} 4209
+nomofee_route_requests_total{route="GET /api/market/products",status="200"} 12812
+nomofee_route_requests_total{route="POST /api/auth/shopper/register",status="200"} 1
+nomofee_route_requests_total{route="POST /api/cart/items",status="201"} 1728
+nomofee_route_requests_total{route="POST /api/cart/items",status="500"} 753
+nomofee_route_requests_total{route="GET /api/cart",status="200"} 2196
+nomofee_route_requests_total{route="GET /api/cart",status="500"} 241
+nomofee_route_requests_total{route="PATCH /api/cart/items/:id",status="200"} 505
+nomofee_route_requests_total{route="PATCH /api/cart/items/:id",status="400"} 8
+nomofee_route_requests_total{route="PATCH /api/cart/items/:id",status="404"} 4
+nomofee_route_requests_total{route="PATCH /api/cart/items/:id",status="500"} 57
+nomofee_route_requests_total{route="GET /api/cart/stock",status="200"} 667
+nomofee_route_requests_total{route="GET /api/cart/stock",status="500"} 89
+nomofee_route_requests_total{route="GET /api/checkout/methods",status="200"} 472
+nomofee_route_requests_total{route="GET /api/checkout/methods",status="500"} 60
+nomofee_route_requests_total{route="POST /api/checkout/quote",status="200"} 466
+nomofee_route_requests_total{route="POST /api/checkout/quote",status="500"} 49
+nomofee_route_requests_total{route="POST /api/checkout/create",status="201"} 318
+nomofee_route_requests_total{route="POST /api/checkout/create",status="400"} 36
+nomofee_route_requests_total{route="POST /api/checkout/create",status="500"} 98
+nomofee_route_requests_total{route="POST /api/checkout/create",status="503"} 138
+nomofee_route_requests_total{route="POST /api/webhooks/payments/fpx_toyyibpay",status="200"} 142
+nomofee_route_requests_total{route="POST /api/webhooks/payments/fpx_toyyibpay",status="500"} 5
+nomofee_route_requests_total{route="POST /api/webhooks/payments/fpx_toyyibpay",status="503"} 12
+nomofee_route_requests_total{route="GET /api/sf/lumina-living/products/teak-serving-board",status="200"} 103
+nomofee_route_requests_total{route="GET /api/sf/lumina-living/products/teak-serving-board",status="500"} 12
+nomofee_route_requests_total{route="GET /api/sf/trailkit-outdoors",status="404"} 456
+nomofee_route_requests_total{route="GET /api/sf/trailkit-outdoors/products",status="404"} 456
+nomofee_route_requests_total{route="GET /api/sf/glow-theory/products/mineral-spf50",status="200"} 171
+nomofee_route_requests_total{route="GET /api/sf/lumina-living/products/candle-neroli",status="200"} 92
+nomofee_route_requests_total{route="GET /api/sf/lumina-living/products/candle-neroli",status="500"} 3
+nomofee_route_requests_total{route="GET /api/sf/lumina-living",status="200"} 392
+nomofee_route_requests_total{route="GET /api/sf/warung-satu",status="404"} 475
+nomofee_route_requests_total{route="GET /api/sf/warung-satu/products",status="404"} 475
+nomofee_route_requests_total{route="GET /api/sf/lumina-living/products",status="200"} 392
+nomofee_route_requests_total{route="GET /api/sf/lumina-living/products/linen-cushion-sand",status="200"} 168
+nomofee_route_requests_total{route="GET /api/sf/bytebazaar/products/mk65-tactile",status="200"} 135
+nomofee_route_requests_total{route="GET /api/sf/lumina-living/products/rattan-wall-mirror",status="200"} 90
+nomofee_route_requests_total{route="GET /api/sf/glow-theory",status="200"} 466
+nomofee_route_requests_total{route="GET /api/sf/glow-theory/products",status="200"} 466
+nomofee_route_requests_total{route="GET /api/sf/bytebazaar/products/portable-espresso",status="200"} 109
+nomofee_route_requests_total{route="GET /api/sf/bytebazaar/products/:tok",status="200"} 1159
+nomofee_route_requests_total{route="GET /api/sf/glow-theory/products/sheet-mask-5",status="200"} 110
+nomofee_route_requests_total{route="GET /api/sf/bytebazaar/products/action-cam-lite",status="200"} 108
+nomofee_route_requests_total{route="GET /api/sf/bytebazaar/products/pulse-anc-earbuds",status="200"} 140
+nomofee_route_requests_total{route="GET /api/sf/lumina-living/products/aurora-ceramic-vase",status="200"} 128
+nomofee_route_requests_total{route="GET /api/sf/bytebazaar/products/rgb-light-bars",status="200"} 106
+nomofee_route_requests_total{route="GET /api/sf/glow-theory/products/sleeping-mask",status="200"} 123
+nomofee_route_requests_total{route="GET /api/sf/glow-theory/products/barrier-repair-serum",status="200"} 173
+nomofee_route_requests_total{route="GET /api/sf/glow-theory/products/peptide-eye-complex",status="200"} 118
+nomofee_route_requests_total{route="GET /api/sf/lumina-living/products/olive-wood-spoons",status="200"} 117
+nomofee_route_requests_total{route="GET /api/sf/lumina-living/products/jute-basket",status="200"} 115
+nomofee_route_requests_total{route="GET /api/sf/lumina-living/products/jute-basket",status="500"} 2
+nomofee_route_requests_total{route="GET /api/sf/glow-theory/products/gentle-gel-cleanser",status="200"} 123
+nomofee_route_requests_total{route="GET /api/sf/bytebazaar",status="200"} 428
+nomofee_route_requests_total{route="GET /api/sf/bytebazaar/products",status="200"} 428
+nomofee_route_requests_total{route="GET /api/sf/lumina-living/products/stoneware-mug-set",status="200"} 162
+nomofee_route_requests_total{route="GET /api/sf/lumina-living/products/waffle-towel-set",status="200"} 102
+nomofee_route_requests_total{route="GET /api/sf/lumina-living/products/brass-incense-holder",status="200"} 116
+nomofee_route_requests_total{route="GET /api/sf/bytebazaar/products/bt-bookshelf-speakers",status="200"} 145
+nomofee_route_requests_total{route="GET /api/sf/glow-theory/products/vitc-ampoules",status="200"} 173
+nomofee_route_requests_total{route="GET /api/sf/bytebazaar/products/desk-mat-felt",status="200"} 116
+nomofee_route_requests_total{route="GET /api/sf/bytebazaar/products/usbc-hub-8in1",status="200"} 101
+nomofee_route_requests_total{route="GET /api/sf/lumina-living/products/probe-exchange-candle",status="200"} 109
+nomofee_route_requests_total{route="GET /api/auth/me",status="200"} 7
+nomofee_route_requests_total{route="GET /api/auth/me",status="500"} 1
+nomofee_route_requests_total{route="GET /api/market/search/related",status="200"} 1319
+nomofee_route_requests_total{route="GET /api/sf/warung-satu/products/kuih-raya-tin",status="404"} 51
+nomofee_route_requests_total{route="GET /api/sf/warung-satu/products/sambal-bundle",status="404"} 39
+nomofee_route_latency_ms{route="GET /api/sf/app-config",stat="avg"} 0.9
+nomofee_route_latency_ms{route="GET /api/sf/app-config",stat="min"} 0.1
+nomofee_route_latency_ms{route="GET /api/sf/app-config",stat="max"} 413.6
+nomofee_route_latency_ms{route="GET /api/sf/app-config",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/app-config",stat="p90"} 2
+nomofee_route_latency_ms{route="GET /api/sf/app-config",stat="p95"} 2
+nomofee_route_latency_ms{route="GET /api/sf/app-config",stat="p99"} 2
+nomofee_route_errors_total{route="GET /api/sf/app-config"} 0
+nomofee_route_inflight{route="GET /api/sf/app-config",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/app-config",stat="max"} 1
+nomofee_route_db_count_total{route="GET /api/sf/app-config"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/app-config"} 0
+nomofee_route_latency_ms{route="POST /api/cron/expiry-sweep",stat="avg"} 4160.8
+nomofee_route_latency_ms{route="POST /api/cron/expiry-sweep",stat="min"} 250
+nomofee_route_latency_ms{route="POST /api/cron/expiry-sweep",stat="max"} 48076.6
+nomofee_route_latency_ms{route="POST /api/cron/expiry-sweep",stat="p50"} 800
+nomofee_route_latency_ms{route="POST /api/cron/expiry-sweep",stat="p90"} 12800
+nomofee_route_latency_ms{route="POST /api/cron/expiry-sweep",stat="p95"} 48077
+nomofee_route_latency_ms{route="POST /api/cron/expiry-sweep",stat="p99"} 48077
+nomofee_route_errors_total{route="POST /api/cron/expiry-sweep"} 4
+nomofee_route_inflight{route="POST /api/cron/expiry-sweep",stat="now"} 0
+nomofee_route_inflight{route="POST /api/cron/expiry-sweep",stat="max"} 2
+nomofee_route_db_count_total{route="POST /api/cron/expiry-sweep"} 0
+nomofee_route_db_ms_total{route="POST /api/cron/expiry-sweep"} 0
+nomofee_route_latency_ms{route="POST /api/cron/refund-reconcile",stat="avg"} 1664.3
+nomofee_route_latency_ms{route="POST /api/cron/refund-reconcile",stat="min"} 100.9
+nomofee_route_latency_ms{route="POST /api/cron/refund-reconcile",stat="max"} 20037.2
+nomofee_route_latency_ms{route="POST /api/cron/refund-reconcile",stat="p50"} 400
+nomofee_route_latency_ms{route="POST /api/cron/refund-reconcile",stat="p90"} 6400
+nomofee_route_latency_ms{route="POST /api/cron/refund-reconcile",stat="p95"} 12800
+nomofee_route_latency_ms{route="POST /api/cron/refund-reconcile",stat="p99"} 20037
+nomofee_route_errors_total{route="POST /api/cron/refund-reconcile"} 3
+nomofee_route_inflight{route="POST /api/cron/refund-reconcile",stat="now"} 0
+nomofee_route_inflight{route="POST /api/cron/refund-reconcile",stat="max"} 1
+nomofee_route_db_count_total{route="POST /api/cron/refund-reconcile"} 0
+nomofee_route_db_ms_total{route="POST /api/cron/refund-reconcile"} 0
+nomofee_route_latency_ms{route="POST /api/cron/analytics-tick",stat="avg"} 5950.5
+nomofee_route_latency_ms{route="POST /api/cron/analytics-tick",stat="min"} 265.1
+nomofee_route_latency_ms{route="POST /api/cron/analytics-tick",stat="max"} 91288.1
+nomofee_route_latency_ms{route="POST /api/cron/analytics-tick",stat="p50"} 800
+nomofee_route_latency_ms{route="POST /api/cron/analytics-tick",stat="p90"} 91288
+nomofee_route_latency_ms{route="POST /api/cron/analytics-tick",stat="p95"} 91288
+nomofee_route_latency_ms{route="POST /api/cron/analytics-tick",stat="p99"} 91288
+nomofee_route_errors_total{route="POST /api/cron/analytics-tick"} 2
+nomofee_route_inflight{route="POST /api/cron/analytics-tick",stat="now"} 0
+nomofee_route_inflight{route="POST /api/cron/analytics-tick",stat="max"} 3
+nomofee_route_db_count_total{route="POST /api/cron/analytics-tick"} 0
+nomofee_route_db_ms_total{route="POST /api/cron/analytics-tick"} 0
+nomofee_route_latency_ms{route="POST /api/cron/affiliate-tick",stat="avg"} 3924
+nomofee_route_latency_ms{route="POST /api/cron/affiliate-tick",stat="min"} 355.4
+nomofee_route_latency_ms{route="POST /api/cron/affiliate-tick",stat="max"} 43321.5
+nomofee_route_latency_ms{route="POST /api/cron/affiliate-tick",stat="p50"} 800
+nomofee_route_latency_ms{route="POST /api/cron/affiliate-tick",stat="p90"} 12800
+nomofee_route_latency_ms{route="POST /api/cron/affiliate-tick",stat="p95"} 43322
+nomofee_route_latency_ms{route="POST /api/cron/affiliate-tick",stat="p99"} 43322
+nomofee_route_errors_total{route="POST /api/cron/affiliate-tick"} 3
+nomofee_route_inflight{route="POST /api/cron/affiliate-tick",stat="now"} 0
+nomofee_route_inflight{route="POST /api/cron/affiliate-tick",stat="max"} 2
+nomofee_route_db_count_total{route="POST /api/cron/affiliate-tick"} 0
+nomofee_route_db_ms_total{route="POST /api/cron/affiliate-tick"} 0
+nomofee_route_latency_ms{route="POST /api/cron/session-purge",stat="avg"} 353.4
+nomofee_route_latency_ms{route="POST /api/cron/session-purge",stat="min"} 0.1
+nomofee_route_latency_ms{route="POST /api/cron/session-purge",stat="max"} 25932.2
+nomofee_route_latency_ms{route="POST /api/cron/session-purge",stat="p50"} 2
+nomofee_route_latency_ms{route="POST /api/cron/session-purge",stat="p90"} 2
+nomofee_route_latency_ms{route="POST /api/cron/session-purge",stat="p95"} 800
+nomofee_route_latency_ms{route="POST /api/cron/session-purge",stat="p99"} 12800
+nomofee_route_errors_total{route="POST /api/cron/session-purge"} 1
+nomofee_route_inflight{route="POST /api/cron/session-purge",stat="now"} 0
+nomofee_route_inflight{route="POST /api/cron/session-purge",stat="max"} 1
+nomofee_route_db_count_total{route="POST /api/cron/session-purge"} 0
+nomofee_route_db_ms_total{route="POST /api/cron/session-purge"} 0
+nomofee_route_latency_ms{route="POST /api/cron/order-maintenance",stat="avg"} 3149.2
+nomofee_route_latency_ms{route="POST /api/cron/order-maintenance",stat="min"} 256.1
+nomofee_route_latency_ms{route="POST /api/cron/order-maintenance",stat="max"} 34750.9
+nomofee_route_latency_ms{route="POST /api/cron/order-maintenance",stat="p50"} 800
+nomofee_route_latency_ms{route="POST /api/cron/order-maintenance",stat="p90"} 12800
+nomofee_route_latency_ms{route="POST /api/cron/order-maintenance",stat="p95"} 34751
+nomofee_route_latency_ms{route="POST /api/cron/order-maintenance",stat="p99"} 34751
+nomofee_route_errors_total{route="POST /api/cron/order-maintenance"} 5
+nomofee_route_inflight{route="POST /api/cron/order-maintenance",stat="now"} 0
+nomofee_route_inflight{route="POST /api/cron/order-maintenance",stat="max"} 2
+nomofee_route_db_count_total{route="POST /api/cron/order-maintenance"} 0
+nomofee_route_db_ms_total{route="POST /api/cron/order-maintenance"} 0
+nomofee_route_latency_ms{route="POST /api/cron/webhook-delivery",stat="avg"} 20170.3
+nomofee_route_latency_ms{route="POST /api/cron/webhook-delivery",stat="min"} 7722.9
+nomofee_route_latency_ms{route="POST /api/cron/webhook-delivery",stat="max"} 71631.8
+nomofee_route_latency_ms{route="POST /api/cron/webhook-delivery",stat="p50"} 12800
+nomofee_route_latency_ms{route="POST /api/cron/webhook-delivery",stat="p90"} 71632
+nomofee_route_latency_ms{route="POST /api/cron/webhook-delivery",stat="p95"} 71632
+nomofee_route_latency_ms{route="POST /api/cron/webhook-delivery",stat="p99"} 71632
+nomofee_route_errors_total{route="POST /api/cron/webhook-delivery"} 1
+nomofee_route_inflight{route="POST /api/cron/webhook-delivery",stat="now"} 0
+nomofee_route_inflight{route="POST /api/cron/webhook-delivery",stat="max"} 3
+nomofee_route_db_count_total{route="POST /api/cron/webhook-delivery"} 0
+nomofee_route_db_ms_total{route="POST /api/cron/webhook-delivery"} 0
+nomofee_route_latency_ms{route="POST /api/cron/health-watch",stat="avg"} 1372.9
+nomofee_route_latency_ms{route="POST /api/cron/health-watch",stat="min"} 122.4
+nomofee_route_latency_ms{route="POST /api/cron/health-watch",stat="max"} 11228.6
+nomofee_route_latency_ms{route="POST /api/cron/health-watch",stat="p50"} 400
+nomofee_route_latency_ms{route="POST /api/cron/health-watch",stat="p90"} 6400
+nomofee_route_latency_ms{route="POST /api/cron/health-watch",stat="p95"} 12800
+nomofee_route_latency_ms{route="POST /api/cron/health-watch",stat="p99"} 12800
+nomofee_route_errors_total{route="POST /api/cron/health-watch"} 1
+nomofee_route_inflight{route="POST /api/cron/health-watch",stat="now"} 0
+nomofee_route_inflight{route="POST /api/cron/health-watch",stat="max"} 1
+nomofee_route_db_count_total{route="POST /api/cron/health-watch"} 0
+nomofee_route_db_ms_total{route="POST /api/cron/health-watch"} 0
+nomofee_route_latency_ms{route="POST /api/cron/review-moderation",stat="avg"} 2517.2
+nomofee_route_latency_ms{route="POST /api/cron/review-moderation",stat="min"} 208.1
+nomofee_route_latency_ms{route="POST /api/cron/review-moderation",stat="max"} 26003.6
+nomofee_route_latency_ms{route="POST /api/cron/review-moderation",stat="p50"} 800
+nomofee_route_latency_ms{route="POST /api/cron/review-moderation",stat="p90"} 12800
+nomofee_route_latency_ms{route="POST /api/cron/review-moderation",stat="p95"} 26004
+nomofee_route_latency_ms{route="POST /api/cron/review-moderation",stat="p99"} 26004
+nomofee_route_errors_total{route="POST /api/cron/review-moderation"} 3
+nomofee_route_inflight{route="POST /api/cron/review-moderation",stat="now"} 0
+nomofee_route_inflight{route="POST /api/cron/review-moderation",stat="max"} 1
+nomofee_route_db_count_total{route="POST /api/cron/review-moderation"} 0
+nomofee_route_db_ms_total{route="POST /api/cron/review-moderation"} 0
+nomofee_route_latency_ms{route="POST /api/cron/fulfilment-watch",stat="avg"} 1214.6
+nomofee_route_latency_ms{route="POST /api/cron/fulfilment-watch",stat="min"} 0.1
+nomofee_route_latency_ms{route="POST /api/cron/fulfilment-watch",stat="max"} 38848.1
+nomofee_route_latency_ms{route="POST /api/cron/fulfilment-watch",stat="p50"} 2
+nomofee_route_latency_ms{route="POST /api/cron/fulfilment-watch",stat="p90"} 3200
+nomofee_route_latency_ms{route="POST /api/cron/fulfilment-watch",stat="p95"} 6400
+nomofee_route_latency_ms{route="POST /api/cron/fulfilment-watch",stat="p99"} 38848
+nomofee_route_errors_total{route="POST /api/cron/fulfilment-watch"} 0
+nomofee_route_inflight{route="POST /api/cron/fulfilment-watch",stat="now"} 0
+nomofee_route_inflight{route="POST /api/cron/fulfilment-watch",stat="max"} 2
+nomofee_route_db_count_total{route="POST /api/cron/fulfilment-watch"} 0
+nomofee_route_db_ms_total{route="POST /api/cron/fulfilment-watch"} 0
+nomofee_route_latency_ms{route="POST /api/cron/finint-watch",stat="avg"} 7192.7
+nomofee_route_latency_ms{route="POST /api/cron/finint-watch",stat="min"} 237.7
+nomofee_route_latency_ms{route="POST /api/cron/finint-watch",stat="max"} 113778
+nomofee_route_latency_ms{route="POST /api/cron/finint-watch",stat="p50"} 800
+nomofee_route_latency_ms{route="POST /api/cron/finint-watch",stat="p90"} 113778
+nomofee_route_latency_ms{route="POST /api/cron/finint-watch",stat="p95"} 113778
+nomofee_route_latency_ms{route="POST /api/cron/finint-watch",stat="p99"} 113778
+nomofee_route_errors_total{route="POST /api/cron/finint-watch"} 2
+nomofee_route_inflight{route="POST /api/cron/finint-watch",stat="now"} 0
+nomofee_route_inflight{route="POST /api/cron/finint-watch",stat="max"} 4
+nomofee_route_db_count_total{route="POST /api/cron/finint-watch"} 0
+nomofee_route_db_ms_total{route="POST /api/cron/finint-watch"} 0
+nomofee_route_latency_ms{route="POST /api/cron/settlement-maturity",stat="avg"} 691.5
+nomofee_route_latency_ms{route="POST /api/cron/settlement-maturity",stat="min"} 0.1
+nomofee_route_latency_ms{route="POST /api/cron/settlement-maturity",stat="max"} 17057.9
+nomofee_route_latency_ms{route="POST /api/cron/settlement-maturity",stat="p50"} 2
+nomofee_route_latency_ms{route="POST /api/cron/settlement-maturity",stat="p90"} 1600
+nomofee_route_latency_ms{route="POST /api/cron/settlement-maturity",stat="p95"} 6400
+nomofee_route_latency_ms{route="POST /api/cron/settlement-maturity",stat="p99"} 12800
+nomofee_route_errors_total{route="POST /api/cron/settlement-maturity"} 1
+nomofee_route_inflight{route="POST /api/cron/settlement-maturity",stat="now"} 0
+nomofee_route_inflight{route="POST /api/cron/settlement-maturity",stat="max"} 1
+nomofee_route_db_count_total{route="POST /api/cron/settlement-maturity"} 0
+nomofee_route_db_ms_total{route="POST /api/cron/settlement-maturity"} 0
+nomofee_route_latency_ms{route="GET /api/health",stat="avg"} 650.3
+nomofee_route_latency_ms{route="GET /api/health",stat="min"} 78.8
+nomofee_route_latency_ms{route="GET /api/health",stat="max"} 2835.7
+nomofee_route_latency_ms{route="GET /api/health",stat="p50"} 1600
+nomofee_route_latency_ms{route="GET /api/health",stat="p90"} 1600
+nomofee_route_latency_ms{route="GET /api/health",stat="p95"} 3200
+nomofee_route_latency_ms{route="GET /api/health",stat="p99"} 3200
+nomofee_route_errors_total{route="GET /api/health"} 0
+nomofee_route_inflight{route="GET /api/health",stat="now"} 0
+nomofee_route_inflight{route="GET /api/health",stat="max"} 1
+nomofee_route_db_count_total{route="GET /api/health"} 0
+nomofee_route_db_ms_total{route="GET /api/health"} 0
+nomofee_route_latency_ms{route="GET /api/health/scheduler",stat="avg"} 861.3
+nomofee_route_latency_ms{route="GET /api/health/scheduler",stat="min"} 38.3
+nomofee_route_latency_ms{route="GET /api/health/scheduler",stat="max"} 10044.2
+nomofee_route_latency_ms{route="GET /api/health/scheduler",stat="p50"} 100
+nomofee_route_latency_ms{route="GET /api/health/scheduler",stat="p90"} 3200
+nomofee_route_latency_ms{route="GET /api/health/scheduler",stat="p95"} 6400
+nomofee_route_latency_ms{route="GET /api/health/scheduler",stat="p99"} 12800
+nomofee_route_errors_total{route="GET /api/health/scheduler"} 5
+nomofee_route_inflight{route="GET /api/health/scheduler",stat="now"} 0
+nomofee_route_inflight{route="GET /api/health/scheduler",stat="max"} 2
+nomofee_route_db_count_total{route="GET /api/health/scheduler"} 0
+nomofee_route_db_ms_total{route="GET /api/health/scheduler"} 0
+nomofee_route_latency_ms{route="GET /api/market/home",stat="avg"} 262.5
+nomofee_route_latency_ms{route="GET /api/market/home",stat="min"} 0.3
+nomofee_route_latency_ms{route="GET /api/market/home",stat="max"} 5571.7
+nomofee_route_latency_ms{route="GET /api/market/home",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/market/home",stat="p90"} 800
+nomofee_route_latency_ms{route="GET /api/market/home",stat="p95"} 3200
+nomofee_route_latency_ms{route="GET /api/market/home",stat="p99"} 6400
+nomofee_route_errors_total{route="GET /api/market/home"} 0
+nomofee_route_inflight{route="GET /api/market/home",stat="now"} 0
+nomofee_route_inflight{route="GET /api/market/home",stat="max"} 100
+nomofee_route_db_count_total{route="GET /api/market/home"} 0
+nomofee_route_db_ms_total{route="GET /api/market/home"} 0
+nomofee_route_latency_ms{route="GET /api/market/search/suggest",stat="avg"} 127.6
+nomofee_route_latency_ms{route="GET /api/market/search/suggest",stat="min"} 0
+nomofee_route_latency_ms{route="GET /api/market/search/suggest",stat="max"} 10218.5
+nomofee_route_latency_ms{route="GET /api/market/search/suggest",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/market/search/suggest",stat="p90"} 200
+nomofee_route_latency_ms{route="GET /api/market/search/suggest",stat="p95"} 400
+nomofee_route_latency_ms{route="GET /api/market/search/suggest",stat="p99"} 6400
+nomofee_route_errors_total{route="GET /api/market/search/suggest"} 0
+nomofee_route_inflight{route="GET /api/market/search/suggest",stat="now"} 0
+nomofee_route_inflight{route="GET /api/market/search/suggest",stat="max"} 31
+nomofee_route_db_count_total{route="GET /api/market/search/suggest"} 0
+nomofee_route_db_ms_total{route="GET /api/market/search/suggest"} 0
+nomofee_route_latency_ms{route="GET /api/market/products",stat="avg"} 563.9
+nomofee_route_latency_ms{route="GET /api/market/products",stat="min"} 0.1
+nomofee_route_latency_ms{route="GET /api/market/products",stat="max"} 16502.4
+nomofee_route_latency_ms{route="GET /api/market/products",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/market/products",stat="p90"} 1600
+nomofee_route_latency_ms{route="GET /api/market/products",stat="p95"} 3200
+nomofee_route_latency_ms{route="GET /api/market/products",stat="p99"} 12800
+nomofee_route_errors_total{route="GET /api/market/products"} 0
+nomofee_route_inflight{route="GET /api/market/products",stat="now"} 0
+nomofee_route_inflight{route="GET /api/market/products",stat="max"} 72
+nomofee_route_db_count_total{route="GET /api/market/products"} 0
+nomofee_route_db_ms_total{route="GET /api/market/products"} 0
+nomofee_route_latency_ms{route="POST /api/auth/shopper/register",stat="avg"} 1309.5
+nomofee_route_latency_ms{route="POST /api/auth/shopper/register",stat="min"} 1309.5
+nomofee_route_latency_ms{route="POST /api/auth/shopper/register",stat="max"} 1309.5
+nomofee_route_latency_ms{route="POST /api/auth/shopper/register",stat="p50"} 1600
+nomofee_route_latency_ms{route="POST /api/auth/shopper/register",stat="p90"} 1600
+nomofee_route_latency_ms{route="POST /api/auth/shopper/register",stat="p95"} 1600
+nomofee_route_latency_ms{route="POST /api/auth/shopper/register",stat="p99"} 1600
+nomofee_route_errors_total{route="POST /api/auth/shopper/register"} 0
+nomofee_route_inflight{route="POST /api/auth/shopper/register",stat="now"} 0
+nomofee_route_inflight{route="POST /api/auth/shopper/register",stat="max"} 1
+nomofee_route_db_count_total{route="POST /api/auth/shopper/register"} 0
+nomofee_route_db_ms_total{route="POST /api/auth/shopper/register"} 0
+nomofee_route_latency_ms{route="POST /api/cart/items",stat="avg"} 12307.7
+nomofee_route_latency_ms{route="POST /api/cart/items",stat="min"} 514.5
+nomofee_route_latency_ms{route="POST /api/cart/items",stat="max"} 46552.8
+nomofee_route_latency_ms{route="POST /api/cart/items",stat="p50"} 12800
+nomofee_route_latency_ms{route="POST /api/cart/items",stat="p90"} 46553
+nomofee_route_latency_ms{route="POST /api/cart/items",stat="p95"} 46553
+nomofee_route_latency_ms{route="POST /api/cart/items",stat="p99"} 46553
+nomofee_route_errors_total{route="POST /api/cart/items"} 753
+nomofee_route_inflight{route="POST /api/cart/items",stat="now"} 0
+nomofee_route_inflight{route="POST /api/cart/items",stat="max"} 239
+nomofee_route_db_count_total{route="POST /api/cart/items"} 0
+nomofee_route_db_ms_total{route="POST /api/cart/items"} 0
+nomofee_route_latency_ms{route="GET /api/cart",stat="avg"} 6152.8
+nomofee_route_latency_ms{route="GET /api/cart",stat="min"} 180.1
+nomofee_route_latency_ms{route="GET /api/cart",stat="max"} 30210.9
+nomofee_route_latency_ms{route="GET /api/cart",stat="p50"} 6400
+nomofee_route_latency_ms{route="GET /api/cart",stat="p90"} 30211
+nomofee_route_latency_ms{route="GET /api/cart",stat="p95"} 30211
+nomofee_route_latency_ms{route="GET /api/cart",stat="p99"} 30211
+nomofee_route_errors_total{route="GET /api/cart"} 241
+nomofee_route_inflight{route="GET /api/cart",stat="now"} 0
+nomofee_route_inflight{route="GET /api/cart",stat="max"} 89
+nomofee_route_db_count_total{route="GET /api/cart"} 0
+nomofee_route_db_ms_total{route="GET /api/cart"} 0
+nomofee_route_latency_ms{route="PATCH /api/cart/items/:id",stat="avg"} 9309.5
+nomofee_route_latency_ms{route="PATCH /api/cart/items/:id",stat="min"} 242.7
+nomofee_route_latency_ms{route="PATCH /api/cart/items/:id",stat="max"} 54246.1
+nomofee_route_latency_ms{route="PATCH /api/cart/items/:id",stat="p50"} 6400
+nomofee_route_latency_ms{route="PATCH /api/cart/items/:id",stat="p90"} 54246
+nomofee_route_latency_ms{route="PATCH /api/cart/items/:id",stat="p95"} 54246
+nomofee_route_latency_ms{route="PATCH /api/cart/items/:id",stat="p99"} 54246
+nomofee_route_errors_total{route="PATCH /api/cart/items/:id"} 57
+nomofee_route_inflight{route="PATCH /api/cart/items/:id",stat="now"} 0
+nomofee_route_inflight{route="PATCH /api/cart/items/:id",stat="max"} 30
+nomofee_route_db_count_total{route="PATCH /api/cart/items/:id"} 0
+nomofee_route_db_ms_total{route="PATCH /api/cart/items/:id"} 0
+nomofee_route_latency_ms{route="GET /api/cart/stock",stat="avg"} 2990.8
+nomofee_route_latency_ms{route="GET /api/cart/stock",stat="min"} 36.8
+nomofee_route_latency_ms{route="GET /api/cart/stock",stat="max"} 10075.6
+nomofee_route_latency_ms{route="GET /api/cart/stock",stat="p50"} 1600
+nomofee_route_latency_ms{route="GET /api/cart/stock",stat="p90"} 12800
+nomofee_route_latency_ms{route="GET /api/cart/stock",stat="p95"} 12800
+nomofee_route_latency_ms{route="GET /api/cart/stock",stat="p99"} 12800
+nomofee_route_errors_total{route="GET /api/cart/stock"} 89
+nomofee_route_inflight{route="GET /api/cart/stock",stat="now"} 0
+nomofee_route_inflight{route="GET /api/cart/stock",stat="max"} 39
+nomofee_route_db_count_total{route="GET /api/cart/stock"} 0
+nomofee_route_db_ms_total{route="GET /api/cart/stock"} 0
+nomofee_route_latency_ms{route="GET /api/checkout/methods",stat="avg"} 2736.7
+nomofee_route_latency_ms{route="GET /api/checkout/methods",stat="min"} 36.7
+nomofee_route_latency_ms{route="GET /api/checkout/methods",stat="max"} 10076.8
+nomofee_route_latency_ms{route="GET /api/checkout/methods",stat="p50"} 1600
+nomofee_route_latency_ms{route="GET /api/checkout/methods",stat="p90"} 12800
+nomofee_route_latency_ms{route="GET /api/checkout/methods",stat="p95"} 12800
+nomofee_route_latency_ms{route="GET /api/checkout/methods",stat="p99"} 12800
+nomofee_route_errors_total{route="GET /api/checkout/methods"} 60
+nomofee_route_inflight{route="GET /api/checkout/methods",stat="now"} 0
+nomofee_route_inflight{route="GET /api/checkout/methods",stat="max"} 17
+nomofee_route_db_count_total{route="GET /api/checkout/methods"} 0
+nomofee_route_db_ms_total{route="GET /api/checkout/methods"} 0
+nomofee_route_latency_ms{route="POST /api/checkout/quote",stat="avg"} 2677.4
+nomofee_route_latency_ms{route="POST /api/checkout/quote",stat="min"} 145.8
+nomofee_route_latency_ms{route="POST /api/checkout/quote",stat="max"} 10207.7
+nomofee_route_latency_ms{route="POST /api/checkout/quote",stat="p50"} 1600
+nomofee_route_latency_ms{route="POST /api/checkout/quote",stat="p90"} 12800
+nomofee_route_latency_ms{route="POST /api/checkout/quote",stat="p95"} 12800
+nomofee_route_latency_ms{route="POST /api/checkout/quote",stat="p99"} 12800
+nomofee_route_errors_total{route="POST /api/checkout/quote"} 49
+nomofee_route_inflight{route="POST /api/checkout/quote",stat="now"} 0
+nomofee_route_inflight{route="POST /api/checkout/quote",stat="max"} 15
+nomofee_route_db_count_total{route="POST /api/checkout/quote"} 0
+nomofee_route_db_ms_total{route="POST /api/checkout/quote"} 0
+nomofee_route_latency_ms{route="POST /api/checkout/create",stat="avg"} 13211.6
+nomofee_route_latency_ms{route="POST /api/checkout/create",stat="min"} 201.1
+nomofee_route_latency_ms{route="POST /api/checkout/create",stat="max"} 96472.1
+nomofee_route_latency_ms{route="POST /api/checkout/create",stat="p50"} 12800
+nomofee_route_latency_ms{route="POST /api/checkout/create",stat="p90"} 96472
+nomofee_route_latency_ms{route="POST /api/checkout/create",stat="p95"} 96472
+nomofee_route_latency_ms{route="POST /api/checkout/create",stat="p99"} 96472
+nomofee_route_errors_total{route="POST /api/checkout/create"} 236
+nomofee_route_inflight{route="POST /api/checkout/create",stat="now"} 0
+nomofee_route_inflight{route="POST /api/checkout/create",stat="max"} 45
+nomofee_route_db_count_total{route="POST /api/checkout/create"} 0
+nomofee_route_db_ms_total{route="POST /api/checkout/create"} 0
+nomofee_route_latency_ms{route="POST /api/webhooks/payments/fpx_toyyibpay",stat="avg"} 11974.9
+nomofee_route_latency_ms{route="POST /api/webhooks/payments/fpx_toyyibpay",stat="min"} 1077.5
+nomofee_route_latency_ms{route="POST /api/webhooks/payments/fpx_toyyibpay",stat="max"} 75610.7
+nomofee_route_latency_ms{route="POST /api/webhooks/payments/fpx_toyyibpay",stat="p50"} 6400
+nomofee_route_latency_ms{route="POST /api/webhooks/payments/fpx_toyyibpay",stat="p90"} 75611
+nomofee_route_latency_ms{route="POST /api/webhooks/payments/fpx_toyyibpay",stat="p95"} 75611
+nomofee_route_latency_ms{route="POST /api/webhooks/payments/fpx_toyyibpay",stat="p99"} 75611
+nomofee_route_errors_total{route="POST /api/webhooks/payments/fpx_toyyibpay"} 17
+nomofee_route_inflight{route="POST /api/webhooks/payments/fpx_toyyibpay",stat="now"} 0
+nomofee_route_inflight{route="POST /api/webhooks/payments/fpx_toyyibpay",stat="max"} 12
+nomofee_route_db_count_total{route="POST /api/webhooks/payments/fpx_toyyibpay"} 0
+nomofee_route_db_ms_total{route="POST /api/webhooks/payments/fpx_toyyibpay"} 0
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/teak-serving-board",stat="avg"} 1523.3
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/teak-serving-board",stat="min"} 0.5
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/teak-serving-board",stat="max"} 25514.8
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/teak-serving-board",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/teak-serving-board",stat="p90"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/teak-serving-board",stat="p95"} 12800
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/teak-serving-board",stat="p99"} 12800
+nomofee_route_errors_total{route="GET /api/sf/lumina-living/products/teak-serving-board"} 12
+nomofee_route_inflight{route="GET /api/sf/lumina-living/products/teak-serving-board",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/lumina-living/products/teak-serving-board",stat="max"} 5
+nomofee_route_db_count_total{route="GET /api/sf/lumina-living/products/teak-serving-board"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/lumina-living/products/teak-serving-board"} 0
+nomofee_route_latency_ms{route="GET /api/sf/trailkit-outdoors",stat="avg"} 115.7
+nomofee_route_latency_ms{route="GET /api/sf/trailkit-outdoors",stat="min"} 0.1
+nomofee_route_latency_ms{route="GET /api/sf/trailkit-outdoors",stat="max"} 3179.2
+nomofee_route_latency_ms{route="GET /api/sf/trailkit-outdoors",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/trailkit-outdoors",stat="p90"} 200
+nomofee_route_latency_ms{route="GET /api/sf/trailkit-outdoors",stat="p95"} 1600
+nomofee_route_latency_ms{route="GET /api/sf/trailkit-outdoors",stat="p99"} 3200
+nomofee_route_errors_total{route="GET /api/sf/trailkit-outdoors"} 0
+nomofee_route_inflight{route="GET /api/sf/trailkit-outdoors",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/trailkit-outdoors",stat="max"} 3
+nomofee_route_db_count_total{route="GET /api/sf/trailkit-outdoors"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/trailkit-outdoors"} 0
+nomofee_route_latency_ms{route="GET /api/sf/trailkit-outdoors/products",stat="avg"} 137.8
+nomofee_route_latency_ms{route="GET /api/sf/trailkit-outdoors/products",stat="min"} 0.1
+nomofee_route_latency_ms{route="GET /api/sf/trailkit-outdoors/products",stat="max"} 2658.9
+nomofee_route_latency_ms{route="GET /api/sf/trailkit-outdoors/products",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/trailkit-outdoors/products",stat="p90"} 200
+nomofee_route_latency_ms{route="GET /api/sf/trailkit-outdoors/products",stat="p95"} 1600
+nomofee_route_latency_ms{route="GET /api/sf/trailkit-outdoors/products",stat="p99"} 3200
+nomofee_route_errors_total{route="GET /api/sf/trailkit-outdoors/products"} 0
+nomofee_route_inflight{route="GET /api/sf/trailkit-outdoors/products",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/trailkit-outdoors/products",stat="max"} 5
+nomofee_route_db_count_total{route="GET /api/sf/trailkit-outdoors/products"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/trailkit-outdoors/products"} 0
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/mineral-spf50",stat="avg"} 786.1
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/mineral-spf50",stat="min"} 0.4
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/mineral-spf50",stat="max"} 7861.3
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/mineral-spf50",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/mineral-spf50",stat="p90"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/mineral-spf50",stat="p95"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/mineral-spf50",stat="p99"} 12800
+nomofee_route_errors_total{route="GET /api/sf/glow-theory/products/mineral-spf50"} 0
+nomofee_route_inflight{route="GET /api/sf/glow-theory/products/mineral-spf50",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/glow-theory/products/mineral-spf50",stat="max"} 3
+nomofee_route_db_count_total{route="GET /api/sf/glow-theory/products/mineral-spf50"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/glow-theory/products/mineral-spf50"} 0
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/candle-neroli",stat="avg"} 1325.3
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/candle-neroli",stat="min"} 0.5
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/candle-neroli",stat="max"} 26104.6
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/candle-neroli",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/candle-neroli",stat="p90"} 3200
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/candle-neroli",stat="p95"} 12800
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/candle-neroli",stat="p99"} 26105
+nomofee_route_errors_total{route="GET /api/sf/lumina-living/products/candle-neroli"} 3
+nomofee_route_inflight{route="GET /api/sf/lumina-living/products/candle-neroli",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/lumina-living/products/candle-neroli",stat="max"} 2
+nomofee_route_db_count_total{route="GET /api/sf/lumina-living/products/candle-neroli"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/lumina-living/products/candle-neroli"} 0
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living",stat="avg"} 613.8
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living",stat="min"} 0.4
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living",stat="max"} 11911.6
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living",stat="p90"} 1600
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living",stat="p95"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living",stat="p99"} 12800
+nomofee_route_errors_total{route="GET /api/sf/lumina-living"} 0
+nomofee_route_inflight{route="GET /api/sf/lumina-living",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/lumina-living",stat="max"} 8
+nomofee_route_db_count_total{route="GET /api/sf/lumina-living"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/lumina-living"} 0
+nomofee_route_latency_ms{route="GET /api/sf/warung-satu",stat="avg"} 121.6
+nomofee_route_latency_ms{route="GET /api/sf/warung-satu",stat="min"} 0.1
+nomofee_route_latency_ms{route="GET /api/sf/warung-satu",stat="max"} 2798.4
+nomofee_route_latency_ms{route="GET /api/sf/warung-satu",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/warung-satu",stat="p90"} 100
+nomofee_route_latency_ms{route="GET /api/sf/warung-satu",stat="p95"} 1600
+nomofee_route_latency_ms{route="GET /api/sf/warung-satu",stat="p99"} 3200
+nomofee_route_errors_total{route="GET /api/sf/warung-satu"} 0
+nomofee_route_inflight{route="GET /api/sf/warung-satu",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/warung-satu",stat="max"} 3
+nomofee_route_db_count_total{route="GET /api/sf/warung-satu"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/warung-satu"} 0
+nomofee_route_latency_ms{route="GET /api/sf/warung-satu/products",stat="avg"} 120.9
+nomofee_route_latency_ms{route="GET /api/sf/warung-satu/products",stat="min"} 0.1
+nomofee_route_latency_ms{route="GET /api/sf/warung-satu/products",stat="max"} 2953.8
+nomofee_route_latency_ms{route="GET /api/sf/warung-satu/products",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/warung-satu/products",stat="p90"} 200
+nomofee_route_latency_ms{route="GET /api/sf/warung-satu/products",stat="p95"} 1600
+nomofee_route_latency_ms{route="GET /api/sf/warung-satu/products",stat="p99"} 3200
+nomofee_route_errors_total{route="GET /api/sf/warung-satu/products"} 0
+nomofee_route_inflight{route="GET /api/sf/warung-satu/products",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/warung-satu/products",stat="max"} 5
+nomofee_route_db_count_total{route="GET /api/sf/warung-satu/products"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/warung-satu/products"} 0
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products",stat="avg"} 415.8
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products",stat="min"} 0.2
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products",stat="max"} 6138.5
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products",stat="p90"} 1600
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products",stat="p95"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products",stat="p99"} 6400
+nomofee_route_errors_total{route="GET /api/sf/lumina-living/products"} 0
+nomofee_route_inflight{route="GET /api/sf/lumina-living/products",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/lumina-living/products",stat="max"} 10
+nomofee_route_db_count_total{route="GET /api/sf/lumina-living/products"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/lumina-living/products"} 0
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/linen-cushion-sand",stat="avg"} 638.4
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/linen-cushion-sand",stat="min"} 0.4
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/linen-cushion-sand",stat="max"} 7775.5
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/linen-cushion-sand",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/linen-cushion-sand",stat="p90"} 3200
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/linen-cushion-sand",stat="p95"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/linen-cushion-sand",stat="p99"} 12800
+nomofee_route_errors_total{route="GET /api/sf/lumina-living/products/linen-cushion-sand"} 0
+nomofee_route_inflight{route="GET /api/sf/lumina-living/products/linen-cushion-sand",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/lumina-living/products/linen-cushion-sand",stat="max"} 3
+nomofee_route_db_count_total{route="GET /api/sf/lumina-living/products/linen-cushion-sand"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/lumina-living/products/linen-cushion-sand"} 0
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/mk65-tactile",stat="avg"} 1271
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/mk65-tactile",stat="min"} 0.4
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/mk65-tactile",stat="max"} 8913.6
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/mk65-tactile",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/mk65-tactile",stat="p90"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/mk65-tactile",stat="p95"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/mk65-tactile",stat="p99"} 12800
+nomofee_route_errors_total{route="GET /api/sf/bytebazaar/products/mk65-tactile"} 0
+nomofee_route_inflight{route="GET /api/sf/bytebazaar/products/mk65-tactile",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/bytebazaar/products/mk65-tactile",stat="max"} 3
+nomofee_route_db_count_total{route="GET /api/sf/bytebazaar/products/mk65-tactile"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/bytebazaar/products/mk65-tactile"} 0
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/rattan-wall-mirror",stat="avg"} 975.4
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/rattan-wall-mirror",stat="min"} 0.4
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/rattan-wall-mirror",stat="max"} 11692
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/rattan-wall-mirror",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/rattan-wall-mirror",stat="p90"} 3200
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/rattan-wall-mirror",stat="p95"} 12800
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/rattan-wall-mirror",stat="p99"} 12800
+nomofee_route_errors_total{route="GET /api/sf/lumina-living/products/rattan-wall-mirror"} 0
+nomofee_route_inflight{route="GET /api/sf/lumina-living/products/rattan-wall-mirror",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/lumina-living/products/rattan-wall-mirror",stat="max"} 3
+nomofee_route_db_count_total{route="GET /api/sf/lumina-living/products/rattan-wall-mirror"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/lumina-living/products/rattan-wall-mirror"} 0
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory",stat="avg"} 503
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory",stat="min"} 0.3
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory",stat="max"} 12320
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory",stat="p90"} 1600
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory",stat="p95"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory",stat="p99"} 12800
+nomofee_route_errors_total{route="GET /api/sf/glow-theory"} 0
+nomofee_route_inflight{route="GET /api/sf/glow-theory",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/glow-theory",stat="max"} 9
+nomofee_route_db_count_total{route="GET /api/sf/glow-theory"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/glow-theory"} 0
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products",stat="avg"} 414.6
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products",stat="min"} 0.2
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products",stat="max"} 6397.7
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products",stat="p90"} 1600
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products",stat="p95"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products",stat="p99"} 6400
+nomofee_route_errors_total{route="GET /api/sf/glow-theory/products"} 0
+nomofee_route_inflight{route="GET /api/sf/glow-theory/products",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/glow-theory/products",stat="max"} 10
+nomofee_route_db_count_total{route="GET /api/sf/glow-theory/products"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/glow-theory/products"} 0
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/portable-espresso",stat="avg"} 742.8
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/portable-espresso",stat="min"} 0.4
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/portable-espresso",stat="max"} 10967.7
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/portable-espresso",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/portable-espresso",stat="p90"} 3200
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/portable-espresso",stat="p95"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/portable-espresso",stat="p99"} 12800
+nomofee_route_errors_total{route="GET /api/sf/bytebazaar/products/portable-espresso"} 0
+nomofee_route_inflight{route="GET /api/sf/bytebazaar/products/portable-espresso",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/bytebazaar/products/portable-espresso",stat="max"} 3
+nomofee_route_db_count_total{route="GET /api/sf/bytebazaar/products/portable-espresso"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/bytebazaar/products/portable-espresso"} 0
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/:tok",stat="avg"} 1375.6
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/:tok",stat="min"} 0.4
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/:tok",stat="max"} 21781.4
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/:tok",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/:tok",stat="p90"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/:tok",stat="p95"} 12800
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/:tok",stat="p99"} 12800
+nomofee_route_errors_total{route="GET /api/sf/bytebazaar/products/:tok"} 0
+nomofee_route_inflight{route="GET /api/sf/bytebazaar/products/:tok",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/bytebazaar/products/:tok",stat="max"} 16
+nomofee_route_db_count_total{route="GET /api/sf/bytebazaar/products/:tok"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/bytebazaar/products/:tok"} 0
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/sheet-mask-5",stat="avg"} 938.1
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/sheet-mask-5",stat="min"} 0.5
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/sheet-mask-5",stat="max"} 11318.5
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/sheet-mask-5",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/sheet-mask-5",stat="p90"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/sheet-mask-5",stat="p95"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/sheet-mask-5",stat="p99"} 12800
+nomofee_route_errors_total{route="GET /api/sf/glow-theory/products/sheet-mask-5"} 0
+nomofee_route_inflight{route="GET /api/sf/glow-theory/products/sheet-mask-5",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/glow-theory/products/sheet-mask-5",stat="max"} 2
+nomofee_route_db_count_total{route="GET /api/sf/glow-theory/products/sheet-mask-5"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/glow-theory/products/sheet-mask-5"} 0
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/action-cam-lite",stat="avg"} 787.3
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/action-cam-lite",stat="min"} 0.4
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/action-cam-lite",stat="max"} 8206.1
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/action-cam-lite",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/action-cam-lite",stat="p90"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/action-cam-lite",stat="p95"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/action-cam-lite",stat="p99"} 12800
+nomofee_route_errors_total{route="GET /api/sf/bytebazaar/products/action-cam-lite"} 0
+nomofee_route_inflight{route="GET /api/sf/bytebazaar/products/action-cam-lite",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/bytebazaar/products/action-cam-lite",stat="max"} 2
+nomofee_route_db_count_total{route="GET /api/sf/bytebazaar/products/action-cam-lite"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/bytebazaar/products/action-cam-lite"} 0
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/pulse-anc-earbuds",stat="avg"} 1116
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/pulse-anc-earbuds",stat="min"} 0.5
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/pulse-anc-earbuds",stat="max"} 10916.5
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/pulse-anc-earbuds",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/pulse-anc-earbuds",stat="p90"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/pulse-anc-earbuds",stat="p95"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/pulse-anc-earbuds",stat="p99"} 12800
+nomofee_route_errors_total{route="GET /api/sf/bytebazaar/products/pulse-anc-earbuds"} 0
+nomofee_route_inflight{route="GET /api/sf/bytebazaar/products/pulse-anc-earbuds",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/bytebazaar/products/pulse-anc-earbuds",stat="max"} 3
+nomofee_route_db_count_total{route="GET /api/sf/bytebazaar/products/pulse-anc-earbuds"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/bytebazaar/products/pulse-anc-earbuds"} 0
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/aurora-ceramic-vase",stat="avg"} 1085.3
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/aurora-ceramic-vase",stat="min"} 0.5
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/aurora-ceramic-vase",stat="max"} 11795.2
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/aurora-ceramic-vase",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/aurora-ceramic-vase",stat="p90"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/aurora-ceramic-vase",stat="p95"} 12800
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/aurora-ceramic-vase",stat="p99"} 12800
+nomofee_route_errors_total{route="GET /api/sf/lumina-living/products/aurora-ceramic-vase"} 0
+nomofee_route_inflight{route="GET /api/sf/lumina-living/products/aurora-ceramic-vase",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/lumina-living/products/aurora-ceramic-vase",stat="max"} 4
+nomofee_route_db_count_total{route="GET /api/sf/lumina-living/products/aurora-ceramic-vase"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/lumina-living/products/aurora-ceramic-vase"} 0
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/rgb-light-bars",stat="avg"} 959
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/rgb-light-bars",stat="min"} 0.4
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/rgb-light-bars",stat="max"} 14152.8
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/rgb-light-bars",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/rgb-light-bars",stat="p90"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/rgb-light-bars",stat="p95"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/rgb-light-bars",stat="p99"} 12800
+nomofee_route_errors_total{route="GET /api/sf/bytebazaar/products/rgb-light-bars"} 0
+nomofee_route_inflight{route="GET /api/sf/bytebazaar/products/rgb-light-bars",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/bytebazaar/products/rgb-light-bars",stat="max"} 2
+nomofee_route_db_count_total{route="GET /api/sf/bytebazaar/products/rgb-light-bars"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/bytebazaar/products/rgb-light-bars"} 0
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/sleeping-mask",stat="avg"} 739.6
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/sleeping-mask",stat="min"} 0.4
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/sleeping-mask",stat="max"} 8227
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/sleeping-mask",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/sleeping-mask",stat="p90"} 3200
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/sleeping-mask",stat="p95"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/sleeping-mask",stat="p99"} 12800
+nomofee_route_errors_total{route="GET /api/sf/glow-theory/products/sleeping-mask"} 0
+nomofee_route_inflight{route="GET /api/sf/glow-theory/products/sleeping-mask",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/glow-theory/products/sleeping-mask",stat="max"} 2
+nomofee_route_db_count_total{route="GET /api/sf/glow-theory/products/sleeping-mask"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/glow-theory/products/sleeping-mask"} 0
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/barrier-repair-serum",stat="avg"} 904.5
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/barrier-repair-serum",stat="min"} 0.4
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/barrier-repair-serum",stat="max"} 8405.9
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/barrier-repair-serum",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/barrier-repair-serum",stat="p90"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/barrier-repair-serum",stat="p95"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/barrier-repair-serum",stat="p99"} 12800
+nomofee_route_errors_total{route="GET /api/sf/glow-theory/products/barrier-repair-serum"} 0
+nomofee_route_inflight{route="GET /api/sf/glow-theory/products/barrier-repair-serum",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/glow-theory/products/barrier-repair-serum",stat="max"} 7
+nomofee_route_db_count_total{route="GET /api/sf/glow-theory/products/barrier-repair-serum"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/glow-theory/products/barrier-repair-serum"} 0
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/peptide-eye-complex",stat="avg"} 910.3
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/peptide-eye-complex",stat="min"} 0.4
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/peptide-eye-complex",stat="max"} 9361.4
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/peptide-eye-complex",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/peptide-eye-complex",stat="p90"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/peptide-eye-complex",stat="p95"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/peptide-eye-complex",stat="p99"} 12800
+nomofee_route_errors_total{route="GET /api/sf/glow-theory/products/peptide-eye-complex"} 0
+nomofee_route_inflight{route="GET /api/sf/glow-theory/products/peptide-eye-complex",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/glow-theory/products/peptide-eye-complex",stat="max"} 4
+nomofee_route_db_count_total{route="GET /api/sf/glow-theory/products/peptide-eye-complex"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/glow-theory/products/peptide-eye-complex"} 0
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/olive-wood-spoons",stat="avg"} 920.2
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/olive-wood-spoons",stat="min"} 0.5
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/olive-wood-spoons",stat="max"} 8272.6
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/olive-wood-spoons",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/olive-wood-spoons",stat="p90"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/olive-wood-spoons",stat="p95"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/olive-wood-spoons",stat="p99"} 12800
+nomofee_route_errors_total{route="GET /api/sf/lumina-living/products/olive-wood-spoons"} 0
+nomofee_route_inflight{route="GET /api/sf/lumina-living/products/olive-wood-spoons",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/lumina-living/products/olive-wood-spoons",stat="max"} 2
+nomofee_route_db_count_total{route="GET /api/sf/lumina-living/products/olive-wood-spoons"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/lumina-living/products/olive-wood-spoons"} 0
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/jute-basket",stat="avg"} 1119.1
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/jute-basket",stat="min"} 0.5
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/jute-basket",stat="max"} 28074.1
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/jute-basket",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/jute-basket",stat="p90"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/jute-basket",stat="p95"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/jute-basket",stat="p99"} 12800
+nomofee_route_errors_total{route="GET /api/sf/lumina-living/products/jute-basket"} 2
+nomofee_route_inflight{route="GET /api/sf/lumina-living/products/jute-basket",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/lumina-living/products/jute-basket",stat="max"} 3
+nomofee_route_db_count_total{route="GET /api/sf/lumina-living/products/jute-basket"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/lumina-living/products/jute-basket"} 0
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/gentle-gel-cleanser",stat="avg"} 1006.3
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/gentle-gel-cleanser",stat="min"} 0.4
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/gentle-gel-cleanser",stat="max"} 11146.6
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/gentle-gel-cleanser",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/gentle-gel-cleanser",stat="p90"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/gentle-gel-cleanser",stat="p95"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/gentle-gel-cleanser",stat="p99"} 12800
+nomofee_route_errors_total{route="GET /api/sf/glow-theory/products/gentle-gel-cleanser"} 0
+nomofee_route_inflight{route="GET /api/sf/glow-theory/products/gentle-gel-cleanser",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/glow-theory/products/gentle-gel-cleanser",stat="max"} 3
+nomofee_route_db_count_total{route="GET /api/sf/glow-theory/products/gentle-gel-cleanser"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/glow-theory/products/gentle-gel-cleanser"} 0
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar",stat="avg"} 750.7
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar",stat="min"} 0.3
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar",stat="max"} 12000.8
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar",stat="p90"} 3200
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar",stat="p95"} 12800
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar",stat="p99"} 12800
+nomofee_route_errors_total{route="GET /api/sf/bytebazaar"} 0
+nomofee_route_inflight{route="GET /api/sf/bytebazaar",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/bytebazaar",stat="max"} 9
+nomofee_route_db_count_total{route="GET /api/sf/bytebazaar"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/bytebazaar"} 0
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products",stat="avg"} 521.1
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products",stat="min"} 0.2
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products",stat="max"} 6082.4
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products",stat="p90"} 3200
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products",stat="p95"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products",stat="p99"} 6400
+nomofee_route_errors_total{route="GET /api/sf/bytebazaar/products"} 0
+nomofee_route_inflight{route="GET /api/sf/bytebazaar/products",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/bytebazaar/products",stat="max"} 10
+nomofee_route_db_count_total{route="GET /api/sf/bytebazaar/products"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/bytebazaar/products"} 0
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/stoneware-mug-set",stat="avg"} 849.8
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/stoneware-mug-set",stat="min"} 0.5
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/stoneware-mug-set",stat="max"} 9531.6
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/stoneware-mug-set",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/stoneware-mug-set",stat="p90"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/stoneware-mug-set",stat="p95"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/stoneware-mug-set",stat="p99"} 6400
+nomofee_route_errors_total{route="GET /api/sf/lumina-living/products/stoneware-mug-set"} 0
+nomofee_route_inflight{route="GET /api/sf/lumina-living/products/stoneware-mug-set",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/lumina-living/products/stoneware-mug-set",stat="max"} 3
+nomofee_route_db_count_total{route="GET /api/sf/lumina-living/products/stoneware-mug-set"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/lumina-living/products/stoneware-mug-set"} 0
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/waffle-towel-set",stat="avg"} 1015.7
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/waffle-towel-set",stat="min"} 0.5
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/waffle-towel-set",stat="max"} 12962.9
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/waffle-towel-set",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/waffle-towel-set",stat="p90"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/waffle-towel-set",stat="p95"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/waffle-towel-set",stat="p99"} 12800
+nomofee_route_errors_total{route="GET /api/sf/lumina-living/products/waffle-towel-set"} 0
+nomofee_route_inflight{route="GET /api/sf/lumina-living/products/waffle-towel-set",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/lumina-living/products/waffle-towel-set",stat="max"} 2
+nomofee_route_db_count_total{route="GET /api/sf/lumina-living/products/waffle-towel-set"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/lumina-living/products/waffle-towel-set"} 0
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/brass-incense-holder",stat="avg"} 889.1
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/brass-incense-holder",stat="min"} 0.5
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/brass-incense-holder",stat="max"} 9066.1
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/brass-incense-holder",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/brass-incense-holder",stat="p90"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/brass-incense-holder",stat="p95"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/brass-incense-holder",stat="p99"} 12800
+nomofee_route_errors_total{route="GET /api/sf/lumina-living/products/brass-incense-holder"} 0
+nomofee_route_inflight{route="GET /api/sf/lumina-living/products/brass-incense-holder",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/lumina-living/products/brass-incense-holder",stat="max"} 2
+nomofee_route_db_count_total{route="GET /api/sf/lumina-living/products/brass-incense-holder"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/lumina-living/products/brass-incense-holder"} 0
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/bt-bookshelf-speakers",stat="avg"} 716.2
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/bt-bookshelf-speakers",stat="min"} 0.5
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/bt-bookshelf-speakers",stat="max"} 7803.7
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/bt-bookshelf-speakers",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/bt-bookshelf-speakers",stat="p90"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/bt-bookshelf-speakers",stat="p95"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/bt-bookshelf-speakers",stat="p99"} 12800
+nomofee_route_errors_total{route="GET /api/sf/bytebazaar/products/bt-bookshelf-speakers"} 0
+nomofee_route_inflight{route="GET /api/sf/bytebazaar/products/bt-bookshelf-speakers",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/bytebazaar/products/bt-bookshelf-speakers",stat="max"} 2
+nomofee_route_db_count_total{route="GET /api/sf/bytebazaar/products/bt-bookshelf-speakers"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/bytebazaar/products/bt-bookshelf-speakers"} 0
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/vitc-ampoules",stat="avg"} 946.9
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/vitc-ampoules",stat="min"} 0.4
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/vitc-ampoules",stat="max"} 8218.8
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/vitc-ampoules",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/vitc-ampoules",stat="p90"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/vitc-ampoules",stat="p95"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/glow-theory/products/vitc-ampoules",stat="p99"} 12800
+nomofee_route_errors_total{route="GET /api/sf/glow-theory/products/vitc-ampoules"} 0
+nomofee_route_inflight{route="GET /api/sf/glow-theory/products/vitc-ampoules",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/glow-theory/products/vitc-ampoules",stat="max"} 4
+nomofee_route_db_count_total{route="GET /api/sf/glow-theory/products/vitc-ampoules"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/glow-theory/products/vitc-ampoules"} 0
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/desk-mat-felt",stat="avg"} 1253.4
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/desk-mat-felt",stat="min"} 0.5
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/desk-mat-felt",stat="max"} 16474
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/desk-mat-felt",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/desk-mat-felt",stat="p90"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/desk-mat-felt",stat="p95"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/desk-mat-felt",stat="p99"} 12800
+nomofee_route_errors_total{route="GET /api/sf/bytebazaar/products/desk-mat-felt"} 0
+nomofee_route_inflight{route="GET /api/sf/bytebazaar/products/desk-mat-felt",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/bytebazaar/products/desk-mat-felt",stat="max"} 3
+nomofee_route_db_count_total{route="GET /api/sf/bytebazaar/products/desk-mat-felt"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/bytebazaar/products/desk-mat-felt"} 0
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/usbc-hub-8in1",stat="avg"} 954.1
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/usbc-hub-8in1",stat="min"} 0.4
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/usbc-hub-8in1",stat="max"} 7077.4
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/usbc-hub-8in1",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/usbc-hub-8in1",stat="p90"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/usbc-hub-8in1",stat="p95"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/bytebazaar/products/usbc-hub-8in1",stat="p99"} 12800
+nomofee_route_errors_total{route="GET /api/sf/bytebazaar/products/usbc-hub-8in1"} 0
+nomofee_route_inflight{route="GET /api/sf/bytebazaar/products/usbc-hub-8in1",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/bytebazaar/products/usbc-hub-8in1",stat="max"} 3
+nomofee_route_db_count_total{route="GET /api/sf/bytebazaar/products/usbc-hub-8in1"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/bytebazaar/products/usbc-hub-8in1"} 0
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/probe-exchange-candle",stat="avg"} 903.9
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/probe-exchange-candle",stat="min"} 0.4
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/probe-exchange-candle",stat="max"} 8920.5
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/probe-exchange-candle",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/probe-exchange-candle",stat="p90"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/probe-exchange-candle",stat="p95"} 6400
+nomofee_route_latency_ms{route="GET /api/sf/lumina-living/products/probe-exchange-candle",stat="p99"} 12800
+nomofee_route_errors_total{route="GET /api/sf/lumina-living/products/probe-exchange-candle"} 0
+nomofee_route_inflight{route="GET /api/sf/lumina-living/products/probe-exchange-candle",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/lumina-living/products/probe-exchange-candle",stat="max"} 2
+nomofee_route_db_count_total{route="GET /api/sf/lumina-living/products/probe-exchange-candle"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/lumina-living/products/probe-exchange-candle"} 0
+nomofee_route_latency_ms{route="GET /api/auth/me",stat="avg"} 2868.5
+nomofee_route_latency_ms{route="GET /api/auth/me",stat="min"} 45
+nomofee_route_latency_ms{route="GET /api/auth/me",stat="max"} 10001
+nomofee_route_latency_ms{route="GET /api/auth/me",stat="p50"} 1600
+nomofee_route_latency_ms{route="GET /api/auth/me",stat="p90"} 12800
+nomofee_route_latency_ms{route="GET /api/auth/me",stat="p95"} 12800
+nomofee_route_latency_ms{route="GET /api/auth/me",stat="p99"} 12800
+nomofee_route_errors_total{route="GET /api/auth/me"} 1
+nomofee_route_inflight{route="GET /api/auth/me",stat="now"} 0
+nomofee_route_inflight{route="GET /api/auth/me",stat="max"} 1
+nomofee_route_db_count_total{route="GET /api/auth/me"} 0
+nomofee_route_db_ms_total{route="GET /api/auth/me"} 0
+nomofee_route_latency_ms{route="GET /api/market/search/related",stat="avg"} 3326
+nomofee_route_latency_ms{route="GET /api/market/search/related",stat="min"} 221.5
+nomofee_route_latency_ms{route="GET /api/market/search/related",stat="max"} 11504.6
+nomofee_route_latency_ms{route="GET /api/market/search/related",stat="p50"} 3200
+nomofee_route_latency_ms{route="GET /api/market/search/related",stat="p90"} 12800
+nomofee_route_latency_ms{route="GET /api/market/search/related",stat="p95"} 12800
+nomofee_route_latency_ms{route="GET /api/market/search/related",stat="p99"} 12800
+nomofee_route_errors_total{route="GET /api/market/search/related"} 0
+nomofee_route_inflight{route="GET /api/market/search/related",stat="now"} 0
+nomofee_route_inflight{route="GET /api/market/search/related",stat="max"} 77
+nomofee_route_db_count_total{route="GET /api/market/search/related"} 0
+nomofee_route_db_ms_total{route="GET /api/market/search/related"} 0
+nomofee_route_latency_ms{route="GET /api/sf/warung-satu/products/kuih-raya-tin",stat="avg"} 73
+nomofee_route_latency_ms{route="GET /api/sf/warung-satu/products/kuih-raya-tin",stat="min"} 0.1
+nomofee_route_latency_ms{route="GET /api/sf/warung-satu/products/kuih-raya-tin",stat="max"} 1707.5
+nomofee_route_latency_ms{route="GET /api/sf/warung-satu/products/kuih-raya-tin",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/warung-satu/products/kuih-raya-tin",stat="p90"} 50
+nomofee_route_latency_ms{route="GET /api/sf/warung-satu/products/kuih-raya-tin",stat="p95"} 800
+nomofee_route_latency_ms{route="GET /api/sf/warung-satu/products/kuih-raya-tin",stat="p99"} 3200
+nomofee_route_errors_total{route="GET /api/sf/warung-satu/products/kuih-raya-tin"} 0
+nomofee_route_inflight{route="GET /api/sf/warung-satu/products/kuih-raya-tin",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/warung-satu/products/kuih-raya-tin",stat="max"} 2
+nomofee_route_db_count_total{route="GET /api/sf/warung-satu/products/kuih-raya-tin"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/warung-satu/products/kuih-raya-tin"} 0
+nomofee_route_latency_ms{route="GET /api/sf/warung-satu/products/sambal-bundle",stat="avg"} 78.4
+nomofee_route_latency_ms{route="GET /api/sf/warung-satu/products/sambal-bundle",stat="min"} 0.1
+nomofee_route_latency_ms{route="GET /api/sf/warung-satu/products/sambal-bundle",stat="max"} 2276
+nomofee_route_latency_ms{route="GET /api/sf/warung-satu/products/sambal-bundle",stat="p50"} 2
+nomofee_route_latency_ms{route="GET /api/sf/warung-satu/products/sambal-bundle",stat="p90"} 50
+nomofee_route_latency_ms{route="GET /api/sf/warung-satu/products/sambal-bundle",stat="p95"} 800
+nomofee_route_latency_ms{route="GET /api/sf/warung-satu/products/sambal-bundle",stat="p99"} 3200
+nomofee_route_errors_total{route="GET /api/sf/warung-satu/products/sambal-bundle"} 0
+nomofee_route_inflight{route="GET /api/sf/warung-satu/products/sambal-bundle",stat="now"} 0
+nomofee_route_inflight{route="GET /api/sf/warung-satu/products/sambal-bundle",stat="max"} 1
+nomofee_route_db_count_total{route="GET /api/sf/warung-satu/products/sambal-bundle"} 0
+nomofee_route_db_ms_total{route="GET /api/sf/warung-satu/products/sambal-bundle"} 0
+# TYPE nomofee_event_total counter
+nomofee_event_total{event="webhook.payments:processed"} 136
+nomofee_event_total{event="cron.expiry_sweep:ran"} 97
+nomofee_event_total{event="cron.finint_watch:ran-skipped"} 87
+nomofee_event_total{event="cron.health_watch:ran"} 85
+nomofee_event_total{event="cron.health_watch:ran-with-failures"} 22
+nomofee_event_total{event="cron.finint_watch:ran"} 18
+nomofee_event_total{event="webhook.payments:duplicate"} 6
+nomofee_event_total{event="cron.expiry_sweep:ran-with-failures"} 6
+# TYPE nomofee_db_query_total counter
+nomofee_db_query_total{op="FeaturedSlot.findMany"} 1178
+nomofee_db_query_duration_ms{op="FeaturedSlot.findMany",stat="avg"} 8512.7
+nomofee_db_query_duration_ms{op="FeaturedSlot.findMany",stat="max"} 10471.4
+nomofee_db_query_total{op="Campaign.findMany"} 1178
+nomofee_db_query_duration_ms{op="Campaign.findMany",stat="avg"} 8458.8
+nomofee_db_query_duration_ms{op="Campaign.findMany",stat="max"} 10083.9
+nomofee_db_query_total{op="MarketplaceBanner.findMany"} 1178
+nomofee_db_query_duration_ms{op="MarketplaceBanner.findMany",stat="avg"} 8447.1
+nomofee_db_query_duration_ms{op="MarketplaceBanner.findMany",stat="max"} 10065.1
+nomofee_db_query_total{op="Setting.findMany"} 1818
+nomofee_db_query_duration_ms{op="Setting.findMany",stat="avg"} 5794
+nomofee_db_query_duration_ms{op="Setting.findMany",stat="max"} 10076.3
+nomofee_db_query_total{op="Category.findMany"} 2758
+nomofee_db_query_duration_ms{op="Category.findMany",stat="avg"} 4352
+nomofee_db_query_duration_ms{op="Category.findMany",stat="max"} 10142.7
+nomofee_db_query_total{op="ProductVariant.findUnique"} 2481
+nomofee_db_query_duration_ms{op="ProductVariant.findUnique",stat="avg"} 4133.3
+nomofee_db_query_duration_ms{op="ProductVariant.findUnique",stat="max"} 10335.6
+nomofee_db_query_total{op="Store.findMany"} 3385
+nomofee_db_query_duration_ms{op="Store.findMany",stat="avg"} 4017.8
+nomofee_db_query_duration_ms{op="Store.findMany",stat="max"} 10093.1
+nomofee_db_query_total{op="Store.findFirst"} 3631
+nomofee_db_query_duration_ms{op="Store.findFirst",stat="avg"} 3754.2
+nomofee_db_query_duration_ms{op="Store.findFirst",stat="max"} 10113.7
+nomofee_db_query_total{op="Product.findMany"} 14495
+nomofee_db_query_duration_ms{op="Product.findMany",stat="avg"} 3508.6
+nomofee_db_query_duration_ms{op="Product.findMany",stat="max"} 10420.3
+nomofee_db_query_total{op="Product.update"} 4730
+nomofee_db_query_duration_ms{op="Product.update",stat="avg"} 3222
+nomofee_db_query_duration_ms{op="Product.update",stat="max"} 10080.8
+nomofee_db_query_total{op="Session.findUnique"} 6090
+nomofee_db_query_duration_ms{op="Session.findUnique",stat="avg"} 3004.8
+nomofee_db_query_duration_ms{op="Session.findUnique",stat="max"} 10050.6
+nomofee_db_query_total{op="CmsPage.findFirst"} 294
+nomofee_db_query_duration_ms{op="CmsPage.findFirst",stat="avg"} 2943.8
+nomofee_db_query_duration_ms{op="CmsPage.findFirst",stat="max"} 10063.3
+nomofee_db_query_total{op="CartItem.update"} 1962
+nomofee_db_query_duration_ms{op="CartItem.update",stat="avg"} 2665.8
+nomofee_db_query_duration_ms{op="CartItem.update",stat="max"} 10039.5
+nomofee_db_query_total{op="StoreFollow.count"} 281
+nomofee_db_query_duration_ms{op="StoreFollow.count",stat="avg"} 2603.9
+nomofee_db_query_duration_ms{op="StoreFollow.count",stat="max"} 10064.8
+nomofee_db_query_total{op="StoreIntegration.findMany"} 7610
+nomofee_db_query_duration_ms{op="StoreIntegration.findMany",stat="avg"} 2426.6
+nomofee_db_query_duration_ms{op="StoreIntegration.findMany",stat="max"} 10055.6
+nomofee_db_query_total{op="Product.findFirst"} 1995
+nomofee_db_query_duration_ms{op="Product.findFirst",stat="avg"} 2417.2
+nomofee_db_query_duration_ms{op="Product.findFirst",stat="max"} 10366.6
+nomofee_db_query_total{op="AnalyticsEvent.createMany"} 1691
+nomofee_db_query_duration_ms{op="AnalyticsEvent.createMany",stat="avg"} 2392.5
+nomofee_db_query_duration_ms{op="AnalyticsEvent.createMany",stat="max"} 10145.7
+nomofee_db_query_total{op="ShopperUser.findUnique"} 5450
+nomofee_db_query_duration_ms{op="ShopperUser.findUnique",stat="avg"} 2279
+nomofee_db_query_duration_ms{op="ShopperUser.findUnique",stat="max"} 10045.3
+nomofee_db_query_total{op="ProductCardStyle.findUnique"} 2270
+nomofee_db_query_duration_ms{op="ProductCardStyle.findUnique",stat="avg"} 2214.5
+nomofee_db_query_duration_ms{op="ProductCardStyle.findUnique",stat="max"} 10080
+nomofee_db_query_total{op="Cart.findUnique"} 7986
+nomofee_db_query_duration_ms{op="Cart.findUnique",stat="avg"} 2117.8
+nomofee_db_query_duration_ms{op="Cart.findUnique",stat="max"} 10411.1
+nomofee_db_query_total{op="EmailOtpChallenge.deleteMany"} 6
+nomofee_db_query_duration_ms{op="EmailOtpChallenge.deleteMany",stat="avg"} 2013.2
+nomofee_db_query_duration_ms{op="EmailOtpChallenge.deleteMany",stat="max"} 7913.6
+nomofee_db_query_total{op="Product.count"} 3999
+nomofee_db_query_duration_ms{op="Product.count",stat="avg"} 2002.8
+nomofee_db_query_duration_ms{op="Product.count",stat="max"} 10097.7
+nomofee_db_query_total{op="Session.deleteMany"} 6
+nomofee_db_query_duration_ms{op="Session.deleteMany",stat="avg"} 1953.2
+nomofee_db_query_duration_ms{op="Session.deleteMany",stat="max"} 8016.5
+nomofee_db_query_total{op="ShopperUser.findMany"} 817
+nomofee_db_query_duration_ms{op="ShopperUser.findMany",stat="avg"} 1899.2
+nomofee_db_query_duration_ms{op="ShopperUser.findMany",stat="max"} 10086.3
+nomofee_db_query_total{op="Setting.findUnique"} 39442
+nomofee_db_query_duration_ms{op="Setting.findUnique",stat="avg"} 1853.3
+nomofee_db_query_duration_ms{op="Setting.findUnique",stat="max"} 10076.8
+nomofee_db_query_total{op="Review.groupBy"} 1870
+nomofee_db_query_duration_ms{op="Review.groupBy",stat="avg"} 1799.6
+nomofee_db_query_duration_ms{op="Review.groupBy",stat="max"} 10037.4
+nomofee_db_query_total{op="StoreCategory.findMany"} 269
+nomofee_db_query_duration_ms{op="StoreCategory.findMany",stat="avg"} 1786.2
+nomofee_db_query_duration_ms{op="StoreCategory.findMany",stat="max"} 10008.3
+nomofee_db_query_total{op="AdDeliveryLog.create"} 1907
+nomofee_db_query_duration_ms{op="AdDeliveryLog.create",stat="avg"} 1773
+nomofee_db_query_duration_ms{op="AdDeliveryLog.create",stat="max"} 10071.4
+nomofee_db_query_total{op="CartItem.findUnique"} 538
+nomofee_db_query_duration_ms{op="CartItem.findUnique",stat="avg"} 1608.3
+nomofee_db_query_duration_ms{op="CartItem.findUnique",stat="max"} 10097.9
+nomofee_db_query_total{op="PaymentGroup.findUnique"} 690
+nomofee_db_query_duration_ms{op="PaymentGroup.findUnique",stat="avg"} 1493
+nomofee_db_query_duration_ms{op="PaymentGroup.findUnique",stat="max"} 10065.2

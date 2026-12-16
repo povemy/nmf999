@@ -1,0 +1,15 @@
+{
+  "suite": "p3-integrity",
+  "runId": "sandbox-concurrency-12-16T074831",
+  "at": "2026-12-16T07:51:44.566Z",
+  "failures": 0,
+  "checks": [
+    "PASS  oversell guard: final stock >= 0 — stock=2988",
+    "PASS  stock arithmetic: stock + paid + pendingReservations == initial — stock=2988 paid=7 pending=5 initial=3000",
+    "PASS  idempotency: every k6 idem key → at most 1 order — keys=12 duplicated=0",
+    "PASS  exactly-once money: every paid order → exactly 1 T1 txn — paidOrders=7 violations=0",
+    "PASS  ledger invariants balanced (no hard drift) — txns=1631 hardDrift=0",
+    "INFO  expiry backlog now: 0 (drains ≤ interval + batch pass per tick)"
+  ],
+  "expiryBacklog": 0
+}

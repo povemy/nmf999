@@ -135,7 +135,21 @@ export async function ensureCartForCaller(shopperId: string | null): Promise<Car
   if (shopperId) {
     const existing = await findCartForShopper(shopperId);
     if (existing) return existing;
-    await createCartForShopper(shopperId);
+    try {
+      await createCartForShopper(shopperId);
+    } catch (e) {
+      // [BENCH-B2] CONCURRENT FIRST-ADD RACE (found by benchmark TEST 8,
+      // 2026-12-16): two simultaneous add-to-cart calls for the same signed-in
+      // shopper (e.g. a double-submitting client) both run findCartForShopper,
+      // both see no cart, and both call createCartForShopper; Cart.shopperId is
+      // UNIQUE, so exactly one create wins and the loser previously surfaced
+      // an unhandled P2002 500. The winner's row is committed by the time the
+      // loser sees the conflict — duck-typed (NOT instanceof: the standalone
+      // build splits the Prisma runtime across chunks) code check, then the
+      // fall-through re-read converges on the winner's cart.
+      const asPrisma = e as { code?: string } | null;
+      if (!(typeof e === "object" && e !== null && asPrisma?.code === "P2002")) throw e;
+    }
     return (await findCartForShopper(shopperId))!;
   }
 

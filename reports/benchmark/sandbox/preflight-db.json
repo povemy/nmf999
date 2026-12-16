@@ -1,0 +1,319 @@
+{
+  "suite": "sandbox-benchmark-preflight",
+  "at": "2026-12-16T07:38:31.794Z",
+  "pgVersion": "17.11",
+  "pgSettings": [
+    {
+      "name": "effective_cache_size",
+      "setting": "49152"
+    },
+    {
+      "name": "idle_in_transaction_session_timeout",
+      "setting": "0"
+    },
+    {
+      "name": "max_connections",
+      "setting": "60"
+    },
+    {
+      "name": "max_worker_processes",
+      "setting": "6"
+    },
+    {
+      "name": "shared_buffers",
+      "setting": "28672"
+    },
+    {
+      "name": "statement_timeout",
+      "setting": "120000"
+    },
+    {
+      "name": "work_mem",
+      "setting": "2184"
+    }
+  ],
+  "serverUptime": "58 days 05:50:43.668359",
+  "activity": [
+    {
+      "state": "active",
+      "n": 1
+    },
+    {
+      "state": "idle",
+      "n": 12
+    },
+    {
+      "state": null,
+      "n": 7
+    }
+  ],
+  "connectionsTotal": 20,
+  "appConnections": [],
+  "statementsTotals": {
+    "calls": 3598104,
+    "total_ms": 7015286.727515015,
+    "avg_mean_ms": "5.643"
+  },
+  "topStatements": [
+    {
+      "q": "UPDATE \"public\".\"Order\" SET \"status\" = $1, \"cancelledAt\" = $2, \"updatedAt\" = $3 ",
+      "calls": 87,
+      "mean_ms": "5111.26"
+    },
+    {
+      "q": "UPDATE \"public\".\"Order\" SET \"status\" = $1, \"updatedAt\" = $2 WHERE (\"public\".\"Ord",
+      "calls": 141,
+      "mean_ms": "1926.17"
+    },
+    {
+      "q": "DELETE FROM \"public\".\"Product\" WHERE (\"public\".\"Product\".\"storeId\" = $1 AND \"pub",
+      "calls": 3,
+      "mean_ms": "761.9"
+    },
+    {
+      "q": "CREATE DATABASE nomofee_perftest",
+      "calls": 3,
+      "mean_ms": "757.28"
+    },
+    {
+      "q": "with page as (\n      select\n        c.oid,\n        c.relname,\n        c.relrowse",
+      "calls": 3,
+      "mean_ms": "745.85"
+    },
+    {
+      "q": "UPDATE \"public\".\"ProductVariant\" SET \"stock\" = (\"public\".\"ProductVariant\".\"stock",
+      "calls": 11,
+      "mean_ms": "407.97"
+    },
+    {
+      "q": "CREATE DATABASE nomofee_restore_drill",
+      "calls": 8,
+      "mean_ms": "406.18"
+    },
+    {
+      "q": "SELECT\n  e.name,\n  n.nspname AS schema,\n  e.default_version,\n  x.extversion AS i",
+      "calls": 25,
+      "mean_ms": "357.59"
+    },
+    {
+      "q": "UPDATE \"public\".\"ProductVariant\" SET \"stock\" = (\"public\".\"ProductVariant\".\"stock",
+      "calls": 4856,
+      "mean_ms": "357.02"
+    },
+    {
+      "q": "SELECT \"public\".\"ProductVariant\".\"id\", \"public\".\"ProductVariant\".\"sku\" FROM \"pub",
+      "calls": 8,
+      "mean_ms": "335.01"
+    }
+  ],
+  "dbSize": {
+    "size": "68 MB",
+    "bytes": 71358131
+  },
+  "cacheHit": {
+    "hit": 122780050,
+    "read": 2794
+  },
+  "tables": [
+    {
+      "name": "AnalyticsEvent",
+      "rows_estimate": 10515,
+      "bytes": 6946816
+    },
+    {
+      "name": "NotificationLog",
+      "rows_estimate": 10634,
+      "bytes": 3497984
+    },
+    {
+      "name": "Product",
+      "rows_estimate": 28,
+      "bytes": 3170304
+    },
+    {
+      "name": "Order",
+      "rows_estimate": 1570,
+      "bytes": 2981888
+    },
+    {
+      "name": "OrderItem",
+      "rows_estimate": 1592,
+      "bytes": 2514944
+    },
+    {
+      "name": "ProductVariant",
+      "rows_estimate": 55,
+      "bytes": 2498560
+    },
+    {
+      "name": "ActivityLog",
+      "rows_estimate": 6754,
+      "bytes": 2342912
+    },
+    {
+      "name": "LedgerLine",
+      "rows_estimate": 4685,
+      "bytes": 2007040
+    },
+    {
+      "name": "OrderStatusHistory",
+      "rows_estimate": 3893,
+      "bytes": 1400832
+    },
+    {
+      "name": "WebhookDeliveryAttempt",
+      "rows_estimate": 3166,
+      "bytes": 1294336
+    },
+    {
+      "name": "PaymentGroup",
+      "rows_estimate": 816,
+      "bytes": 1196032
+    },
+    {
+      "name": "AdDeliveryLog",
+      "rows_estimate": 1665,
+      "bytes": 1130496
+    },
+    {
+      "name": "LedgerTransaction",
+      "rows_estimate": 1602,
+      "bytes": 999424
+    },
+    {
+      "name": "PaymentWebhookLog",
+      "rows_estimate": 1182,
+      "bytes": 909312
+    },
+    {
+      "name": "ShopperUser",
+      "rows_estimate": 7,
+      "bytes": 892928
+    },
+    {
+      "name": "WebhookDelivery",
+      "rows_estimate": 1878,
+      "bytes": 811008
+    },
+    {
+      "name": "Notification",
+      "rows_estimate": 1152,
+      "bytes": 696320
+    },
+    {
+      "name": "InventoryLog",
+      "rows_estimate": 1283,
+      "bytes": 696320
+    },
+    {
+      "name": "FinScan",
+      "rows_estimate": 462,
+      "bytes": 622592
+    },
+    {
+      "name": "Shipment",
+      "rows_estimate": 246,
+      "bytes": 532480
+    },
+    {
+      "name": "ShipmentEvent",
+      "rows_estimate": 656,
+      "bytes": 516096
+    },
+    {
+      "name": "ActivityLog",
+      "rows_estimate": 829,
+      "bytes": 475136
+    },
+    {
+      "name": "Session",
+      "rows_estimate": 400,
+      "bytes": 466944
+    },
+    {
+      "name": "AdminAuditLog",
+      "rows_estimate": 577,
+      "bytes": 434176
+    },
+    {
+      "name": "NotificationLog",
+      "rows_estimate": 708,
+      "bytes": 417792
+    },
+    {
+      "name": "ShippingReserve",
+      "rows_estimate": 544,
+      "bytes": 376832
+    },
+    {
+      "name": "Order",
+      "rows_estimate": 229,
+      "bytes": 368640
+    },
+    {
+      "name": "OrderStatusHistory",
+      "rows_estimate": 486,
+      "bytes": 352256
+    },
+    {
+      "name": "Cart",
+      "rows_estimate": 24,
+      "bytes": 352256
+    },
+    {
+      "name": "LedgerLine",
+      "rows_estimate": 600,
+      "bytes": 344064
+    }
+  ],
+  "dbSizePretty": "68 MB",
+  "businessCounts": {
+    "stores": 5,
+    "products": 28,
+    "productsActive": 28,
+    "productVariants": 55,
+    "orders": 1570,
+    "ordersPaid": 463,
+    "ordersPaymentPending": 102,
+    "shopperUsers": 7,
+    "sellerUsers": "n/a(TypeError: undefined is not an object (e)",
+    "ledgerTransactions": 1602,
+    "paymentGroups": 816,
+    "sessions": 400,
+    "carts": 24,
+    "inventoryLogs": 1283
+  },
+  "ltFootprint": {
+    "productsLt": 0,
+    "shoppersLt": 0,
+    "ordersLt": 730,
+    "sessionsLt": 400
+  },
+  "devTenants": [
+    {
+      "slug": "lumina-living",
+      "name": "Lumina Living",
+      "status": "live"
+    },
+    {
+      "slug": "bytebazaar",
+      "name": "ByteBazaar",
+      "status": "live"
+    },
+    {
+      "slug": "glow-theory",
+      "name": "Glow Theory",
+      "status": "live"
+    },
+    {
+      "slug": "warung-satu",
+      "name": "Warung Satu",
+      "status": "draft"
+    },
+    {
+      "slug": "trailkit-outdoors",
+      "name": "TrailKit Outdoors",
+      "status": "draft"
+    }
+  ]
+}
