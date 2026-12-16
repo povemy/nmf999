@@ -1,0 +1,217 @@
+{
+    "root_group": {
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {},
+        "checks": {},
+        "name": ""
+    },
+    "metrics": {
+        "http_req_sending": {
+            "p(95)": 0.09341224999999999,
+            "avg": 0.0574415,
+            "min": 0.017474,
+            "med": 0.05744149999999999,
+            "max": 0.097409,
+            "p(90)": 0.0894155
+        },
+        "http_req_duration{expected_response:true}": {
+            "avg": 65.42752899999999,
+            "min": 2.923422,
+            "med": 65.42752899999999,
+            "max": 127.931636,
+            "p(90)": 115.4308146,
+            "p(95)": 121.6812253
+        },
+        "http_req_connecting": {
+            "avg": 0.0466295,
+            "min": 0,
+            "med": 0.0466295,
+            "max": 0.093259,
+            "p(90)": 0.0839331,
+            "p(95)": 0.08859605
+        },
+        "funnel_pdp_ms": {
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0,
+            "avg": 0,
+            "thresholds": {
+                "p(95)<250": false
+            }
+        },
+        "http_req_duration": {
+            "avg": 65.42752899999999,
+            "min": 2.923422,
+            "med": 65.42752899999999,
+            "max": 127.931636,
+            "p(90)": 115.4308146,
+            "p(95)": 121.6812253
+        },
+        "funnel_cart_ms": {
+            "avg": 0,
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0,
+            "thresholds": {
+                "p(95)<400": false
+            }
+        },
+        "funnel_payment_ms": {
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0,
+            "avg": 0,
+            "thresholds": {
+                "p(95)<5000": false
+            }
+        },
+        "funnel_home_ms": {
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0,
+            "avg": 0,
+            "thresholds": {
+                "p(95)<250": false
+            }
+        },
+        "http_req_waiting": {
+            "avg": 65.223553,
+            "min": 2.714282,
+            "med": 65.223553,
+            "max": 127.732824,
+            "p(90)": 115.2309698,
+            "p(95)": 121.4818969
+        },
+        "funnel_seller_ms": {
+            "avg": 0,
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0,
+            "thresholds": {
+                "p(95)<800": false
+            }
+        },
+        "funnel_browse_ms": {
+            "med": 0,
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0,
+            "avg": 0,
+            "min": 0,
+            "thresholds": {
+                "p(95)<250": false
+            }
+        },
+        "http_req_failed": {
+            "passes": 0,
+            "fails": 2,
+            "thresholds": {
+                "rate<0.02": false
+            },
+            "value": 0
+        },
+        "funnel_checkout_ms": {
+            "p(95)": 0,
+            "avg": 0,
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "p(90)": 0,
+            "thresholds": {
+                "p(95)<3000": false,
+                "p(99)<5000": false
+            }
+        },
+        "journey_total": {
+            "count": 0,
+            "rate": 0
+        },
+        "funnel_webhook_ms": {
+            "avg": 0,
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0,
+            "thresholds": {
+                "p(95)<5000": false
+            }
+        },
+        "http_reqs": {
+            "count": 2,
+            "rate": 14.98958044284257
+        },
+        "funnel_store_ms": {
+            "avg": 0,
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0,
+            "thresholds": {
+                "p(95)<300": false
+            }
+        },
+        "journey_total{outcome:aborted}": {
+            "count": 0,
+            "rate": 0,
+            "thresholds": {
+                "rate<0.05": false
+            }
+        },
+        "http_req_blocked": {
+            "p(95)": 0.1737666,
+            "avg": 0.09307800000000001,
+            "min": 0.003424,
+            "med": 0.093078,
+            "max": 0.182732,
+            "p(90)": 0.1648012
+        },
+        "http_req_tls_handshaking": {
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0,
+            "avg": 0
+        },
+        "data_sent": {
+            "count": 282,
+            "rate": 2113.530842440802
+        },
+        "funnel_search_ms": {
+            "avg": 0,
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0,
+            "thresholds": {
+                "p(95)<500": false
+            }
+        },
+        "http_req_receiving": {
+            "avg": 0.1465345,
+            "min": 0.101403,
+            "med": 0.1465345,
+            "max": 0.191666,
+            "p(90)": 0.18263970000000002,
+            "p(95)": 0.18715284999999998
+        },
+        "data_received": {
+            "count": 23755,
+            "rate": 178038.74170986263
+        }
+    }
+}

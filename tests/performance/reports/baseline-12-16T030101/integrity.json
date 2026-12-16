@@ -1,0 +1,15 @@
+{
+  "suite": "p3-integrity",
+  "runId": "baseline-12-16T030101",
+  "at": "2026-12-16T03:04:31.800Z",
+  "failures": 1,
+  "checks": [
+    "PASS  oversell guard: final stock >= 0 — stock=2980",
+    "FAIL  stock arithmetic: stock + paidOrders == initial — stock=2980 paid=10 initial=3000",
+    "PASS  idempotency: every k6 idem key → at most 1 order — keys=20 duplicated=0",
+    "PASS  exactly-once money: every paid order → exactly 1 T1 txn — paidOrders=10 violations=0",
+    "PASS  ledger invariants balanced (no hard drift) — txns=1147 hardDrift=0",
+    "INFO  expiry backlog now: 0 (drains ≤ interval + batch pass per tick)"
+  ],
+  "expiryBacklog": 0
+}

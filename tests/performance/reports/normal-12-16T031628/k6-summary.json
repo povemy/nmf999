@@ -1,0 +1,487 @@
+{
+    "root_group": {
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {},
+        "checks": {}
+    },
+    "metrics": {
+        "funnel_browse_ms": {
+            "avg": 121.03105590062111,
+            "min": 2,
+            "med": 4,
+            "max": 677,
+            "p(90)": 334.60000000000014,
+            "p(95)": 375.95,
+            "thresholds": {
+                "p(95)<800": false
+            }
+        },
+        "http_req_duration{expected_response:true}": {
+            "max": 5965.855268,
+            "p(90)": 817.3129954,
+            "p(95)": 1140.3825895999998,
+            "avg": 385.72787388433363,
+            "min": 2.035617,
+            "med": 267.881422
+        },
+        "funnel_pdp_ms": {
+            "avg": 540.1744680851064,
+            "min": 3,
+            "med": 523,
+            "max": 1288,
+            "p(90)": 891.5999999999999,
+            "p(95)": 982.4999999999999,
+            "thresholds": {
+                "p(95)<800": true
+            }
+        },
+        "dropped_iterations": {
+            "count": 379,
+            "rate": 1.4016920809555657
+        },
+        "funnel_store_ms": {
+            "med": 380.5,
+            "max": 1467,
+            "p(90)": 865.8000000000003,
+            "p(95)": 1085.1499999999996,
+            "avg": 410.4,
+            "min": 5,
+            "thresholds": {
+                "p(95)<900": true
+            }
+        },
+        "iteration_duration": {
+            "med": 14750.074065,
+            "max": 39013.708833,
+            "p(90)": 28732.1205735,
+            "p(95)": 33065.85329075,
+            "avg": 14704.458821356797,
+            "min": 1014.973902
+        },
+        "http_req_sending": {
+            "med": 0.020542,
+            "max": 0.594391,
+            "p(90)": 0.034637,
+            "p(95)": 0.042862,
+            "avg": 0.02316613755158181,
+            "min": 0.003412
+        },
+        "paid_orders_total": {
+            "count": 23,
+            "rate": 0.08506310781524541
+        },
+        "http_req_blocked": {
+            "p(90)": 0.154058,
+            "p(95)": 0.17456,
+            "avg": 0.03013780696928015,
+            "min": 0.001165,
+            "med": 0.006659,
+            "max": 1.52451
+        },
+        "funnel_checkout_ms": {
+            "min": 1120,
+            "med": 1801,
+            "max": 3069,
+            "p(90)": 2276.4,
+            "p(95)": 2857.9999999999995,
+            "avg": 1822.6875,
+            "thresholds": {
+                "p(95)<3000": false,
+                "p(99)<5000": false
+            }
+        },
+        "journey_total{outcome:aborted}": {
+            "count": 0,
+            "rate": 0,
+            "thresholds": {
+                "rate<0.05": false
+            }
+        },
+        "http_req_connecting": {
+            "min": 0,
+            "med": 0,
+            "max": 0.95174,
+            "p(90)": 0.092399,
+            "p(95)": 0.107736,
+            "avg": 0.015347930307198526
+        },
+        "checkout_create_total": {
+            "rate": 0.17752300761442522,
+            "count": 48
+        },
+        "funnel_search_ms": {
+            "avg": 272.4810810810811,
+            "min": 4,
+            "med": 222,
+            "max": 825,
+            "p(90)": 570.3999999999999,
+            "p(95)": 657.9999999999998,
+            "thresholds": {
+                "p(95)<800": false
+            }
+        },
+        "funnel_webhook_ms": {
+            "avg": 3773.086956521739,
+            "min": 2600,
+            "med": 3578,
+            "max": 5966,
+            "p(90)": 4637.400000000001,
+            "p(95)": 5538.299999999998,
+            "thresholds": {
+                "p(95)<6000": false,
+                "p(99)<10000": false
+            }
+        },
+        "http_req_waiting": {
+            "avg": 363.61180029894564,
+            "min": 1.300947,
+            "med": 240.749198,
+            "max": 5965.664815,
+            "p(90)": 804.635237,
+            "p(95)": 1092.19874
+        },
+        "funnel_cart_ms": {
+            "p(95)": 1297.5,
+            "avg": 804.9735099337748,
+            "min": 478,
+            "med": 739,
+            "max": 1942,
+            "p(90)": 1087,
+            "thresholds": {
+                "p(95)<1500": false,
+                "p(99)<2500": false
+            }
+        },
+        "data_received": {
+            "count": 10524278,
+            "rate": 38922.947573548496
+        },
+        "vus_max": {
+            "max": 26,
+            "value": 26,
+            "min": 10
+        },
+        "journey_total": {
+            "rate": 1.2611530332608125,
+            "count": 341
+        },
+        "auth_ok_rate": {
+            "passes": 24,
+            "fails": 0,
+            "value": 1
+        },
+        "funnel_payment_ms": {
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0,
+            "avg": 0,
+            "thresholds": {
+                "p(95)<5000": false
+            }
+        },
+        "data_sent": {
+            "count": 420725,
+            "rate": 1556.0076537203968
+        },
+        "http_req_duration": {
+            "min": 1.395766,
+            "med": 241.104037,
+            "max": 5965.855268,
+            "p(90)": 804.747223,
+            "p(95)": 1092.341995,
+            "avg": 363.78993293122403
+        },
+        "funnel_stage_total": {
+            "count": 1960,
+            "rate": 7.248856144255696
+        },
+        "http_req_receiving": {
+            "avg": 0.1549664947271894,
+            "min": 0.037039,
+            "med": 0.115704,
+            "max": 6.394168,
+            "p(90)": 0.255968,
+            "p(95)": 0.317859
+        },
+        "vus": {
+            "max": 26,
+            "value": 1,
+            "min": 1
+        },
+        "iterations": {
+            "count": 426,
+            "rate": 1.5755166925780237
+        },
+        "http_reqs": {
+            "count": 2181,
+            "rate": 8.066201658480445
+        },
+        "funnel_seller_ms": {
+            "p(95)": 1538.3999999999992,
+            "avg": 678.435294117647,
+            "min": 262,
+            "med": 579,
+            "max": 1999,
+            "p(90)": 1061.6,
+            "thresholds": {
+                "p(95)<800": true
+            }
+        },
+        "http_req_tls_handshaking": {
+            "avg": 0,
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0
+        },
+        "abandoned_cart_total": {
+            "count": 25,
+            "rate": 0.0924598997991798
+        },
+        "funnel_home_ms": {
+            "min": 2,
+            "med": 3,
+            "max": 1955,
+            "p(90)": 436.30000000000024,
+            "p(95)": 621,
+            "avg": 91.95906432748538,
+            "thresholds": {
+                "p(95)<800": false,
+                "p(99)<1500": false
+            }
+        },
+        "http_req_failed": {
+            "passes": 132,
+            "fails": 2049,
+            "thresholds": {
+                "rate<0.02": true
+            },
+            "value": 0.06052269601100413
+        }
+    },
+    "setup_data": {
+        "fx": {
+            "flash": {
+                "variantId": "cmxpk6rtr0003p3yb3xc34ea6",
+                "initialStock": 3000,
+                "priceMinor": 1000,
+                "productId": "cmxpk6rpn0001p3yb2hpfniu1",
+                "stock": 3000
+            },
+            "note": "[LT]-owned fixtures; cleanup ONLY via cleanup.ts (same RUN_ID)",
+            "runId": "normal-12-16T031628",
+            "sessions": [
+                {
+                    "cookie": "sm_session=77b98aa75eaf37811d99ddea364cde3c56b665b77ba72730e2ffcb694f32ad6c",
+                    "email": "lt-normal-12-16T031628-p0@lt.test"
+                },
+                {
+                    "cookie": "sm_session=dd0af117ce9784b055d4b052841ac490ff321379a8f59546dec831e8bf652799",
+                    "email": "lt-normal-12-16T031628-p1@lt.test"
+                },
+                {
+                    "cookie": "sm_session=944c36f68cfbc8776210d38dfb6d605b7a6e77ba4b174e30fa83077d34f47f41",
+                    "email": "lt-normal-12-16T031628-p2@lt.test"
+                },
+                {
+                    "cookie": "sm_session=86574d3eef6ae83faa12b69e8620c79d2339cd8d65ba1b042e03cc0ece7f841f",
+                    "email": "lt-normal-12-16T031628-p3@lt.test"
+                },
+                {
+                    "email": "lt-normal-12-16T031628-p4@lt.test",
+                    "cookie": "sm_session=3102e55e812675bd128db7076705de550087267dda7ec8459d89fabc131ad4be"
+                },
+                {
+                    "email": "lt-normal-12-16T031628-p5@lt.test",
+                    "cookie": "sm_session=b5d6ec0bc2810d093ef885691e2af16e6cb29a489e1d5adfa7e329f648452739"
+                },
+                {
+                    "cookie": "sm_session=a3e684990f35da9f5edf6a6c95908828799ce88b81187fd963e47469c951975a",
+                    "email": "lt-normal-12-16T031628-p6@lt.test"
+                },
+                {
+                    "cookie": "sm_session=9d417bcb98d4b25190f43b6fbdeeecf9ff943b914c3bee084ff525d468f9c120",
+                    "email": "lt-normal-12-16T031628-p7@lt.test"
+                },
+                {
+                    "cookie": "sm_session=9cc0da33bfaa5874ff330429b3dde1f730c98dc19f007205329044ac8876daff",
+                    "email": "lt-normal-12-16T031628-p8@lt.test"
+                },
+                {
+                    "cookie": "sm_session=695c2f4280bf09c6ca29d15b7275ea54a9a6b0b92a51b3e77bae3abce61df724",
+                    "email": "lt-normal-12-16T031628-p9@lt.test"
+                },
+                {
+                    "cookie": "sm_session=d106018ea73327e85240ce2892a18fe195572e31e348fdaa3a672b88c616a3a1",
+                    "email": "lt-normal-12-16T031628-p10@lt.test"
+                },
+                {
+                    "cookie": "sm_session=21c0d8493588dbf32b8c2aff8d791bf15d0e7297906e16c4c47ad49c00bd6839",
+                    "email": "lt-normal-12-16T031628-p11@lt.test"
+                },
+                {
+                    "cookie": "sm_session=be0858621f10f509c590ce7cae0fa70bc19e6a67c4704fdc85b7022af4fedef9",
+                    "email": "lt-normal-12-16T031628-p12@lt.test"
+                },
+                {
+                    "cookie": "sm_session=819c74669563695a647f21bcb4ae447c1968c60c9827c0df5f319c1a1ed74e22",
+                    "email": "lt-normal-12-16T031628-p13@lt.test"
+                },
+                {
+                    "cookie": "sm_session=36ddf182bfad1caf22eed3543dced2270e862b40a318581831f8b5c872743f00",
+                    "email": "lt-normal-12-16T031628-p14@lt.test"
+                },
+                {
+                    "cookie": "sm_session=eae92cf508dcd259c3949c575bbe31c3e6157042e936fee6b4bdfffba74f7bcd",
+                    "email": "lt-normal-12-16T031628-p15@lt.test"
+                },
+                {
+                    "cookie": "sm_session=9925bee33c9af48ec6e3dcc28d968d43b72f6473919999eeac878e4cf89c8d00",
+                    "email": "lt-normal-12-16T031628-p16@lt.test"
+                },
+                {
+                    "cookie": "sm_session=0988374bd0bc52f751c406a732bb0a2a4d689ddf89c9cee1c3641a890d413e57",
+                    "email": "lt-normal-12-16T031628-p17@lt.test"
+                },
+                {
+                    "cookie": "sm_session=82a593c8b123e522d4fcca06957df80cd29eb6700df227ede47f74d913e7c1c6",
+                    "email": "lt-normal-12-16T031628-p18@lt.test"
+                },
+                {
+                    "cookie": "sm_session=89d52ed524a916b9e87fc49556609b271c0ebfde2df64a3214b75c49396de2b7",
+                    "email": "lt-normal-12-16T031628-p19@lt.test"
+                },
+                {
+                    "cookie": "sm_session=a778a6ddd9c7b16b47787c96eb8865a30db4723aefeb6b7119af304f52564e57",
+                    "email": "lt-normal-12-16T031628-p20@lt.test"
+                },
+                {
+                    "cookie": "sm_session=44ed07b576b0f3a4ac88d69562bf81a99072e43b92fc77efad84bee4d5570a5e",
+                    "email": "lt-normal-12-16T031628-p21@lt.test"
+                },
+                {
+                    "cookie": "sm_session=ca7b4f672b51a0aa682c335f69112ee48e86e79c546b010923a812af2c4df2e5",
+                    "email": "lt-normal-12-16T031628-p22@lt.test"
+                },
+                {
+                    "cookie": "sm_session=5f36eeda94e15232aa1f34c07db267182311ed0c2184c6e9581fcacb4f3cd6aa",
+                    "email": "lt-normal-12-16T031628-p23@lt.test"
+                },
+                {
+                    "cookie": "sm_session=88c967f96c83e6649a1db0dcd232be6963264c43d09e8932f977a9c684a57b28",
+                    "email": "lt-normal-12-16T031628-p24@lt.test"
+                },
+                {
+                    "cookie": "sm_session=f57fd592edd763e98197dfdb0f294c4d7d3a3c8e91ebe2e3301183186cfdca37",
+                    "email": "lt-normal-12-16T031628-p25@lt.test"
+                },
+                {
+                    "cookie": "sm_session=92d97c72ee2db53b7d899e918ca7826c41ced59704b890c655a4eccac8486151",
+                    "email": "lt-normal-12-16T031628-p26@lt.test"
+                },
+                {
+                    "cookie": "sm_session=3ac29069bcb79190f89f234d4d5d1bf1ab464430c149701378dfa81a7d6bfd76",
+                    "email": "lt-normal-12-16T031628-p27@lt.test"
+                },
+                {
+                    "cookie": "sm_session=61daf1c7fa770b790b82213b0213feef5b5ee665fe370ee1bf417649816e0770",
+                    "email": "lt-normal-12-16T031628-p28@lt.test"
+                },
+                {
+                    "cookie": "sm_session=0520f8bac2c9fcc24ae8cbc8ca1affc666e4305bcb78945238a94275dd77d700",
+                    "email": "lt-normal-12-16T031628-p29@lt.test"
+                },
+                {
+                    "cookie": "sm_session=b6f0cde29a28258de943272397859714031c1438cda14f7cbf36989fec4fd2ac",
+                    "email": "lt-normal-12-16T031628-p30@lt.test"
+                },
+                {
+                    "cookie": "sm_session=86beb00be772868d5e9eb990df38e90c767e8c03235ff2e683f2852fa868f9fb",
+                    "email": "lt-normal-12-16T031628-p31@lt.test"
+                },
+                {
+                    "cookie": "sm_session=f1627eaa9b738a704dead12b44a12706ad6afab7b030beb2f9286b87a126988c",
+                    "email": "lt-normal-12-16T031628-p32@lt.test"
+                },
+                {
+                    "cookie": "sm_session=bf998a674bb2507361fb8fd2d51b5f1d76256ad6c1a8c2fdda6cce4fdef06ad8",
+                    "email": "lt-normal-12-16T031628-p33@lt.test"
+                },
+                {
+                    "cookie": "sm_session=bdf6e7326d127712857b0de004d49b8733f4c338155bb3080512216a4c64cd61",
+                    "email": "lt-normal-12-16T031628-p34@lt.test"
+                },
+                {
+                    "cookie": "sm_session=cae01b3ac838142a82f5820fe26df83e5c3352b4c79afcdab3cb5817b8338fce",
+                    "email": "lt-normal-12-16T031628-p35@lt.test"
+                },
+                {
+                    "cookie": "sm_session=e6dad8aff17da6e92605c149f44f017944a5f2fc62afc54c22da1f9533266e01",
+                    "email": "lt-normal-12-16T031628-p36@lt.test"
+                },
+                {
+                    "cookie": "sm_session=4d840ac1ccd50131eda07cfa86d04c656a49761237445cf4687b8fc357204506",
+                    "email": "lt-normal-12-16T031628-p37@lt.test"
+                },
+                {
+                    "cookie": "sm_session=8379333e0e334f1920a7dddd41f27477a3f22fd0f8c00f680d06d46d7aecf758",
+                    "email": "lt-normal-12-16T031628-p38@lt.test"
+                },
+                {
+                    "cookie": "sm_session=17723f828a952a08cc7df88fe70ed1d857aa8fc359268bd4624c514af13df90b",
+                    "email": "lt-normal-12-16T031628-p39@lt.test"
+                }
+            ],
+            "slugRotation": [
+                "lumina-living|aurora-ceramic-vase",
+                "lumina-living|linen-cushion-sand",
+                "lumina-living|teak-serving-board",
+                "lumina-living|candle-neroli",
+                "lumina-living|rattan-wall-mirror",
+                "lumina-living|stoneware-mug-set",
+                "lumina-living|waffle-towel-set",
+                "lumina-living|jute-basket",
+                "lumina-living|brass-incense-holder",
+                "lumina-living|olive-wood-spoons",
+                "bytebazaar|pulse-anc-earbuds",
+                "bytebazaar|mk65-tactile",
+                "bytebazaar|usbc-hub-8in1",
+                "bytebazaar|desk-mat-felt",
+                "bytebazaar|bt-bookshelf-speakers",
+                "bytebazaar|action-cam-lite",
+                "bytebazaar|rgb-light-bars",
+                "bytebazaar|portable-espresso",
+                "glow-theory|barrier-repair-serum",
+                "glow-theory|gentle-gel-cleanser",
+                "glow-theory|mineral-spf50",
+                "glow-theory|sheet-mask-5",
+                "glow-theory|sleeping-mask",
+                "glow-theory|vitc-ampoules",
+                "warung-satu|kuih-raya-tin",
+                "warung-satu|sambal-bundle",
+                "glow-theory|peptide-eye-complex",
+                "lumina-living|probe-exchange-candle"
+            ],
+            "storeSlug": "bytebazaar",
+            "contended": {
+                "initialStock": 500,
+                "priceMinor": 1000,
+                "productId": "cmxpk6rwd0005p3ybpwa9rf89",
+                "stock": 500,
+                "variantId": "cmxpk6rxm0007p3yb13cd061d"
+            },
+            "createdAt": "2026-12-16T03:16:36.640Z"
+        },
+        "guard": {
+            "runId": "normal-12-16T031628",
+            "base": "http://127.0.0.1:3000",
+            "confirmed": "sandbox-preview",
+            "fingerprint": "aa338c2b6272e14c"
+        }
+    }
+}

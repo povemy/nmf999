@@ -37,6 +37,7 @@
 // ---------------------------------------------------------------------------
 import { createServer } from "http";
 import { createHash, timingSafeEqual } from "crypto";
+import { readFileSync } from "fs";
 import { Server } from "socket.io";
 
 /** Authoritative app base (the Next server). Server-to-server on localhost. */
@@ -77,6 +78,139 @@ function secretMatches(presented: string, secret: string): boolean {
   const a = createHash("sha256").update(presented).digest();
   const b = createHash("sha256").update(secret).digest();
   return timingSafeEqual(a, b);
+}
+
+// ---------------------------------------------------------------------------
+// PART 3 OBSERVABILITY (2026-12-16) — bounded first-party hub metrics.
+// ---------------------------------------------------------------------------
+// The app's /api/metrics token-gates its JSON telemetry; until now the chat
+// hub (Socket.IO) had NO metrics surface at all — the Part 3 observability
+// audit gap. This block adds process-lifetime counters + gauges + cheap
+// samplers, served on the INTERNAL relay listener (:3103, loopback-only,
+// not gateway-routed) as GET /metrics with the SAME token posture as the
+// app's endpoint (X-Metrics-Token; fail-closed 503 when unconfigured).
+//
+// Bounded-by-construction (mirrors lib/metrics.ts rules):
+//   - fixed key set (no cardinality growth), ring buffers capped at 256/60,
+//   - NO payloads, NO room names, NO tokens, NO socket ids in any metric,
+//   - samplers are unref'd timers, one per process (hot-reload-safe via
+//     globalThis, same pattern as the app's process.__ltMetrics),
+//   - the handler never throws into the relay (a metrics failure must
+//     never break the business broadcast path).
+const PROJECT_ENV = "/home/z/my-project/.env";
+function readProjectEnv(): Record<string, string> {
+  try {
+    const txt = readFileSync(PROJECT_ENV, "utf8");
+    const out: Record<string, string> = {};
+    for (const line of txt.split("\n")) {
+      const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+      if (m && m[1] !== undefined) out[m[1]] = (m[2] ?? "").replace(/^["']|["']$/g, "");
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+const projectEnv = readProjectEnv();
+// Same resolution order as the scheduler's CRON_SECRET: own env first, then
+// the project .env (Bun only auto-loads .env from THIS service's cwd).
+const METRICS_TOKEN = process.env.CHAT_METRICS_TOKEN || projectEnv["METRICS_TOKEN"] || "";
+
+type HubMetrics = {
+  startedAt: string;
+  connections: number;
+  disconnects: number;
+  connectedNow: number;
+  connectedMax: number;
+  handshakeRejects: number;
+  joins: number;
+  joinDenied: number;
+  broadcasts: number;
+  broadcastTargets: number;
+  relayRejects: number;
+  roomsNow: number;
+  lagRing: number[];
+  memRing: Array<{ ts: string; rssMb: number; heapUsedMb: number }>;
+};
+const M: HubMetrics = ((globalThis as { __chatHubMetrics?: HubMetrics }).__chatHubMetrics ??= {
+  startedAt: new Date().toISOString(),
+  connections: 0,
+  disconnects: 0,
+  connectedNow: 0,
+  connectedMax: 0,
+  handshakeRejects: 0,
+  joins: 0,
+  joinDenied: 0,
+  broadcasts: 0,
+  broadcastTargets: 0,
+  relayRejects: 0,
+  roomsNow: 0,
+  lagRing: [],
+  memRing: [],
+});
+
+// Samplers (unref'd, hot-reload-safe singleton via globalThis state).
+if (!(globalThis as { __chatHubSamplers?: boolean }).__chatHubSamplers) {
+  (globalThis as { __chatHubSamplers?: boolean }).__chatHubSamplers = true;
+  let expected = Date.now() + 250;
+  const lagTimer = setInterval(() => {
+    const now = Date.now();
+    M.lagRing.push(Math.max(0, now - expected));
+    if (M.lagRing.length > 256) M.lagRing.shift();
+    expected = now + 250;
+  }, 250);
+  const memTimer = setInterval(() => {
+    const mu = process.memoryUsage();
+    M.memRing.push({
+      ts: new Date().toISOString(),
+      rssMb: Math.round((mu.rss / 1048576) * 10) / 10,
+      heapUsedMb: Math.round((mu.heapUsed / 1048576) * 10) / 10,
+    });
+    if (M.memRing.length > 60) M.memRing.shift();
+  }, 1000);
+  const roomTimer = setInterval(() => {
+    try {
+      M.roomsNow = io.sockets.adapter.rooms.size;
+    } catch {
+      /* adapter not ready — keep last value */
+    }
+  }, 5000);
+  lagTimer.unref?.();
+  memTimer.unref?.();
+  roomTimer.unref?.();
+}
+
+function lagStats(): { lastMs: number; p95Ms: number; maxMs: number; samples: number } {
+  if (M.lagRing.length === 0) return { lastMs: 0, p95Ms: 0, maxMs: 0, samples: 0 };
+  const sorted = [...M.lagRing].sort((a, b) => a - b);
+  const p95 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] ?? 0;
+  return { lastMs: M.lagRing[M.lagRing.length - 1] ?? 0, p95Ms: p95, maxMs: sorted[sorted.length - 1] ?? 0, samples: M.lagRing.length };
+}
+
+function hubMetricsSnapshot() {
+  const mem = M.memRing.length ? M.memRing[M.memRing.length - 1] : null;
+  const mu = process.memoryUsage();
+  return {
+    service: "chat-hub",
+    ts: new Date().toISOString(),
+    uptimeSec: Math.round(process.uptime()),
+    process: {
+      pid: process.pid,
+      rssMb: mem?.rssMb ?? Math.round((mu.rss / 1048576) * 10) / 10,
+      heapUsedMb: mem?.heapUsedMb ?? Math.round((mu.heapUsed / 1048576) * 10) / 10,
+    },
+    sockets: {
+      connectionsTotal: M.connections,
+      disconnectsTotal: M.disconnects,
+      connectedNow: M.connectedNow,
+      connectedMax: M.connectedMax,
+      handshakeRejects: M.handshakeRejects,
+    },
+    rooms: { now: M.roomsNow },
+    joins: { total: M.joins, denied: M.joinDenied },
+    relay: { broadcasts: M.broadcasts, broadcastTargets: M.broadcastTargets, rejects: M.relayRejects },
+    eventLoopLag: lagStats(),
+  };
 }
 
 /** Ask the authoritative app: is this token a live session, and which of these
@@ -154,17 +288,22 @@ function allowedRoom(r: unknown): r is string {
 
 io.on("connection", (socket) => {
   console.log("[chat-hub] socket connected:", socket.id);
+  M.connections++;
+  M.connectedNow++;
+  if (M.connectedNow > M.connectedMax) M.connectedMax = M.connectedNow;
   const tokenRaw = (socket.handshake.auth as { token?: unknown } | undefined)?.token;
   const token = typeof tokenRaw === "string" ? tokenRaw.trim().toLowerCase() : "";
 
   // F-06: an unauthenticated socket may not stay connected even without joins.
   if (!TOKEN_RE.test(token)) {
+    M.handshakeRejects++;
     socket.disconnect(true);
     return;
   }
   // Validate the session against the authoritative app (fail closed).
   void authorizeRooms(token, []).then(({ ok }) => {
     if (!ok) {
+      M.handshakeRejects++;
       console.log("[chat-hub] handshake token rejected by app:", socket.id);
       socket.disconnect(true);
     }
@@ -201,11 +340,13 @@ io.on("connection", (socket) => {
       if (!socket.data.joinBudget?.()) return; // throttled — silently ignored
       const rooms = (data.rooms ?? (data.room ? [data.room] : [])).filter(allowedRoom).slice(0, 100);
       if (rooms.length === 0) return;
+      M.joins++;
       const { allowed } = await authorizeRooms(token, rooms);
       for (const r of allowed) {
         socket.join(r);
       }
       if (allowed.length < rooms.length) {
+        M.joinDenied += rooms.length - allowed.length;
         console.log(`[chat-hub] join denied ${rooms.length - allowed.length} room(s) for socket ${socket.id}`);
       }
     } catch {
@@ -223,6 +364,8 @@ io.on("connection", (socket) => {
 
   socket.on("disconnect", () => {
     // PHASE 2 / D2: nothing to clean up — the lazy token bucket owns no timer.
+    M.disconnects++;
+    M.connectedNow = Math.max(0, M.connectedNow - 1);
   });
 });
 
@@ -234,7 +377,30 @@ httpServer.on("error", (err: NodeJS.ErrnoException) => {
 
 // internal relay on a SEPARATE port — socket.io owns the public listener's
 // request handler, so the Next API calls this relay instead of the main server.
+// PART 3: the relay also serves GET /metrics (token-gated, see HubMetrics).
 const relay = createServer((req, res) => {
+  if (req.method === "GET" && req.url === "/metrics") {
+    if (!METRICS_TOKEN) {
+      res.writeHead(503, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: { code: "METRICS_UNCONFIGURED", message: "METRICS_TOKEN is not set (fail-closed)" } }));
+      return;
+    }
+    const presented = req.headers["x-metrics-token"];
+    const presentedStr = typeof presented === "string" ? presented : Array.isArray(presented) ? String(presented[0]) : "";
+    if (!presentedStr || !secretMatches(presentedStr, METRICS_TOKEN)) {
+      res.writeHead(401, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: { code: "UNAUTHORIZED", message: "Invalid or missing X-Metrics-Token" } }));
+      return;
+    }
+    try {
+      res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+      res.end(JSON.stringify({ data: hubMetricsSnapshot() }));
+    } catch (e) {
+      res.writeHead(500, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: { code: "METRICS_RENDER_FAILED", message: String(e).slice(0, 120) } }));
+    }
+    return;
+  }
   if (req.method === "POST" && req.url === "/broadcast") {
     // F-06: the relay is authenticated with the shared secret (fail closed in
     // production without CHAT_RELAY_SECRET; dev uses the documented fallback).
@@ -242,6 +408,7 @@ const relay = createServer((req, res) => {
     const presented = req.headers["x-chat-relay-secret"];
     const presentedStr = typeof presented === "string" ? presented : Array.isArray(presented) ? String(presented[0]) : "";
     if (!secret || !presentedStr || !secretMatches(presentedStr, secret)) {
+      M.relayRejects++;
       res.writeHead(401, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ ok: false, error: "unauthorized relay" }));
       return;
@@ -261,6 +428,8 @@ const relay = createServer((req, res) => {
           return;
         }
         for (const r of rooms) io.to(r).emit(body.event, body.payload);
+        M.broadcasts++;
+        M.broadcastTargets += rooms.length;
         console.log("[chat-hub] broadcast to", rooms.join(","), body.event);
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ ok: true }));

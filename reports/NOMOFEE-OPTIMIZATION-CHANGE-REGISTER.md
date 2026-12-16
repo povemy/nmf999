@@ -259,3 +259,80 @@ Programme context: Part 2 — Distributed Caching, Edge/CDN Control & Checkout/S
 | Preview runtime-upload serving limitation (files added to `public/uploads` post-build 404 on the standalone preview) | Verified live during P2-CHG-A4 testing | Pre-existing; production answer is the documented R2 mode / UPLOADS_DIR+proxy alias — registered as an outstanding risk in the Phase 2 report |
 | Checkout-create tx P2034 retry loop | Deliberately NOT added: the gate+queue absorbs contention; adding retries to the financial create path risks semantic subtleties with no measured failure at gated levels (C=8/16 all-succeed) | Deferred with evidence + trigger: re-evaluate only if Part 3's k6 checkout profile shows tx-retry failures under the gate |
 | `nomofee_staging` duplicate schema, AnalyticsEvent index, search strategy | Part 1 deferred list | Unchanged (Part 2 did not touch) |
+
+---
+
+# PART 3 — OBSERVABILITY, K6 CAPACITY VALIDATION & FINAL REPORT
+(2026-12-16; all "before" values measured live this date unless attributed to Part 1/2 reports)
+
+## Change ID: P3-CHG-OBS-1
+
+| Field | Value |
+|---|---|
+| **Problem** | Handoff audit found the Part 1 METRICS_TOKEN provisioning LOST after a sandbox `.env` reset: both live servers answered `/api/metrics` with fail-closed 503 METRICS_UNCONFIGURED — the exact "previously deployed change no longer operational" class §1 of the Part 3 prompt requires catching. Telemetry being mandatory for load runs, this blocks the whole programme until re-armed. |
+| **Evidence (before)** | `GET /api/metrics` on :3000 and :3002 → 503 METRICS_UNCONFIGURED (2026-12-16 02:24 UTC); `.env` carries no METRICS_TOKEN line. |
+| **Modification** | `scripts/ensure-preview-secrets.ts` — added `addHex("METRICS_TOKEN")` to the self-healing provisioner (same mechanism that healed GITHUB_CONNECTION_ENC_KEY), so every preview-stack restart re-arms telemetry after a reset; token then loaded by the preview spawn (start-preview.ts loads .env) and auto-reloaded by next dev. |
+| **Files** | `scripts/ensure-preview-secrets.ts` |
+| **After metrics** | `/api/metrics` 200 with token on :3000, :3002; k6 target-guard's telemetry-armed precondition now passes; 4,600+ telemetry snapshots served across the ladder (every run's before/during/after polling). |
+| **Integrity verification** | N/A (telemetry only; fail-closed posture unchanged — 503 without token, 401 on mismatch). |
+| **Cost/resource impact** | 0 recurring; one 64-hex random token in .env. |
+| **Status** | **Verified** |
+
+## Change ID: P3-CHG-OBS-2
+
+| Field | Value |
+|---|---|
+| **Problem** | The first-party metrics registry existed only as a token-gated JSON endpoint — not scrapeable by any standard collector, and the sandbox has no Prometheus/Grafana (introducing one would violate the programme's own no-duplicate-monitoring-platforms rule). |
+| **Evidence (before)** | `/api/metrics` responds `application/json` only. |
+| **Modification** | `src/lib/metrics-prometheus.ts` — pure-function Prometheus text-exposition renderer (v0.0.4) of the SAME snapshot (bounded: ≤200 route patterns × fixed series, top-30 dbAgg, ≤100 events; label escaping per the data model; never-throws with `up=0` fallback). `src/app/api/metrics/route.ts` — format negotiation (`?format=prometheus` or `Accept: text/plain; version=`). JSON default contract unchanged. |
+| **Files** | `src/lib/metrics-prometheus.ts` (new), `src/app/api/metrics/route.ts` |
+| **After metrics** | Live render verified (nomofee_up, eventloop, per-route counter/latency series); **observability overhead measured: metrics endpoint p50 2.9–3.1 ms vs 2.5 ms control route (+0.4–0.6 ms render); event-loop samplers cost p95 1–2 ms at idle — documented and negligible.** |
+| **Integrity verification** | Endpoint remains token-gated (503/401 paths live-verified); no PII/SQL/params enter any series by registry construction. |
+| **Cost/resource impact** | 0 recurring — makes the existing telemetry scrape-ready for a future collector without adding one now (documented decision). |
+| **Status** | **Verified** |
+
+## Change ID: P3-CHG-OBS-3
+
+| Field | Value |
+|---|---|
+| **Problem** | The Socket.IO chat hub (mini-services/chat-service :3003/:3103) had NO metrics surface at all — the Part 3 §3.5 audit gap (concurrent clients, handshake rejects, broadcast volume, hub event-loop health were all unobservable). |
+| **Evidence (before)** | No metrics route in mini-services/chat-service/index.ts; hub observability = log lines only. |
+| **Modification** | Bounded first-party hub metrics (fixed key set, 256/60-sample rings, no room names/tokens/ids in any metric) wired into connection/handshake-reject/join-denial/disconnect/broadcast-reject paths + event-loop/memory samplers (unref'd, hot-reload-safe via globalThis) + token-gated `GET /metrics` on the internal relay :3103 (fail-closed 503 without token; resolution order: own env → project .env, same as the scheduler's CRON_SECRET pattern). |
+| **Files** | `mini-services/chat-service/index.ts` |
+| **After metrics** | Live 200 with token / 401 without; used by the socket driver + alert evaluator; hub lag p95 1 ms measured across the whole programme; 150 broadcast relays counted during capacity runs. |
+| **Integrity verification** | Relay business path unchanged (secret gate intact, now counting rejects instead of silently 401-ing). |
+| **Cost/resource impact** | 0 recurring; ~1 KB/timer-minute ring memory (bounded). |
+| **Status** | **Verified** |
+
+## Change ID: P3-CHG-OBS-4
+
+| Field | Value |
+|---|---|
+| **Problem** | §3.7 alert thresholds existed nowhere as an operationalizable policy (no Prometheus/Alertmanager in this environment to carry them). |
+| **Evidence (before)** | No alert definitions; alerting limited to the scheduler's own internal alert ring. |
+| **Modification** | `tests/performance/alerts/eval-alerts.ts` — the alert policy as CODE, evaluated against a live metrics snapshot: 5xx rate, event-loop lag p95, RSS growth/60 s, fd pressure, prisma pool-wait saturation, slow op families, per-class route p95s, scheduler heartbeat (the F3 money rail — 503 on stale expiry sweep), chat-hub rejects + hub event-loop. Every threshold names its derivation; WARN/CRITICAL severities; non-zero exit on CRITICAL. |
+| **Files** | `tests/performance/alerts/eval-alerts.ts` |
+| **After metrics** | Runs after EVERY ladder run (alerts.json in every report folder); final-state evaluation: 0 CRITICAL / 0 WARN at rest. Thresholds v1→v3 revisions documented with measurements (see thresholds.js history note). |
+| **Integrity verification** | Read-only evaluator. |
+| **Cost/resource impact** | 0 recurring (a real deployment wires the same numbers into its own alerting stack; the policy file is the single source of truth). |
+| **Status** | **Verified** |
+
+## Change ID: P3-CHG-TST-1 (programme §5 — reusable k6 infrastructure)
+
+| Field | Value |
+|---|---|
+| **Problem** | No `tests/performance/` structure existed (the programme's required deliverable); the prior external-generator kit (`scripts/loadtest-k6/`) could not even boot against the benchmark target (its guard refused the production-mode preview) and had no funnel realism, no generator self-evidence, no per-run report chain. |
+| **Modification** | Full `tests/performance/` suite: fail-closed target guard with a NEW `sandbox-preview` mode (loopback-BASE + DB_FINGERPRINT pin + telemetry-armed — structural proof a real production URL can never satisfy); realistic funnel model (100/80/60/40/20% stage probabilities, triangular think times, abandonment feeding the real F3 sweep, retries honouring Retry-After with never-rekeyed checkout intents, browser CSRF attribution headers — the gate correctly 403'd unattributed cookie mutations until mirrored); DB-seeded session pool (login/register rate limits stay fully armed — they are production posture, not weakened); 10 scenarios (smoke/baseline/normal/load/stress/spike/soak/breakpoint-with-abort/recovery-with-fault-injection/funnel-A-to-Z); socket.io driver (real clients); thresholds file with full v1→v3 derivation history; orchestrator (`run.ts`) wrapping every run with before/after app+pg+chat+scheduler snapshots, 5 s generator self-load sampling (rule 15 evidence), DB-side integrity verification (reservation-aware stock arithmetic) and alert evaluation; [LT]-owned fixtures setup/cleanup. |
+| **Files** | `tests/performance/**` (README.md, run.ts, socket-io-driver.ts, config/, helpers/{guard,journey,session,metrics,fixtures}.js, data/funnel-weights.js, scenarios/*.js ×10, fixtures/{setup,cleanup,verify}.ts, thresholds/thresholds.js, alerts/eval-alerts.ts) |
+| **After metrics** | Executed the full ladder (see final report §H): every run archived with k6 summary + snapshots + generator evidence + integrity + alerts + run-report. Zero real provider credits consumed (deterministic fpx_toyyibpay rail + signed sandbox webhook). |
+| **Integrity verification** | Every single run: oversell 0, idempotency 0 duplicates, exactly-once T1, ledger 0 drift — INCLUDING the fault-injection run that killed the app mid-transaction. Post-load suites: smoke-payment-flow 71/71, exploit-payment-routing 27/27 rejected, rrc-exploit-regression 22/22. |
+| **Cost/resource impact** | 0 recurring; k6 binary (30 MB) installed locally; runs are sandbox-only (loopback-guarded). |
+| **Status** | **Verified** |
+
+## Part 3 — discovered anomalies (registered, NOT introduced; no silent fixes)
+
+| Item | Evidence | Assessment |
+|---|---|---|
+| sellerPerformanceEvent duplicate-insert rejections at preview boot (4× `Unique constraint failed (orderId,type)` in prisma:error log) | `/tmp/p3-build.log` 2026-12-16 02:41 UTC, preview-process stderr | A cron/order rail attempts inserts the DB's own unique constraint correctly rejects — data integrity PRESERVED by the constraint; the rail lacks a pre-check (noise, not loss). Registered for a follow-up with the §10 gate; NOT fixed in Part 3 (no blind mid-programme business-logic change). |
+| Preview env lacks the shipping webhook secret → 8/71 smoke-payment-flow checks fail-closed (503 SHIPPING_SECRET_UNSET) on :3000 while :3002 (the suite's documented default target) passes | Live suite runs 2026-12-16 | Environment precondition delta (dev boot env carries a secret .env does not), not a load-induced regression. Production answer: set the shipping secret in the deployment env (documented in the final report's §L). |
+| CSRF gate 403 CSRF_REJECTED on cookie-bearing mutations without browser attribution | Live 2026-12-16 (journey wiring phase) | The gate (F-01/F-19) working exactly as built under load traffic — test clients now send real browser attribution (Origin + sec-fetch-site). No app change made. |

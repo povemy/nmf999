@@ -1,0 +1,330 @@
+{
+    "root_group": {
+        "groups": {},
+        "checks": {},
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "metrics": {
+        "funnel_search_ms": {
+            "med": 0,
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0,
+            "avg": 0,
+            "min": 0,
+            "thresholds": {
+                "p(95)<500": false
+            }
+        },
+        "http_req_waiting": {
+            "p(95)": 1281.3732289999998,
+            "avg": 375.8394253636364,
+            "min": 1.41245,
+            "med": 151.020597,
+            "max": 5326.551813,
+            "p(90)": 892.372136
+        },
+        "vus": {
+            "value": 1,
+            "min": 1,
+            "max": 11
+        },
+        "iteration_duration": {
+            "avg": 8156.507461838154,
+            "min": 1006.470992,
+            "med": 6947.499785,
+            "max": 23734.170835,
+            "p(90)": 15104.7348748,
+            "p(95)": 19890.802878600003
+        },
+        "funnel_checkout_ms": {
+            "avg": 1432.2222222222222,
+            "min": 1056,
+            "med": 1314,
+            "max": 2246,
+            "p(90)": 1792.0000000000002,
+            "p(95)": 1890.3,
+            "thresholds": {
+                "p(99)<5000": false,
+                "p(95)<3000": false
+            }
+        },
+        "duplicate_webhooks_total": {
+            "count": 1,
+            "rate": 0.0051188090732456355
+        },
+        "http_req_receiving": {
+            "med": 0.124891,
+            "max": 1.149312,
+            "p(90)": 0.225239,
+            "p(95)": 0.30074225,
+            "avg": 0.1494596087662338,
+            "min": 0.05899
+        },
+        "data_received": {
+            "count": 3083474,
+            "rate": 15783.714688317013
+        },
+        "iterations": {
+            "rate": 0.885553969671495,
+            "count": 173
+        },
+        "vus_max": {
+            "value": 12,
+            "min": 4,
+            "max": 12
+        },
+        "auth_ok_rate": {
+            "passes": 12,
+            "fails": 30,
+            "value": 0.2857142857142857
+        },
+        "http_req_blocked": {
+            "avg": 0.03921482629870132,
+            "min": 0.001887,
+            "med": 0.007431,
+            "max": 0.508587,
+            "p(90)": 0.17609799999999998,
+            "p(95)": 0.19592025000000002
+        },
+        "journey_total{outcome:aborted}": {
+            "count": 30,
+            "rate": 0.15356427219736907,
+            "thresholds": {
+                "rate<0.05": true
+            }
+        },
+        "http_reqs": {
+            "count": 616,
+            "rate": 3.1531863891193117
+        },
+        "abandoned_cart_total": {
+            "count": 11,
+            "rate": 0.05630689980570199
+        },
+        "checkout_create_total": {
+            "count": 27,
+            "rate": 0.13820784497763217
+        },
+        "retry_total": {
+            "rate": 0.061425708878947625,
+            "count": 12
+        },
+        "funnel_pdp_ms": {
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0,
+            "avg": 0,
+            "min": 0,
+            "med": 0,
+            "thresholds": {
+                "p(95)<250": false
+            }
+        },
+        "http_req_failed": {
+            "passes": 83,
+            "fails": 533,
+            "thresholds": {
+                "rate<0.02": true
+            },
+            "value": 0.13474025974025974
+        },
+        "http_req_duration{expected_response:true}": {
+            "avg": 430.7619751050657,
+            "min": 2.225752,
+            "med": 301.422386,
+            "max": 5326.767538,
+            "p(90)": 1032.7694470000001,
+            "p(95)": 1352.3939907999988
+        },
+        "funnel_home_ms": {
+            "p(90)": 323.60000000000446,
+            "p(95)": 563.2,
+            "avg": 60.410404624277454,
+            "min": 2,
+            "med": 4,
+            "max": 711,
+            "thresholds": {
+                "p(95)<250": true
+            }
+        },
+        "http_req_duration": {
+            "min": 1.573825,
+            "med": 151.149221,
+            "max": 5326.767538,
+            "p(90)": 892.505989,
+            "p(95)": 1281.4915715,
+            "avg": 376.01815392045455
+        },
+        "dropped_iterations": {
+            "count": 8,
+            "rate": 0.040950472585965084
+        },
+        "funnel_store_ms": {
+            "avg": 0,
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0,
+            "thresholds": {
+                "p(95)<300": false
+            }
+        },
+        "data_sent": {
+            "count": 159488,
+            "rate": 816.3886214738
+        },
+        "journey_total": {
+            "count": 173,
+            "rate": 0.885553969671495
+        },
+        "funnel_stage_total": {
+            "rate": 5.021551700853968,
+            "count": 981
+        },
+        "funnel_browse_ms": {
+            "avg": 0,
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0,
+            "thresholds": {
+                "p(95)<250": false
+            }
+        },
+        "funnel_webhook_ms": {
+            "p(90)": 4358.2,
+            "p(95)": 5030.2,
+            "avg": 3299.733333333333,
+            "min": 2068,
+            "med": 3383,
+            "max": 5327,
+            "thresholds": {
+                "p(95)<5000": true
+            }
+        },
+        "funnel_seller_ms": {
+            "p(95)": 0,
+            "avg": 0,
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "p(90)": 0,
+            "thresholds": {
+                "p(95)<800": false
+            }
+        },
+        "http_req_tls_handshaking": {
+            "avg": 0,
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0
+        },
+        "funnel_payment_ms": {
+            "avg": 0,
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0,
+            "thresholds": {
+                "p(95)<5000": false
+            }
+        },
+        "paid_orders_total": {
+            "count": 15,
+            "rate": 0.07678213609868453
+        },
+        "http_req_sending": {
+            "p(90)": 0.0465425,
+            "p(95)": 0.05963525,
+            "avg": 0.029268948051948043,
+            "min": 0.006117,
+            "med": 0.025118500000000002,
+            "max": 0.234516
+        },
+        "http_req_connecting": {
+            "med": 0,
+            "max": 0.352237,
+            "p(90)": 0.10515250000000001,
+            "p(95)": 0.12056575,
+            "avg": 0.02098689123376623,
+            "min": 0
+        },
+        "funnel_cart_ms": {
+            "max": 1228,
+            "p(90)": 1012,
+            "p(95)": 1086.5,
+            "avg": 740.6478873239437,
+            "min": 482,
+            "med": 691,
+            "thresholds": {
+                "p(95)<400": true
+            }
+        }
+    },
+    "setup_data": {
+        "fx": {
+            "storeSlug": "bytebazaar",
+            "contended": {
+                "initialStock": 500,
+                "priceMinor": 1000,
+                "productId": "cmxpje9na0005p3zkwxu1sq3v",
+                "stock": 500,
+                "variantId": "cmxpje9og0007p3zk9baxhj9m"
+            },
+            "createdAt": "2026-12-16T02:54:20.232Z",
+            "flash": {
+                "initialStock": 3000,
+                "priceMinor": 1000,
+                "productId": "cmxpje9it0001p3zktz4icd7m",
+                "stock": 3000,
+                "variantId": "cmxpje9l20003p3zkfrn6yijt"
+            },
+            "note": "[LT]-owned fixtures; cleanup ONLY via cleanup.ts (same RUN_ID)",
+            "runId": "baseline-12-16T025418",
+            "slugRotation": [
+                "lumina-living|aurora-ceramic-vase",
+                "lumina-living|linen-cushion-sand",
+                "lumina-living|teak-serving-board",
+                "lumina-living|candle-neroli",
+                "lumina-living|rattan-wall-mirror",
+                "lumina-living|stoneware-mug-set",
+                "lumina-living|waffle-towel-set",
+                "lumina-living|jute-basket",
+                "lumina-living|brass-incense-holder",
+                "lumina-living|olive-wood-spoons",
+                "bytebazaar|pulse-anc-earbuds",
+                "bytebazaar|mk65-tactile",
+                "bytebazaar|usbc-hub-8in1",
+                "bytebazaar|desk-mat-felt",
+                "bytebazaar|bt-bookshelf-speakers",
+                "bytebazaar|action-cam-lite",
+                "bytebazaar|rgb-light-bars",
+                "bytebazaar|portable-espresso",
+                "glow-theory|barrier-repair-serum",
+                "glow-theory|gentle-gel-cleanser",
+                "glow-theory|mineral-spf50",
+                "glow-theory|sheet-mask-5",
+                "glow-theory|sleeping-mask",
+                "glow-theory|vitc-ampoules",
+                "warung-satu|kuih-raya-tin",
+                "warung-satu|sambal-bundle",
+                "glow-theory|peptide-eye-complex",
+                "lumina-living|probe-exchange-candle"
+            ]
+        },
+        "guard": {
+            "base": "http://127.0.0.1:3000",
+            "confirmed": "sandbox-preview",
+            "fingerprint": "aa338c2b6272e14c",
+            "runId": "baseline-12-16T025418"
+        }
+    }
+}

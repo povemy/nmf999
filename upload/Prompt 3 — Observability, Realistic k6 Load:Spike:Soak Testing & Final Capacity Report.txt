@@ -1,0 +1,1304 @@
+# NOMOFEE — PERFORMANCE OPTIMISATION SUITE
+## PART 3 OF 3: OBSERVABILITY, REALISTIC K6 LOAD TESTING & FINAL CAPACITY VALIDATION
+
+### ROLE
+
+Act as a Principal Performance Engineer, Distributed Systems Architect, Site Reliability Engineer, Application Security Lead and E-Commerce Capacity Testing Specialist.
+
+Your responsibility is to make NOMOFEE's performance observable, build realistic and reusable k6 testing infrastructure, execute progressive load and recovery tests, verify application and financial correctness, and produce the final evidence-based capacity report.
+
+This is Part 3 of a three-part engineering programme.
+
+Use the verified architecture, baseline measurements, optimisation results and security controls from Parts 1 and 2.
+
+The objective is to establish what NOMOFEE can actually sustain, where its limits are, how it behaves under exceptional traffic, and what further infrastructure or optimisation is justified.
+
+**Do not confuse a theoretical capacity estimate with demonstrated production capacity.**
+
+---
+
+# 1. EXECUTION BOUNDARY AND HANDOFF VALIDATION
+
+Begin by inspecting:
+
+- Part 1 infrastructure and database report.
+- Part 2 caching, edge and security report.
+- Persistent Change Register.
+- Actual current repository.
+- Actual production and sandbox architecture.
+- Existing monitoring configuration.
+- Remaining bottlenecks.
+- Known safe operating limits.
+- Outstanding regression risks.
+
+Verify the current state independently.
+
+Do not assume that a previous change remains deployed, enabled or operational simply because a report says it was implemented.
+
+Confirm the current configuration of:
+
+- Next.js.
+- Node.js.
+- Caddy.
+- Socket.IO / Chat Hub.
+- Scheduler and background workers.
+- Supabase PostgreSQL 17.
+- Supavisor session pooler on port 5432.
+- Supavisor transaction pooler on port 6543.
+- Prisma.
+- Redis, if justified and implemented.
+- Cloudflare.
+- Curlec integration.
+- EasyParcel integration.
+- Admission control and `MAX_INFLIGHT`.
+- Deployment and load-balancing infrastructure.
+
+Identify any differences between the reported and actual system state.
+
+Do not repeat completed optimisations unnecessarily.
+
+---
+
+# 2. STRICT PROOF-PER-CHANGE GATE
+
+This prompt may require instrumentation, dashboards, exporters, test scripts, configuration changes and potentially safe remediation.
+
+Every modification must follow the same strict verification protocol used in Parts 1 and 2.
+
+### A. Before-and-after metrics
+
+For every code, query, cache, monitoring or infrastructure modification, measure the relevant baseline and resulting behaviour under comparable conditions.
+
+Capture:
+
+- Application latency percentiles.
+- Throughput.
+- HTTP error rates.
+- Database performance.
+- Connection-pool usage.
+- Cache metrics.
+- Worker metrics.
+- Socket.IO metrics.
+- CPU and RAM.
+- Disk and network utilisation.
+
+For monitoring instrumentation, account for its own performance overhead.
+
+### B. Security and financial integrity pass
+
+Verify that the modification preserves:
+
+- Zero inventory overselling.
+- Zero negative stock.
+- Zero duplicate payment operations.
+- Zero duplicate ledger postings.
+- Zero wallet-to-ledger drift.
+- Correct seller allocations.
+- Correct payment state transitions.
+- Correct refund and payout behaviour.
+- Authentication.
+- Authorisation.
+- Tenant isolation.
+- Webhook integrity.
+- Idempotency.
+- Inventory concurrency protection.
+
+### C. Cost and resource impact assessment
+
+Document:
+
+- Recurring monitoring cost.
+- Load-generator infrastructure cost.
+- Campaign testing cost.
+- CPU and RAM consumption.
+- Database connection impact.
+- Storage and metrics-retention costs.
+- Network and telemetry overhead.
+- Operational complexity.
+- Cheaper alternatives.
+
+### Change Register
+
+Record every modification in the persistent Change Register.
+
+Do not move to the next modification until the current one has passed its required measurements, regression tests and cost/resource assessment.
+
+If a modification cannot be verified, mark it **PENDING**, **BLOCKED** or **REVERTED** rather than claiming success.
+
+Do not hide failed tests or exclude inconvenient measurements.
+
+---
+
+# 3. OBSERVABILITY ARCHITECTURE
+
+Inspect existing Grafana, Prometheus, OpenTelemetry and other monitoring services.
+
+Reuse working infrastructure wherever practical.
+
+Do not introduce duplicate monitoring platforms without a measurable reason.
+
+The monitoring architecture must cover:
+
+1. Next.js/Node.js application.
+2. PostgreSQL and Supavisor.
+3. Prisma/application connection pools.
+4. Redis, if present.
+5. Background workers.
+6. Scheduler.
+7. Socket.IO.
+8. Caddy and origin infrastructure.
+9. Cloudflare metrics where available.
+10. External provider operations.
+
+### 3.1 Application monitoring
+
+Collect:
+
+- Requests per second.
+- Successful requests per second.
+- HTTP 4xx and 5xx rates.
+- Endpoint-specific response latency.
+- p50, p90, p95 and p99.
+- Active requests.
+- Concurrent connections.
+- Request queue length.
+- CPU and RAM.
+- Node.js heap usage.
+- Garbage collection pauses.
+- Event-loop delay.
+- Event-loop utilisation.
+- Process restarts.
+- Timeout rate.
+
+Differentiate public, authenticated, financial and administrative workloads where practical.
+
+### 3.2 PostgreSQL monitoring
+
+Monitor:
+
+- Active connections.
+- Idle connections.
+- Waiting connections.
+- Connection utilisation.
+- Prisma pool acquisition wait.
+- Slow queries.
+- Query duration.
+- Query volume.
+- Transaction duration.
+- Lock waits.
+- Deadlocks.
+- Serialization failures.
+- Database CPU and memory.
+- Disk I/O.
+- Temporary files.
+- Cache hit ratio.
+- Long-running transactions.
+- Idle-in-transaction sessions.
+- Autovacuum activity.
+- Dead tuples and bloat where measurable.
+
+Monitor connection saturation across all application replicas and worker processes.
+
+Do not rely on a single application's pool metrics as a representation of total database usage.
+
+### 3.3 Redis monitoring
+
+Where Redis exists, monitor:
+
+- Operations per second.
+- Cache hit ratio.
+- Cache miss ratio.
+- Cache latency.
+- Evictions.
+- Memory usage.
+- Connection count.
+- Expired keys.
+- Cache regeneration frequency.
+- Lock usage.
+- Error and timeout rate.
+
+### 3.4 Worker and scheduler monitoring
+
+Monitor:
+
+- Queue depth.
+- Oldest pending job age.
+- Queue waiting time.
+- Job completion rate.
+- Job failure rate.
+- Processing duration.
+- Worker concurrency.
+- Retry count.
+- Dead-letter count.
+- Stalled job detection.
+- Duplicate execution.
+- CPU and RAM.
+
+Separate payment, shipping, email, notification and other worker categories where the actual architecture allows it.
+
+### 3.5 Socket.IO monitoring
+
+Monitor:
+
+- Concurrent clients.
+- Connection establishment time.
+- Disconnect rate.
+- Reconnection storms.
+- Messages per second.
+- Delivery latency.
+- Room and channel subscriptions.
+- Memory per client.
+- Broadcast fanout.
+- Event-loop delay.
+
+### 3.6 Infrastructure monitoring
+
+Monitor:
+
+- VPS CPU.
+- VPS RAM.
+- Disk space.
+- Disk I/O.
+- Network usage.
+- File descriptors.
+- Process restarts.
+- Caddy health.
+- Application readiness.
+- Load-balancer health.
+- Origin saturation.
+
+### 3.7 Alerts
+
+Create appropriate alerts for:
+
+- Sustained p95/p99 latency deterioration.
+- Elevated HTTP 5xx rates.
+- Database connection saturation.
+- Slow queries.
+- Lock-wait accumulation.
+- Database CPU pressure.
+- Memory pressure.
+- Worker backlog growth.
+- Old pending jobs.
+- Redis instability.
+- Socket.IO reconnection storms.
+- Origin admission-control saturation.
+
+Thresholds must be based on observed capacity, safe headroom and operational requirements.
+
+Avoid arbitrary alerts that produce excessive noise.
+
+---
+
+# 4. OPENTELEMETRY AND DISTRIBUTED TRACING
+
+Implement or strengthen OpenTelemetry tracing where it provides meaningful diagnostic value.
+
+Trace representative requests across:
+
+Frontend → API → Application Logic → Prisma → PostgreSQL → Redis → Worker → External Provider.
+
+Where applicable, trace:
+
+- Product discovery.
+- Cart operations.
+- Checkout.
+- Order creation.
+- Payment processing.
+- Webhook processing.
+- Seller allocation.
+- Shipping booking.
+- Seller order management.
+- Background job execution.
+- Notifications.
+
+Identify where the actual time is spent.
+
+Use suitable trace sampling.
+
+Preserve detailed traces for important failures and critical operations where appropriate.
+
+Do not instrument every operation indiscriminately if monitoring overhead becomes material.
+
+Avoid excessive metric cardinality, sensitive information and personal data in telemetry.
+
+Never expose:
+
+- Authentication tokens.
+- Payment secrets.
+- Full private addresses.
+- Financial account credentials.
+- Sensitive webhook content.
+- Private user information.
+
+Measure the performance overhead introduced by observability itself.
+
+---
+
+# 5. BUILD REUSABLE GRAFANA K6 PERFORMANCE TESTS
+
+Create a reusable performance-testing structure inside the repository:
+
+`tests/performance/`
+
+Use Grafana k6 unless an existing suitable framework is already implemented and provides equivalent functionality.
+
+Do not create a new framework unnecessarily.
+
+### 5.1 Suggested structure
+
+Organise test assets into logical modules, for example:
+
+`tests/performance/`
+- `config/`
+- `scenarios/`
+- `helpers/`
+- `fixtures/`
+- `data/`
+- `thresholds/`
+- `reports/`
+
+Include reusable test modules for:
+
+- Homepage.
+- Catalogue browsing.
+- Search and filters.
+- Product detail.
+- Cart.
+- Checkout.
+- Payment simulation.
+- Seller workflows.
+- Worker activity.
+- Socket.IO.
+- Spike.
+- Stress.
+- Soak.
+- Recovery.
+
+Use maintainable scripts and documented commands.
+
+### 5.2 Separate load-generation infrastructure
+
+Never run a large k6 test from the same VPS being measured.
+
+Use a separate load generator with sufficient:
+
+- CPU.
+- RAM.
+- Network capacity.
+- File descriptors.
+- Connection capacity.
+
+For very large tests, evaluate distributed load generation.
+
+Monitor the load generator itself.
+
+Prove that its CPU, network or connection capacity is not the bottleneck.
+
+Never mistake a load-generator limit for the application's maximum sustainable capacity.
+
+### 5.3 Safe environment control
+
+Use a controlled staging or dedicated performance environment wherever possible.
+
+Production testing must be limited to explicitly approved, safe, low-impact checks.
+
+Do not execute uncontrolled stress or breakpoint tests against live customer traffic.
+
+Use test accounts and isolated test data.
+
+Never place real secrets in test scripts.
+
+Do not consume real Curlec or EasyParcel credits.
+
+All financial and shipping test operations must use deterministic mocks, controlled adapters or official sandbox facilities.
+
+A provider sandbox test must not be described as proof of real provider production throughput.
+
+### 5.4 Reproducibility
+
+Every test must document:
+
+- Target environment.
+- Test duration.
+- Scenario.
+- Arrival rate or virtual users.
+- Ramp-up and ramp-down.
+- Think time.
+- Test data.
+- Thresholds.
+- Load-generator details.
+- Monitoring source.
+- Test start and end time.
+- Test results.
+- Any anomalies.
+
+Keep scripts repeatable.
+
+Ensure test data can be safely created, isolated and cleaned up without touching historical financial records.
+
+---
+
+# 6. REALISTIC A-TO-Z MARKETPLACE SIMULATION
+
+Do not simply flood the homepage with HTTP GET requests and claim NOMOFEE can handle large numbers of shoppers.
+
+Simulate real user sessions and marketplace behaviour.
+
+Use realistic:
+
+- Session continuity.
+- Authentication.
+- Cookies.
+- Think time.
+- Browsing patterns.
+- Randomised product selection.
+- Abandonment.
+- Repeated requests.
+- Seller activity.
+- Background queues.
+- Webhook processing.
+- Burst and retry storms.
+
+Do not treat every visitor as if they complete every checkout step.
+
+Use realistic funnel transitions.
+
+The illustrative traffic funnel to investigate includes:
+
+- 50,000 visitors entering the homepage.
+- 40,000 browsing products.
+- 30,000 adding items or quantities to cart.
+- 20,000 proceeding through checkout.
+- 10,000 submitting payment.
+
+These figures are an example of a possible traffic scenario, not a verified NOMOFEE workload or an instruction to force all users through every step.
+
+### 6.1 Homepage and discovery
+
+Simulate:
+
+- Homepage access.
+- Static assets.
+- Navigation.
+- Public promotional content.
+- Category discovery.
+- Initial product listings.
+
+Measure CDN cache effectiveness and origin offloading.
+
+### 6.2 Product browsing
+
+Simulate:
+
+- Product listings.
+- Category filters.
+- Search.
+- Sorting.
+- Pagination.
+- Product details.
+- Shop profiles.
+- Image delivery.
+
+Measure API latency, database query count, cache effectiveness and origin workload.
+
+### 6.3 Add-to-cart
+
+Simulate:
+
+- Product selection.
+- Variant selection.
+- Quantity changes.
+- Add-to-cart.
+- Remove-from-cart.
+- Cart updates.
+- Repeated cart retrieval.
+
+Verify stock and price rules.
+
+Do not allow cached data to bypass authoritative validation.
+
+### 6.4 Checkout
+
+Simulate:
+
+- Address retrieval.
+- Shipping calculation.
+- Product price verification.
+- Fee calculation.
+- Discount calculation.
+- Cart validation.
+- Order creation.
+- Locked financial snapshot.
+
+Use controlled shipping adapters.
+
+Do not consume actual EasyParcel credits.
+
+Measure database and application execution separately from simulated provider latency.
+
+### 6.5 Payment simulation
+
+Use deterministic Curlec adapters, official sandbox infrastructure or an equivalent isolated simulation.
+
+Simulate:
+
+- Payment creation.
+- Payment state transitions.
+- Success callbacks.
+- Failed callbacks.
+- Delayed webhooks.
+- Duplicate webhook delivery.
+- Out-of-order delivery.
+- Concurrent processing.
+- Retry storms.
+- Reconciliation.
+
+Verify:
+
+- Idempotency.
+- Correct order states.
+- Seller allocations.
+- Platform fee accounting.
+- Double-entry ledger posting.
+- Zero duplicate payment operations.
+- Zero duplicate journal entries.
+
+Never execute uncontrolled real-money transactions.
+
+Never infer production Curlec capacity from mocked or sandbox operations.
+
+### 6.6 Seller workflows
+
+Include concurrent seller activity:
+
+- Seller dashboard access.
+- Order listing.
+- Order details.
+- Order fulfilment.
+- Product updates.
+- Inventory updates.
+- Payout dashboard.
+- Notifications.
+
+Verify tenant isolation and seller-specific authorisation.
+
+### 6.7 Background and real-time activity
+
+Include:
+
+- Worker queues.
+- Scheduled jobs.
+- Chat activity.
+- Notifications.
+- Payment callbacks.
+- Tracking webhooks.
+- Financial reconciliation.
+
+Simulate realistic background-job volume and concurrency.
+
+Ensure worker activity does not overwhelm PostgreSQL or external provider adapters.
+
+### 6.8 Abandonment and retries
+
+Model shoppers abandoning sessions at different stages.
+
+Include realistic retry behaviour after:
+
+- Network interruption.
+- Slow API responses.
+- Temporary overload.
+- Timeout.
+- Retryable server errors.
+- Delayed payment confirmation.
+
+Prevent retries from creating duplicate orders, duplicate payments or repeated financial posting.
+
+---
+
+# 7. PROGRESSIVE PERFORMANCE TEST PROGRAMME
+
+Execute tests progressively.
+
+Do not jump straight to 100,000 concurrent users.
+
+First verify the load generator, target environment, test data and monitoring.
+
+Use Part 1 and Part 2 measurements to define safe test increments.
+
+Every test stage must have explicit stop conditions.
+
+If critical safety thresholds are reached, stop the test and preserve the collected evidence.
+
+### TEST 1 — BASELINE
+
+Run low-load tests.
+
+Establish:
+
+- Normal latency.
+- Normal throughput.
+- Error rate.
+- Resource consumption.
+- Database behaviour.
+- Cache performance.
+- Worker behaviour.
+- Socket.IO behaviour.
+
+Use this to compare subsequent stages.
+
+### TEST 2 — NORMAL/EXPECTED LOAD
+
+Gradually increase traffic to representative normal operating conditions.
+
+Verify that the platform remains stable and resource consumption behaves predictably.
+
+### TEST 3 — LOAD TEST
+
+Increase concurrency and arrival rate progressively.
+
+Identify sustainable throughput under the selected workload.
+
+Observe:
+
+- p50/p90/p95/p99.
+- HTTP errors.
+- Database connection usage.
+- CPU/RAM.
+- Query performance.
+- Worker backlog.
+- Cache effectiveness.
+- Admission-control behaviour.
+
+### TEST 4 — STRESS TEST
+
+Increase traffic beyond the established normal operating range, using controlled increments.
+
+Identify the point where performance degrades.
+
+Do not continue beyond critical safety limits.
+
+Determine which component saturates first.
+
+### TEST 5 — SPIKE TEST
+
+Simulate sudden influencer or promotional traffic surges.
+
+Measure:
+
+- Time to degradation.
+- Error rate.
+- Queue growth.
+- Admission-control response.
+- Database pressure.
+- Recovery time.
+- Cache behaviour.
+- Application stability.
+
+### TEST 6 — SOAK TEST
+
+Maintain sustained traffic for an extended period.
+
+Investigate:
+
+- Memory leaks.
+- Connection accumulation.
+- Worker backlog growth.
+- Cache degradation.
+- Resource exhaustion.
+- Database instability.
+- Gradual latency deterioration.
+- Socket.IO connection instability.
+
+### TEST 7 — BREAKPOINT TEST
+
+Identify the maximum demonstrated operating point for each major component.
+
+Investigate whether the limiting factor is:
+
+- Cloudflare/origin.
+- Application CPU.
+- Node.js event loop.
+- PostgreSQL.
+- Prisma pool.
+- Supavisor.
+- Redis.
+- Worker queue.
+- External provider simulation.
+- Network.
+- Socket.IO.
+- Load generator.
+
+Never claim the whole system's breakpoint has been measured when only one subsystem was tested.
+
+### TEST 8 — FAILOVER AND RECOVERY
+
+Test controlled failure scenarios in a safe test environment:
+
+- Application instance becoming unhealthy.
+- Worker failure.
+- Redis unavailable.
+- Database pool saturation.
+- Temporary provider outage.
+- Network interruption.
+- Socket.IO disconnection.
+- Scheduler duplication prevention.
+
+Verify graceful recovery.
+
+Ensure valid financial and inventory state remains intact.
+
+Measure recovery time and any lost or delayed work.
+
+### TEST 9 — ARRIVAL-RATE SCENARIOS
+
+Treat concurrent active sessions and new-user arrival rate as separate measurements.
+
+Evaluate increasingly ambitious scenarios, including:
+
+- 10,000 concurrent sessions.
+- 25,000 concurrent sessions.
+- 50,000 concurrent sessions.
+- 100,000 concurrent sessions.
+- 100,000 new visitors per minute.
+
+Do not claim any scenario was achieved unless it was actually executed against an appropriately sized, instrumented test environment.
+
+If infrastructure cannot safely support a scenario, record it as **NOT TESTED** and explain the limitation.
+
+---
+
+# 8. FUNCTIONAL, FINANCIAL AND SECURITY REGRESSION
+
+Performance is not a pass when financial or security correctness deteriorates.
+
+After relevant load and concurrency tests, execute the functional and regression suites.
+
+### 8.1 Inventory and checkout
+
+Verify:
+
+- No inventory overselling.
+- No negative stock.
+- No duplicate stock deductions.
+- No incorrect order quantities.
+- No stale price acceptance.
+- No promo-limit bypass.
+- No duplicate order creation.
+- Correct stock restoration where applicable.
+
+### 8.2 Payment and ledger
+
+Verify:
+
+- No duplicate payment creation.
+- No duplicate payment capture.
+- Correct payment state transitions.
+- No duplicate ledger entries.
+- No wallet-to-ledger drift.
+- Correct seller allocations.
+- Correct platform fee accounting.
+- Correct reconciliation.
+- Correct handling of delayed or duplicate webhooks.
+
+### 8.3 Refunds, returns, exchanges and payouts
+
+Verify:
+
+- Refund eligibility.
+- Correct refund state transitions.
+- Correct financial reversals.
+- No duplicate refund processing.
+- Correct seller entitlement.
+- Correct reserve handling.
+- Payout eligibility.
+- Payout idempotency.
+- No unauthorised financial changes.
+
+### 8.4 Authentication and tenant isolation
+
+Test:
+
+- Buyer authentication.
+- Seller authentication.
+- Admin and moderator authorisation.
+- Cross-tenant access.
+- Seller-owned order access.
+- Buyer-owned order access.
+- Financial record access.
+- Private dashboard data.
+- API authorisation.
+- Webhook authentication.
+
+Confirm no user can access another user's or seller's private data through caching, concurrency, pagination, session reuse or application bugs.
+
+### 8.5 Rate limiting and origin protection
+
+Test:
+
+- Rate-limit enforcement.
+- Trusted proxy handling.
+- Forged IP-header rejection.
+- Direct-origin restriction.
+- Waiting Room behaviour.
+- Origin-side admission control.
+- Appropriate retry responses.
+- Legitimate traffic during overload.
+
+### 8.6 External provider isolation
+
+Never use real Curlec or EasyParcel credits.
+
+Use simulated provider adapters or official sandbox environments.
+
+Test delayed responses, failures, duplicates and provider recovery.
+
+Clearly distinguish simulated provider behaviour from actual provider capacity.
+
+---
+
+# 9. PERFORMANCE ACCEPTANCE AND SERVICE-LEVEL TARGETS
+
+Do not invent performance targets before examining actual measurements.
+
+Use the measured baseline and NOMOFEE's user journeys to propose achievable service-level objectives.
+
+Define separate thresholds for:
+
+- Cached homepage.
+- Catalogue browsing.
+- Product details.
+- Search.
+- Cart.
+- Checkout.
+- Payment order creation.
+- Webhook processing.
+- Seller dashboard.
+- Seller order management.
+- Wallet summaries.
+- Admin financial operations.
+- Chat.
+- Background worker processing.
+
+Measure:
+
+- p50.
+- p90.
+- p95.
+- p99.
+- Maximum observed latency.
+- Throughput.
+- Error rate.
+- Timeout rate.
+- Resource saturation.
+- Queue delay.
+
+Do not impose the same latency threshold on every operation.
+
+An edge-cached public resource may reasonably have a much lower target than a transactional checkout involving multiple database operations.
+
+Do not declare a test successful merely because average latency is low while p95 or p99 is unacceptable.
+
+Evaluate:
+
+- No unintended HTTP 5xx spike under supported load.
+- No database connection exhaustion.
+- No unbounded queue growth.
+- No uncontrolled memory growth.
+- No financial invariant violations.
+- No inventory overselling.
+- No incorrect seller balance.
+- No payment-state corruption.
+- Graceful overload handling.
+- Predictable recovery after temporary overload.
+
+Define operational headroom below the measured breakpoint.
+
+Do not treat maximum observed throughput as a recommended continuous operating limit.
+
+---
+
+# 10. FIX CONFIRMED PROBLEMS — DO NOT HIDE THEM
+
+When tests reveal a confirmed performance or functional defect:
+
+1. Identify the affected component.
+2. Capture the failure evidence.
+3. Reproduce the problem.
+4. Determine the root cause.
+5. Define a targeted correction.
+6. Capture the pre-change baseline.
+7. Implement the correction.
+8. Run comparable benchmarks.
+9. Run relevant security and financial regression.
+10. Assess cost and resource impact.
+11. Record the result in the Change Register.
+
+Do not change multiple unrelated components simultaneously if that prevents accurate attribution.
+
+Do not weaken security, database isolation, row locking or financial validation to make a test pass.
+
+If a safe correction cannot be implemented or verified, document the blocker and its impact.
+
+Do not silently lower test difficulty, alter thresholds or exclude failed test results to create a successful report.
+
+---
+
+# 11. FINAL CAPACITY CLASSIFICATION
+
+For every important capacity result, distinguish:
+
+### MEASURED CAPACITY
+
+Capacity directly demonstrated through instrumented and repeatable testing.
+
+Include:
+
+- Actual workload.
+- Environment.
+- Duration.
+- Active sessions.
+- Arrival rate.
+- Throughput.
+- Latency percentiles.
+- Error rate.
+- Resource utilisation.
+- Database headroom.
+- Test limitations.
+
+### ESTIMATED CAPACITY
+
+A projection derived from measured results.
+
+Clearly explain:
+
+- Extrapolation method.
+- Assumptions.
+- Resource assumptions.
+- Bottlenecks.
+- Confidence limitations.
+
+Do not present estimates as actual test results.
+
+### THEORETICAL CAPACITY
+
+A design or architecture projection without sufficient performance measurements.
+
+Clearly label it as theoretical.
+
+### UNVERIFIED TARGET CAPACITY
+
+A target that has not been demonstrated.
+
+Do not claim 10,000, 25,000, 50,000 or 100,000 concurrent sessions, or 100,000 new visitors per minute, unless the corresponding workload was actually tested.
+
+---
+
+# 12. FINAL CONSOLIDATED REPORT
+
+Produce one principal final deliverable:
+
+`reports/NOMOFEE-PERFORMANCE-CAPACITY-OPTIMIZATION-AND-SCALABILITY-AUDIT.md`
+
+This must be the consolidated engineering record of all three parts.
+
+Do not generate 11 disconnected reports as the primary deliverable.
+
+The final report must contain the following sections.
+
+### A. Executive Summary
+
+- Overall scalability readiness.
+- Most important improvements.
+- Remaining bottlenecks.
+- Demonstrated sustainable capacity.
+- Highest-priority outstanding risks.
+
+### B. Verified Architecture
+
+- Production and sandbox architecture.
+- Next.js and Node.js.
+- Caddy and application processes.
+- Ports and service inventory.
+- Socket.IO.
+- Scheduler and background workers.
+- Supabase PostgreSQL 17.
+- Supavisor ports 5432 and 6543.
+- Prisma connection management.
+- Redis, if implemented.
+- Cloudflare.
+- Curlec and EasyParcel integration.
+- Deployment and scaling topology.
+
+Include a clear architecture diagram.
+
+### C. Infrastructure Baseline
+
+- CPU.
+- RAM.
+- Storage.
+- Network.
+- Software versions.
+- Database resources.
+- Connection limits.
+- Pool configuration.
+- Infrastructure constraints.
+
+### D. Application and Database Optimisation
+
+- Next.js server/client improvements.
+- High-frequency API improvements.
+- N+1 and pagination corrections.
+- Query execution improvements.
+- Index changes.
+- Transaction-boundary improvements.
+- Autovacuum and bloat findings.
+- Lock-wait analysis.
+- Prisma/Supavisor pool calculations.
+- Before-and-after performance measurements.
+
+### E. Caching and Edge/CDN
+
+- Redis decision.
+- Cache architecture.
+- Cache hit ratio.
+- Cache invalidation.
+- Stampede prevention.
+- Public/private cache separation.
+- Cloudflare CDN.
+- WAF and bot protection.
+- Rate limiting.
+- Origin lockdown.
+- Waiting Room thresholds.
+- Admission-control behaviour.
+
+### F. Security and Financial Integrity
+
+- Cart and checkout concurrency.
+- Price and promotion validation.
+- Inventory protection.
+- Webhook verification.
+- Replay and idempotency controls.
+- Double-entry ledger validation.
+- Seller allocation.
+- Refund and payout regression.
+- Authentication.
+- Tenant isolation.
+
+### G. Observability
+
+- Grafana dashboards.
+- OpenTelemetry coverage.
+- Application metrics.
+- Database metrics.
+- Cache metrics.
+- Worker metrics.
+- Socket.IO metrics.
+- Infrastructure alerts.
+- Monitoring overhead.
+
+### H. Load and Capacity Test Results
+
+Document every executed test:
+
+- Baseline.
+- Normal load.
+- Load.
+- Stress.
+- Spike.
+- Soak.
+- Breakpoint.
+- Failover/recovery.
+- Full A-to-Z marketplace simulation.
+- Arrival-rate scenarios.
+- Functional and financial regression.
+
+For each test include actual configuration, duration, workload, metrics, errors, resource utilisation, limitations and outcome.
+
+### I. Final Capacity Assessment
+
+Report:
+
+- Maximum demonstrated concurrent active sessions.
+- Maximum demonstrated new-user arrival rate.
+- Maximum sustainable requests per second.
+- Maximum sustainable catalogue throughput.
+- Maximum sustainable checkout throughput.
+- Payment simulation throughput.
+- Worker throughput.
+- Socket.IO capacity.
+- Database capacity and headroom.
+- Application capacity and headroom.
+- Cache effectiveness.
+- Peak resource utilisation.
+- Latency percentiles.
+- Error rate.
+- Recovery time.
+
+Clearly distinguish measured, estimated, theoretical and unverified capacity.
+
+### J. Cost and Scaling Assessment
+
+Provide:
+
+- Current infrastructure cost where known.
+- Additional recurring service costs.
+- Temporary campaign costs.
+- Resource requirements.
+- Expected benefit.
+- Cheaper alternatives.
+- Remaining operational complexity.
+
+Do not fabricate provider prices.
+
+### K. Optimisation Change Register
+
+Include the final consolidated Change Register.
+
+Every modification must show:
+
+- Change ID.
+- Confirmed problem.
+- Before measurements.
+- Actual modification.
+- After measurements.
+- Integrity verification.
+- Cost/resource impact.
+- Regression result.
+- Status.
+
+### L. Remaining Bottlenecks and Roadmap
+
+Rank unresolved problems by:
+
+- User impact.
+- Financial/security risk.
+- Performance impact.
+- Cost.
+- Implementation difficulty.
+
+Separate immediate critical fixes from future scaling investments.
+
+---
+
+# 13. MANDATORY 20 SAFETY RULES
+
+These rules apply throughout the final testing and reporting stage.
+
+1. Do not optimise blindly.
+2. Do not rewrite the entire application without evidence.
+3. Do not increase database connections without calculating total connection usage.
+4. Do not create excessive application instances that overwhelm PostgreSQL.
+5. Do not use stale cache data for financial decisions.
+6. Do not cache private user information publicly.
+7. Do not remove transactional protections.
+8. Do not weaken authentication or authorisation.
+9. Do not run uncontrolled production stress tests.
+10. Do not consume real PSP or EasyParcel credits during performance testing.
+11. Do not assume that one successful homepage load proves scalability.
+12. Do not assume that Cloudflare makes origin capacity unlimited.
+13. Do not claim 100,000 users are supported without properly measuring the relevant workload.
+14. Do not run a large load test from the same VPS being measured.
+15. Do not let the load generator become the unnoticed bottleneck.
+16. Do not introduce Redis or new infrastructure without establishing the expected benefit.
+17. Do not silently change historical financial records.
+18. Do not introduce destructive production migrations.
+19. Do not scale down infrastructure during active critical financial operations.
+20. Do not declare success based on average latency alone.
+
+---
+
+# 14. FINAL ACCEPTANCE CRITERIA
+
+This programme is complete only when:
+
+**APPLICATION**
+- Server-side execution has been reviewed and optimised where justified.
+- Unnecessary database calls have been reduced where proven.
+- High-frequency API routes have been assessed.
+- CPU and memory issues have been measured and addressed where practical.
+- Public page delivery has been optimised.
+
+**DATABASE**
+- Critical queries have been analysed.
+- Index changes are evidence-based.
+- Transaction boundaries preserve financial correctness.
+- Connection usage is controlled.
+- Lock contention and database health have been assessed.
+- Remaining database headroom is documented.
+
+**CACHING AND EDGE**
+- Public cache policies are appropriate.
+- Private content is not publicly cached.
+- Cache invalidation is reliable.
+- Redis is implemented only if justified.
+- Cloudflare configuration has been verified.
+- Origin traffic is protected.
+- Waiting Room and admission controls are evidence-based.
+
+**SECURITY AND FINANCIAL CORRECTNESS**
+- No inventory overselling.
+- No duplicate financial posting.
+- No duplicate payment operations.
+- No wallet-to-ledger drift.
+- Correct seller allocation.
+- Refund and payout protections remain intact.
+- Webhook authentication and idempotency are verified.
+- No authentication, authorisation or tenant-isolation regression.
+
+**OBSERVABILITY**
+- Grafana monitoring is operational or its exact outstanding limitations are documented.
+- Application, database, cache, worker and Socket.IO metrics are available.
+- Distributed tracing is implemented where appropriate.
+- Saturation and degradation alerts are configured.
+
+**LOAD TESTING**
+- Reusable `tests/performance/` scripts exist.
+- Realistic buyer and seller journeys have been simulated.
+- Progressive tests have been executed safely.
+- Load-generator capacity has been considered.
+- PSP and shipping tests do not consume real credits.
+- Functional, financial and security regressions have been executed.
+
+**CAPACITY**
+- Actual measured capacity is reported.
+- Estimated capacity is clearly separated.
+- Theoretical and unverified targets are not presented as proven.
+- Remaining bottlenecks and safe operating limits are documented.
+
+---
+
+# 15. FINAL EXECUTION INSTRUCTION
+
+Do not optimise merely to produce impressive benchmark numbers.
+
+Do not claim NOMOFEE can support a particular number of shoppers based on theoretical calculations, a small homepage test or a single successful load run.
+
+The purpose is to determine what the entire marketplace can reliably sustain.
+
+Prioritise:
+
+1. Correctness.
+2. Security.
+3. Financial integrity.
+4. Stability.
+5. Sustainable throughput.
+6. Predictable latency.
+7. Resource efficiency.
+8. Cost efficiency.
+
+Use the actual verified architecture and results from Parts 1 and 2.
+
+Complete the monitoring setup, reusable k6 test assets, progressive testing, regression verification and final consolidated report.
+
+If a test cannot be executed safely or the necessary infrastructure is unavailable, document exactly what remains unverified.
+
+Never invent results to complete a report.
+
+Finally, verify that:
+
+`reports/NOMOFEE-PERFORMANCE-CAPACITY-OPTIMIZATION-AND-SCALABILITY-AUDIT.md`
+
+actually exists and contains the final measured results, limitations, Change Register and capacity assessment.
+
+**FINAL PART ACKNOWLEDGEMENT:** This is Part 3 of 3 and the final prompt in the NOMOFEE performance optimisation suite. There is no Part 4. The consolidated performance, capacity, security and scalability audit is the final deliverable.

@@ -1,0 +1,12 @@
+[
+  {
+    "ts": "2026-12-16T02:42:58.816Z",
+    "requests": 88,
+    "errors": 0,
+    "errorRate": 0,
+    "lagP95": 1,
+    "rssMb": 174.5,
+    "fd": 37,
+    "inflightNow": 0
+  }
+]

@@ -1,0 +1,120 @@
+{
+  "at": "2026-12-16T02:44:45.400Z",
+  "snapshot": "tests/performance/reports/smoke-12-16T024429/app-metrics-after.json",
+  "criticalCount": 0,
+  "warnCount": 1,
+  "results": [
+    {
+      "id": "http_5xx_rate",
+      "severity": "CRITICAL",
+      "summary": "Elevated HTTP 5xx rate",
+      "derivation": "Measured error rate at rest and during Part 1 baselines = 0.00%; 1% sustained on a gated app means real failures (semantic 409/503 are NOT 5xx errors in this registry).",
+      "value": 0,
+      "threshold": 1,
+      "breached": false,
+      "verdict": "OK"
+    },
+    {
+      "id": "eventloop_lag_p95",
+      "severity": "CRITICAL",
+      "summary": "Event-loop lag p95 saturation",
+      "derivation": "Measured idle p95 ≈ 1–3 ms; Part 1 interference spikes hit ~10s of ms. > 250 ms p95 means the loop is saturated and every request inherits it.",
+      "value": 1,
+      "threshold": 250,
+      "breached": false,
+      "verdict": "OK"
+    },
+    {
+      "id": "memory_growth_60s",
+      "severity": "WARN",
+      "summary": "Sustained RSS growth (leak suspicion)",
+      "derivation": "memoryTrend.rssDeltaMb60s on healthy runs is ±single-digit MB; > 64 MB/min sustained implies leak or unbounded buffering.",
+      "value": 28.2,
+      "threshold": 64,
+      "breached": false,
+      "verdict": "OK"
+    },
+    {
+      "id": "fd_usage",
+      "severity": "WARN",
+      "summary": "File-descriptor pressure",
+      "derivation": "At-rest fdCount ≈ 40 of the preview's limit; > 80% of fdLimit leaves no headroom for sockets.",
+      "value": 0,
+      "threshold": 80,
+      "breached": false,
+      "verdict": "OK"
+    },
+    {
+      "id": "db_pool_saturation",
+      "severity": "CRITICAL",
+      "summary": "Prisma pool exhausted (queries waiting)",
+      "derivation": "Pool = 6 connections (Part 1 §A.3). prismaMetrics exposes pool wait; sustained wait p95 > 500 ms means request work is queuing on pool acquisition.",
+      "value": null,
+      "threshold": 500,
+      "breached": false,
+      "note": "prisma metrics unavailable on this client build",
+      "verdict": "OK"
+    },
+    {
+      "id": "slow_db_ops",
+      "severity": "WARN",
+      "summary": "Prisma-observed slow operation families",
+      "derivation": "Part 1 §C.2: hot families averaged < 100 ms (lock-queue drills excepted). Any family averaging > 500 ms in steady state is a lock/plan regression.",
+      "value": "",
+      "threshold": 500,
+      "breached": false,
+      "verdict": "OK"
+    },
+    {
+      "id": "route_p95_checkout",
+      "severity": "WARN",
+      "summary": "Checkout create p95 above 3 s",
+      "derivation": "Part 2 measured gated C=8/16 completing ≤5.5 s worst-case; healthy steady p95 ≈ sub-second. > 3 s p95 = contention or pool starvation.",
+      "value": 0,
+      "threshold": 3000,
+      "breached": false,
+      "verdict": "OK"
+    },
+    {
+      "id": "route_p95_public",
+      "severity": "WARN",
+      "summary": "Public cached route p95 above 250 ms",
+      "derivation": "Part 1 measured market/home p95 68.6 ms, products 67.7 ms warm; > 250 ms p95 means cache bypass or DB pressure.",
+      "value": "GET /api/market/home@800",
+      "threshold": 250,
+      "breached": true,
+      "verdict": "BREACH-WARN"
+    },
+    {
+      "id": "scheduler_heartbeat",
+      "severity": "CRITICAL",
+      "summary": "Scheduler expiry-sweep heartbeat",
+      "derivation": "/api/health/scheduler 503s when cron.expiry_sweep.last is missing or older than 90 s (the P2.3-7 rule — the F3 money rail).",
+      "value": 200,
+      "threshold": 200,
+      "breached": false,
+      "detail": "",
+      "verdict": "OK"
+    },
+    {
+      "id": "chat_hub_rejections",
+      "severity": "WARN",
+      "summary": "Chat hub auth rejections (sockets+relay)",
+      "derivation": "Baseline rejects = 0. Growth > 20 in a window implies token-spray or relay misconfiguration.",
+      "value": 0,
+      "threshold": 20,
+      "breached": false,
+      "verdict": "OK"
+    },
+    {
+      "id": "chat_hub_eventloop",
+      "severity": "CRITICAL",
+      "summary": "Chat hub event-loop lag p95",
+      "derivation": "Hub idle lag ≈ 1–2 ms (measured after Part 3 metrics add). > 250 ms = broadcast saturation.",
+      "value": 0,
+      "threshold": 250,
+      "breached": false,
+      "verdict": "OK"
+    }
+  ]
+}

@@ -17,6 +17,12 @@
  *   IMPORT_TOKEN_ENC_KEY    — random 64-hex (hex accepted per secretbox.ts)
  *   ORDER_ACCESS_SECRET     — random 64-hex (HMAC key)
  *   EMAIL_OTP_SECRET        — random 64-hex (HMAC key)
+ *   METRICS_TOKEN           — random 64-hex (X-Metrics-Token for /api/metrics;
+ *                             Part 3 2026-12-16 handoff audit found the Part 1
+ *                             provisioning LOST after a .env reset — both live
+ *                             servers were fail-closed 503 METRICS_UNCONFIGURED.
+ *                             Self-healing here so preview restarts always re-arm
+ *                             observability; load-test telemetry depends on it.)
  *   EMAIL_PROVIDER=resend, RESEND_API_KEY=<sandbox dummy>, EMAIL_FROM=<sandbox>
  *                            — the ONLY production-accepted provider config
  *                              (mailpit is dev-only and rejected in production).
@@ -74,6 +80,9 @@ function main(): number {
   addHex("IMPORT_TOKEN_ENC_KEY");
   addHex("ORDER_ACCESS_SECRET");
   addHex("EMAIL_OTP_SECRET");
+  // Part 3 observability re-arm (2026-12-16): /api/metrics telemetry token.
+  // Fail-closed endpoint -> 503 without it; provisioned fresh when absent.
+  addHex("METRICS_TOKEN");
   // GitHub Connection Manager (2026-12-15 — live degraded-check incident):
   // AES key for the PAT sealed in the DB (connectionKey() fails CLOSED in
   // NODE_ENV=production without it, which silently degraded Update Center

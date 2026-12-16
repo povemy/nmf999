@@ -1,0 +1,204 @@
+{
+    "setup_data": {
+        "fx": {
+            "note": "[LT]-owned fixtures; cleanup ONLY via cleanup.ts (same RUN_ID)",
+            "runId": "smoke-12-16T024535",
+            "slugRotation": [
+                "lumina-living|aurora-ceramic-vase",
+                "lumina-living|linen-cushion-sand",
+                "lumina-living|teak-serving-board",
+                "lumina-living|candle-neroli",
+                "lumina-living|rattan-wall-mirror",
+                "lumina-living|stoneware-mug-set",
+                "lumina-living|waffle-towel-set",
+                "lumina-living|jute-basket",
+                "lumina-living|brass-incense-holder",
+                "lumina-living|olive-wood-spoons",
+                "bytebazaar|pulse-anc-earbuds",
+                "bytebazaar|mk65-tactile",
+                "bytebazaar|usbc-hub-8in1",
+                "bytebazaar|desk-mat-felt",
+                "bytebazaar|bt-bookshelf-speakers",
+                "bytebazaar|action-cam-lite",
+                "bytebazaar|rgb-light-bars",
+                "bytebazaar|portable-espresso",
+                "glow-theory|barrier-repair-serum",
+                "glow-theory|gentle-gel-cleanser",
+                "glow-theory|mineral-spf50",
+                "glow-theory|sheet-mask-5",
+                "glow-theory|sleeping-mask",
+                "glow-theory|vitc-ampoules",
+                "warung-satu|kuih-raya-tin",
+                "warung-satu|sambal-bundle",
+                "glow-theory|peptide-eye-complex",
+                "lumina-living|probe-exchange-candle"
+            ],
+            "storeSlug": "bytebazaar",
+            "contended": {
+                "initialStock": 500,
+                "priceMinor": 1000,
+                "productId": "cmxpj32az0005p3bpme3b4cjq",
+                "stock": 500,
+                "variantId": "cmxpj32c50007p3bpm82br023"
+            },
+            "createdAt": "2026-12-16T02:45:37.508Z",
+            "flash": {
+                "initialStock": 3000,
+                "priceMinor": 1000,
+                "productId": "cmxpj326c0001p3bpfs12d50r",
+                "stock": 3000,
+                "variantId": "cmxpj328o0003p3bpfy6b7e8c"
+            }
+        },
+        "guard": {
+            "confirmed": "sandbox-preview",
+            "fingerprint": "aa338c2b6272e14c",
+            "runId": "smoke-12-16T024535",
+            "base": "http://127.0.0.1:3000"
+        }
+    },
+    "root_group": {
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {},
+        "checks": {},
+        "name": "",
+        "path": ""
+    },
+    "metrics": {
+        "http_req_connecting": {
+            "avg": 0.036624500000000004,
+            "min": 0,
+            "med": 0,
+            "max": 0.116469,
+            "p(90)": 0.10940319999999999,
+            "p(95)": 0.1129361
+        },
+        "vus_max": {
+            "value": 1,
+            "min": 1,
+            "max": 1
+        },
+        "http_reqs": {
+            "count": 8,
+            "rate": 0.7077709831881354
+        },
+        "http_req_blocked": {
+            "p(95)": 0.18616429999999998,
+            "avg": 0.0624025,
+            "min": 0.003113,
+            "med": 0.004281,
+            "max": 0.193186,
+            "p(90)": 0.17914259999999999
+        },
+        "auth_ok_rate": {
+            "passes": 1,
+            "fails": 0,
+            "value": 1
+        },
+        "data_received": {
+            "count": 58263,
+            "rate": 5154.607599186291
+        },
+        "funnel_home_ms": {
+            "p(90)": 4,
+            "p(95)": 4,
+            "avg": 4,
+            "min": 4,
+            "med": 4,
+            "max": 4
+        },
+        "http_req_failed": {
+            "passes": 1,
+            "fails": 7,
+            "thresholds": {
+                "rate<0.01": true
+            },
+            "value": 0.125
+        },
+        "journey_total": {
+            "count": 1,
+            "rate": 0.08847137289851692
+        },
+        "http_req_sending": {
+            "p(90)": 0.05508239999999999,
+            "p(95)": 0.07063219999999998,
+            "avg": 0.029538499999999995,
+            "min": 0.0096,
+            "med": 0.020533,
+            "max": 0.086182
+        },
+        "iteration_duration": {
+            "avg": 11207.752355,
+            "min": 11207.752355,
+            "med": 11207.752355,
+            "max": 11207.752355,
+            "p(90)": 11207.752355,
+            "p(95)": 11207.752355
+        },
+        "http_req_waiting": {
+            "med": 3.95885,
+            "max": 1212.977711,
+            "p(90)": 608.4721169999998,
+            "p(95)": 910.7249139999996,
+            "avg": 208.166201125,
+            "min": 2.813728
+        },
+        "http_req_tls_handshaking": {
+            "med": 0,
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0,
+            "avg": 0,
+            "min": 0
+        },
+        "funnel_cart_ms": {
+            "min": 4,
+            "med": 4,
+            "max": 4,
+            "p(90)": 4,
+            "p(95)": 4,
+            "avg": 4
+        },
+        "funnel_stage_total": {
+            "count": 6,
+            "rate": 0.5308282373911015
+        },
+        "http_req_duration{expected_response:true}": {
+            "p(95)": 954.0998448999994,
+            "avg": 237.57162728571424,
+            "min": 3.036371,
+            "med": 4.312715,
+            "max": 1213.188874,
+            "p(90)": 695.0108158000003
+        },
+        "http_req_receiving": {
+            "max": 0.714703,
+            "p(90)": 0.3882047999999999,
+            "p(95)": 0.5514538999999997,
+            "avg": 0.23475325,
+            "min": 0.078312,
+            "med": 0.17838500000000002
+        },
+        "vus": {
+            "value": 1,
+            "min": 1,
+            "max": 1
+        },
+        "iterations": {
+            "count": 1,
+            "rate": 0.08847137289851692
+        },
+        "http_req_duration": {
+            "med": 4.3776335,
+            "max": 1213.188874,
+            "p(90)": 608.6478060999998,
+            "p(95)": 910.9183400499996,
+            "avg": 208.43049287499997,
+            "min": 3.036371
+        },
+        "data_sent": {
+            "count": 1194,
+            "rate": 105.6348192408292
+        }
+    }
+}

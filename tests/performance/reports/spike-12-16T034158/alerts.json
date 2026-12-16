@@ -1,0 +1,120 @@
+{
+  "at": "2026-12-16T03:44:40.810Z",
+  "snapshot": "tests/performance/reports/spike-12-16T034158/app-metrics-after.json",
+  "criticalCount": 1,
+  "warnCount": 3,
+  "results": [
+    {
+      "id": "http_5xx_rate",
+      "severity": "CRITICAL",
+      "summary": "Elevated HTTP 5xx rate",
+      "derivation": "Measured error rate at rest and during Part 1 baselines = 0.00%; 1% sustained on a gated app means real failures (semantic 409/503 are NOT 5xx errors in this registry).",
+      "value": 2.11,
+      "threshold": 1,
+      "breached": true,
+      "verdict": "BREACH-CRITICAL"
+    },
+    {
+      "id": "eventloop_lag_p95",
+      "severity": "CRITICAL",
+      "summary": "Event-loop lag p95 saturation",
+      "derivation": "Measured idle p95 ≈ 1–3 ms; Part 1 interference spikes hit ~10s of ms. > 250 ms p95 means the loop is saturated and every request inherits it.",
+      "value": 2,
+      "threshold": 250,
+      "breached": false,
+      "verdict": "OK"
+    },
+    {
+      "id": "memory_growth_60s",
+      "severity": "WARN",
+      "summary": "Sustained RSS growth (leak suspicion)",
+      "derivation": "memoryTrend.rssDeltaMb60s on healthy runs is ±single-digit MB; > 64 MB/min sustained implies leak or unbounded buffering.",
+      "value": -178,
+      "threshold": 64,
+      "breached": false,
+      "verdict": "OK"
+    },
+    {
+      "id": "fd_usage",
+      "severity": "WARN",
+      "summary": "File-descriptor pressure",
+      "derivation": "At-rest fdCount ≈ 40 of the preview's limit; > 80% of fdLimit leaves no headroom for sockets.",
+      "value": 0,
+      "threshold": 80,
+      "breached": false,
+      "verdict": "OK"
+    },
+    {
+      "id": "db_pool_saturation",
+      "severity": "CRITICAL",
+      "summary": "Prisma pool exhausted (queries waiting)",
+      "derivation": "Pool = 6 connections (Part 1 §A.3). prismaMetrics exposes pool wait; sustained wait p95 > 500 ms means request work is queuing on pool acquisition.",
+      "value": null,
+      "threshold": 500,
+      "breached": false,
+      "note": "prisma metrics unavailable on this client build",
+      "verdict": "OK"
+    },
+    {
+      "id": "slow_db_ops",
+      "severity": "WARN",
+      "summary": "Prisma-observed slow operation families",
+      "derivation": "Part 1 §C.2: hot families averaged < 100 ms (lock-queue drills excepted). Any family averaging > 500 ms in steady state is a lock/plan regression.",
+      "value": "ProductVariant.findUnique@2702.6ms×2503,Product.update@2373.5ms×2878,CartItem.update@2369.7ms×2557,AdDeliveryLog.create@2269.7ms×751,StoreIntegration.findMany@2178.5ms×4280,AnalyticsEvent.createMany@2161.2ms×1585,Product.findFirst@2132.9ms×1519,Session.findUnique@2061.3ms×7303,Store.findFirst@1994.1ms×2163,ShopperUser.findUnique@1990.8ms×6890,Cart.findUnique@1978.9ms×10040,Setting.findUnique@1961.4ms×25893,ShopperUser.findMany@1917.1ms×1086,ProductCardStyle.findUnique@1854.5ms×1692,Product.count@1722.9ms×2054,CmsPage.findFirst@1677.7ms×179,Review.groupBy@1651.5ms×1461,Product.findMany@1646.7ms×6659,Store.findMany@1456.1ms×2374,PlatformFeeConfig.findFirst@1345.3ms×41,CartItem.findUnique@1272.9ms×689,PaymentGroup.findUnique@1238.8ms×872,StoreFollow.count@1233.7ms×173,StoreCategory.findMany@1060.9ms×173,Order.findUnique@888ms×1097,ProductVariant.findMany@867.6ms×1651,AffiliateCommissionEntry.updateMany@733.7ms×128,FeeHoliday.findMany@714.4ms×490,FeaturedSlot.findMany@712.7ms×297,AffiliateAttributionTouch.findMany@704.2ms×491",
+      "threshold": 500,
+      "breached": true,
+      "verdict": "BREACH-WARN"
+    },
+    {
+      "id": "route_p95_checkout",
+      "severity": "WARN",
+      "summary": "Checkout create p95 above 3.2 s",
+      "derivation": "Part 2 measured gated C=8/16 completing ≤5.5 s worst-case; TEST-1 baseline route p95 3.2 s (upper-bucket 3200 — registry histogram buckets are 1600/3200; bucket-aligned threshold).",
+      "value": 81315,
+      "threshold": 3200,
+      "breached": true,
+      "verdict": "BREACH-WARN"
+    },
+    {
+      "id": "route_p95_public",
+      "severity": "WARN",
+      "summary": "Public cached route p95 above 800 ms",
+      "derivation": "TEST-1 baseline: med 4 ms, p95 520–563 ms under sustained traffic (45 s TTL refill stalls included — thresholds v2). Bucket-aligned: registry reports upper bound 800 for values 401–800.",
+      "value": "GET /api/market/home@3200,GET /api/market/products@1600",
+      "threshold": 800,
+      "breached": true,
+      "verdict": "BREACH-WARN"
+    },
+    {
+      "id": "scheduler_heartbeat",
+      "severity": "CRITICAL",
+      "summary": "Scheduler expiry-sweep heartbeat",
+      "derivation": "/api/health/scheduler 503s when cron.expiry_sweep.last is missing or older than 90 s (the P2.3-7 rule — the F3 money rail).",
+      "value": 200,
+      "threshold": 200,
+      "breached": false,
+      "detail": "",
+      "verdict": "OK"
+    },
+    {
+      "id": "chat_hub_rejections",
+      "severity": "WARN",
+      "summary": "Chat hub auth rejections (sockets+relay)",
+      "derivation": "Baseline rejects = 0. Growth > 20 in a window implies token-spray or relay misconfiguration.",
+      "value": 0,
+      "threshold": 20,
+      "breached": false,
+      "verdict": "OK"
+    },
+    {
+      "id": "chat_hub_eventloop",
+      "severity": "CRITICAL",
+      "summary": "Chat hub event-loop lag p95",
+      "derivation": "Hub idle lag ≈ 1–2 ms (measured after Part 3 metrics add). > 250 ms = broadcast saturation.",
+      "value": 0,
+      "threshold": 250,
+      "breached": false,
+      "verdict": "OK"
+    }
+  ]
+}

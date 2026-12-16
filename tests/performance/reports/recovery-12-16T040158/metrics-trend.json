@@ -1,0 +1,502 @@
+[
+  {
+    "ts": "2026-12-16T04:02:07.576Z",
+    "requests": 56618,
+    "errors": 3044,
+    "errorRate": 5.38,
+    "lagP95": 3,
+    "rssMb": 550,
+    "fd": 36,
+    "inflightNow": 0
+  },
+  {
+    "ts": "2026-12-16T04:02:12.584Z",
+    "requests": 56656,
+    "errors": 3044,
+    "errorRate": 5.37,
+    "lagP95": 3,
+    "rssMb": 552.9,
+    "fd": 62,
+    "inflightNow": 1
+  },
+  {
+    "ts": "2026-12-16T04:02:17.593Z",
+    "requests": 56695,
+    "errors": 3044,
+    "errorRate": 5.37,
+    "lagP95": 2,
+    "rssMb": 555.5,
+    "fd": 57,
+    "inflightNow": 1
+  },
+  {
+    "ts": "2026-12-16T04:02:22.601Z",
+    "requests": 56730,
+    "errors": 3044,
+    "errorRate": 5.37,
+    "lagP95": 2,
+    "rssMb": 556,
+    "fd": 59,
+    "inflightNow": 2
+  },
+  {
+    "ts": "2026-12-16T04:02:27.610Z",
+    "requests": 56781,
+    "errors": 3044,
+    "errorRate": 5.36,
+    "lagP95": 2,
+    "rssMb": 558.3,
+    "fd": 64,
+    "inflightNow": 2
+  },
+  {
+    "ts": "2026-12-16T04:02:32.619Z",
+    "requests": 56853,
+    "errors": 3044,
+    "errorRate": 5.35,
+    "lagP95": 2,
+    "rssMb": 562.7,
+    "fd": 65,
+    "inflightNow": 6
+  },
+  {
+    "ts": "2026-12-16T04:02:37.627Z",
+    "requests": 56908,
+    "errors": 3044,
+    "errorRate": 5.35,
+    "lagP95": 2,
+    "rssMb": 563,
+    "fd": 63,
+    "inflightNow": 5
+  },
+  {
+    "ts": "2026-12-16T04:02:42.635Z",
+    "requests": 56968,
+    "errors": 3044,
+    "errorRate": 5.34,
+    "lagP95": 2,
+    "rssMb": 573,
+    "fd": 77,
+    "inflightNow": 9
+  },
+  {
+    "ts": "2026-12-16T04:02:47.647Z",
+    "requests": 57026,
+    "errors": 3044,
+    "errorRate": 5.34,
+    "lagP95": 2,
+    "rssMb": 580.5,
+    "fd": 68,
+    "inflightNow": 3
+  },
+  {
+    "ts": "2026-12-16T04:02:52.655Z",
+    "requests": 57080,
+    "errors": 3044,
+    "errorRate": 5.33,
+    "lagP95": 2,
+    "rssMb": 581.3,
+    "fd": 65,
+    "inflightNow": 5
+  },
+  {
+    "ts": "2026-12-16T04:02:57.664Z",
+    "requests": 57156,
+    "errors": 3044,
+    "errorRate": 5.33,
+    "lagP95": 2,
+    "rssMb": 583.1,
+    "fd": 66,
+    "inflightNow": 8
+  },
+  {
+    "ts": "2026-12-16T04:03:02.672Z",
+    "requests": 57200,
+    "errors": 3044,
+    "errorRate": 5.32,
+    "lagP95": 1,
+    "rssMb": 587,
+    "fd": 65,
+    "inflightNow": 3
+  },
+  {
+    "ts": "2026-12-16T04:03:07.679Z",
+    "requests": 57247,
+    "errors": 3044,
+    "errorRate": 5.32,
+    "lagP95": 1,
+    "rssMb": 511,
+    "fd": 63,
+    "inflightNow": 8
+  },
+  {
+    "ts": "2026-12-16T04:03:12.687Z",
+    "requests": 57313,
+    "errors": 3044,
+    "errorRate": 5.31,
+    "lagP95": 1,
+    "rssMb": 520,
+    "fd": 80,
+    "inflightNow": 18
+  },
+  {
+    "ts": "2026-12-16T04:03:17.695Z",
+    "requests": 57384,
+    "errors": 3044,
+    "errorRate": 5.3,
+    "lagP95": 1,
+    "rssMb": 528.7,
+    "fd": 75,
+    "inflightNow": 6
+  },
+  {
+    "ts": "2026-12-16T04:03:22.703Z",
+    "requests": 57449,
+    "errors": 3044,
+    "errorRate": 5.3,
+    "lagP95": 1,
+    "rssMb": 532.6,
+    "fd": 69,
+    "inflightNow": 5
+  },
+  {
+    "ts": "2026-12-16T04:03:27.711Z",
+    "requests": 57507,
+    "errors": 3044,
+    "errorRate": 5.29,
+    "lagP95": 1,
+    "rssMb": 545,
+    "fd": 69,
+    "inflightNow": 1
+  },
+  {
+    "ts": "2026-12-16T04:03:32.719Z",
+    "requests": 57551,
+    "errors": 3044,
+    "errorRate": 5.29,
+    "lagP95": 1,
+    "rssMb": 555.5,
+    "fd": 63,
+    "inflightNow": 5
+  },
+  {
+    "ts": "2026-12-16T04:03:57.744Z",
+    "requests": 12,
+    "errors": 0,
+    "errorRate": 0,
+    "lagP95": 1,
+    "rssMb": 163,
+    "fd": 38,
+    "inflightNow": 1
+  },
+  {
+    "ts": "2026-12-16T04:04:02.751Z",
+    "requests": 50,
+    "errors": 0,
+    "errorRate": 0,
+    "lagP95": 1,
+    "rssMb": 182.7,
+    "fd": 56,
+    "inflightNow": 1
+  },
+  {
+    "ts": "2026-12-16T04:04:07.760Z",
+    "requests": 110,
+    "errors": 0,
+    "errorRate": 0,
+    "lagP95": 1,
+    "rssMb": 156.9,
+    "fd": 66,
+    "inflightNow": 0
+  },
+  {
+    "ts": "2026-12-16T04:04:12.767Z",
+    "requests": 164,
+    "errors": 0,
+    "errorRate": 0,
+    "lagP95": 1,
+    "rssMb": 168.8,
+    "fd": 80,
+    "inflightNow": 8
+  },
+  {
+    "ts": "2026-12-16T04:04:17.774Z",
+    "requests": 213,
+    "errors": 0,
+    "errorRate": 0,
+    "lagP95": 1,
+    "rssMb": 182.1,
+    "fd": 72,
+    "inflightNow": 11
+  },
+  {
+    "ts": "2026-12-16T04:04:22.781Z",
+    "requests": 281,
+    "errors": 0,
+    "errorRate": 0,
+    "lagP95": 1,
+    "rssMb": 191.1,
+    "fd": 67,
+    "inflightNow": 10
+  },
+  {
+    "ts": "2026-12-16T04:04:27.788Z",
+    "requests": 355,
+    "errors": 0,
+    "errorRate": 0,
+    "lagP95": 1,
+    "rssMb": 206.9,
+    "fd": 70,
+    "inflightNow": 4
+  },
+  {
+    "ts": "2026-12-16T04:04:32.795Z",
+    "requests": 418,
+    "errors": 0,
+    "errorRate": 0,
+    "lagP95": 1,
+    "rssMb": 221.6,
+    "fd": 69,
+    "inflightNow": 1
+  },
+  {
+    "ts": "2026-12-16T04:04:37.801Z",
+    "requests": 475,
+    "errors": 0,
+    "errorRate": 0,
+    "lagP95": 1,
+    "rssMb": 222.9,
+    "fd": 64,
+    "inflightNow": 3
+  },
+  {
+    "ts": "2026-12-16T04:04:42.809Z",
+    "requests": 543,
+    "errors": 0,
+    "errorRate": 0,
+    "lagP95": 1,
+    "rssMb": 229.1,
+    "fd": 75,
+    "inflightNow": 5
+  },
+  {
+    "ts": "2026-12-16T04:04:47.818Z",
+    "requests": 603,
+    "errors": 0,
+    "errorRate": 0,
+    "lagP95": 1,
+    "rssMb": 234.5,
+    "fd": 72,
+    "inflightNow": 6
+  },
+  {
+    "ts": "2026-12-16T04:04:52.825Z",
+    "requests": 677,
+    "errors": 0,
+    "errorRate": 0,
+    "lagP95": 1,
+    "rssMb": 256.6,
+    "fd": 67,
+    "inflightNow": 6
+  },
+  {
+    "ts": "2026-12-16T04:04:57.832Z",
+    "requests": 739,
+    "errors": 0,
+    "errorRate": 0,
+    "lagP95": 1,
+    "rssMb": 282.2,
+    "fd": 67,
+    "inflightNow": 6
+  },
+  {
+    "ts": "2026-12-16T04:05:02.838Z",
+    "requests": 796,
+    "errors": 0,
+    "errorRate": 0,
+    "lagP95": 1,
+    "rssMb": 282.2,
+    "fd": 65,
+    "inflightNow": 3
+  },
+  {
+    "ts": "2026-12-16T04:05:07.846Z",
+    "requests": 854,
+    "errors": 0,
+    "errorRate": 0,
+    "lagP95": 1,
+    "rssMb": 282.9,
+    "fd": 64,
+    "inflightNow": 2
+  },
+  {
+    "ts": "2026-12-16T04:05:12.853Z",
+    "requests": 918,
+    "errors": 0,
+    "errorRate": 0,
+    "lagP95": 1,
+    "rssMb": 283.7,
+    "fd": 75,
+    "inflightNow": 2
+  },
+  {
+    "ts": "2026-12-16T04:05:17.859Z",
+    "requests": 982,
+    "errors": 0,
+    "errorRate": 0,
+    "lagP95": 1,
+    "rssMb": 288.1,
+    "fd": 68,
+    "inflightNow": 2
+  },
+  {
+    "ts": "2026-12-16T04:05:22.866Z",
+    "requests": 1037,
+    "errors": 0,
+    "errorRate": 0,
+    "lagP95": 1,
+    "rssMb": 292.5,
+    "fd": 68,
+    "inflightNow": 8
+  },
+  {
+    "ts": "2026-12-16T04:05:27.873Z",
+    "requests": 1090,
+    "errors": 0,
+    "errorRate": 0,
+    "lagP95": 1,
+    "rssMb": 297.1,
+    "fd": 67,
+    "inflightNow": 5
+  },
+  {
+    "ts": "2026-12-16T04:05:32.879Z",
+    "requests": 1159,
+    "errors": 0,
+    "errorRate": 0,
+    "lagP95": 1,
+    "rssMb": 301.8,
+    "fd": 64,
+    "inflightNow": 4
+  },
+  {
+    "ts": "2026-12-16T04:05:37.887Z",
+    "requests": 1205,
+    "errors": 0,
+    "errorRate": 0,
+    "lagP95": 1,
+    "rssMb": 302,
+    "fd": 65,
+    "inflightNow": 6
+  },
+  {
+    "ts": "2026-12-16T04:05:42.893Z",
+    "requests": 1280,
+    "errors": 0,
+    "errorRate": 0,
+    "lagP95": 1,
+    "rssMb": 306.4,
+    "fd": 78,
+    "inflightNow": 8
+  },
+  {
+    "ts": "2026-12-16T04:05:47.899Z",
+    "requests": 1341,
+    "errors": 0,
+    "errorRate": 0,
+    "lagP95": 1,
+    "rssMb": 306.7,
+    "fd": 74,
+    "inflightNow": 12
+  },
+  {
+    "ts": "2026-12-16T04:05:52.906Z",
+    "requests": 1394,
+    "errors": 0,
+    "errorRate": 0,
+    "lagP95": 1,
+    "rssMb": 307.7,
+    "fd": 63,
+    "inflightNow": 6
+  },
+  {
+    "ts": "2026-12-16T04:05:57.912Z",
+    "requests": 1459,
+    "errors": 0,
+    "errorRate": 0,
+    "lagP95": 1,
+    "rssMb": 309.2,
+    "fd": 67,
+    "inflightNow": 2
+  },
+  {
+    "ts": "2026-12-16T04:06:02.920Z",
+    "requests": 1516,
+    "errors": 0,
+    "errorRate": 0,
+    "lagP95": 2,
+    "rssMb": 309.2,
+    "fd": 66,
+    "inflightNow": 4
+  },
+  {
+    "ts": "2026-12-16T04:06:07.927Z",
+    "requests": 1574,
+    "errors": 0,
+    "errorRate": 0,
+    "lagP95": 2,
+    "rssMb": 309.2,
+    "fd": 66,
+    "inflightNow": 3
+  },
+  {
+    "ts": "2026-12-16T04:06:12.934Z",
+    "requests": 1628,
+    "errors": 0,
+    "errorRate": 0,
+    "lagP95": 2,
+    "rssMb": 309.2,
+    "fd": 74,
+    "inflightNow": 11
+  },
+  {
+    "ts": "2026-12-16T04:06:17.942Z",
+    "requests": 1664,
+    "errors": 0,
+    "errorRate": 0,
+    "lagP95": 2,
+    "rssMb": 309.5,
+    "fd": 64,
+    "inflightNow": 6
+  },
+  {
+    "ts": "2026-12-16T04:06:22.950Z",
+    "requests": 1683,
+    "errors": 0,
+    "errorRate": 0,
+    "lagP95": 2,
+    "rssMb": 170.3,
+    "fd": 48,
+    "inflightNow": 2
+  },
+  {
+    "ts": "2026-12-16T04:06:27.958Z",
+    "requests": 1706,
+    "errors": 0,
+    "errorRate": 0,
+    "lagP95": 2,
+    "rssMb": 174.7,
+    "fd": 47,
+    "inflightNow": 0
+  },
+  {
+    "ts": "2026-12-16T04:06:32.966Z",
+    "requests": 1717,
+    "errors": 0,
+    "errorRate": 0,
+    "lagP95": 2,
+    "rssMb": 175.2,
+    "fd": 40,
+    "inflightNow": 2
+  }
+]
