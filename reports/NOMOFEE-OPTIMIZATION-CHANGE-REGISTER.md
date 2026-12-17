@@ -378,3 +378,37 @@ Programme context: Part 2 — Distributed Caching, Edge/CDN Control & Checkout/S
 | **Integrity verification** | No money path touched; cart contents remain correct (duplicate-line quirk from the constraint-free CartItem insert is a cosmetic known behavior, documented, unchanged). |
 | **Cost/resource impact** | One extra findUnique read ONLY on the race-loser path. |
 | **Status** | **Verified** |
+
+---
+
+## INFRA-R1 — Database region migration: Supabase Singapore (ap-southeast-1) → Tokyo (ap-northeast-1) — full cutover
+
+**Date:** 2026-12-17 · **Status:** COMPLETE, verified end-to-end · **Reversible:** SG project retained untouched as snapshot (pause/delete at operator discretion)
+
+**Why:** operator-driven location experiment — test whether a geographically nearer DB region improves sandbox throughput from the Hong Kong execution host.
+
+**Measured network truth (pre-migration):**
+
+| Route | TCP p50 | Prisma query RTT p50 (60× SELECT 1) |
+|---|---|---|
+| HK → SG pooler (aws-0-ap-southeast-1) | 41.0 ms | 41.5 ms |
+| HK → Tokyo pooler (aws-1-ap-northeast-1) | 59.1 ms | 60.2 ms |
+
+**Tokyo is +45% RTT from this sandbox** — the HK→SG route runs near the fiber-speed floor while HK→Tokyo does not take a direct path. Expected effect: pool ceiling ~136 → ~93 stmts/s.
+
+**Method:** write-freeze (preview+dev stopped) → schema via `prisma db push` (current schema.prisma; migration history alone missed 22 db-push-era tables) → index parity pass by definition (324 = 324; +FinFinding_open_dedup, −baselined-but-never-replayed phantom trgm/partial-unique indexes) → ETL 84,675 rows / 120 tables in 90 s (FK-topo-ordered, parameterized, self-refs post-updated) → `_prisma_migrations` rebuilt verbatim (19 = 19) → CommissionSetting sequence setval → .env + upload/.env.vault + /tmp/nomofee-env/.env repointed → preview + dev restarted.
+
+**Verification:** 119/119 data tables exact count parity · zero freeze drift (SG unchanged during copy) · wallet −1 minor pre-existing state copied identically · baseline run on Tokyo: integrity 0 failures / 6 checks (oversell, stock arithmetic, idem uniqueness, exactly-once T1, ledger balance) — money exact on the new region.
+
+**Baseline head-to-head (same scenario, 1 journey/s, 3 min, identical fixtures):**
+
+| Metric | SG | Tokyo | Δ |
+|---|---|---|---|
+| checkout med / p95 | 1,517 / 1,957 ms | 2,901 / 4,516 ms | +91% / +131% |
+| webhook med / p95 | 3,265 / 4,229 ms | 5,323 / 6,770 ms | +63% / +60% |
+| http p95 (aggregate) | 1,176 ms | 1,822 ms | +55% |
+| paid orders / 3 min | 21 | 14 | −33% |
+
+**Conclusion:** geographically nearer ≠ network nearer. From this HK host, Tokyo is *slower* than Singapore; the 20–30× capacity step remains true colocation (report G recommendation unchanged). Rollback = restore the SG URL into .env/.env.vault and restart (SG snapshot untouched).
+
+**Evidence:** `tests/performance/reports/baseline-12-17T042228/` (full chain: k6, app-metrics, pg snapshots, integrity, alerts).

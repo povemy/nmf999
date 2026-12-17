@@ -1,0 +1,118 @@
+{
+  "ts": "2026-12-17T04:26:16.916Z",
+  "activity": [
+    {
+      "state": null,
+      "n": 8
+    },
+    {
+      "state": "active",
+      "n": 1
+    },
+    {
+      "state": "idle",
+      "n": 12
+    }
+  ],
+  "lockWaits": 0,
+  "topStatements": [
+    {
+      "queryid": "-8130653046318053837",
+      "calls": 1,
+      "total_exec_time": 275.386284,
+      "mean_exec_time": 275.386284
+    },
+    {
+      "queryid": "4868794970434878014",
+      "calls": 1,
+      "total_exec_time": 114.579428,
+      "mean_exec_time": 114.579428
+    },
+    {
+      "queryid": "-4686844552182712709",
+      "calls": 1,
+      "total_exec_time": 107.74573,
+      "mean_exec_time": 107.74573
+    },
+    {
+      "queryid": "4036039243858997587",
+      "calls": 1,
+      "total_exec_time": 96.249807,
+      "mean_exec_time": 96.249807
+    },
+    {
+      "queryid": "6329311306216262001",
+      "calls": 1,
+      "total_exec_time": 89.89527799999999,
+      "mean_exec_time": 89.89527799999999
+    },
+    {
+      "queryid": "-5833641182245546908",
+      "calls": 1,
+      "total_exec_time": 83.550752,
+      "mean_exec_time": 83.550752
+    },
+    {
+      "queryid": "1077411582559508490",
+      "calls": 1,
+      "total_exec_time": 79.991789,
+      "mean_exec_time": 79.991789
+    },
+    {
+      "queryid": "2156765815571461613",
+      "calls": 1,
+      "total_exec_time": 77.558696,
+      "mean_exec_time": 77.558696
+    },
+    {
+      "queryid": "2006383972240876041",
+      "calls": 1,
+      "total_exec_time": 75.96991799999999,
+      "mean_exec_time": 75.96991799999999
+    },
+    {
+      "queryid": "1382750582631053445",
+      "calls": 11,
+      "total_exec_time": 798.3518459999998,
+      "mean_exec_time": 72.57744054545454
+    },
+    {
+      "queryid": "-7636120669495855217",
+      "calls": 1,
+      "total_exec_time": 67.574315,
+      "mean_exec_time": 67.574315
+    },
+    {
+      "queryid": "-3929354133975401756",
+      "calls": 1,
+      "total_exec_time": 57.261381,
+      "mean_exec_time": 57.261381
+    },
+    {
+      "queryid": "6899829032549089367",
+      "calls": 1,
+      "total_exec_time": 46.652332,
+      "mean_exec_time": 46.652332
+    },
+    {
+      "queryid": "8210542654146905851",
+      "calls": 1,
+      "total_exec_time": 41.822597,
+      "mean_exec_time": 41.822597
+    },
+    {
+      "queryid": "-1201026604747577027",
+      "calls": 36,
+      "total_exec_time": 1475.3006619999999,
+      "mean_exec_time": 40.98057394444444
+    }
+  ],
+  "statementsTotals": {
+    "calls": 19986,
+    "total_ms": 17328.821674000024
+  },
+  "cache": {
+    "hit": 2781257,
+    "read": 1837
+  }
+}
