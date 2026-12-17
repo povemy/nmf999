@@ -412,3 +412,11 @@ Programme context: Part 2 — Distributed Caching, Edge/CDN Control & Checkout/S
 **Conclusion:** geographically nearer ≠ network nearer. From this HK host, Tokyo is *slower* than Singapore; the 20–30× capacity step remains true colocation (report G recommendation unchanged). Rollback = restore the SG URL into .env/.env.vault and restart (SG snapshot untouched).
 
 **Evidence:** `tests/performance/reports/baseline-12-17T042228/` (full chain: k6, app-metrics, pg snapshots, integrity, alerts).
+
+### INFRA-R1 — ROLLBACK EXECUTED (2026-12-17, ~05:0x UTC)
+
+Operator decision: revert to Singapore. Method: stop stack → restore SG `SUPABASE_DATABASE_URL` (recovered from the legacy `/tmp/my-project/.env` snapshot, untouched by the cutover patches) into `.env` + `upload/.env.vault` + `/tmp/nomofee-env/.env` (Tokyo URL kept as a commented reference in `.env`) → restart preview/dev/chat/scheduler.
+
+**Verified:** 11 Supavisor app connections live on SG · data exactly the pre-migration freeze state (2,267 orders / 1,513 payment groups — zero drift; Tokyo-period writes (14 paid orders from the location-test baseline) remain on Tokyo, abandoned by design) · preview/dev answering 200 · integrity state unchanged.
+
+**Residual security finding (discovered during rollback):** historical commits on the PUBLIC legacy repo `github.com/povemy/nomofeev22` (branch `main`, HEAD 915aba8) contain a committed `.env` with the LIVE Singapore DB password, SUPABASE_URL, anon key, and service-role key (commits d879d57 / f8674c5 / 78ee258 et al. — fetched as `remotes/legacy/main`). `origin` (nmf999) is clean — `.env` was never pushed there. **Action required by operator: rotate the SG database password + Supabase API keys, and treat the legacy repo as a permanent leak.**
