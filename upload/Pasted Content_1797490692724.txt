@@ -1,0 +1,1310 @@
+PROJECT: NOMOFEE — COMPLETE MEDIA INFRASTRUCTURE, MEDIA LIFECYCLE & DELIVERY AUDIT
+
+OBJECTIVE
+I want a comprehensive technical investigation of how media currently works throughout the entire NOMOFEE platform.
+
+This is an AUDIT AND DISCOVERY TASK ONLY.
+
+Do not implement, modify, refactor, install, remove, migrate, or deploy anything during this task. I first need to understand exactly what has already been built, what is currently operational, what is merely scaffolded, what dependencies are installed, what is configured but unused, and what is completely missing.
+
+The platform currently supports local file uploads and media links. However, I need to establish whether the existing architecture already includes any form of:
+
+- Media management infrastructure.
+- External object storage integration.
+- CDN integration and cache management.
+- Image optimization and transformation.
+- Video processing and transcoding.
+- Video streaming and adaptive playback.
+- Audio processing and streaming.
+- Background media-processing jobs.
+- Media delivery optimization.
+- Media lifecycle and cleanup management.
+
+Do not assume these systems exist just because a package, dependency, configuration file, database table, service interface, or UI component exists.
+
+I need evidence of whether each capability is actually connected to the application's operational media flow.
+
+The final objective is to give me a complete picture of NOMOFEE's current media architecture, from the moment a user uploads or submits a media URL until the media is stored, processed, delivered to another user, cached, accessed, updated, or deleted.
+
+==================================================
+SECTION 1 — COMPLETE MEDIA INFRASTRUCTURE INVENTORY
+==================================================
+
+First, conduct a full repository investigation to identify every media-related component, service, module, package, database structure, API endpoint, configuration, background worker, and UI interface.
+
+Inspect the relevant areas, including but not limited to:
+
+1. Frontend media components.
+2. Backend upload endpoints.
+3. API routes.
+4. Server actions.
+5. Middleware.
+6. Authentication and authorization.
+7. File validation utilities.
+8. Media service abstractions.
+9. Storage adapters.
+10. Database schemas and migrations.
+11. Background workers and queues.
+12. Scheduled tasks.
+13. Image-processing libraries.
+14. Video-processing libraries.
+15. Audio-processing libraries.
+16. CDN integrations.
+17. Object storage integrations.
+18. Streaming integrations.
+19. Caching mechanisms.
+20. Media-related environment variables.
+21. Docker and deployment configuration.
+22. Reverse proxy and web-server configuration.
+23. Admin media-management interfaces.
+
+Inspect package manifests and lockfiles to identify installed media-related dependencies.
+
+For every discovered component, classify it into one of these statuses:
+
+A. INSTALLED
+The package or dependency exists in the project.
+
+B. CONFIGURED
+The corresponding configuration or environment variable exists.
+
+C. SCAFFOLDED
+The architecture, service interface, placeholder, adapter, or UI exists, but its operational functionality is incomplete or unconnected.
+
+D. IMPLEMENTED
+The code contains an actual working implementation.
+
+E. INTEGRATED
+The implementation is connected to the relevant application workflow.
+
+F. OPERATIONAL
+There is evidence that the functionality can currently execute successfully in the running environment.
+
+G. PRODUCTION-ACTIVE
+There is evidence that the functionality is configured and used in the actual production deployment.
+
+H. MISSING
+No meaningful implementation has been found.
+
+IMPORTANT:
+An installed package does not automatically mean the functionality is implemented.
+
+A configured storage provider does not automatically mean uploaded files are stored there.
+
+A CDN URL or environment variable does not prove that media is being delivered through a CDN.
+
+A video player does not prove that video transcoding or adaptive streaming is implemented.
+
+A background worker does not prove that media-processing jobs are connected to it.
+
+Please provide evidence for each classification.
+
+Create an inventory table with:
+
+- Component or capability.
+- Package, module, or service name.
+- Relevant file path.
+- Purpose.
+- Implementation status.
+- Actual usage location.
+- Whether it participates in a live media workflow.
+- Missing dependencies or connections.
+- Technical observations.
+
+==================================================
+SECTION 2 — MAP EVERY MEDIA TYPE AND ITS VERTICAL FLOW
+==================================================
+
+Identify every media type supported by NOMOFEE.
+
+Do not assume all media types use the same storage or processing pipeline.
+
+Investigate at least:
+
+1. Product images.
+2. Product videos.
+3. Product galleries and multiple product images.
+4. Shop/store profile images.
+5. Shop/store banners and cover images.
+6. User profile pictures and avatars.
+7. Chat attachments.
+8. Chat images and videos.
+9. Promotional banners.
+10. Homepage and marketplace promotional media.
+11. Category images and icons.
+12. Review images and videos.
+13. Rich-content media.
+14. Audio files, if supported.
+15. Documents and other attachments, if supported.
+16. Any other media types discovered in the repository.
+
+For EACH media type, reconstruct its complete vertical workflow.
+
+I want to understand the exact sequence from the user interface to the final delivery destination.
+
+For example, a product image workflow should be investigated using this structure:
+
+USER ACTION
+A seller selects an image from their device.
+
+↓ 
+
+FRONTEND
+Identify the component handling the file selection.
+
+Determine:
+- Where the file is selected.
+- Whether it is uploaded immediately or temporarily held in browser memory.
+- Whether client-side validation occurs.
+- Whether file size and MIME type are checked.
+- Whether the image is resized or compressed in the browser.
+- Whether previews are generated.
+- Whether multiple files can be uploaded simultaneously.
+- Whether upload progress is displayed.
+- Whether upload retry or cancellation exists.
+
+↓
+
+UPLOAD REQUEST
+Identify the exact API endpoint, server action, or upload mechanism.
+
+Determine:
+- How the request is submitted.
+- Whether it uses multipart/form-data, binary upload, base64, or another method.
+- Whether the server receives the actual file.
+- Whether a presigned upload URL is used.
+- Whether the upload passes through the application server.
+- Whether authentication and authorization are verified.
+- Whether the server checks file extension, MIME type, actual file signature, and file size.
+
+↓
+
+VALIDATION AND SECURITY
+Determine:
+- Which validation functions are executed.
+- Whether file signatures are inspected.
+- Whether image dimensions are checked.
+- Whether unsupported file formats are rejected.
+- Whether SVG files are sanitized.
+- Whether malicious or disguised files can be uploaded.
+- Whether duplicate files are detected.
+- Whether upload quotas or rate limits exist.
+- Whether malware scanning is implemented.
+- Whether temporary files are created.
+- Whether the system protects against abandoned or interrupted uploads.
+
+↓
+
+MEDIA PROCESSING
+Determine exactly what happens to the original file after validation.
+
+Check whether the application performs:
+- Image compression.
+- Image resizing.
+- Thumbnail generation.
+- WebP conversion.
+- AVIF conversion.
+- Format negotiation.
+- Metadata extraction.
+- EXIF stripping.
+- Image orientation correction.
+- Watermarking.
+- Video transcoding.
+- Audio transcoding.
+- Poster-frame extraction.
+- Other transformations.
+
+For every processing capability, identify:
+- Which library or service performs it.
+- Whether processing occurs on the browser, application server, external provider, or background worker.
+- Whether processing is synchronous or asynchronous.
+- Whether original files are retained.
+- Whether generated variants are retained.
+- Whether processing failures are handled properly.
+
+Do not report an optimization capability as active merely because the relevant library is installed.
+
+↓
+
+STORAGE
+Determine exactly where the file is physically stored.
+
+Investigate whether storage currently uses:
+
+- VPS local filesystem.
+- Application public directory.
+- Temporary upload directory.
+- Dedicated media directory.
+- Database binary storage.
+- Supabase Storage.
+- Amazon S3.
+- Cloudflare R2.
+- Other S3-compatible object storage.
+- Another external media provider.
+- Third-party image or video hosting.
+
+Identify the actual storage adapter and destination.
+
+For local filesystem storage, show:
+- The exact configured directory.
+- Whether it is inside or outside the application directory.
+- Whether uploaded files survive application redeployment.
+- Whether the directory is persistent across container restarts.
+- Whether files are included in backups.
+- Whether the storage is shared between multiple application instances.
+
+For external storage, show:
+- Provider integration.
+- Bucket or container configuration (never expose credentials).
+- Upload mechanism.
+- Access permissions.
+- Public/private access model.
+- Object naming strategy.
+- Folder or prefix structure.
+- How file URLs are generated.
+- Whether signed URLs are supported.
+
+↓
+
+DATABASE REGISTRATION
+Identify what happens after the file is stored.
+
+Determine:
+- Which database table records the media.
+- Which columns store the file URL or storage key.
+- Whether the original filename is recorded.
+- Whether MIME type and file size are recorded.
+- Whether image dimensions and duration are recorded.
+- Whether multiple variants have separate records.
+- Whether media records reference their owner, shop, product, chat, or other entity.
+- Whether the database stores the actual binary or only its metadata and storage reference.
+- Whether upload records and business records are created transactionally.
+- How orphaned media files are handled when database operations fail.
+
+↓
+
+FINAL DELIVERY
+Determine exactly how another user retrieves and views the media.
+
+Investigate:
+- Whether the frontend uses a direct file URL.
+- Whether the request passes through a backend proxy.
+- Whether the media is served from the VPS.
+- Whether the media is served from object storage.
+- Whether a CDN is involved.
+- Whether a signed URL or public URL is generated.
+- Whether thumbnails or optimized variants are selected.
+- Whether cache headers are set.
+- Whether browser caching is enabled.
+- Whether the media is lazy-loaded.
+- Whether responsive image sizes are supported.
+
+Finally, explain what happens when:
+- A buyer opens a product listing.
+- A buyer opens a product image gallery.
+- A buyer plays a product video.
+- A user opens a chat containing media.
+- A shop owner replaces a product image.
+- A seller deletes a product.
+- An administrator removes an uploaded media item.
+
+Provide this level of detail for every media category discovered.
+
+==================================================
+SECTION 3 — MEDIA LINK / EXTERNAL URL WORKFLOW
+==================================================
+
+The platform also supports media links.
+
+Investigate whether NOMOFEE treats a media link differently from an actual uploaded file.
+
+Determine:
+
+1. Does the platform store only the external URL?
+2. Does it download or import the external media?
+3. Does it validate the remote URL?
+4. Does it inspect remote MIME types?
+5. Does it generate thumbnails from remote URLs?
+6. Does it proxy remote media through the application?
+7. Does it embed media using the original external URL?
+8. Does it cache remote media?
+9. Does it automatically download remote media for optimization?
+10. Does it periodically check whether the external link is still available?
+11. Does it support YouTube, Vimeo, or other video providers?
+12. Does it distinguish between a direct file URL and an embedded media URL?
+
+Investigate URL security, particularly:
+- SSRF protection.
+- Private IP and localhost restrictions.
+- Redirect validation.
+- Unsafe URL schemes.
+- Malicious redirects.
+- Remote file size restrictions.
+- External content availability.
+- Broken links.
+
+Explain the complete difference between:
+
+A. Uploading a file directly to NOMOFEE.
+
+B. Providing an external media URL.
+
+C. Embedding a video from an external streaming platform.
+
+I need to know which method is currently supported and what actually happens in each case.
+
+==================================================
+SECTION 4 — STORAGE ARCHITECTURE AND CAPACITY
+==================================================
+
+I previously considered using an external storage provider because VPS storage is limited.
+
+Investigate whether NOMOFEE already has an architecture that separates application hosting from media storage.
+
+I want an explicit explanation of the difference between:
+
+- Application server storage.
+- Temporary upload storage.
+- Persistent local filesystem storage.
+- Object storage.
+- Media processing storage.
+- CDN edge caching.
+
+Determine whether media is currently stored on the same VPS that runs the application.
+
+Identify:
+- Current media storage location.
+- Current storage capacity.
+- Whether media shares the VPS disk with the application, database-related files, logs, and deployment artifacts.
+- Whether media storage growth is monitored.
+- Whether upload size limits exist.
+- Whether storage quotas exist.
+- Whether storage cleanup exists.
+- Whether backups include uploaded media.
+- Whether media can be migrated to an external provider without redesigning the entire application.
+
+Where possible, quantify the current disk usage and media storage usage using available non-destructive inspection methods.
+
+Do not estimate actual media usage if the system cannot provide that information. Clearly mark unavailable measurements.
+
+Investigate whether the existing architecture supports an interchangeable storage adapter.
+
+For example:
+
+Application
+    ↓
+Media Service
+    ↓
+Storage Adapter
+    ├── Local Filesystem
+    ├── Cloudflare R2
+    ├── Amazon S3
+    ├── Supabase Storage
+    └── Other S3-Compatible Storage
+
+This is only an example of the architecture I want you to investigate. Do not assume it already exists.
+
+Explain whether changing the storage provider would require modifying:
+- Frontend upload components.
+- API routes.
+- Backend media services.
+- Database schemas.
+- Existing media records.
+- Delivery URLs.
+- Background processing.
+- Deployment configuration.
+
+I need to know whether the storage provider can be changed centrally without rewriting the entire platform.
+
+==================================================
+SECTION 5 — CDN MANAGEMENT AND MEDIA DELIVERY
+==================================================
+
+Investigate whether NOMOFEE currently has a CDN integration or CDN-ready architecture.
+
+Look for:
+- Cloudflare CDN.
+- Cloudflare R2 custom domains.
+- Cloudflare image transformations.
+- Cloudflare cache configuration.
+- Other CDN integrations.
+- CDN-related environment variables.
+- Custom media domains.
+- Reverse proxy media rules.
+- Cache-Control headers.
+- ETag support.
+- Last-Modified support.
+- Cache invalidation logic.
+- Signed media delivery URLs.
+- Image optimization endpoints.
+- Origin shielding or equivalent architecture.
+
+Determine whether a CDN is:
+
+1. Not present.
+2. Present only as a configuration placeholder.
+3. Connected but not used by media.
+4. Serving selected media categories.
+5. Serving all eligible media.
+6. Configured and verified in production.
+
+IMPORTANT:
+Explain the relationship between object storage and CDN caching.
+
+I want to know whether an external storage provider would simply deliver media when requested, or whether a CDN would cache copies of frequently accessed media closer to users.
+
+Explain the actual current delivery path, for example:
+
+Buyer in Malaysia
+    ↓
+Browser requests product image
+    ↓
+CDN edge, if configured
+    ↓
+Cache HIT: media returned from edge
+
+OR
+
+Buyer in Malaysia
+    ↓
+Browser requests product image
+    ↓
+CDN edge
+    ↓
+Cache MISS
+    ↓
+Origin storage provider
+    ↓
+Media returned and potentially cached at edge
+
+Use the actual implemented architecture if it differs.
+
+Also investigate the implications of NOMOFEE serving users primarily in:
+- Malaysia.
+- Singapore.
+- Brunei.
+- Indonesia.
+- Thailand.
+
+I want to know whether the current infrastructure has any regional delivery configuration or whether all media requests depend on one origin location.
+
+Do not claim regional optimization exists without evidence.
+
+==================================================
+SECTION 6 — IMAGE OPTIMIZATION
+==================================================
+
+Investigate whether images are optimized before storage, after storage, or during delivery.
+
+Check for:
+- Automatic resizing.
+- Thumbnail creation.
+- WebP generation.
+- AVIF generation.
+- JPEG optimization.
+- PNG optimization.
+- Responsive image generation.
+- Multiple resolution variants.
+- Image quality settings.
+- Lazy loading.
+- Blur placeholders.
+- Responsive srcset.
+- Device pixel ratio handling.
+- Original image preservation.
+- EXIF metadata removal.
+- Image transformation caching.
+
+I want to know whether a seller uploading a large image, for example 8 MB, causes the platform to:
+
+A. Store the original 8 MB file without processing.
+
+B. Compress it before storage.
+
+C. Generate several optimized versions and store all variants.
+
+D. Store the original but dynamically generate optimized versions when buyers request them.
+
+E. Use a combination of these approaches.
+
+Determine which approach NOMOFEE actually implements.
+
+Also investigate how image sizes are selected for:
+- Homepage product cards.
+- Marketplace search results.
+- Product detail pages.
+- Product image galleries.
+- Shop profile pages.
+- Chat previews.
+- Mobile devices.
+- Desktop devices.
+
+Explain whether every view downloads the same original image or whether different optimized versions are delivered.
+
+==================================================
+SECTION 7 — VIDEO PROCESSING AND STREAMING MANAGEMENT
+==================================================
+
+This section is particularly important.
+
+I want to know whether NOMOFEE currently has actual video optimization and streaming infrastructure, or whether it only supports ordinary video file uploads and playback.
+
+Investigate every video-related package, library, API, UI component, service, and configuration.
+
+Check for:
+
+- FFmpeg.
+- FFprobe.
+- Video transcoding.
+- H.264 encoding.
+- H.265/HEVC encoding.
+- VP9 encoding.
+- AV1 encoding.
+- MP4 generation.
+- WebM generation.
+- HLS generation.
+- MPEG-DASH generation.
+- Adaptive bitrate streaming.
+- Video thumbnail generation.
+- Poster-frame extraction.
+- Video metadata extraction.
+- Video duration validation.
+- Video resolution detection.
+- Video compression.
+- Video quality presets.
+- Background transcoding.
+- Streaming manifests.
+- Segment generation.
+- Video delivery through a CDN.
+- Video player integration.
+- HTTP range requests.
+- Seek support.
+- Resume playback.
+
+For every capability, classify it using the status system defined in Section 1.
+
+I need to understand the difference between:
+
+A. Ordinary MP4 file playback.
+
+B. Optimized MP4 playback.
+
+C. HLS adaptive streaming.
+
+D. MPEG-DASH adaptive streaming.
+
+Explain whether the platform can currently deliver different video resolutions depending on the buyer's available bandwidth and device.
+
+For example:
+
+Original uploaded video
+    ↓
+Validation
+    ↓
+Video processing
+    ├── 1080p version
+    ├── 720p version
+    ├── 480p version
+    └── Thumbnail / poster image
+    ↓
+HLS or DASH packaging
+    ↓
+Object storage
+    ↓
+CDN
+    ↓
+Adaptive video player
+    ↓
+Buyer watches video
+
+This is a reference workflow, NOT an assumption that NOMOFEE already works this way.
+
+Identify the actual workflow and explain which stages are missing.
+
+Investigate whether video processing takes place:
+- On the application server.
+- In a background worker.
+- In a dedicated media-processing server.
+- Through an external video-processing provider.
+- Not at all.
+
+IMPORTANT:
+If FFmpeg or a similar tool is installed, determine whether the application actually invokes it.
+
+If a video player supports MP4 but no transcoding or adaptive streaming exists, clearly state that.
+
+Also investigate the resource implications of video processing on the existing VPS.
+
+I want to know whether video transcoding could consume substantial CPU, RAM, disk I/O, and temporary disk capacity, and whether running it directly on the application server would interfere with normal marketplace operations.
+
+==================================================
+SECTION 8 — AUDIO PROCESSING AND STREAMING
+==================================================
+
+Investigate whether the platform supports audio uploads or playback.
+
+If audio functionality exists, inspect:
+- Supported formats.
+- Audio validation.
+- Audio compression.
+- Audio transcoding.
+- Metadata extraction.
+- Waveform or preview generation.
+- Audio streaming.
+- HTTP range requests.
+- CDN delivery.
+- Audio player implementation.
+- Background processing.
+
+Determine whether audio files are stored and delivered as ordinary downloadable files or through an actual streaming mechanism.
+
+If audio functionality does not exist, state that clearly.
+
+==================================================
+SECTION 9 — BACKGROUND PROCESSING AND QUEUE MANAGEMENT
+==================================================
+
+Investigate the current background-processing infrastructure.
+
+Known deployment context that should be verified against the actual repository and environment:
+
+- Linux VPS.
+- Port 3000: application preview/production web app.
+- Port 3002: development server.
+- Port 3003: Chat Hub / Socket.IO.
+- Port 3005: scheduler / cron / background worker rail.
+
+These ports are reference information, not proof that media processing is implemented on any of them.
+
+Determine whether any existing background worker is responsible for:
+- Image compression.
+- Video transcoding.
+- Thumbnail generation.
+- Audio processing.
+- File scanning.
+- Upload cleanup.
+- Media migration.
+- CDN invalidation.
+- Failed upload recovery.
+
+Inspect whether the platform has:
+- BullMQ.
+- Redis-backed queues.
+- Another job queue.
+- Database-backed job queues.
+- Scheduler-driven jobs.
+- In-memory task processing.
+- Dedicated worker processes.
+
+For each relevant job, identify:
+- Job creation point.
+- Queue name.
+- Worker implementation.
+- Retry mechanism.
+- Failure handling.
+- Timeout.
+- Concurrency controls.
+- Job status tracking.
+- Logging.
+- Dead-letter handling, if available.
+
+Explain whether media processing can operate independently from the main web application.
+
+I specifically want to know whether the existing architecture allows heavy media operations to run outside the main application server so that normal buyer and seller activities are not affected.
+
+==================================================
+SECTION 10 — MEDIA SECURITY, PERMISSIONS AND LIFECYCLE
+==================================================
+
+Investigate the complete media security model.
+
+Determine:
+
+1. Who can upload media?
+2. Who can access uploaded media?
+3. Are product images publicly accessible?
+4. Are private chat attachments protected?
+5. Are administrative media files restricted?
+6. Can one seller access another seller's private media?
+7. Can users guess media URLs?
+8. Are signed URLs supported?
+9. Are signed URLs time-limited?
+10. Are upload requests authenticated?
+11. Are file ownership checks enforced?
+12. Are file deletion permissions verified?
+13. Are upload quotas enforced?
+14. Is rate limiting applied?
+15. Can an unauthorized user replace an existing media file?
+
+Investigate the lifecycle of media when:
+- A seller replaces an existing product image.
+- A seller deletes a product.
+- A shop is suspended.
+- A user account is deleted.
+- A chat message is deleted.
+- A chat attachment is removed.
+- An administrator deletes inappropriate content.
+- A media-processing job fails.
+- A database transaction fails after the file has been uploaded.
+
+Explain whether deleting a database record also deletes the physical file.
+
+Determine whether the platform has orphan-file detection or cleanup mechanisms.
+
+Check whether the system has protection against accidental deletion of media still referenced by another record.
+
+==================================================
+SECTION 11 — MEDIA DATABASE STRUCTURE AND RELATIONSHIPS
+==================================================
+
+Map the actual media-related database schema.
+
+Identify all relevant:
+- Tables.
+- Columns.
+- Foreign keys.
+- Relationships.
+- Indexes.
+- Constraints.
+- Storage references.
+- Media ownership fields.
+- Processing-status fields.
+- Variant relationships.
+
+Explain how media relates to:
+- Products.
+- Shops.
+- Sellers.
+- Buyers.
+- Chat messages.
+- Reviews.
+- Promotional content.
+- Other entities discovered.
+
+I want to understand whether the database has a centralized media-management structure or whether each feature independently stores media URLs.
+
+For example:
+
+Central Media Registry
+    ├── Product Media
+    ├── Shop Media
+    ├── User Media
+    ├── Chat Media
+    ├── Review Media
+    └── Promotional Media
+
+Again, verify the actual implementation.
+
+Determine whether the platform currently has:
+- Centralized media ownership.
+- Reusable media records.
+- Multiple variants per original file.
+- Media usage tracking.
+- Reference counting.
+- Media processing status.
+- Media deletion status.
+- Storage provider identification.
+- Storage key tracking.
+
+Explain the consequences of the current database design for future migration to external object storage.
+
+==================================================
+SECTION 12 — FRONTEND MEDIA DELIVERY AND USER EXPERIENCE
+==================================================
+
+Inspect the actual frontend implementation.
+
+Identify how media is rendered and loaded in:
+
+- Homepage.
+- Marketplace listings.
+- Search results.
+- Product detail pages.
+- Product galleries.
+- Shop pages.
+- User profiles.
+- Chat interface.
+- Reviews.
+- Admin dashboard.
+- Promotional sections.
+
+Determine whether the frontend uses:
+- Native img elements.
+- Next.js Image.
+- Custom image components.
+- Native HTML video.
+- Dedicated video-player libraries.
+- Lazy-loading components.
+- Responsive image attributes.
+- Loading placeholders.
+- Error fallbacks.
+
+Investigate whether Next.js image optimization is enabled and configured.
+
+Check whether remote image domains are permitted and whether the application's image optimizer is used for locally uploaded files or external media URLs.
+
+Determine whether image optimization is bypassed for any media categories.
+
+Explain whether the frontend is downloading unnecessarily large images or videos.
+
+Also check for:
+- Layout shifts caused by missing image dimensions.
+- Unnecessary repeated media requests.
+- Missing caching.
+- Duplicate image downloads.
+- Poor mobile delivery.
+- Blocking media requests.
+- Broken-image handling.
+
+==================================================
+SECTION 13 — OBSERVABILITY, STORAGE MONITORING AND OPERATIONS
+==================================================
+
+Determine whether the platform has any centralized media monitoring.
+
+Investigate whether administrators can monitor:
+
+- Total uploaded files.
+- Total storage usage.
+- Storage usage by media category.
+- Storage usage by seller.
+- Upload success and failure rates.
+- Processing queue length.
+- Processing failures.
+- Average processing duration.
+- Video transcoding failures.
+- CDN cache status.
+- Media delivery failures.
+- Broken external links.
+- Orphaned files.
+- Unused media.
+- Storage growth over time.
+
+Identify whether these metrics currently exist in:
+- Admin dashboard.
+- Logs.
+- Database.
+- Monitoring services.
+- Background-job dashboards.
+
+Do not confuse a normal application health check with media infrastructure monitoring.
+
+Explain what can currently be observed and what cannot.
+
+==================================================
+SECTION 14 — COMPLETE MEDIA FLOW DIAGRAMS
+==================================================
+
+Produce actual flow diagrams based on the source code.
+
+I need separate diagrams for:
+
+1. Product image upload and delivery.
+2. Product video upload and playback.
+3. External media URL submission and delivery.
+4. Shop image upload and delivery.
+5. User avatar upload and delivery.
+6. Chat attachment upload and delivery.
+7. Image processing and optimization.
+8. Video transcoding and streaming, if implemented.
+9. Background media-processing jobs.
+10. Media deletion and cleanup.
+
+Each diagram should show the real components and their relationships.
+
+Use Mermaid flowcharts where appropriate.
+
+For example:
+
+[Seller Browser]
+       |
+       v
+[Frontend Upload Component]
+       |
+       v
+[Upload API]
+       |
+       v
+[Authentication / Validation]
+       |
+       v
+[Media Service]
+       |
+       v
+[Processing Service]
+       |
+       v
+[Storage Adapter]
+       |
+       v
+[Media Storage]
+       |
+       v
+[Database Media Record]
+       |
+       v
+[CDN / Media Delivery]
+       |
+       v
+[Buyer Browser]
+
+If a stage does not exist, mark it clearly as:
+
+[MISSING]
+
+If it exists but is not connected, mark it:
+
+[SCAFFOLDED / NOT CONNECTED]
+
+If functionality is uncertain, mark it:
+
+[UNVERIFIED]
+
+Do not insert imaginary components into the actual flow diagram.
+
+==================================================
+SECTION 15 — CURRENT ARCHITECTURE VS EXPECTED MEDIA ARCHITECTURE
+==================================================
+
+After completing the investigation, produce two separate architecture diagrams.
+
+DIAGRAM A: CURRENT NOMOFEE MEDIA ARCHITECTURE
+
+This must accurately represent what is currently implemented.
+
+Show:
+- Frontend.
+- Upload API.
+- Backend processing.
+- Storage.
+- Database.
+- Background workers.
+- CDN.
+- Media delivery.
+- Video playback.
+- Any other relevant component.
+
+Do not include components that are merely proposed or hypothetical.
+
+DIAGRAM B: CAPABILITY GAP / FUTURE-READY REFERENCE ARCHITECTURE
+
+Show the capabilities that would be needed for a more scalable media architecture without assuming they are already implemented.
+
+The reference architecture should consider this separation:
+
+1. Application Layer
+   Handles normal marketplace requests, authentication, business logic, and media metadata.
+
+2. Media Upload Layer
+   Handles direct uploads, validation, upload authorization, and upload completion.
+
+3. Object Storage Layer
+   Stores original files and generated media variants independently from the application VPS.
+
+4. Media Processing Layer
+   Performs image optimization, video transcoding, thumbnails, and other processing.
+
+5. Background Job Layer
+   Handles asynchronous processing independently of the main application.
+
+6. CDN Layer
+   Delivers cached media from geographically distributed edge locations.
+
+7. Streaming Layer
+   Supports optimized video packaging, adaptive playback, and video delivery.
+
+8. Database Layer
+   Stores media metadata, ownership, references, variants, and processing status.
+
+9. Administration Layer
+   Provides visibility into storage, processing, delivery, failures, and media lifecycle.
+
+Show how these layers interact and which parts are currently available versus missing.
+
+==================================================
+SECTION 16 — PERFORMANCE AND SCALABILITY IMPLICATIONS
+==================================================
+
+Evaluate the current media infrastructure against NOMOFEE's marketplace requirements.
+
+The platform is primarily focused on:
+- Malaysia.
+- Singapore.
+- Brunei.
+- Indonesia.
+- Thailand.
+
+Malaysia and Singapore are the initial priorities.
+
+The platform may experience significant promotional traffic spikes. I have previously considered scenarios involving approximately 100,000 concurrent users.
+
+Do not assume that 100,000 concurrent users automatically means 100,000 simultaneous uploads or video streams.
+
+Evaluate separate workloads:
+
+A. Normal marketplace browsing.
+B. Product image-heavy browsing.
+C. Product video playback.
+D. Simultaneous seller uploads.
+E. Large image uploads.
+F. Large video uploads.
+G. Image-processing bursts.
+H. Video-transcoding bursts.
+I. Media delivery during traffic spikes.
+
+Determine whether the current VPS is handling any media processing or media delivery that could compete with the application for:
+
+- CPU.
+- RAM.
+- Disk capacity.
+- Disk I/O.
+- Network bandwidth.
+- File descriptors.
+- Application connections.
+
+Identify potential bottlenecks supported by actual implementation evidence.
+
+Clearly distinguish:
+- Verified bottlenecks.
+- Likely risks.
+- Untested scenarios.
+- Unknown capacity limits.
+
+Do not manufacture performance figures or claim a capacity figure without load-test evidence.
+
+Explain which media operations should ideally be performed independently from the main application server.
+
+==================================================
+SECTION 17 — THIRD-PARTY PROVIDERS AND EXISTING INTEGRATIONS
+==================================================
+
+Identify all media-related third-party services currently integrated or referenced in the project.
+
+Examples to investigate, without assuming they are present:
+
+- Cloudflare R2.
+- Cloudflare CDN.
+- Cloudflare Images.
+- Cloudflare Stream.
+- Amazon S3.
+- Amazon CloudFront.
+- Supabase Storage.
+- ImageKit.
+- Cloudinary.
+- Bunny Storage.
+- Bunny CDN.
+- Bunny Stream.
+- Mux.
+- Other S3-compatible storage providers.
+- Other video-processing and streaming services.
+
+For every provider discovered, explain:
+
+- What it is intended to do.
+- Whether the integration is installed.
+- Whether it is configured.
+- Whether credentials or environment settings are referenced (never expose their values).
+- Whether the backend actually calls it.
+- Which media categories use it.
+- Whether it is active in the current environment.
+- Whether it is active in production.
+- Whether it is a dormant or abandoned integration.
+
+Also identify whether the platform has provider-agnostic abstractions or is tightly coupled to a particular provider.
+
+==================================================
+SECTION 18 — REQUIRED FINAL REPORT
+==================================================
+
+After the entire investigation, produce a detailed report titled:
+
+"NOMOFEE — COMPLETE MEDIA INFRASTRUCTURE & MEDIA LIFECYCLE AUDIT"
+
+Use the following report structure:
+
+PART 1 — Executive Summary
+Explain the current media architecture in straightforward language.
+
+PART 2 — Existing Media Infrastructure
+List every discovered media-related package, service, API, database structure, worker, and integration.
+
+PART 3 — Media Capability Status Matrix
+Show which capabilities are installed, configured, scaffolded, implemented, integrated, operational, production-active, or missing.
+
+PART 4 — Media Type Inventory
+List every media category supported by the platform.
+
+PART 5 — Detailed Vertical Media Flows
+Explain each media workflow from upload/link submission through processing, storage, database registration, and final delivery.
+
+PART 6 — Storage Architecture
+Explain exactly where files are stored and how the current storage mechanism works.
+
+PART 7 — CDN Architecture
+Explain whether CDN functionality exists and how media is currently delivered.
+
+PART 8 — Image Optimization
+Explain actual image-processing and optimization behavior.
+
+PART 9 — Video Processing and Streaming
+Explain actual video upload, processing, storage, and playback behavior.
+
+PART 10 — Audio and Other Media
+Explain any other supported media-processing capabilities.
+
+PART 11 — Background Processing
+Explain current queues, workers, schedulers, and media-processing responsibilities.
+
+PART 12 — Database Relationships
+Map the media-related database structure.
+
+PART 13 — Media Security and Lifecycle
+Explain permissions, validation, deletion, cleanup, and security controls.
+
+PART 14 — Current Architecture Diagram
+Provide Mermaid diagrams showing the actual working architecture.
+
+PART 15 — Missing Infrastructure and Capability Gaps
+List what is missing, incomplete, disconnected, or unverified.
+
+PART 16 — Performance and Scalability Assessment
+Identify current constraints and potential media-related bottlenecks.
+
+PART 17 — Future-Ready Reference Architecture
+Show a possible architecture that separates application hosting, object storage, media processing, CDN delivery, and video streaming.
+
+PART 18 — Evidence Register
+Provide the relevant repository paths, functions, API endpoints, database tables, migrations, package names, and configuration references supporting your findings.
+
+PART 19 — Final Technical Verdict
+Answer the following questions directly:
+
+1. Where do NOMOFEE's uploaded media files physically go today?
+
+2. Does the platform currently use local filesystem storage, external object storage, or both?
+
+3. Does the platform currently have centralized media management?
+
+4. Does the platform already have an interchangeable storage-provider architecture?
+
+5. Does it have CDN integration? Is it actually being used?
+
+6. Does the platform automatically compress and optimize uploaded images?
+
+7. Does the platform generate multiple image sizes?
+
+8. Does it currently process uploaded videos?
+
+9. Does it support adaptive bitrate streaming through HLS or DASH?
+
+10. Does video playback currently rely on ordinary direct file playback?
+
+11. Is any media processing performed by background workers?
+
+12. Does the application VPS currently handle media storage, media processing, or both?
+
+13. Can large media uploads or video processing affect normal marketplace performance?
+
+14. Can NOMOFEE migrate its existing media to external object storage without rewriting the whole application?
+
+15. What is the current level of CDN and media-delivery readiness?
+
+16. What are the most important missing capabilities?
+
+17. Which capabilities are already available and should be reused instead of rebuilt?
+
+18. Which architectural areas would require modifications before introducing an external object-storage provider and CDN?
+
+19. Which components should remain on the application VPS, and which could operate independently?
+
+20. What is the overall maturity of NOMOFEE's existing media infrastructure?
+
+==================================================
+IMPORTANT INVESTIGATION RULES
+==================================================
+
+1. DO NOT MODIFY THE CODEBASE.
+
+This is strictly an investigation task. Do not make implementation changes, migrations, installations, configuration changes, deployments, or destructive operations.
+
+2. DO NOT ASSUME.
+
+Inspect actual source code, package manifests, configuration, database schemas, and runtime evidence.
+
+3. TRACE REAL EXECUTION PATHS.
+
+Do not merely search for keywords such as "upload", "storage", "CDN", "video", or "media".
+
+Follow the actual function calls and connections from the frontend to the backend, storage provider, database, processing service, and delivery mechanism.
+
+4. DISTINGUISH IMPLEMENTATION FROM USAGE.
+
+An existing component can be unused. A service can be partially implemented. A dependency can be abandoned.
+
+Identify what actually runs.
+
+5. PROVIDE SOURCE EVIDENCE.
+
+For important findings, provide:
+- File path.
+- Function or class name.
+- Relevant endpoint.
+- Database table or migration.
+- Configuration reference.
+- Relevant line numbers wherever possible.
+
+6. SEPARATE ENVIRONMENTS.
+
+Distinguish:
+- Development.
+- Preview/sandbox.
+- Production.
+
+A feature working in the development environment does not prove it is working in production.
+
+7. DO NOT EXPOSE SECRETS.
+
+Never display API keys, access tokens, passwords, storage credentials, private connection strings, or other sensitive environment values.
+
+You may identify the name of an environment variable and whether it is configured, but redact its value.
+
+8. DO NOT MAKE UNSUPPORTED PERFORMANCE CLAIMS.
+
+Do not invent storage capacity, processing speed, CDN coverage, streaming performance, or concurrent-user capacity.
+
+Use actual measurements where available and clearly label anything that has not been tested.
+
+9. DO NOT IMPLEMENT YOUR OWN PROPOSED SOLUTION YET.
+
+The future architecture diagram is for evaluation only. Do not install Cloudflare, R2, S3, FFmpeg, Redis, streaming libraries, or any other provider or dependency during this investigation.
+
+10. DO NOT HIDE INCOMPLETE IMPLEMENTATIONS.
+
+If a media flow stops at local upload and direct file delivery, say so clearly.
+
+If image compression is absent, say so.
+
+If video transcoding does not exist, say so.
+
+If CDN functionality is only scaffolded, say so.
+
+If a service exists but is disconnected, identify the missing connection.
+
+11. CHECK EXISTING IMPLEMENTATIONS BEFORE DECLARING SOMETHING MISSING.
+
+A media-processing function may exist under a generic utility, worker, shared service, or provider adapter. Search the relevant call paths before concluding that it is absent.
+
+12. PRIORITIZE UNDERSTANDING OVER RECOMMENDATION.
+
+I want to understand the current platform first. Do not jump directly into recommending a provider or redesigning the system.
+
+The final report must be sufficiently detailed that I can understand NOMOFEE's entire media infrastructure without having to manually trace every file myself.
+
+FINAL EXPECTATION:
+
+I want a technical audit, not a generic explanation of how media systems normally work.
+
+Show me WHAT NOMOFEE currently has, HOW each component works, WHY it exists, WHERE the media goes, WHAT happens to it, and HOW it reaches the buyer.
+
+Most importantly, identify the difference between what is already operational, what has merely been scaffolded, and what would need to be introduced to support a proper external storage + CDN + optimized video-streaming architecture.
+
+Do not make any changes until I have reviewed the completed audit.
