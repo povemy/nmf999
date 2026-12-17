@@ -4,6 +4,7 @@ import { requireAdmin } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
 import { activeStorageDriver, activeModeDetail, r2EnvSnapshot } from "@/lib/media/config";
 import { measureUploads } from "@/lib/media/stats";
+import { registryStats } from "@/lib/media/registry";
 import type { MediaInfraOverviewData } from "@/lib/types/api-contract";
 
 // ============================================================================
@@ -28,6 +29,13 @@ export const GET = handle(async (req: NextRequest) => {
   const measured = await measureUploads({ refresh });
   const r2 = r2EnvSnapshot();
   const driver = activeStorageDriver();
+
+  // PHASE 1 — registry aggregates (DB counts/aggregates only — no disk
+  // walk, no reference scan here; those are the explicit backfill/reconcile
+  // operations). Registered bytes are the MANAGED-storage measurement;
+  // the uploads-dir and VPS-disk metrics above remain the separate numbers
+  // they always were.
+  const stats = await registryStats();
 
   // Observable media activity — lazy server-only Prisma import.
   const { db } = await import("@/lib/db");
@@ -115,6 +123,16 @@ export const GET = handle(async (req: NextRequest) => {
             note: measured.diskNote,
           }
         : { totalBytes: null, freeBytes: null, availableBytes: null, usedBytes: null, note: measured.diskNote ?? "Filesystem capacity unavailable in this environment" },
+    },
+    registry: {
+      totalAssets: stats.totalAssets,
+      totalRegisteredBytes: stats.totalRegisteredBytes,
+      referencedAssets: stats.referencedAssets,
+      unreferencedScanned: stats.unreferencedScanned,
+      unknownScanStatus: stats.unknownScanStatus,
+      missingAssets: stats.missingAssets,
+      lastBackfillAt: stats.lastBackfillAt,
+      lastReconcileAt: stats.lastReconcileAt,
     },
     cdn: {
       active: driver === "r2",

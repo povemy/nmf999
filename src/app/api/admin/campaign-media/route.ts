@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { handle, ok, ApiError, auditAdmin } from "@/lib/api";
 import { requireCap } from "@/lib/auth";
-import { putUpload } from "@/lib/storage";
+import { putUploadAndRegister } from "@/lib/media/service";
 import type { CampaignMediaData } from "@/lib/types/api-contract";
 
 // ============================================================================
@@ -56,7 +56,26 @@ export const POST = handle(async (req: NextRequest) => {
 
   // Fresh, unpredictable filename — admins never control the stored path.
   const name = `campaign-${crypto.randomUUID()}.${kind.ext}`;
-  const stored = await putUpload("campaigns", name, bytes, { contentType: kind.mime });
+  // PHASE 1 (media registry): upload through the Central Media Management
+  // Service so the asset is registered in the MediaAsset registry in the same
+  // operation. Cross-system failure contract: the FILE write is the durable
+  // fact — if the registry write fails the upload still succeeds (the file is
+  // NEVER deleted), the response honestly carries registered:false, and the
+  // backfill/reconcile operations pick the file up later.
+  const { stored, registered, registrationError } = await putUploadAndRegister({
+    subDir: "campaigns",
+    filename: name,
+    bytes,
+    contentType: kind.mime,
+    source: "campaign_upload",
+    originalFilename: file.name,
+    uploadedByAdminId: admin.id,
+    // ownerType is known; the campaign row does not exist until the admin
+    // SAVES the creative — the asset sits in the awaiting-reference state
+    // (NOT orphaned) until a reconciliation pass links Campaign.banner*Url.
+    ownerType: "campaign",
+    ownerId: null,
+  });
 
   const url = stored.url;
 
@@ -66,9 +85,17 @@ export const POST = handle(async (req: NextRequest) => {
     action: "campaign.media_upload",
     entityType: "campaign_media",
     entityId: name,
-    after: { url, bytes: file.size, mime: kind.mime },
+    after: { url, bytes: file.size, mime: kind.mime, registered, ...(registrationError ? { registrationError } : {}) },
   });
 
-  const payload: CampaignMediaData = { url, bytes: file.size, mime: kind.mime };
+  // Contract preserved (url/bytes/mime); registered/registryError are
+  // additive so existing clients keep working unchanged.
+  const payload: CampaignMediaData = {
+    url,
+    bytes: file.size,
+    mime: kind.mime,
+    registered,
+    ...(registrationError ? { registryError: registrationError } : {}),
+  };
   return ok(payload);
 });

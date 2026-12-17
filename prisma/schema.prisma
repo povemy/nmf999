@@ -8,7 +8,7 @@ datasource db {
   // harness injects a stale DATABASE_URL=file:... into every shell session, and
   // exported env vars override .env files for Prisma/Next. A distinct var name
   // makes the Supabase connection immune to that override.
-  url = env("SUPABASE_DATABASE_URL")
+  url      = env("SUPABASE_DATABASE_URL")
 }
 
 model Plan {
@@ -38,25 +38,25 @@ model Plan {
 // legacy snapshots untouched (never recomputed — project-wide invariant).
 // ============================================================================
 model PlatformFeeConfig {
-  id            String    @id @default(cuid())
-  version       Int       @unique
-  name          String
+  id             String    @id @default(cuid())
+  version        Int       @unique
+  name           String
   /// Progressive stages as JSON with INTEGER basis-point rates (never floats):
   /// [{"uptoMinor":10000,"bps":200},{"uptoMinor":50000,"bps":100},{"uptoMinor":null,"bps":75}]
   /// uptoMinor is the CUMULATIVE upper bound of the stage (minor units); null = infinity.
   /// bps: 1% = 100, 0.75% = 75 (matches the affiliateRateBps convention).
-  stagesJson    String
+  stagesJson     String
   /// Minimum platform fee per successful seller order (minor units). Launch: 100 (RM1).
-  minFeeMinor   Int       @default(100)
+  minFeeMinor    Int       @default(100)
   /// Exactly one row may be active — activation is exclusive (previous rows
   /// are deactivated and kept as immutable history for audit/reporting).
-  isActive      Boolean   @default(false)
-  effectiveFrom DateTime  @default(now())
-  effectiveTo   DateTime?
+  isActive       Boolean   @default(false)
+  effectiveFrom  DateTime  @default(now())
+  effectiveTo    DateTime?
   createdByEmail String?
-  note          String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  note           String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 }
 
 /// Promotional fee-cap campaigns ("NOMOFEE RM1 DAYS" — Black Friday, 11.11,
@@ -147,15 +147,15 @@ model FeeHoliday {
 }
 
 model AdminUser {
-  id           String    @id @default(cuid())
-  email        String    @unique
+  id           String              @id @default(cuid())
+  email        String              @unique
   name         String
-  role         String    @default("ops")
+  role         String              @default("ops")
   passwordHash String
-  isActive     Boolean   @default(true)
+  isActive     Boolean             @default(true)
   lastLoginAt  DateTime?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
   mfa          AdminMfaEnrollment?
 }
 
@@ -291,32 +291,32 @@ model EmailOtpChallenge {
 }
 
 model ShopperUser {
-  id              String         @id @default(cuid())
-  email           String         @unique
-  passwordHash    String
-  fullName        String
-  username        String?        @unique
-  avatarUrl       String?
-  membershipLevel String         @default("SILVER")
-  followingCount  Int            @default(0)
-  followerCount   Int            @default(0)
-  phone           String?
-  status          String         @default("active")
-  lastLoginAt     DateTime?
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
-  addresses       Address[]
-  carts           Cart?
-  chatThreads     ChatThread[]
-  orders          Order[]
-  paymentGroups   PaymentGroup[]
-  wallet          ShopperWallet?
-  activities      UserActivity[]
-  vouchers        UserVoucher[]
-  follows         StoreFollow[]
-  notifications   Notification[]
+  id               String            @id @default(cuid())
+  email            String            @unique
+  passwordHash     String
+  fullName         String
+  username         String?           @unique
+  avatarUrl        String?
+  membershipLevel  String            @default("SILVER")
+  followingCount   Int               @default(0)
+  followerCount    Int               @default(0)
+  phone            String?
+  status           String            @default("active")
+  lastLoginAt      DateTime?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  addresses        Address[]
+  carts            Cart?
+  chatThreads      ChatThread[]
+  orders           Order[]
+  paymentGroups    PaymentGroup[]
+  wallet           ShopperWallet?
+  activities       UserActivity[]
+  vouchers         UserVoucher[]
+  follows          StoreFollow[]
+  notifications    Notification[]
   affiliateProfile AffiliateProfile?
-  reviews      Review[]
+  reviews          Review[]
 }
 
 model ChatThread {
@@ -354,24 +354,24 @@ model ChatMessage {
 }
 
 model Store {
-  id               String                  @id @default(cuid())
-  sellerId         String?                 @unique
-  name             String
-  slug             String                  @unique
-  tagline          String?
-  logoUrl          String?
-  bannerUrl        String?
-  description      String?
-  status           String                  @default("draft")
-  lifecycleSource  String                  @default("native")
-  currency         String                  @default("MYR")
-  timezone         String                  @default("Asia/Kuala_Lumpur")
-  themeJson        String                  @default("{}")
-  supportEmail     String?
-  supportPhone     String?
-  whatsapp         String?
-  socialJson       String                  @default("{}")
-  templateKey      String                  @default("aurora")
+  id                      String                   @id @default(cuid())
+  sellerId                String?                  @unique
+  name                    String
+  slug                    String                   @unique
+  tagline                 String?
+  logoUrl                 String?
+  bannerUrl               String?
+  description             String?
+  status                  String                   @default("draft")
+  lifecycleSource         String                   @default("native")
+  currency                String                   @default("MYR")
+  timezone                String                   @default("Asia/Kuala_Lumpur")
+  themeJson               String                   @default("{}")
+  supportEmail            String?
+  supportPhone            String?
+  whatsapp                String?
+  socialJson              String                   @default("{}")
+  templateKey             String                   @default("aurora")
   // STOREFRONT DISPLAY + HOME ORGANIZATION (seller store settings work order):
   // cardShowStars toggles the rating stars on this store's product cards;
   // cardMetric picks the card badge metric — "views" (Eye icon, impressions)
@@ -379,47 +379,47 @@ model Store {
   // system-managed home sections (Featured / Fresh arrivals); homeFeaturedFirst
   // sets which renders on top when both are shown. Consumed by the /api/sf/[slug]
   // section assembly — every seller organizes their own store independently.
-  cardShowStars     Boolean               @default(true)
-  cardMetric        String                @default("views") // "views" | "sold"
-  homeShowFeatured  Boolean               @default(false)
-  homeShowFresh     Boolean               @default(true)
-  homeFeaturedFirst Boolean               @default(false)
+  cardShowStars           Boolean                  @default(true)
+  cardMetric              String                   @default("views") // "views" | "sold"
+  homeShowFeatured        Boolean                  @default(false)
+  homeShowFresh           Boolean                  @default(true)
+  homeFeaturedFirst       Boolean                  @default(false)
   // PAYMENT-ROUTING HARDENING (Phase 4): seller pickup postcode for
   // EasyParcel rate quotation (pickup origin). Null = fall back to the
   // platform master-account default (Setting easyparcel.pickup_postcode).
-  pickupPostcode    String?
-  createdAt        DateTime                @default(now())
-  updatedAt        DateTime                @updatedAt
-  apiKeys          ApiKey[]
-  chatThreads      ChatThread[]
-  pages            CmsPage[]
-  collections      Collection[]
-  coupons          Coupon[]
-  importJobs       ImportJob[]
-  connections      MarketplaceConnection[]
-  orders           Order[]
-  products         Product[]
-  returnRequests   ReturnRequest[]
-  followers        StoreFollow[]
-  vouchers         Voucher[]
-  fsPriceAdjustMinor Int                    @default(0) // seller-funded free-shipping cost recovery (v1)
+  pickupPostcode          String?
+  createdAt               DateTime                 @default(now())
+  updatedAt               DateTime                 @updatedAt
+  apiKeys                 ApiKey[]
+  chatThreads             ChatThread[]
+  pages                   CmsPage[]
+  collections             Collection[]
+  coupons                 Coupon[]
+  importJobs              ImportJob[]
+  connections             MarketplaceConnection[]
+  orders                  Order[]
+  products                Product[]
+  returnRequests          ReturnRequest[]
+  followers               StoreFollow[]
+  vouchers                Voucher[]
+  fsPriceAdjustMinor      Int                      @default(0) // seller-funded free-shipping cost recovery (v1)
   // AFFILIATE — seller programme opt-in + default per-product rate (bps).
   // Per-product override lives on Product.affiliateRateBps; the effective
   // rate = product override ?? store default, clamped to the platform max
   // (affiliate.max_rate_bps Setting) at every read.
-  affiliateOptIn          Boolean         @default(false)
-  affiliateDefaultRateBps Int             @default(0)
-  seller           Seller?                 @relation(fields: [sellerId], references: [id])
-  claims           StoreClaim[]
-  domains          StoreDomain[]
-  integrations     StoreIntegration[]
-  webhookEndpoints WebhookEndpoint[]
-  cartSettings     CartSettings?
-  cardStyle        ProductCardStyle?
-  categories       StoreCategory[]
+  affiliateOptIn          Boolean                  @default(false)
+  affiliateDefaultRateBps Int                      @default(0)
+  seller                  Seller?                  @relation(fields: [sellerId], references: [id])
+  claims                  StoreClaim[]
+  domains                 StoreDomain[]
+  integrations            StoreIntegration[]
+  webhookEndpoints        WebhookEndpoint[]
+  cartSettings            CartSettings?
+  cardStyle               ProductCardStyle?
+  categories              StoreCategory[]
   // Fulfilment-performance events recorded against this store's orders
   // (fulfilment-watch sweep + admin-adjudicated false-shipment claims).
-  performanceEvents SellerPerformanceEvent[]
+  performanceEvents       SellerPerformanceEvent[]
 }
 
 // STOREFRONT CATEGORIES (seller store settings work order) — seller-defined
@@ -488,66 +488,66 @@ model Category {
 }
 
 model Product {
-  id                        String              @id @default(cuid())
+  id                        String                    @id @default(cuid())
   storeId                   String
   categoryId                String?
   title                     String
   slug                      String
   description               String?
-  status                    String              @default("draft")
+  status                    String                    @default("draft")
   rejectReason              String?
-  priceMinor                Int                 @default(0)
+  priceMinor                Int                       @default(0)
   commissionPercentOverride Float?
-  flagsJson                 String              @default("[]")
-  reportsCount              Int                 @default(0)
-  salesCount                Int                 @default(0)
+  flagsJson                 String                    @default("[]")
+  reportsCount              Int                       @default(0)
+  salesCount                Int                       @default(0)
   // IMPRESSIONS counter (buyer work order): raw PDP view count — every GET of
   // the product detail payload increments it (no per-session dedup: refreshing
   // 100,000 times shows 100K). Distinct from the deduped product_view
   // analytics events (Seller Insights), which stay authoritative for funnel
   // metrics. Displayed to shoppers as the Eye-icon count on the PDP + cards.
-  viewCount                 Int                 @default(0)
-  ratingAvg                 Float               @default(0)
-  ratingCount               Int                 @default(0)
-  isFeatured                Boolean             @default(false)
+  viewCount                 Int                       @default(0)
+  ratingAvg                 Float                     @default(0)
+  ratingCount               Int                       @default(0)
+  isFeatured                Boolean                   @default(false)
   publishedAt               DateTime?
   // ---- RETURNS POLICY FLAGS (2026-12-12 build, returns spec §5.2) -----------
   /// Double gate #1 for change-of-mind returns (with platform setting
   /// returns.allow_change_of_mind — BOTH must be true). Default false = the
   /// strict policy default.
-  allowChangeOfMind         Boolean             @default(false)
+  allowChangeOfMind         Boolean                   @default(false)
   /// When true, return evidence must include the batch_serial kind (pharmacy /
   /// electronics class goods). Default false.
-  requiresSerialEvidence    Boolean             @default(false)
+  requiresSerialEvidence    Boolean                   @default(false)
   sourcePlatform            String?
   sourceShopId              String?
   sourceProductId           String?
   sourceUrl                 String?
   sourceBrand               String?
   sourceStatus              String?
-  isFixture                 Boolean             @default(false)
+  isFixture                 Boolean                   @default(false)
   lastSyncedAt              DateTime?
-  overridesJson             String              @default("{}")
+  overridesJson             String                    @default("{}")
   // AFFILIATE — per-product programme enrollment + rate override (bps).
   // affiliateRateBps NULL ⇒ inherit Store.affiliateDefaultRateBps.
-  affiliateEnabled          Boolean             @default(false)
+  affiliateEnabled          Boolean                   @default(false)
   affiliateRateBps          Int?
   seoTitle                  String?
   seoDescription            String?
-  createdAt                 DateTime            @default(now())
-  updatedAt                 DateTime            @updatedAt
+  createdAt                 DateTime                  @default(now())
+  updatedAt                 DateTime                  @updatedAt
   chatThreads               ChatThread[]
   collections               CollectionProduct[]
   featuredSlots             FeaturedSlot[]
   importItems               ImportJobItem[]
   orderItems                OrderItem[]
   affiliateCollectionItems  AffiliateCollectionItem[]
-  category                  Category?           @relation(fields: [categoryId], references: [id])
+  category                  Category?                 @relation(fields: [categoryId], references: [id])
   // Seller-defined storefront category (chip row under the hero). SetNull on
   // category delete — the product simply falls back to “All products”.
   storeCategoryId           String?
-  storeCategory             StoreCategory?      @relation(fields: [storeCategoryId], references: [id], onDelete: SetNull)
-  store                     Store               @relation(fields: [storeId], references: [id])
+  storeCategory             StoreCategory?            @relation(fields: [storeCategoryId], references: [id], onDelete: SetNull)
+  store                     Store                     @relation(fields: [storeId], references: [id])
   images                    ProductImage[]
   reports                   ProductReport[]
   variants                  ProductVariant[]
@@ -631,7 +631,7 @@ model InventoryLog {
 /// purchase traceability. Indexes below serve the public listing API
 /// (productId + status, then rating for filters / createdAt for sort).
 model Review {
-  id           String       @id @default(cuid())
+  id           String            @id @default(cuid())
   productId    String
   orderId      String?
   shopperId    String?
@@ -640,11 +640,11 @@ model Review {
   title        String?
   body         String?
   reply        String?
-  status       String       @default("pending")
-  createdAt    DateTime     @default(now())
-  product      Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
-  order        Order?       @relation(fields: [orderId], references: [id], onDelete: SetNull)
-  shopper      ShopperUser? @relation(fields: [shopperId], references: [id], onDelete: SetNull)
+  status       String            @default("pending")
+  createdAt    DateTime          @default(now())
+  product      Product           @relation(fields: [productId], references: [id], onDelete: Cascade)
+  order        Order?            @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  shopper      ShopperUser?      @relation(fields: [shopperId], references: [id], onDelete: SetNull)
   reward       MembershipReward?
   updates      ReviewUpdate[]
 
@@ -755,40 +755,40 @@ model CartItem {
 }
 
 model Order {
-  id                  String               @id @default(cuid())
-  storeId             String
-  orderNumber         String               @unique
-  customerName        String
-  customerEmail       String
-  customerPhone       String?
-  cartToken           String?
-  shopperId           String?
-  status              String               @default("payment_pending")
-  disputedFlag        Boolean              @default(false)
-  channel             String               @default("storefront")
-  currency            String               @default("MYR")
-  subtotalMinor       Int                  @default(0)
-  discountMinor       Int                  @default(0)
-  shippingMinor       Int                  @default(0)
-  taxMinor            Int                  @default(0)
-  totalMinor          Int                  @default(0)
-  couponCode          String?
-  shippingAddressJson String               @default("{}")
-  customerNote        String?
-  paymentProvider     String?
-  idemKey             String?              @unique
-  paidAt              DateTime?
-  fulfilledAt         DateTime?
-  shippedAt           DateTime?
-  deliveredAt         DateTime?
+  id                    String                @id @default(cuid())
+  storeId               String
+  orderNumber           String                @unique
+  customerName          String
+  customerEmail         String
+  customerPhone         String?
+  cartToken             String?
+  shopperId             String?
+  status                String                @default("payment_pending")
+  disputedFlag          Boolean               @default(false)
+  channel               String                @default("storefront")
+  currency              String                @default("MYR")
+  subtotalMinor         Int                   @default(0)
+  discountMinor         Int                   @default(0)
+  shippingMinor         Int                   @default(0)
+  taxMinor              Int                   @default(0)
+  totalMinor            Int                   @default(0)
+  couponCode            String?
+  shippingAddressJson   String                @default("{}")
+  customerNote          String?
+  paymentProvider       String?
+  idemKey               String?               @unique
+  paidAt                DateTime?
+  fulfilledAt           DateTime?
+  shippedAt             DateTime?
+  deliveredAt           DateTime?
   // BUYER-CONFIRMED receipt timestamp (order-flow fix): courier "delivered"
   // alone no longer advances the order — the buyer's "Order received" tap
   // (or the auto-receipt sweep 14 days after delivery) writes receivedAt and
   // flips status to "received" (the buyer dashboard's To Rate bucket). The
   // 30-day rating window runs FROM THIS TIMESTAMP (rate or auto-complete).
-  receivedAt          DateTime?
-  completedAt         DateTime?
-  cancelledAt         DateTime?
+  receivedAt            DateTime?
+  completedAt           DateTime?
+  cancelledAt           DateTime?
   // ---- FULFILMENT COMMITMENT & MISSED-FULFILMENT PROTECTION CLOCKS (2026-12-12
   // policy build, docs/policy/fulfilment-sla-and-payment-release-policy.md §4.1).
   // All four are IMMUTABLE-ONCE-WRITTEN (write-once at their anchor event; a
@@ -811,21 +811,21 @@ model Order {
   //                        seller-attested states are excluded forever.
   //   payoutReleasedAt  — money release marker (collection-release.ts writes it
   //                        with the release reason in the history note).
-  cancelEligibleAt     DateTime?
-  acknowledgementDueAt DateTime?
-  fulfilmentDueAt      DateTime?
-  collectedAt          DateTime?
-  payoutReleasedAt     DateTime?
-  trackingNumber      String?
-  trackingProvider    String?
-  riskFlagsJson       String               @default("[]")
-  voucherId           String?
+  cancelEligibleAt      DateTime?
+  acknowledgementDueAt  DateTime?
+  fulfilmentDueAt       DateTime?
+  collectedAt           DateTime?
+  payoutReleasedAt      DateTime?
+  trackingNumber        String?
+  trackingProvider      String?
+  riskFlagsJson         String                @default("[]")
+  voucherId             String?
   // Geographic sales snapshot (Seller Insights): destination country recorded at
   // checkout time. "" = not recorded (pre-feature historical rows pending backfill).
   // source: "checkout" = written by checkout-create; "backfill" = derived from the
   // frozen shippingAddressJson (5-digit postcode + known MY state rule); code "ZZ" = unspecified.
-  shippingCountryCode   String             @default("")
-  shippingCountrySource String             @default("")
+  shippingCountryCode   String                @default("")
+  shippingCountrySource String                @default("")
   // Marketing attribution snapshot (Marketing Intelligence): frozen at checkout
   // creation from the shopper's validated attribution cookie (last-touch UTM /
   // campaign-link token). Null = unattributed (pre-feature history or untagged
@@ -844,7 +844,7 @@ model Order {
   // FeeCampaign trace when a promotional fee cap applied to this order.
   feeCampaignId         String?
   // standard fee − capped fee (promotional discount granted by the campaign).
-  campaignSavingsMinor  Int     @default(0)
+  campaignSavingsMinor  Int                   @default(0)
   // ---- PSP COST PASS-THROUGH (seller-borne, separated from platform fee) ---
   // ACTUAL PSP processing charge allocated to this seller order (minor
   // units). 0 until the provider confirms (webhook fee field or admin
@@ -852,7 +852,7 @@ model Order {
   // display-only in the seller pricing preview. Platform fee revenue and
   // PSP charges live in SEPARATE ledger accounts (PLATFORM:REVENUE_COMMISSION
   // vs PLATFORM:PSP_PASS_THROUGH) and are never merged in reporting.
-  pspFeeMinor           Int     @default(0)
+  pspFeeMinor           Int                   @default(0)
   pspFeeNote            String?
   pspFeeRecordedAt      DateTime?
   // ---- SETTLEMENT POLICY SNAPSHOT (payment-routing hardening Phase 5) ----
@@ -864,22 +864,24 @@ model Order {
   // amount leaves the internally withdrawable balance automatically).
   settlementMode        String?
   providerSettledAt     DateTime?
-  providerSettledMinor  Int     @default(0)
-  createdAt           DateTime             @default(now())
-  updatedAt           DateTime             @updatedAt
-  paymentGroupId      String?
-  voucher             Voucher?             @relation(fields: [voucherId], references: [id])
-  shipment            Shipment?
-  disputes            Dispute[]
-  paymentGroup        PaymentGroup?        @relation(fields: [paymentGroupId], references: [id])
-  shopper             ShopperUser?         @relation(fields: [shopperId], references: [id])
-  store               Store                @relation(fields: [storeId], references: [id])
-  items               OrderItem[]
-  history             OrderStatusHistory[]
-  paymentIntents      PaymentIntent[]
-  refunds             Refund[]
-  affiliateCommissions AffiliateCommission[]
-  returnRequests      ReturnRequest[]
+  providerSettledMinor  Int                   @default(0)
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  paymentGroupId        String?
+  voucher               Voucher?              @relation(fields: [voucherId], references: [id])
+  shipment              Shipment?
+  disputes              Dispute[]
+  paymentGroup          PaymentGroup?         @relation(fields: [paymentGroupId], references: [id])
+  shopper               ShopperUser?          @relation(fields: [shopperId], references: [id])
+  store                 Store                 @relation(fields: [storeId], references: [id])
+  items                 OrderItem[]
+  history               OrderStatusHistory[]
+  paymentIntents        PaymentIntent[]
+  refunds               Refund[]
+  affiliateCommissions  AffiliateCommission[]
+  returnRequests        ReturnRequest[]
+  reviews               Review[]
+  shippingReserve       ShippingReserve?
 
   @@index([shopperId])
   @@index([paymentGroupId])
@@ -906,8 +908,6 @@ model Order {
   // (WHERE status IN ('paid','processing','shipped') AND collectedAt IS NULL).
   @@index([status, collectedAt])
   @@index([status, fulfilledAt])
-  reviews      Review[]
-  shippingReserve ShippingReserve?
 }
 
 /// ORDER-SPECIFIC BUYER-FUNDED SHIPPING RESERVE (three-way allocation,
@@ -923,68 +923,68 @@ model Order {
 /// model, journals immutable); every consumer treats "no row" as legacy and
 /// keeps the legacy money path.
 model ShippingReserve {
-  id                  String    @id @default(cuid())
-  orderId             String    @unique
-  orderNumber         String
-  walletId           String
+  id              String   @id @default(cuid())
+  orderId         String   @unique
+  orderNumber     String
+  walletId        String
   /// Originating payment group / provider snapshot (traceability §3.4).
-  paymentGroupRef     String?
-  provider            String?
+  paymentGroupRef String?
+  provider        String?
   /// Buyer-funded shipping allocated at capture (frozen = order.shippingMinor).
-  allocatedMinor      Int
+  allocatedMinor  Int
   /// Consumed by EasyParcel bookings (T-EP1 reserve-sourced legs).
-  consumedMinor      Int       @default(0)
+  consumedMinor   Int      @default(0)
   /// Refunded to the buyer through the RRC refund core (reserve-sourced).
-  refundedMinor      Int       @default(0)
+  refundedMinor   Int      @default(0)
   /// Unused buffer returned/retained after reconciliation (T-EP2/-R).
-  releasedMinor      Int       @default(0)
+  releasedMinor   Int      @default(0)
   /// Courier shortfall collected on top of the reserve (T-EP3).
-  shortfallMinor     Int       @default(0)
+  shortfallMinor  Int      @default(0)
   /// reserved | partially_consumed | consumed | closed
-  status              String    @default("reserved")
-  createdAt           DateTime  @default(now())
-  updatedAt           DateTime  @updatedAt
-  order               Order     @relation(fields: [orderId], references: [id])
+  status          String   @default("reserved")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  order           Order    @relation(fields: [orderId], references: [id])
 
   @@index([status])
   @@index([walletId])
 }
 
 model Shipment {
-  id            String          @id @default(cuid())
-  orderId       String          @unique
-  storeId       String?
-  providerId    String          @default("mock")
-  providerRef   String?
-  status        String          @default("PENDING_BOOKING") // PENDING_BOOKING|BOOKED|PICKED_UP|IN_TRANSIT|OUT_FOR_DELIVERY|DELIVERED|EXCEPTION|RETURNED
-  awbNumber     String?
-  courierName   String?
+  id                  String          @id @default(cuid())
+  orderId             String          @unique
+  storeId             String?
+  providerId          String          @default("mock")
+  providerRef         String?
+  status              String          @default("PENDING_BOOKING") // PENDING_BOOKING|BOOKED|PICKED_UP|IN_TRANSIT|OUT_FOR_DELIVERY|DELIVERED|EXCEPTION|RETURNED
+  awbNumber           String?
+  courierName         String?
   // PAYMENT-ROUTING HARDENING (Phase 4): two-phase booking state machine +
   // actual-cost reconciliation. bookingOpId uniquely claims the external
   // booking operation (idempotency across retries/timeouts); quoted/
   // actualShippingMinor lock the cost comparison at reconciliation time;
   // courierCode/quoteRef/weightGrams snapshot the locked quotation.
-  bookingOpId   String?         @unique
-  courierCode   String?
-  serviceLevel  String?
-  quoteRef      String?
-  weightGrams   Int?
+  bookingOpId         String?         @unique
+  courierCode         String?
+  serviceLevel        String?
+  quoteRef            String?
+  weightGrams         Int?
   quotedShippingMinor Int?
-  actualShippingMinor  Int?
-  costBearer    String? // "seller" | "platform" — policy snapshot at booking
-  reconciledAt  DateTime?
-  trackingUrl   String?
-  labelUrl      String?
-  bookedAt      DateTime?
-  pickedUpAt    DateTime?
-  etaFrom       DateTime?
-  etaTo         DateTime?
-  deliveredAt   DateTime?
-  lastSyncedAt  DateTime?
-  createdAt     DateTime        @default(now())
-  updatedAt     DateTime        @updatedAt
-  order         Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  events        ShipmentEvent[]
+  actualShippingMinor Int?
+  costBearer          String? // "seller" | "platform" — policy snapshot at booking
+  reconciledAt        DateTime?
+  trackingUrl         String?
+  labelUrl            String?
+  bookedAt            DateTime?
+  pickedUpAt          DateTime?
+  etaFrom             DateTime?
+  etaTo               DateTime?
+  deliveredAt         DateTime?
+  lastSyncedAt        DateTime?
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+  order               Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  events              ShipmentEvent[]
 
   // PAYMENT-ROUTING HARDENING (Phase 4): a provider+AWB pair is unique — a
   // duplicate booking can never mint a second physical AWB for the same
@@ -1086,27 +1086,27 @@ model Campaign {
 }
 
 model OrderItem {
-  id                String          @id @default(cuid())
-  orderId           String
-  productId         String?
-  variantId         String?
-  title             String
-  variantLabel      String?
-  unitPriceMinor    Int
-  qty               Int
-  lineSubtotalMinor Int
-  discountMinor     Int             @default(0)
-  shippingMinor     Int             @default(0)
+  id                      String          @id @default(cuid())
+  orderId                 String
+  productId               String?
+  variantId               String?
+  title                   String
+  variantLabel            String?
+  unitPriceMinor          Int
+  qty                     Int
+  lineSubtotalMinor       Int
+  discountMinor           Int             @default(0)
+  shippingMinor           Int             @default(0)
   /// DISPLAY-ONLY informational rate (legacy Float column). Legacy orders: the
   /// resolved percent. Progressive orders: effectivePermille/1000 derived from
   /// the INTEGER snapshot in breakdownJson (effective_bps / stage_parts[].bps)
   /// — the authoritative rate snapshot; never used in money math.
-  commissionPercent Float           @default(0)
-  commissionMinor   Int             @default(0)
-  fixedFeeMinor     Int             @default(0)
-  sellerNetMinor    Int             @default(0)
-  breakdownJson     String          @default("{}")
-  refundedMinor     Int             @default(0)
+  commissionPercent       Float           @default(0)
+  commissionMinor         Int             @default(0)
+  fixedFeeMinor           Int             @default(0)
+  sellerNetMinor          Int             @default(0)
+  breakdownJson           String          @default("{}")
+  refundedMinor           Int             @default(0)
   // ---------------------------------------------------------------------
   // AFFILIATE (Hub & one-level sponsor referral). Snapshot frozen at
   // checkout creation — EXACTLY the commission contract above: never
@@ -1115,11 +1115,11 @@ model OrderItem {
   // affiliate ids are never trusted. All nullable/zero when the item has no
   // affiliate attribution (unattributed, programme disabled, product not
   // enrolled, or self-purchase).
-  affiliateDirectId   String? // direct affiliate (profile id) — 90% beneficiary
-  affiliateSponsorId  String? // their one-level sponsor (profile id) — 10% candidate
-  affiliateLinkId     String? // promotional link that earned the attribution
-  affiliateRateBps    Int?    // snapshotted seller affiliate rate (basis points)
-  affiliatePoolMinor  Int     @default(0) // seller-funded pool carved from sellerNet
+  affiliateDirectId       String? // direct affiliate (profile id) — 90% beneficiary
+  affiliateSponsorId      String? // their one-level sponsor (profile id) — 10% candidate
+  affiliateLinkId         String? // promotional link that earned the attribution
+  affiliateRateBps        Int? // snapshotted seller affiliate rate (basis points)
+  affiliatePoolMinor      Int             @default(0) // seller-funded pool carved from sellerNet
   // POST-IMPLEMENTATION AUDIT (P3): freeze the sponsor-override policy AT
   // CHECKOUT so later settings changes never retroactively alter an in-flight
   // order's compensation arrangement. NULL only on legacy rows created before
@@ -1129,10 +1129,10 @@ model OrderItem {
   // PSP charge allocation (actual, confirmed post-payment). Frozen once
   // recorded; proportional to lineSubtotal with remainder to the largest
   // line. Display/reporting only — the LEDGER is the financial truth.
-  pspFeeMinor            Int     @default(0)
-  variant           ProductVariant? @relation(fields: [variantId], references: [id])
-  product           Product?        @relation(fields: [productId], references: [id])
-  order             Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  pspFeeMinor             Int             @default(0)
+  variant                 ProductVariant? @relation(fields: [variantId], references: [id])
+  product                 Product?        @relation(fields: [productId], references: [id])
+  order                   Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   // Seller Insights: relation lookups (order -> items) previously had no FK index.
   @@index([orderId])
@@ -1173,37 +1173,37 @@ model PaymentIntent {
 }
 
 model PaymentGroup {
-  id            String      @id @default(cuid())
-  ref           String      @unique
+  id               String       @id @default(cuid())
+  ref              String       @unique
   // PHASE 2.2 (guest checkout restoration): nullable — a guest checkout's
   // group has no shopper account. Widened from `String` (was NOT NULL);
   // existing rows unaffected. See migration 20261105000000.
-  shopperId     String?
-  provider      String
-  status        String      @default("requires_payment")
-  currency      String      @default("MYR")
-  subtotalMinor Int         @default(0)
-  discountMinor Int         @default(0)
-  shippingMinor Int         @default(0)
-  totalMinor    Int         @default(0)
-  idemKey       String?     @unique
-  redirectUrl   String?
-  expiresAt     DateTime
-  paidAt        DateTime?
+  shopperId        String?
+  provider         String
+  status           String       @default("requires_payment")
+  currency         String       @default("MYR")
+  subtotalMinor    Int          @default(0)
+  discountMinor    Int          @default(0)
+  shippingMinor    Int          @default(0)
+  totalMinor       Int          @default(0)
+  idemKey          String?      @unique
+  redirectUrl      String?
+  expiresAt        DateTime
+  paidAt           DateTime?
   // Actual PSP processing charge for the WHOLE payment group (all seller
   // orders), confirmed by the provider webhook or admin reconciliation.
   // Allocated down to Orders/OrderItems proportionally by order total.
-  pspFeeMinor   Int?
-  pspFeeSource  String? // "webhook" | "admin_reconciliation"
+  pspFeeMinor      Int?
+  pspFeeSource     String? // "webhook" | "admin_reconciliation"
   // PAYMENT-ROUTING HARDENING (Phase 3): the provider-side ORDER id for a
   // real-PSP checkout (Curlec order_xxx) — distinct from the internal `ref`,
   // which stays the canonical internal reference. Native provider webhooks
   // resolve the group through this mapping; unique by provider construction.
   providerOrderRef String?
-  createdAt     DateTime    @default(now())
-  updatedAt     DateTime    @updatedAt
-  orders        Order[]
-  shopper       ShopperUser? @relation(fields: [shopperId], references: [id], onDelete: Cascade)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  orders           Order[]
+  shopper          ShopperUser? @relation(fields: [shopperId], references: [id], onDelete: Cascade)
 
   @@index([shopperId])
   // PHASE 2 / B: expiry-sweep candidate scan (cron, 30 s cadence) joins
@@ -1389,24 +1389,24 @@ model PspRefundRecord {
 }
 
 model Dispute {
-  id         String    @id @default(cuid())
-  orderId    String
-  reason     String
+  id              String    @id @default(cuid())
+  orderId         String
+  reason          String
   // open | seller_review | under_review | escalated | resolved | rejected
   // (seller_review/escalated added by the 2026-12-05 seller-first after-sales
   // refactor: buyer and seller attempt direct resolution first; NOMOFEE
   // mediates only after escalation — optional intervention model.)
-  status     String    @default("open")
-  openedBy   String    @default("shopper")
-  resolution String?
-  resolvedAt DateTime?
+  status          String    @default("open")
+  openedBy        String    @default("shopper")
+  resolution      String?
+  resolvedAt      DateTime?
   // Link to the ReturnRequest that escalated into this dispute (nullable —
   // disputes can also be opened directly for non-return issues).
   returnRequestId String?
-  escalatedAt DateTime?
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
-  order      Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  escalatedAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  order           Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
 }
 
 // SELLER-MANAGED RETURNS & EXCHANGES (2026-12-05 refactor, Phase 4).
@@ -1414,59 +1414,59 @@ model Dispute {
 // requests-info; NOMOFEE intervenes only on escalation (linked Dispute).
 // Money NEVER moves here — refunds stay in the seller-requested Refund flow.
 model ReturnRequest {
-  id              String   @id @default(cuid())
-  orderId         String
-  orderNumber     String
-  storeId         String
-  shopperId       String
+  id                      String          @id @default(cuid())
+  orderId                 String
+  orderNumber             String
+  storeId                 String
+  shopperId               String
   /// return | exchange
-  type            String   @default("return")
-  reason          String
+  type                    String          @default("return")
+  reason                  String
   /// requested | info_requested | approved | rejected | cancelled | escalated | resolved
   /// + 2026-12-12 policy build: awaiting_return | inspecting | admin_review
   ///   (awaiting_return/inspecting — the evidence/inspection state machine;
   ///    admin_review — the C4b missed-fulfilment admin path, admin-only resolution)
-  status          String   @default("requested")
-  resolutionNote  String?
+  status                  String          @default("requested")
+  resolutionNote          String?
   /// JSON array of evidence descriptors (text notes; file ingestion out of scope)
-  evidenceJson    String   @default("[]")
+  evidenceJson            String          @default("[]")
   // ---- STRICT INSPECTION-GATED POLICY (2026-12-12 build, returns spec §5) ----
   /// Six-code fault taxonomy (returns-policy.ts): defective | wrong_item |
   /// missing_item | transit_damaged | wrong_variant_ordered | change_of_mind.
   /// NULL = legacy free-text-only rows created before the taxonomy shipped.
-  reasonCode        String?
+  reasonCode              String?
   /// buyer | seller — derived from the reason code at creation, stored for
   /// finance queries (fee bearer default).
-  faultParty        String?
+  faultParty              String?
   /// Inspection state machine (§5.5): set on inspection pass/fail.
-  inspectedAt       DateTime?
-  inspectionNote    String?
+  inspectedAt             DateTime?
+  inspectionNote          String?
   /// Fee bearing (§5.6): seller | buyer. Defaults from the reason code's fault
   /// party at creation; the seller may volunteer to bear MORE (buyer→seller)
   /// but NEVER less on seller-fault codes. Amounts capped by returns.max_fee_minor.
-  feeBearer         String?
-  returnFeeMinor    Int?
-  redeliveryFeeMinor Int?
+  feeBearer               String?
+  returnFeeMinor          Int?
+  redeliveryFeeMinor      Int?
   /// refund_topup (seller-borne return fee rides T5) | refund_deduction
   /// (buyer-borne return fee nets off T5) | off_platform_recorded (exchange
   /// legs, Phase 1 record-only).
-  feeSettlement     String?
-  feeSettledAt      DateTime?
+  feeSettlement           String?
+  feeSettledAt            DateTime?
   /// Exchange mechanics (§5.5, audit F2/F3/F4): the buyer's chosen replacement
   /// variant at request creation (same product, same price, active; single-line
   /// orders only). Stock: soft check at seller approval, hard re-check at dispatch.
   replacementVariantId    String?
   replacementDispatchedAt DateTime?
   /// Configurable first-response SLA deadline for the seller.
-  responseDueAt   DateTime?
-  respondedAt     DateTime?
-  resolvedAt      DateTime?
-  escalatedAt     DateTime?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
-  messages        ReturnMessage[]
-  order           Order    @relation(fields: [orderId], references: [id])
-  store           Store    @relation(fields: [storeId], references: [id])
+  responseDueAt           DateTime?
+  respondedAt             DateTime?
+  resolvedAt              DateTime?
+  escalatedAt             DateTime?
+  createdAt               DateTime        @default(now())
+  updatedAt               DateTime        @updatedAt
+  messages                ReturnMessage[]
+  order                   Order           @relation(fields: [orderId], references: [id])
+  store                   Store           @relation(fields: [storeId], references: [id])
 
   @@index([storeId, status])
   @@index([shopperId])
@@ -1474,14 +1474,14 @@ model ReturnRequest {
 }
 
 model ReturnMessage {
-  id               String        @id @default(cuid())
-  returnRequestId  String
+  id              String        @id @default(cuid())
+  returnRequestId String
   /// shopper | seller | admin
-  senderType       String
-  senderName       String
-  body             String
-  createdAt        DateTime      @default(now())
-  returnRequest    ReturnRequest @relation(fields: [returnRequestId], references: [id], onDelete: Cascade)
+  senderType      String
+  senderName      String
+  body            String
+  createdAt       DateTime      @default(now())
+  returnRequest   ReturnRequest @relation(fields: [returnRequestId], references: [id], onDelete: Cascade)
 
   @@index([returnRequestId])
 }
@@ -1494,28 +1494,28 @@ model ReturnMessage {
 /// "genuine courier problems" clause) waives rows with a required reason and
 /// waived rows never count toward the penalty ladder.
 model SellerPerformanceEvent {
-  id            String    @id @default(cuid())
-  sellerId       String
-  storeId        String
+  id           String    @id @default(cuid())
+  sellerId     String
+  storeId      String
   /// order_not_acknowledged | late_collection | missed_fulfilment_protection |
   /// false_shipment_claim (admin-adjudicated only — never auto)
-  type           String
-  orderId        String?
-  orderNumber    String?
+  type         String
+  orderId      String?
+  orderNumber  String?
   /// late_collection only: minutes past the ladder clock when collection
   /// finally happened (NULL while still uncollected).
-  delayMinutes   Int?
+  delayMinutes Int?
   /// Free-form operator/automation context (courier outage markers, admin
   /// adjudication notes for false_shipment_claim).
-  evidenceJson   String    @default("{}")
+  evidenceJson String    @default("{}")
   /// Evidence waiver (admin, reason required ≥ 4 chars): waived events never
   /// count toward the ladder. A courier-integration outage auto-waives
   /// collection violations inside the outage window + 24h (sweep-managed).
-  waivedAt       DateTime?
-  waivedBy       String?
-  waivedReason   String?
-  createdAt      DateTime  @default(now())
-  store          Store     @relation(fields: [storeId], references: [id])
+  waivedAt     DateTime?
+  waivedBy     String?
+  waivedReason String?
+  createdAt    DateTime  @default(now())
+  store        Store     @relation(fields: [storeId], references: [id])
 
   @@unique([orderId, type])
   @@index([sellerId, createdAt])
@@ -1526,7 +1526,7 @@ model SellerPerformanceEvent {
 /// Platform-wide baseline fraud monitoring continues (payment security,
 /// suspicious-transaction monitoring); this table records INVESTIGATION CASES.
 model FraudReport {
-  id            String   @id @default(cuid())
+  id            String    @id @default(cuid())
   /// seller | admin (system-detected cases are logged via riskFlagsJson)
   reporterType  String
   reporterId    String?
@@ -1536,16 +1536,16 @@ model FraudReport {
   orderNumber   String?
   buyerEmail    String?
   /// suspicious_order | payment_fraud | platform_abuse | buyer_behaviour | other
-  category      String   @default("suspicious_order")
+  category      String    @default("suspicious_order")
   description   String
-  evidenceJson  String   @default("[]")
+  evidenceJson  String    @default("[]")
   /// submitted | investigating | resolved | dismissed
-  status        String   @default("submitted")
+  status        String    @default("submitted")
   findings      String?
   assignedEmail String?
   resolvedAt    DateTime?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
   @@index([status])
   @@index([sellerId])
@@ -1557,38 +1557,38 @@ model FraudReport {
 /// Product.reportsCount is incremented on submission (finally wiring the
 /// previously dead column).
 model ProductReport {
-  id               String   @id @default(cuid())
-  productId        String
+  id                String    @id @default(cuid())
+  productId         String
   /// shopper | seller | admin | public
-  reporterType     String
+  reporterType      String
   reporterShopperId String?
   /// counterfeit | prohibited | misleading_listing | scam | other
-  reasonType       String
-  details          String?
+  reasonType        String
+  details           String?
   /// submitted | reviewing | actioned | dismissed
-  status           String   @default("submitted")
-  actionTaken      String?
-  reviewedAt       DateTime?
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
-  product          Product  @relation(fields: [productId], references: [id])
+  status            String    @default("submitted")
+  actionTaken       String?
+  reviewedAt        DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  product           Product   @relation(fields: [productId], references: [id])
 
   @@index([status])
   @@index([productId])
 }
 
 model Wallet {
-  id                      String   @id @default(cuid())
-  sellerId                String   @unique
-  currency                String   @default("MYR")
-  pendingMinor            Int      @default(0)
-  availableMinor          Int      @default(0)
-  reservedMinor           Int      @default(0)
-  lifetimeEarnedMinor     Int      @default(0)
-  lifetimeCommissionMinor Int      @default(0)
-  createdAt               DateTime @default(now())
-  updatedAt               DateTime @updatedAt
-  seller                  Seller   @relation(fields: [sellerId], references: [id])
+  id                      String                    @id @default(cuid())
+  sellerId                String                    @unique
+  currency                String                    @default("MYR")
+  pendingMinor            Int                       @default(0)
+  availableMinor          Int                       @default(0)
+  reservedMinor           Int                       @default(0)
+  lifetimeEarnedMinor     Int                       @default(0)
+  lifetimeCommissionMinor Int                       @default(0)
+  createdAt               DateTime                  @default(now())
+  updatedAt               DateTime                  @updatedAt
+  seller                  Seller                    @relation(fields: [sellerId], references: [id])
   adjustmentRequests      WalletAdjustmentRequest[]
   debtSettlements         WalletDebtSettlement[]
 }
@@ -1614,7 +1614,7 @@ model WalletAdjustmentRequest {
   /// pending | approved | rejected | cancelled
   status           String    @default("pending")
   requestedById    String
-  requestedByEmail  String
+  requestedByEmail String
   /// Replay guard — same key returns the same pending request instead of
   /// parking a duplicate. Postgres unique treats NULLs as distinct.
   idempotencyKey   String?   @unique
@@ -1827,17 +1827,17 @@ model Address {
 }
 
 model ShopperWallet {
-  id                  String      @id @default(cuid())
-  userId              String      @unique
-  balanceMinor        Int         @default(0)
-  coinBalance         Int         @default(0)
-  payLaterLimitMinor  Int         @default(0) // NomoPay Later credit limit (dormant scaffold)
-  payLaterUsedMinor   Int         @default(0) // NomoPay Later drawn amount (dormant scaffold)
-  lastCheckInAt       DateTime?
-  checkInStreak       Int         @default(0)
-  createdAt           DateTime    @default(now())
-  updatedAt           DateTime    @updatedAt
-  user                ShopperUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id                 String      @id @default(cuid())
+  userId             String      @unique
+  balanceMinor       Int         @default(0)
+  coinBalance        Int         @default(0)
+  payLaterLimitMinor Int         @default(0) // NomoPay Later credit limit (dormant scaffold)
+  payLaterUsedMinor  Int         @default(0) // NomoPay Later drawn amount (dormant scaffold)
+  lastCheckInAt      DateTime?
+  checkInStreak      Int         @default(0)
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+  user               ShopperUser @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model Voucher {
@@ -1865,15 +1865,15 @@ model Voucher {
 }
 
 model UserVoucher {
-  id        String      @id @default(cuid())
-  userId    String
-  voucherId String
-  status    String      @default("AVAILABLE")
-  claimedAt DateTime    @default(now())
-  usedAt    DateTime?
+  id          String      @id @default(cuid())
+  userId      String
+  voucherId   String
+  status      String      @default("AVAILABLE")
+  claimedAt   DateTime    @default(now())
+  usedAt      DateTime?
   usedOrderId String? // set when the voucher is redeemed on an order
-  voucher   Voucher     @relation(fields: [voucherId], references: [id], onDelete: Cascade)
-  user      ShopperUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  voucher     Voucher     @relation(fields: [voucherId], references: [id], onDelete: Cascade)
+  user        ShopperUser @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, voucherId])
   @@index([userId, status])
@@ -1962,7 +1962,7 @@ model WebhookDelivery {
   // on the columns above; the retry schedule is derived (see
   // lib/webhook-delivery.ts), and attempt-log access degrades gracefully
   // while the migration is pending.
-  attemptLogs   WebhookDeliveryAttempt[]
+  attemptLogs WebhookDeliveryAttempt[]
 
   // PHASE 2 / B: admin deliveries listing filters by status + orders by
   // createdAt; endpointId FK index prevents cascade-delete scans on this
@@ -2104,7 +2104,7 @@ model UpdateDeployment {
 // test-to-save credential matching; neither is ever returned by any API.
 // ============================================================================
 model GithubConnection {
-  id          String   @id @default(cuid()) // "active" singleton
+  id          String    @id @default(cuid()) // "active" singleton
   repoOwner   String
   repoName    String
   branch      String
@@ -2120,31 +2120,31 @@ model GithubConnection {
   activatedAt DateTime
   activatedBy String
   updatedBy   String
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 }
 
 model GithubConnectionTest {
-  id        String   @id // refId "gctest-…" — also the log correlation id
-  repoOwner String
-  repoName  String
-  branch    String
+  id            String   @id // refId "gctest-…" — also the log correlation id
+  repoOwner     String
+  repoName      String
+  branch        String
   /// SHA-256 hex of the token ACTUALLY used for the test (provided or the
   /// retained active one). Save & Activate compares its own token hash
   /// against this — a test for credential A can never activate credential B.
-  tokenHash String
+  tokenHash     String
   /// False when the test used the retained active token (PAT field empty).
   tokenProvided Boolean
-  success   Boolean
+  success       Boolean
   /// Classified result code (SUCCESS | AUTH_FAILED | REPO_NOT_FOUND | …).
-  resultCode String
+  resultCode    String
   /// Staged results JSON (the same array the UI renders after a test).
-  stagesJson String
+  stagesJson    String
   /// Latest commit SHA retrieved on the branch (success path only).
-  latestSha  String?
-  testedBy   String
-  testedAt   DateTime @default(now())
-  createdAt  DateTime @default(now())
+  latestSha     String?
+  testedBy      String
+  testedAt      DateTime @default(now())
+  createdAt     DateTime @default(now())
 
   @@index([repoOwner, repoName, branch, success, testedAt(sort: Desc)])
 }
@@ -2217,14 +2217,14 @@ model NotificationLog {
 // same svix-id, so replays converge on the existing row instead of
 // re-processing bounces/complaints. See migration 20261106000000.
 model EmailDeliveryEvent {
-  id             String   @id @default(cuid())
-  provider       String
+  id              String   @id @default(cuid())
+  provider        String
   providerEventId String
-  eventType      String   // email.delivered | email.bounced | email.complained | ...
-  emailId        String?  // provider email id
-  email          String?  // recipient address (lowercased)
-  payloadJson    String   @default("{}")
-  receivedAt     DateTime @default(now())
+  eventType       String // email.delivered | email.bounced | email.complained | ...
+  emailId         String? // provider email id
+  email           String? // recipient address (lowercased)
+  payloadJson     String   @default("{}")
+  receivedAt      DateTime @default(now())
 
   @@unique([provider, providerEventId])
   @@index([email])
@@ -2235,25 +2235,24 @@ model EmailDeliveryEvent {
 // The send adapters check this BEFORE delivery; the provider webhook keeps it
 // in sync (email.bounced / email.complained add; suppression.removed removes).
 model EmailSuppression {
-  id           String    @id @default(cuid())
-  email        String    @unique
-  reason       String    // hard_bounce | complaint | manual
+  id            String   @id @default(cuid())
+  email         String   @unique
+  reason        String // hard_bounce | complaint | manual
   sourceEventId String?
-  createdAt    DateTime  @default(now())
+  createdAt     DateTime @default(now())
 
   @@index([reason])
 }
 
-
 model SupportTicket {
-  id          String           @id @default(cuid())
-  storeId     String?
-  sellerEmail String?
-  subject     String
-  status      String           @default("open")
-  priority    String           @default("normal")
-  contextType String?
-  contextId   String?
+  id           String           @id @default(cuid())
+  storeId      String?
+  sellerEmail  String?
+  subject      String
+  status       String           @default("open")
+  priority     String           @default("normal")
+  contextType  String?
+  contextId    String?
   // ---- BUYER COMPLAINT CHANNEL (routed to seller first) ----
   // "buyer" tickets are created by shoppers against a store/order; the SELLER
   // responds first. Unresolved complaints escalate to admin. Legacy rows default "seller".
@@ -2261,9 +2260,9 @@ model SupportTicket {
   shopperId    String?
   buyerEmail   String?
   escalatedAt  DateTime?
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
-  messages    SupportMessage[]
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  messages     SupportMessage[]
 }
 
 model SupportMessage {
@@ -2444,7 +2443,7 @@ model CartSettings {
   // AOV — upsell / cross-sell strip (auto best-sellers or manual picks)
   upsellEnabled           Boolean  @default(false)
   upsellMode              String   @default("auto") // auto | manual
-  upsellProductIdsJson    String   @default("[]")   // backend-only storage
+  upsellProductIdsJson    String   @default("[]") // backend-only storage
   upsellTitle             String   @default("Frequently bought together")
   upsellLimit             Int      @default(3)
   // urgency — low stock warning
@@ -2458,7 +2457,7 @@ model CartSettings {
   urgencyCountdownEnabled Boolean  @default(false)
   urgencyCountdownMinutes Int      @default(15)
   // trust / conversion extras
-  trustBadgesJson         String   @default("[]")   // backend-only storage
+  trustBadgesJson         String   @default("[]") // backend-only storage
   showOrderNote           Boolean  @default(false)
   showDiscountHint        Boolean  @default(true)
   checkoutLabel           String   @default("Checkout")
@@ -2475,11 +2474,11 @@ model ProductCardStyle {
   id         String   @id @default(cuid())
   storeId    String   @unique
   nameFont   String   @default("inter") // FONT ids from src/lib/fonts.ts
-  nameSize   String   @default("md")    // sm | md | lg
-  nameAlign  String   @default("left")  // left | center | right
+  nameSize   String   @default("md") // sm | md | lg
+  nameAlign  String   @default("left") // left | center | right
   priceFont  String   @default("inter")
-  priceSize  String   @default("md")    // sm | md | lg
-  priceAlign String   @default("left")  // left | center | right
+  priceSize  String   @default("md") // sm | md | lg
+  priceAlign String   @default("left") // left | center | right
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
   store      Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
@@ -2494,41 +2493,41 @@ model ProductCardStyle {
 // by the /api/cron/analytics-tick scheduler endpoint.
 // ---------------------------------------------------------------------------
 model AnalyticsEvent {
-  id           String   @id @default(cuid())
+  id              String   @id @default(cuid())
   // Idempotency key: identical deliveries/retries converge to one row
   // (unique + createMany skipDuplicates).
-  dedupKey     String   @unique
-  eventType    String // store_view | product_view | view_cart | add_to_cart | remove_from_cart
-  storeId      String
-  productId    String?
-  variantId    String?
+  dedupKey        String   @unique
+  eventType       String // store_view | product_view | view_cart | add_to_cart | remove_from_cart
+  storeId         String
+  productId       String?
+  variantId       String?
   // Present only when the actor was authenticated at event time.
-  shopperId    String?
+  shopperId       String?
   // Pseudonymous first-party cookie identities (no IP, no UA, no PII).
-  visitorId    String?
-  sessionId    String?
+  visitorId       String?
+  sessionId       String?
   // Units delta for cart events (add = post-pre; remove = qty removed).
-  qty          Int?
+  qty             Int?
   // Referrer host only (≤100 chars) — full URLs are never stored.
-  referrerHost String?
-  channel      String? // direct | search | social | internal | other
+  referrerHost    String?
+  channel         String? // direct | search | social | internal | other
   // Marketing attribution state at event time (validated UTM values and/or a
   // resolved seller campaign-link token — see lib/analytics/attribution.ts).
   // All nullable: untagged traffic and pre-feature history stay null. Plain
   // strings (no FK) by design — rows are purged by the retention rule.
-  campaignId   String?
-  utmSource    String?
-  utmMedium    String?
-  utmCampaign  String?
-  utmTerm      String?
-  utmContent   String?
+  campaignId      String?
+  utmSource       String?
+  utmMedium       String?
+  utmCampaign     String?
+  utmTerm         String?
+  utmContent      String?
   // AFFILIATE — advisory attribution only (money-grade attribution lives in
   // AffiliateAttributionTouch + OrderItem snapshots). Populated from the
   // httpOnly nm_aff_last cookie resolved at event time (lib/analytics/track.ts
   // base()); plain strings (no FK) matching the campaign columns' style.
   affiliateId     String?
   affiliateLinkId String?
-  createdAt    DateTime @default(now())
+  createdAt       DateTime @default(now())
 
   @@index([storeId, eventType, createdAt])
   @@index([storeId, createdAt])
@@ -2607,43 +2606,43 @@ model SellerCampaign {
 // Affiliate identity — one per ShopperUser. An affiliate is an ordinary
 // registered user: NO seller status or store ownership required.
 model AffiliateProfile {
-  id              String    @id @default(cuid())
-  userId          String    @unique
+  id                String                @id @default(cuid())
+  userId            String                @unique
   // active | suspended | terminated (suspension holds NEW commission; the
   // sponsor share of in-flight pools is held separately — never the direct
   // promoter's 90%).
-  status          String    @default("active")
+  status            String                @default("active")
   // Globally-unique referral code (?ref=) — unpredictable random token.
-  code            String    @unique
+  code              String                @unique
   // Public showcase slug (?aff=) — unique, URL-safe, user-chosen/derived.
-  slug            String    @unique
-  displayName     String
-  bio             String?
-  avatarUrl       String?
+  slug              String                @unique
+  displayName       String
+  bio               String?
+  avatarUrl         String?
   // Payout eligibility (manual payout workflow): display-only reference the
   // affiliate provides (e.g. bank nickname/last-4); admins record the actual
   // transfer reference on the payout row. Verified by finance review.
-  payoutRef       String?
-  payoutVerifiedAt DateTime?
+  payoutRef         String?
+  payoutVerifiedAt  DateTime?
   // Affiliate terms acceptance (version + timestamp) — required at activation.
-  termsVersion    Int       @default(1)
-  termsAcceptedAt DateTime
-  activatedAt     DateTime  @default(now())
-  suspendedAt     DateTime?
-  suspendedReason String?
+  termsVersion      Int                   @default(1)
+  termsAcceptedAt   DateTime
+  activatedAt       DateTime              @default(now())
+  suspendedAt       DateTime?
+  suspendedReason   String?
   // ---- ONE-LEVEL SPONSOR (nullable self-FK: 0 or 1 sponsor, never more) ----
   // Immutable after activation except through the audited admin correction
   // route (AffiliateSponsorAudit). No cycles are possible: a sponsor must be
   // an ACTIVE affiliate BEFORE the referral activates, so a cycle would
   // require time travel. Self-sponsor is rejected at assignment.
-  sponsorId       String?
+  sponsorId         String?
   sponsorAssignedAt DateTime?
-  sponsorSource   String? // referral_touch | code_entry | admin_correction
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
-  user            ShopperUser @relation(fields: [userId], references: [id])
-  sponsor         AffiliateProfile? @relation("SponsorRefs", fields: [sponsorId], references: [id])
-  referrals       AffiliateProfile[] @relation("SponsorRefs")
+  sponsorSource     String? // referral_touch | code_entry | admin_correction
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+  user              ShopperUser           @relation(fields: [userId], references: [id])
+  sponsor           AffiliateProfile?     @relation("SponsorRefs", fields: [sponsorId], references: [id])
+  referrals         AffiliateProfile[]    @relation("SponsorRefs")
   // Read-model relations for admin/public queries (scalar FKs above).
   commissionsDirect AffiliateCommission[] @relation("AffiliateCommissionDirect")
   payouts           AffiliatePayout[]
@@ -2674,17 +2673,17 @@ model AffiliateSponsorAudit {
 // (POST /api/affiliate/activate validates the nm_aff_ref cookie against this
 // table). The cookie is only set when no valid touch exists yet (first-touch).
 model AffiliateReferralTouch {
-  id            String    @id @default(cuid())
-  code          String
-  affiliateId   String
-  visitorId     String
-  channel       String?
-  touchedAt     DateTime  @default(now())
-  expiresAt     DateTime
+  id             String    @id @default(cuid())
+  code           String
+  affiliateId    String
+  visitorId      String
+  channel        String?
+  touchedAt      DateTime  @default(now())
+  expiresAt      DateTime
   // Filled when a user activates using this touch (exactly once).
-  consumedAt    DateTime?
+  consumedAt     DateTime?
   consumedUserId String?
-  createdAt     DateTime  @default(now())
+  createdAt      DateTime  @default(now())
 
   @@index([affiliateId, touchedAt])
   @@index([visitorId, touchedAt])
@@ -2694,22 +2693,22 @@ model AffiliateReferralTouch {
 // unpredictable random token carried in the URL (?al=). Channel labels are
 // reporting metadata ONLY — they never change the commission split.
 model AffiliateLink {
-  id            String    @id @default(cuid())
-  affiliateId   String
-  type          String // product | store | collection | showcase
-  code          String    @unique
-  productId     String?
-  storeId       String?
-  collectionId  String?
+  id           String    @id @default(cuid())
+  affiliateId  String
+  type         String // product | store | collection | showcase
+  code         String    @unique
+  productId    String?
+  storeId      String?
+  collectionId String?
   // Reporting label for the external channel (tiktok|threads|facebook|
   // telegram|whatsapp|blog|website|other) — no account connection implied.
-  channel       String    @default("other")
-  label         String?
-  status        String    @default("active") // active | archived
-  clicks        Int       @default(0)
-  lastClickAt   DateTime?
-  createdAt     DateTime  @default(now())
-  archivedAt    DateTime?
+  channel      String    @default("other")
+  label        String?
+  status       String    @default("active") // active | archived
+  clicks       Int       @default(0)
+  lastClickAt  DateTime?
+  createdAt    DateTime  @default(now())
+  archivedAt   DateTime?
 
   @@index([affiliateId, createdAt])
   @@index([status, code])
@@ -2720,34 +2719,34 @@ model AffiliateLink {
 // membership scope they were validated against — later edits never rewrite
 // past attribution.
 model AffiliateCollection {
-  id            String    @id @default(cuid())
-  affiliateId   String
-  title         String
-  description   String?
-  slug          String    @unique
-  status        String    @default("draft") // draft | published | archived
-  version       Int       @default(1)
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-  publishedAt   DateTime?
-  archivedAt    DateTime?
+  id          String                    @id @default(cuid())
+  affiliateId String
+  title       String
+  description String?
+  slug        String                    @unique
+  status      String                    @default("draft") // draft | published | archived
+  version     Int                       @default(1)
+  createdAt   DateTime                  @default(now())
+  updatedAt   DateTime                  @updatedAt
+  publishedAt DateTime?
+  archivedAt  DateTime?
   // POST-IMPLEMENTATION AUDIT (defect fix): the public collection route
   // (api/affiliate/pub/collection/[slug]) includes this relation but it was
   // missing from the schema — a phantom relation that would throw at runtime
   // the moment the deferred collections gate is re-enabled. Declared properly
   // here (+ its FK in migration 20261031000001).
-  affiliate     AffiliateProfile @relation(fields: [affiliateId], references: [id])
-  items         AffiliateCollectionItem[]
+  affiliate   AffiliateProfile          @relation(fields: [affiliateId], references: [id])
+  items       AffiliateCollectionItem[]
 
   @@index([affiliateId, status])
 }
 
 model AffiliateCollectionItem {
-  id           String   @id @default(cuid())
+  id           String              @id @default(cuid())
   collectionId String
   productId    String
-  position     Int      @default(0)
-  addedAt      DateTime @default(now())
+  position     Int                 @default(0)
+  addedAt      DateTime            @default(now())
   collection   AffiliateCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
   product      Product             @relation(fields: [productId], references: [id])
 
@@ -2767,19 +2766,19 @@ model AffiliateCollectionItem {
 //                   nothing by itself); products clicked inside the showcase
 //                   record PRODUCT-scope rows via the same tracking endpoint.
 model AffiliateAttributionTouch {
-  id              String   @id @default(cuid())
-  visitorId       String
-  affiliateId     String
-  linkId          String
-  linkType        String // product | store | collection | showcase
-  productId       String?
-  storeId         String?
-  collectionId    String?
+  id                String   @id @default(cuid())
+  visitorId         String
+  affiliateId       String
+  linkId            String
+  linkType          String // product | store | collection | showcase
+  productId         String?
+  storeId           String?
+  collectionId      String?
   collectionVersion Int?
-  scopeProductIds String? // JSON array snapshot (collection links)
-  channel         String?
-  clickedAt       DateTime @default(now())
-  expiresAt       DateTime
+  scopeProductIds   String? // JSON array snapshot (collection links)
+  channel           String?
+  clickedAt         DateTime @default(now())
+  expiresAt         DateTime
 
   @@index([visitorId, productId, clickedAt])
   @@index([visitorId, storeId, clickedAt])
@@ -2794,33 +2793,33 @@ model AffiliateAttributionTouch {
 // from the then-current sponsor-override flag + sponsor eligibility (never
 // rewritten afterwards).
 model AffiliateCommission {
-  id                    String   @id @default(cuid())
-  orderItemId           String   @unique
-  orderId               String
-  orderNumber           String
-  storeId               String
-  productId             String?
+  id                      String                     @id @default(cuid())
+  orderItemId             String                     @unique
+  orderId                 String
+  orderNumber             String
+  storeId                 String
+  productId               String?
   // Direct affiliate + their one-level sponsor AT CHECKOUT (snapshot).
-  affiliateId           String
-  sponsorId             String?
-  linkId                String?
-  linkType              String?
-  channel               String?
+  affiliateId             String
+  sponsorId               String?
+  linkId                  String?
+  linkType                String?
+  channel                 String?
   // Frozen financials (mirror the OrderItem snapshot).
   commissionableBaseMinor Int
-  rateBps               Int
-  poolMinor             Int
-  currency              String   @default("MYR")
-  attributionPolicy     String   @default("v1:lc30d")
-  status                String   @default("pending") // pending|approved|available|paid|reversed|held
-  createdAt             DateTime @default(now())
-  approvedAt            DateTime?
-  paidAt                DateTime?
-  reversedAt            DateTime?
-  breakdownJson         String   @default("{}")
-  entries               AffiliateCommissionEntry[]
-  affiliate             AffiliateProfile @relation("AffiliateCommissionDirect", fields: [affiliateId], references: [id])
-  order                 Order            @relation(fields: [orderId], references: [id])
+  rateBps                 Int
+  poolMinor               Int
+  currency                String                     @default("MYR")
+  attributionPolicy       String                     @default("v1:lc30d")
+  status                  String                     @default("pending") // pending|approved|available|paid|reversed|held
+  createdAt               DateTime                   @default(now())
+  approvedAt              DateTime?
+  paidAt                  DateTime?
+  reversedAt              DateTime?
+  breakdownJson           String                     @default("{}")
+  entries                 AffiliateCommissionEntry[]
+  affiliate               AffiliateProfile           @relation("AffiliateCommissionDirect", fields: [affiliateId], references: [id])
+  order                   Order                      @relation(fields: [orderId], references: [id])
 
   @@index([affiliateId, createdAt])
   @@index([sponsorId, createdAt])
@@ -2835,19 +2834,19 @@ model AffiliateCommission {
 // legitimate 90%. `availableAt` is the pending→available maturity clock
 // (approvedAt + affiliate.review_days).
 model AffiliateCommissionEntry {
-  id                     String   @id @default(cuid())
+  id                     String              @id @default(cuid())
   commissionId           String
   beneficiaryAffiliateId String
   role                   String // direct | sponsor
   amountMinor            Int
-  status                 String   @default("pending") // pending|approved|available|paid|reversed|held
-  reversedMinor          Int      @default(0)
+  status                 String              @default("pending") // pending|approved|available|paid|reversed|held
+  reversedMinor          Int                 @default(0)
   availableAt            DateTime?
   holdReason             String?
   paidAt                 DateTime?
   payoutId               String?
-  createdAt              DateTime  @default(now())
-  updatedAt              DateTime  @updatedAt
+  createdAt              DateTime            @default(now())
+  updatedAt              DateTime            @updatedAt
   commission             AffiliateCommission @relation(fields: [commissionId], references: [id], onDelete: Cascade)
 
   @@unique([commissionId, role])
@@ -2862,27 +2861,24 @@ model AffiliateCommissionEntry {
 // seller Payout flow: requested → processing → paid | failed; requested →
 // rejected. Ledger: T-A3 on approve, T-A4 on mark-paid, T-A4f on fail.
 model AffiliatePayout {
-  id            String   @id @default(cuid())
+  id            String           @id @default(cuid())
   affiliateId   String
   amountMinor   Int
-  currency      String   @default("MYR")
-  status        String   @default("requested") // requested|processing|paid|failed|rejected
-  method        String   @default("manual_bank")
+  currency      String           @default("MYR")
+  status        String           @default("requested") // requested|processing|paid|failed|rejected
+  method        String           @default("manual_bank")
   reference     String? // bank/PSP transfer reference recorded by finance
   note          String?
   failReason    String?
   // Ledger-derived statement (entries covered, balances) — built from
   // AffiliateCommissionEntry rows at request/approve time, never hand-edited.
-  statementJson String   @default("{}")
-  requestedAt   DateTime @default(now())
+  statementJson String           @default("{}")
+  requestedAt   DateTime         @default(now())
   processedAt   DateTime?
   processedBy   String? // admin user id
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
   affiliate     AffiliateProfile @relation(fields: [affiliateId], references: [id])
-
-  @@index([affiliateId, status])
-  @@index([status, requestedAt])
   // PHASE 2.2 (C1.2): DB-level protection against duplicate open payout
   // requests — a PARTIAL UNIQUE INDEX (not expressible in Prisma DSL; created
   // by migration 20261105000000):
@@ -2892,6 +2888,9 @@ model AffiliatePayout {
   // The application layer additionally uses Serializable isolation +
   // conditional claims (requestAffiliatePayout) — the index is the hard
   // backstop for non-transactional writers.
+
+  @@index([affiliateId, status])
+  @@index([status, requestedAt])
 }
 
 // G4.7 (PDPA data-subject requests) — durable record of every export/erasure
@@ -2945,25 +2944,25 @@ model DataSubjectRequest {
 /// start; single-flight is enforced by the watchdog orchestrator (conditional
 /// Setting-row claim), so two rows never overlap in "running" state.
 model FinScan {
-  id            String    @id @default(cuid())
+  id           String       @id @default(cuid())
   /// "scheduled" | "manual" | "event"
-  trigger       String    @default("scheduled")
+  trigger      String       @default("scheduled")
   /// "full" | "ledger" | "business" | "reconciliation"
-  scope         String    @default("full")
+  scope        String       @default("full")
   /// "running" | "completed" | "failed"
-  status        String    @default("running")
-  startedAt     DateTime  @default(now())
-  completedAt   DateTime?
-  durationMs    Int?
+  status       String       @default("running")
+  startedAt    DateTime     @default(now())
+  completedAt  DateTime?
+  durationMs   Int?
   /// Per-pillar + per-check summary JSON (counts only — details live on
   /// FinFinding rows).
-  resultJson    String?
+  resultJson   String?
   /// Non-throwing check errors (a check that itself failed must NEVER be
   /// reported as a pass — it is recorded here and degrades the pillar).
-  errorsJson    String?
-  findingsOpen  Int       @default(0)
-  findingsNew   Int       @default(0)
-  findings      FinFinding[]
+  errorsJson   String?
+  findingsOpen Int          @default(0)
+  findingsNew  Int          @default(0)
+  findings     FinFinding[]
 
   @@index([startedAt(sort: Desc)])
   @@index([status])
@@ -2974,46 +2973,46 @@ model FinScan {
 /// refreshed (lastSeenAt, occurrenceCount++) instead of duplicated, so a
 /// persistent problem stays ONE incident with rising confidence.
 model FinFinding {
-  id               String    @id @default(cuid())
-  scanId           String?
-  scan             FinScan?  @relation(fields: [scanId], references: [id])
+  id                String           @id @default(cuid())
+  scanId            String?
+  scan              FinScan?         @relation(fields: [scanId], references: [id])
   /// Stable finding code, e.g. WALLET_CACHE_DRIFT, OVER_REFUND, HOLD_RELEASE_UNJUSTIFIED.
-  code             String
+  code              String
   /// "critical" | "high" | "medium" | "low"
-  severity         String
+  severity          String
   /// "ledger" | "business" | "reconciliation"
-  pillar           String
+  pillar            String
   /// Human-readable one-liner for the investigation queue.
-  title            String
+  title             String
   /// "wallet" | "order" | "refund" | "payout" | "return" | "payment_group" | "seller" | "global"
-  subjectType      String
+  subjectType       String
   /// Row id (or "" for global) the finding points at.
-  subjectId        String
+  subjectId         String
   /// Display label (seller email, order number, payout referenceNo…).
-  subjectLabel     String?
+  subjectLabel      String?
   /// Expected vs actual financial state, minor units (null = not a delta).
-  expectedMinor    Int?
-  actualMinor      Int?
+  expectedMinor     Int?
+  actualMinor       Int?
   /// Money at risk if the discrepancy is real (≤ |expected-actual|).
   amountAtRiskMinor Int?
   /// Evidence document: SQL snapshots, ledger refs, decision inputs. Append-only.
-  evidenceJson     String
+  evidenceJson      String
   /// "open" | "resolved" | "false_positive" | "escalated"
-  status           String    @default("open")
-  occurrenceCount  Int       @default(1)
-  firstSeenAt      DateTime  @default(now())
-  lastSeenAt       DateTime  @default(now())
-  resolvedAt       DateTime?
-  resolvedBy       String?
-  resolutionNote   String?
+  status            String           @default("open")
+  occurrenceCount   Int              @default(1)
+  firstSeenAt       DateTime         @default(now())
+  lastSeenAt        DateTime         @default(now())
+  resolvedAt        DateTime?
+  resolvedBy        String?
+  resolutionNote    String?
   /// Auto-escalation: severity is never silently lowered while open.
-  escalatedAt      DateTime?
+  escalatedAt       DateTime?
   /// Investigation assignment (§7.3) — the admin email currently owning the
   /// investigation. Set/cleared via the investigate action; audited.
-  assignedTo       String?
-  assignedAt       DateTime?
+  assignedTo        String?
+  assignedAt        DateTime?
   /// Containments created because of this finding (usually 0-1).
-  containments     FinContainment[]
+  containments      FinContainment[]
 
   /// NOT a unique: a full-table unique on (code,subject,status) made a
   /// RECURRING finding unresolvable forever (the second resolve would collide
@@ -3034,31 +3033,138 @@ model FinFinding {
 /// process). Release ALWAYS requires an authorised admin action; expiry only
 /// escalates (severity/notifications), never silently re-enables money flow.
 model FinContainment {
-  id              String   @id @default(cuid())
+  id                String      @id @default(cuid())
   /// "seller_payouts" | "order_refunds" | "global_payouts" | "payout_batch"
-  scopeType       String
+  scopeType         String
   /// sellerId / orderId / batchId ("" for global_payouts).
-  scopeId         String
+  scopeId           String
   /// Display label for the scoped subject.
-  scopeLabel      String?
+  scopeLabel        String?
   /// Rule / finding code that justified containment.
-  ruleCode        String
-  reason          String
-  findingId       String?
+  ruleCode          String
+  reason            String
+  findingId         String?
   amountAtRiskMinor Int?
   /// "active" | "released" | "superseded"
-  status          String   @default("active")
+  status            String      @default("active")
   /// Containment MUST be reviewed by this deadline (escalation, not release).
-  reviewDueAt     DateTime
+  reviewDueAt       DateTime
   /// "watchdog" | admin email
-  createdBy       String
-  createdAt       DateTime @default(now())
-  releasedAt      DateTime?
-  releasedBy      String?
-  releaseNote     String?
-  finding         FinFinding? @relation(fields: [findingId], references: [id])
+  createdBy         String
+  createdAt         DateTime    @default(now())
+  releasedAt        DateTime?
+  releasedBy        String?
+  releaseNote       String?
+  finding           FinFinding? @relation(fields: [findingId], references: [id])
 
   @@index([status, scopeType])
   @@index([scopeType, scopeId, status])
   @@index([reviewDueAt])
+}
+
+// ============================================================================
+// PHASE 1 — CENTRAL MEDIA REGISTRY (authorized 2026-12-17, media-registry spec
+// §§3–4). Two additive tables; no existing model changes.
+// ============================================================================
+// MediaAsset is the authoritative REGISTRY of physically managed media
+// objects (files written through the src/lib/storage seam). It stores METADATA
+// AND STORAGE REFERENCES ONLY — never credentials, never Base64 contents,
+// never binaries, and publicUrl is deliberately NOT the identity
+// (@@unique is provider+storageKey, so a future CDN/domain change re-points
+// URLs without rebuilding the registry).
+//
+// MediaAssetReference records which business rows point at a registered asset
+// (ProductImage.url, Campaign.bannerDesktopUrl, Store.logoUrl, …). The FK is
+// onDelete: Restrict — an asset with registered references can never be
+// cascade-deleted by business-row removal. Reference rows are APPEND-ONLY:
+// when a business URL changes, the old row is marked "stale" (history kept),
+// never deleted — Phase 1 is a read-only registry with NO deletion flows.
+//
+// HONESTY CONTRACT (spec §4): a zero reference count is NOT proof of
+// orphaning or safe deletion. referenceScanStatus distinguishes
+//   "pending" — never covered by a reconciliation pass (unknown),
+//   "scanned"  — a full pass over all supported fields ran (no refs found).
+// Registry gap categories deliberately OUT of scope here (spec §8): Base64
+// evidence in Postgres (ReturnRequest.evidenceJson, ShipmentEvent.proofImageUrl,
+// Shipment.labelUrl), repository static assets (/gen, /stores, /banners,
+// /products), and external third-party URLs.
+// ============================================================================
+
+model MediaAsset {
+  id                  String                @id @default(cuid())
+  /// Storage provider identity: "local" | "r2" | future "bunny"/"s3"/… — a
+  /// plain string (NOT a Prisma enum) so future providers need no registry
+  /// schema rebuild.
+  storageProvider     String
+  /// Provider-native object identity — "campaigns/abc.png" (local) /
+  /// "uploads/campaigns/abc.png" (r2). NEVER a public URL.
+  storageKey          String
+  /// The URL business rows store for this asset (site-relative for local,
+  /// absolute https for r2). Informational — re-pointable; NOT the identity.
+  publicUrl           String?
+  originalFilename    String?
+  mimeType            String?
+  /// Byte size — BigInt (media may exceed Int32 range once video lands).
+  byteSize            BigInt?
+  checksumSha256      String?
+  /// Pixel dimensions / media duration — recorded ONLY when reliably known
+  /// (header parse at write time). Nullable; never fabricated.
+  width               Int?
+  height              Int?
+  durationMs          Int?
+  /// Informational origin/ownership snapshot at registration (nullable — an
+  /// uploaded campaign creative has no campaign row until the admin saves).
+  ownerType           String?
+  ownerId             String?
+  /// "campaign_upload" | "import_image_copy" | "legacy_backfill" | "other"
+  source              String                @default("other")
+  uploadedByUserId    String?
+  uploadedByAdminId   String?
+  /// "active" | "registration_pending" | "missing" | "orphaned" | "processing"
+  /// (processing workflows are NOT implemented in Phase 1 — reserved value).
+  status              String                @default("active")
+  /// "pending" (never scanned) | "scanned" (full pass) | "partial".
+  referenceScanStatus String                @default("pending")
+  referenceScannedAt  DateTime?
+  /// Last filesystem/object existence check (backfill verify pass).
+  fileCheckedAt       DateTime?
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+  references          MediaAssetReference[]
+
+  @@unique([storageProvider, storageKey])
+  @@index([storageProvider])
+  @@index([source])
+  @@index([status])
+  @@index([referenceScanStatus])
+  @@index([mimeType])
+  @@index([createdAt])
+  @@index([publicUrl])
+  @@index([ownerType, ownerId])
+}
+
+model MediaAssetReference {
+  id              String     @id @default(cuid())
+  mediaAssetId    String
+  /// Business model of the referencing row: "ProductImage" | "ProductVariant"
+  /// | "Store" | "Campaign" | "MarketplaceBanner" | "Category" | "ShopperUser"
+  /// | "SeoMeta" | "AffiliateProfile" | future supported fields.
+  entityType      String
+  entityId        String
+  /// Field on that row carrying the URL ("url", "logoUrl", …).
+  fieldName       String
+  /// Raw URL string observed in the business row at scan time (audit trail).
+  referencedUrl   String
+  /// "verified" (seen in the latest full pass) | "stale" (row no longer
+  /// carries this URL — kept for history, never deleted).
+  referenceStatus String     @default("verified")
+  lastSeenAt      DateTime   @default(now())
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  /// Restrict: an asset with references can never be cascade-deleted.
+  mediaAsset      MediaAsset @relation(fields: [mediaAssetId], references: [id], onDelete: Restrict)
+
+  @@unique([mediaAssetId, entityType, entityId, fieldName])
+  @@index([entityType, entityId])
+  @@index([mediaAssetId, referenceStatus])
 }

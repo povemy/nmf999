@@ -10,7 +10,7 @@ import { defaultHomeSections } from "@/lib/sections";
 import { parseJson } from "@/lib/json";
 import { assertPublicHost, platformLabel } from "@/lib/marketplaces/resolver";
 import { safeFetchExternalImage } from "@/lib/safe-fetch";
-import { putUpload } from "@/lib/storage";
+import { putUploadAndRegister } from "@/lib/media/service";
 import { getConnector, resolveForConnector } from "@/lib/marketplaces";
 import type { NormalizedProduct, NormalizedShop, Platform } from "@/lib/marketplaces/types";
 import { deriveProductSeo, htmlToText, mapCategory, sanitiseDescriptionHtml, slugifyProductTitle, slugifyStoreName } from "./normalise";
@@ -57,8 +57,18 @@ const IMG_EXT: Record<string, string> = { "image/jpeg": ".jpg", "image/png": ".p
  * per hop, DNS pinning via a guarded undici Agent dispatcher, content-type
  * whitelist + magic-byte sniffing, and the 5MB cap enforced before the body is
  * read. assertPublicHost stays as a cheap legacy pre-check; safeFetch is the
- * authoritative guard. */
-export async function copyExternalImage(storeId: string, url: string): Promise<string | null> {
+ * authoritative guard.
+ *
+ * PHASE 1 (media registry): the copy flows through the Central Media
+ * Management Service so the resulting asset is registered in MediaAsset in the
+ * same operation. The registration result is RETURNED (not thrown) — the
+ * pipeline's failure isolation is preserved exactly: a registration gap never
+ * fails the copy, the local URL is still used, and the caller surfaces a
+ * warning (backfill/reconcile are the designed retry path). */
+export async function copyExternalImage(
+  storeId: string,
+  url: string
+): Promise<{ url: string; registered: boolean; registrationError: string | null } | null> {
   try {
     const parsed = new URL(url);
     await assertPublicHost(parsed);
@@ -69,8 +79,16 @@ export async function copyExternalImage(storeId: string, url: string): Promise<s
     const buf = res.buffer;
     if (buf.length === 0 || buf.length > 5 * 1024 * 1024) return null;
     const hash = sha256Hex(url).slice(0, 16);
-    const stored = await putUpload(storeId, `${hash}${ext}`, buf, { contentType: res.contentType });
-    return stored.url;
+    const { stored, registered, registrationError } = await putUploadAndRegister({
+      subDir: storeId,
+      filename: `${hash}${ext}`,
+      bytes: buf,
+      contentType: res.contentType,
+      source: "import_image_copy",
+      ownerType: "store",
+      ownerId: storeId,
+    });
+    return { url: stored.url, registered, registrationError };
   } catch {
     return null;
   }
@@ -125,7 +143,7 @@ async function ensureStoreForJob(job: { id: string; platform: string }, shop: No
 
 type Overrides = Record<string, boolean>;
 
-async function upsertProduct(job: { id: string; platform: string; isFixture: boolean }, storeId: string, storeName: string, sourceShopId: string, np: NormalizedProduct): Promise<{ productId: string; warnings: string[] }> {
+async function upsertProduct(job: { id: string; platform: string; isFixture: boolean }, storeId: string, storeName: string, sourceShopId: string, np: NormalizedProduct): Promise<{ productId: string; warnings: string[]; imagesCopied: number; registrationGaps: number }> {
   const warnings = [...np.warnings];
   const existing = await db.product.findUnique({
     where: { storeId_sourcePlatform_sourceProductId: { storeId, sourcePlatform: job.platform, sourceProductId: np.sourceProductId } },
@@ -247,22 +265,29 @@ async function upsertProduct(job: { id: string; platform: string; isFixture: boo
   }
 
   // image processing: copy external images into local storage (permitted strategy),
-  // fall back to source URL reference with a warning on failure.
+  // fall back to source URL reference with a warning on failure. PHASE 1: the
+  // copy result additionally reports registry registration — a registration
+  // gap adds a warning (never fails the image; backfill/reconcile retries it).
   let imagesCopied = 0;
+  let registrationGaps = 0;
   const rows = await db.productImage.findMany({ where: { productId }, orderBy: { sortOrder: "asc" } });
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
     if (row.url.startsWith("/")) continue; // already local (fixture/mockup)
     const local = await copyExternalImage(storeId, row.url);
     if (local) {
-      await db.productImage.update({ where: { id: row.id }, data: { url: local } });
+      await db.productImage.update({ where: { id: row.id }, data: { url: local.url } });
       imagesCopied++;
+      if (!local.registered) {
+        registrationGaps++;
+        warnings.push(`Image ${i + 1} copied but media-registry registration failed (${local.registrationError ?? "unknown"}) — run media backfill/reconcile to register it`);
+      }
     } else {
       warnings.push(`Image ${i + 1} kept as source reference (copy failed)`);
     }
   }
   if (imagesCopied > 0) await bumpProgress(job.id, { imagesCopied });
-  return { productId, warnings };
+  return { productId, warnings, imagesCopied, registrationGaps };
 }
 
 const summaryCache = new Map<string, string>();

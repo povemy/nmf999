@@ -1,23 +1,29 @@
 "use client";
 // ============================================================================
-// MEDIA INFRASTRUCTURE — Phase 0 admin console (authorized 2026-12-17).
+// MEDIA INFRASTRUCTURE — Phase 0 admin console (authorized 2026-12-17) +
+// PHASE 1 Central Media Registry & read-only Media Library (2026-12-17).
 // ----------------------------------------------------------------------------
-// Two internal pill-tabs (the Update-Center tab pattern — never separate
+// Three internal pill-tabs (the Update-Center tab pattern — never separate
 // menu items):
 //   Overview          — honest status board: storage driver + measured
-//                       managed-uploads usage (distinct from VPS disk), CDN
-//                       posture, the truthful "not implemented" processing
-//                       matrix, and observable media activity (campaign
-//                       uploads from AdminAuditLog + import image-copy runs).
+//                       managed-uploads usage (distinct from VPS disk), the
+//                       PHASE 1 media-registry aggregates, CDN posture, the
+//                       truthful "not implemented" processing matrix, and
+//                       observable media activity (campaign uploads from
+//                       AdminAuditLog + import image-copy runs).
 //   Storage Providers — Local Filesystem (live measurement), Cloudflare R2
 //                       (env presence only — the public base URL is the single
 //                       non-secret value shown), Bunny.net (NOT INTEGRATED —
 //                       future phase, no credentials requested), plus the
 //                       cap-gated connection test (read-only HEAD by default;
 //                       opt-in 1-byte write probe with loud cleanup).
+//   Media Library     — Phase 1 read-only registry browser: KPIs, coverage,
+//                       cap-gated backfill/reconcile ops and a filtered,
+//                       paginated asset table with a detail view.
 //
-// Phase 0 boundary: this console REPORTS. No provider switching, no registry,
-// no library, no deletion, no migration — those need separate authorization.
+// Phase boundary: this console REPORTS. The registry ops (backfill/reconcile)
+// are the only write surface; no deletion, no migration, no provider
+// switching — those need separate authorization.
 //
 // Design language: the shared admin primitives (ui-bits) — compact,
 // operational, no oversized cards or decorative gradients (finint §7 rule).
@@ -60,6 +66,7 @@ import {
 } from "./ui-bits";
 import { apiGet, apiSend, useApi } from "./use-api";
 import { useAdminCaps } from "./use-admin-caps";
+import { MediaLibraryTab } from "./media-library";
 import type {
   MediaInfraOverviewData,
   MediaInfraProviderTestData,
@@ -98,7 +105,7 @@ const PROVIDER_STATUS_LABEL: Record<string, string> = {
 /* ------------------------------------------------------------------- view */
 
 export function MediaInfrastructureView() {
-  const [tab, setTab] = useState<"overview" | "providers">("overview");
+  const [tab, setTab] = useState<"overview" | "providers" | "library">("overview");
   const caps = useAdminCaps();
   const canTest = caps.can("media.infra");
 
@@ -140,7 +147,7 @@ export function MediaInfrastructureView() {
     <div className="space-y-4">
       <PageHeader
         title="Media Infrastructure"
-        description="Storage delivery status for NOMOFEE media — measured, not guessed. Phase 0: read-only monitoring and provider connection testing."
+        description="Storage delivery status for NOMOFEE media — measured, not guessed. Phase 1 adds the Central Media Registry and the read-only Media Library; write operations are limited to registry backfill/reconciliation."
         actions={
           <>
             <Button variant="outline" size="sm" onClick={onRefresh} disabled={refreshing} className="min-h-[36px]">
@@ -157,6 +164,7 @@ export function MediaInfrastructureView() {
           [
             { id: "overview", label: "Overview" },
             { id: "providers", label: "Storage Providers" },
+            { id: "library", label: "Media Library" },
           ] as const
         ).map((t) => (
           <button
@@ -174,7 +182,9 @@ export function MediaInfrastructureView() {
         ))}
       </div>
 
-      {overview.error ? (
+      {tab === "library" ? (
+        <MediaLibraryTab canOperate={canTest} />
+      ) : overview.error ? (
         <ErrorState message={overview.error} onRetry={() => void overview.refetch()} />
       ) : overview.loading || !o ? (
         <Card className="py-0">
@@ -316,6 +326,50 @@ function OverviewTab({ o }: { o: MediaInfraOverviewData }) {
             ) : null}
             {o.storage.uploads.statErrors > 0 ? (
               <p className="text-[11px] text-muted-foreground">{o.storage.uploads.statErrors} file(s) could not be stat-ed during measurement.</p>
+            ) : null}
+          </div>
+        </SectionCard>
+
+        {/* MEDIA REGISTRY (Phase 1) */}
+        <SectionCard icon={Database} title="Media Registry" description="Central registry of managed uploaded files — distinct from VPS disk and from the wider platform media outside the registry">
+          <div className="space-y-2.5">
+            <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+              {[
+                { label: "Registered assets", value: fmtCount(o.registry.totalAssets) },
+                { label: "Registered storage", value: o.registry.totalRegisteredBytes !== null ? fmtBytes(o.registry.totalRegisteredBytes) : "—" },
+                { label: "Referenced", value: fmtCount(o.registry.referencedAssets) },
+                { label: "Missing files", value: fmtCount(o.registry.missingAssets) },
+              ].map((cell) => (
+                <div key={cell.label} className="rounded-lg border border-slate-200/70 px-3 py-2 dark:border-slate-800">
+                  <p className="text-muted-foreground">{cell.label}</p>
+                  <p className="mt-0.5 text-base font-extrabold tabular-nums">{cell.value}</p>
+                </div>
+              ))}
+            </div>
+            <dl className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
+              <div className="flex justify-between gap-3 rounded-lg border border-slate-200/70 px-3 py-2 dark:border-slate-800">
+                <dt className="text-muted-foreground">Unreferenced (scanned)</dt>
+                <dd className="font-medium tabular-nums">{fmtCount(o.registry.unreferencedScanned)} <span className="text-[10px] font-normal text-muted-foreground">(not proof of deletable)</span></dd>
+              </div>
+              <div className="flex justify-between gap-3 rounded-lg border border-slate-200/70 px-3 py-2 dark:border-slate-800">
+                <dt className="text-muted-foreground">Unknown scan status</dt>
+                <dd className="font-medium tabular-nums">{fmtCount(o.registry.unknownScanStatus)}</dd>
+              </div>
+              <div className="flex justify-between gap-3 rounded-lg border border-slate-200/70 px-3 py-2 dark:border-slate-800">
+                <dt className="text-muted-foreground">Last backfill</dt>
+                <dd className="font-medium">{o.registry.lastBackfillAt ? timeAgo(o.registry.lastBackfillAt) : "never"}</dd>
+              </div>
+              <div className="flex justify-between gap-3 rounded-lg border border-slate-200/70 px-3 py-2 dark:border-slate-800">
+                <dt className="text-muted-foreground">Last reconciliation</dt>
+                <dd className="font-medium">{o.registry.lastReconcileAt ? timeAgo(o.registry.lastReconcileAt) : "never"}</dd>
+              </div>
+            </dl>
+            {o.registry.totalAssets === 0 ? (
+              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-snug text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300">
+                Registry coverage is currently empty — run the Media Library tab&apos;s backfill + reconciliation to register existing managed
+                files and discover references. Registered storage is managed-uploads usage only: external URLs, repository static assets and
+                Base64 media in Postgres are tracked outside the registry by design.
+              </p>
             ) : null}
           </div>
         </SectionCard>

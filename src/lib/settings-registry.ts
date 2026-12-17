@@ -726,6 +726,11 @@ export const SETTINGS_REGISTRY: SettingMeta[] = [
   // ---------------------------------------------- hidden internal keys
   { key: "lt.seed.state", group: "system", label: "", description: "", field: { kind: "readonly" }, wired: false, hidden: true },
   { key: "recon.fault", group: "system", label: "", description: "", field: { kind: "readonly" }, wired: false, hidden: true },
+  // PHASE 1 (media registry) — internal run timestamps, written by
+  // lib/media/registry.ts markRegistryRun(), surfaced through the Media
+  // Library stats endpoint (never rendered in the Settings UI).
+  { key: "media.registry.last_backfill_at", group: "system", label: "", description: "", field: { kind: "readonly" }, wired: true, hidden: true },
+  { key: "media.registry.last_reconcile_at", group: "system", label: "", description: "", field: { kind: "readonly" }, wired: true, hidden: true },
 ];
 
 /** Metadata for a key. Unknown keys fall back to the Advanced raw-JSON editor. */

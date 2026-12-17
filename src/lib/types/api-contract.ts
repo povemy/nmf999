@@ -8382,6 +8382,14 @@ export interface CampaignMediaData {
   url: string;
   bytes: number;
   mime: string;
+  /** PHASE 1 (media registry): whether the upload was also registered in the
+   *  Central Media Registry. false = registry write failed AFTER a successful
+   *  file write — the file stays (never deleted) and backfill/reconcile
+   *  picks it up; the URL remains fully usable. */
+  registered?: boolean;
+  /** Safe, secret-free registration failure reason (present only when
+   *  registered === false). */
+  registryError?: string | null;
 }
 
 /** POST /api/admin/campaign-media — uploaded campaign image result */
@@ -9524,6 +9532,20 @@ export interface MediaInfraOverviewData {
       note: string | null;
     };
   };
+  /** PHASE 1 (media registry) — registry aggregates. Registered storage
+   *  bytes = MANAGED-UPLOADS usage recorded by the registry; deliberately
+   *  NOT total platform media usage (external URLs, repo assets and Base64
+   *  in Postgres are outside the registry). */
+  registry: {
+    totalAssets: number;
+    totalRegisteredBytes: number | null;
+    referencedAssets: number;
+    unreferencedScanned: number;
+    unknownScanStatus: number;
+    missingAssets: number;
+    lastBackfillAt: string | null;
+    lastReconcileAt: string | null;
+  };
   cdn: {
     active: boolean;
     deliveryOrigin: string;
@@ -9610,5 +9632,128 @@ export interface MediaInfraProviderTestData {
   result: string;
   testedAt: string;
   stages: { stage: "config" | "auth" | "write" | "delete"; ok: boolean; code: string; ms: number; detail: string | null }[];
+  notes: string[];
+}
+
+/* ==========================================================================
+ * PHASE 1 — CENTRAL MEDIA REGISTRY & READ-ONLY MEDIA LIBRARY (2026-12-17)
+ * MediaAsset/MediaAssetReference registry + read-only admin library.
+ * ==========================================================================*/
+
+/** One registry asset row in the Media Library table (BigInt byteSize is
+ *  converted to a JS number — exact for every realistic file size). */
+export interface MediaLibraryRow {
+  id: string;
+  storageProvider: string;
+  storageKey: string;
+  publicUrl: string | null;
+  originalFilename: string | null;
+  mimeType: string | null;
+  mediaType: "image" | "video" | "audio" | "other" | "unknown";
+  byteSize: number | null;
+  checksumSha256: string | null;
+  width: number | null;
+  height: number | null;
+  durationMs: number | null;
+  ownerType: string | null;
+  ownerId: string | null;
+  source: string;
+  status: string;
+  referenceScanStatus: string;
+  referenceScannedAt: string | null;
+  /** Verified reference count (stale refs excluded). */
+  referenceCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** GET /api/admin/media-infra/library/stats — registry aggregates. */
+export interface MediaLibraryStatsData {
+  registry: {
+    totalAssets: number;
+    totalRegisteredBytes: number | null;
+    byProvider: { provider: string; count: number; bytes: number | null }[];
+    byMediaType: { type: string; count: number }[];
+    bySource: { source: string; count: number }[];
+    referencedAssets: number;
+    unreferencedScanned: number;
+    unknownScanStatus: number;
+    missingAssets: number;
+    latestRegistrations: { id: string; storageKey: string; provider: string; source: string; byteSize: number | null; createdAt: string }[];
+    lastBackfillAt: string | null;
+    lastReconcileAt: string | null;
+  };
+  /** Honest coverage caveat — the registry tracks managed uploads only. */
+  registryNote: string;
+}
+
+/** One known business reference on an asset (detail view). entityLabel is a
+ *  best-effort display label resolved from trusted DB rows. */
+export interface MediaLibraryReference {
+  id: string;
+  entityType: string;
+  entityId: string;
+  fieldName: string;
+  referencedUrl: string;
+  referenceStatus: "verified" | "stale";
+  entityLabel: string | null;
+  lastSeenAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** GET /api/admin/media-infra/library/[id] — full asset detail. */
+export interface MediaLibraryAssetDetail extends MediaLibraryRow {
+  uploadedByUserId: string | null;
+  uploadedByAdminId: string | null;
+  fileCheckedAt: string | null;
+  references: MediaLibraryReference[];
+}
+
+/** POST /api/admin/media-infra/library/backfill — body. */
+export interface MediaLibraryBackfillBody {
+  /** true (default-safe inventory, zero writes) or false (apply). */
+  dryRun?: boolean;
+}
+
+/** POST /api/admin/media-infra/library/backfill — result summary. */
+export interface MediaLibraryBackfillData {
+  dryRun: boolean;
+  provider: "local" | "r2";
+  root: string;
+  accessible: boolean;
+  accessError: string | null;
+  scannedFiles: number;
+  eligible: number;
+  registered: number;
+  duplicates: number;
+  wouldRegister: number;
+  skipped: { unsupported: number; oversize: number; unknownSignature: number; errors: number };
+  missingMarked: number;
+  missingRestored: number;
+  truncated: boolean;
+  walkError: string | null;
+  files: { storageKey: string; bytes: number; mime: string | null; outcome: string; error?: string }[];
+  startedAt: string;
+  durationMs: number;
+  notes: string[];
+}
+
+/** POST /api/admin/media-infra/library/reconcile — result summary. */
+export interface MediaLibraryReconcileData {
+  assetsInRegistry: number;
+  assetsScanned: number;
+  scannedValues: number;
+  matchedValues: number;
+  newReferences: number;
+  refreshedReferences: number;
+  restoredReferences: number;
+  staleMarked: number;
+  unmatched: { external: number; repoStatic: number; dataUri: number; empty: number; relativeOther: number };
+  referencedAssets: number;
+  unreferencedScanned: number;
+  unknownScanStatus: number;
+  startedAt: string;
+  durationMs: number;
   notes: string[];
 }
