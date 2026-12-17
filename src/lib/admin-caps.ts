@@ -58,6 +58,15 @@ export const ADMIN_CAPS: Record<string, string[]> = {
    *  payouts.manage). Same tier as the other money caps — an ops moderator or
    *  any non-finance role gets NO financial incident access by default. */
   "finance.integrity": ["superadmin", "finance"],
+  /** Media Infrastructure console (Phase 0, 2026-12-17): run provider
+   *  CONNECTION TESTS against configured storage providers — signed network
+   *  probes executed with server-side credentials (optionally a 1-byte
+   *  PUT+DELETE probe when explicitly requested). Viewing the console is the
+   *  requireAdmin surface (every admin role, read-only monitoring); this cap
+   *  gates ONLY the test action. Same infra tier as system.update /
+   *  system.github: it exercises live infrastructure credentials, so it is
+   *  credential-grade and deliberately excludes moderator/finance. */
+  "media.infra": ["superadmin", "ops"],
 };
 
 export type AdminCap = keyof typeof ADMIN_CAPS;
@@ -97,6 +106,10 @@ export const MFA_REQUIRED_CAPS: AdminCap[] = [
   // Releasing a financial containment re-enables paused money flow — same
   // mandatory-TOTP tier as every other money-moving capability.
   "finance.integrity",
+  // Storage provider connection tests exercise live infrastructure
+  // credentials (signed probes) — same credential-grade TOTP tier as
+  // system.update / system.github.
+  "media.infra",
 ];
 
 /** True when `role` holds any money-moving capability → MFA enrollment is

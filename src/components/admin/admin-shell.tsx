@@ -13,6 +13,7 @@ import {
   ChevronDown,
   CreditCard,
   Gauge,
+  HardDrive,
   HeartPulse,
   Landmark,
   LayoutDashboard,
@@ -103,6 +104,7 @@ import { SettingsView, AuditView, ActivityView, NotificationsView, HealthView, P
 import { UpdateCenterView } from "./update-center";
 import { FinintCenterView } from "./finint-center";
 import { MfaCard } from "./mfa-card";
+import { MediaInfrastructureView } from "./media-infrastructure";
 
 /* ------------------------------------------------------------ nav tree */
 
@@ -233,6 +235,12 @@ const NAV_GROUPS: NavGroup[] = [
       { view: "pdpa-requests", label: "Data Requests (PDPA)", icon: ShieldCheck, caps: ["logs.view"] },
       { view: "notifications", label: "Notifications", icon: Bell },
       { view: "health", label: "System Health", icon: HeartPulse },
+      // Media Infrastructure (Phase 0, 2026-12-17): the VIEW is the
+      // requireAdmin surface (every admin role — read-only monitoring);
+      // provider connection tests are gated server-side by media.infra
+      // (superadmin/ops) and the button hides via the same cap matrix
+      // (Update-Center pattern).
+      { view: "media-infra", label: "Media Infrastructure", icon: HardDrive },
     ],
   },
 ];
@@ -289,6 +297,7 @@ const VIEW_MAP: Record<string, ComponentType<{ nav: AdminNav }>> = {
   notifications: NotificationsView,
   health: HealthView,
   "pdpa-requests": PdpaRequestsView,
+  "media-infra": MediaInfrastructureView,
 };
 
 /* -------------------------------------------------------------- shell */

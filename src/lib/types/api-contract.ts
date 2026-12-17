@@ -9493,3 +9493,122 @@ export interface FinintScanRow {
   checks: { check: string; pillar: string; findings: number; errored: boolean }[];
   errors: { check?: string; error?: string }[] | null;
 }
+
+/* ============================================================================
+ * MEDIA INFRASTRUCTURE — Phase 0 (admin console; honest status only).
+ * Read-only monitoring + provider connection testing. No registry, no
+ * library, no deletion, no provider switching in this phase.
+ * ==========================================================================*/
+
+/** GET /api/admin/media-infra/overview — payload. */
+export interface MediaInfraOverviewData {
+  storage: {
+    mode: "local" | "r2";
+    modeDetail: string;
+    uploads: {
+      root: string;
+      accessible: boolean;
+      accessError: string | null;
+      files: number;
+      bytes: number;
+      truncated: boolean;
+      walkError: string | null;
+      statErrors: number;
+      measuredAt: string;
+    };
+    disk: {
+      totalBytes: number | null;
+      freeBytes: number | null;
+      availableBytes: number | null;
+      usedBytes: number | null;
+      note: string | null;
+    };
+  };
+  cdn: {
+    active: boolean;
+    deliveryOrigin: string;
+    redirectLayer: { implemented: boolean; active: boolean; target: string | null };
+    browserCaching: string;
+  };
+  processing: {
+    image: "not_implemented";
+    video: "not_implemented";
+    audio: "not_implemented";
+    backgroundJobs: "not_implemented";
+    queue: "not_configured";
+  };
+  activity: {
+    uploads: {
+      total: number;
+      recent: { at: string; adminEmail: string; name: string | null; bytes: number | null; mime: string | null; url: string | null }[];
+    };
+    imports: {
+      recent: { id: string; status: string; phaseDetail: string | null; imagesCopied: number | null; createdAt: string; finishedAt: string | null }[];
+    };
+    lastStorageActivityAt: string | null;
+  };
+}
+
+/** GET /api/admin/media-infra/providers — payload. */
+export interface MediaInfraProvidersData {
+  activeDriver: "local" | "r2";
+  providers: [
+    {
+      id: "local";
+      name: string;
+      status: "active" | "inactive";
+      dir: string;
+      uploadsDirOverride: boolean;
+      accessible: boolean;
+      accessError: string | null;
+      usage: {
+        files: number;
+        bytes: number;
+        truncated: boolean;
+        walkError: string | null;
+        statErrors: number;
+        measuredAt: string;
+      };
+      disk: MediaInfraOverviewData["storage"]["disk"];
+      errors: string[];
+    },
+    {
+      id: "r2";
+      name: string;
+      status: "active" | "dormant_configured" | "not_configured";
+      driverState: string;
+      envs: { account: boolean; accessKeyId: boolean; secretAccessKey: boolean; bucket: boolean; publicBaseUrl: boolean };
+      publicBaseUrl: string | null;
+      testable: boolean;
+      notes: string[];
+    },
+    {
+      id: "bunny";
+      name: string;
+      status: "not_integrated";
+      driverState: string;
+      envs: null;
+      publicBaseUrl: null;
+      testable: boolean;
+      notes: string[];
+    }
+  ];
+}
+
+/** POST /api/admin/media-infra/providers/test — body. */
+export interface MediaInfraProviderTestBody {
+  provider: "r2";
+  /** Opt-in write probe (PUT+DELETE of a 1-byte object). Default false —
+   *  the default test is a read-only signed HEAD. */
+  write?: boolean;
+}
+
+/** POST /api/admin/media-infra/providers/test — result. */
+export interface MediaInfraProviderTestData {
+  provider: "r2";
+  write: boolean;
+  result: string;
+  testedAt: string;
+  stages: { stage: "config" | "auth" | "write" | "delete"; ok: boolean; code: string; ms: number; detail: string | null }[];
+  notes: string[];
+}
