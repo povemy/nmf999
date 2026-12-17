@@ -1,0 +1,37 @@
+{
+  "data": {
+    "service": "chat-hub",
+    "ts": "2026-12-17T04:52:48.001Z",
+    "uptimeSec": 1072,
+    "process": {
+      "pid": 3707,
+      "rssMb": 61.7,
+      "heapUsedMb": 4.4
+    },
+    "sockets": {
+      "connectionsTotal": 0,
+      "disconnectsTotal": 0,
+      "connectedNow": 0,
+      "connectedMax": 0,
+      "handshakeRejects": 0
+    },
+    "rooms": {
+      "now": 0
+    },
+    "joins": {
+      "total": 0,
+      "denied": 0
+    },
+    "relay": {
+      "broadcasts": 0,
+      "broadcastTargets": 0,
+      "rejects": 0
+    },
+    "eventLoopLag": {
+      "lastMs": 0,
+      "p95Ms": 0,
+      "maxMs": 4,
+      "samples": 256
+    }
+  }
+}

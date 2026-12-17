@@ -420,3 +420,37 @@ Operator decision: revert to Singapore. Method: stop stack → restore SG `SUPAB
 **Verified:** 11 Supavisor app connections live on SG · data exactly the pre-migration freeze state (2,267 orders / 1,513 payment groups — zero drift; Tokyo-period writes (14 paid orders from the location-test baseline) remain on Tokyo, abandoned by design) · preview/dev answering 200 · integrity state unchanged.
 
 **Residual security finding (discovered during rollback):** historical commits on the PUBLIC legacy repo `github.com/povemy/nomofeev22` (branch `main`, HEAD 915aba8) contain a committed `.env` with the LIVE Singapore DB password, SUPABASE_URL, anon key, and service-role key (commits d879d57 / f8674c5 / 78ee258 et al. — fetched as `remotes/legacy/main`). `origin` (nmf999) is clean — `.env` was never pushed there. **Action required by operator: rotate the SG database password + Supabase API keys, and treat the legacy repo as a permanent leak.**
+
+---
+
+## INFRA-R2 — Database region migration: Singapore → Korea (ap-northeast-2, Seoul) — full cutover
+
+**Date:** 2026-12-17 · **Status:** COMPLETE, verified end-to-end (incl. one contamination incident caught & fixed — see below)
+
+**Why:** operator-driven location experiment round 2 — Seoul chosen as geographically nearest major region to the HK execution host.
+
+**Measured network truth:**
+
+| Route (from HK sandbox) | TCP p50 | Prisma query RTT p50 |
+|---|---|---|
+| Singapore (aws-0-ap-southeast-1) | 41.0 ms | 41.5 ms |
+| **Korea (aws-1-ap-northeast-2)** | 43.6 ms | **45.5 ms** |
+| Tokyo (aws-1-ap-northeast-1, abandoned) | 59.1 ms | 60.2 ms |
+
+Korea is +4 ms (+10%) vs SG — the closest of the three. Pool ceiling ~136 → ~123 stmts/s.
+
+**Method:** write-freeze → migrate deploy + db push → index parity by definition (324 = 324) → ETL 84,754 rows / 120 tables / 73.4 s → `_prisma_migrations` rebuilt verbatim (19 = 19) → count parity ALL 120 tables → integrity PASS → .env + upload/.env.vault + /tmp/nomofee-env/.env + /tmp/my-project/.env all repointed to Korea; **SG credentials preserved durably in `upload/.env.sg-backup`** (mode 600) + commented reference in .env → stack restarted.
+
+**CONTAMINATION INCIDENT (caught & fixed during this migration):** the sandbox platform auto-respawned the preview server 22 s into the write-freeze — BEFORE the .env cutover — so the preview ran SG-backed while fixtures/setup/integrity ran against Korea. Symptom: first baseline run (04:49) aborted 78/181 journeys (Korea-created sessions & fixture ids not found on SG). Diagnosis chain: fixture session sha256 verified valid on Korea → /api/cart returned guest response → **/proc/<pid>/environ of the live preview revealed SG credentials** (the /proc check had silently failed earlier; the restart's "HTTP 200" was the stale server). Root cause 2: the restart path is single-flight (`portAnswering()` no-op) — a respawn raced ahead of it. Fix: hard-stop supervisor+server, restart, verify env at /proc level; chat hub + expiry scheduler also carried SG exec-env (boot-era snapshot) — respawned with Korea env. **Lesson recorded: verify DB identity at the process level (env + pg_stat_activity), not via HTTP health checks.**
+
+**Korea baseline (clean run baseline-12-17T050206, 1 journey/s, 3 min, fresh [LT] fixtures):** 180 iterations, **0 aborted**, 12 paid orders, 26 checkouts, integrity 6/6 PASS (stock arithmetic exact 2974+12+14=3000, 26 idem keys → 0 duplicates, exactly-once T1), app lag p95 2 ms, k6 exit 0.
+
+| Baseline metric (same scenario) | SG | Korea | Tokyo |
+|---|---|---|---|
+| checkout med / p95 | 1,517 / 1,957 ms | 1,859 / 2,358 ms | 2,901 / 4,516 ms |
+| webhook med / p95 | 3,265 / 4,229 ms | 3,772 / 4,214 ms | 5,323 / 6,770 ms |
+| paid orders / 3 min | 21 | 12 | 14 |
+
+**Verdict:** Korea delivers SG-class money-path performance (webhook p95 statistically identical to SG: 4,214 vs 4,229 ms) at ~+10% per-statement cost; checkout med +23% vs SG. The region ladder from this HK host: **SG > Korea > Tokyo**. Rollback = restore `upload/.env.sg-backup` into .env + vaults and restart (SG snapshot otherwise untouched this round).
+
+**Evidence:** `tests/performance/reports/baseline-12-17T050206/` (clean) + `baseline-12-17T044906` (contaminated run — retained as incident evidence). Cruft note: the 04:49 aborted-run [LT] fixture rows linger in the Korea DB (cleanup is RUN_ID-scoped); harmless dev cruft.

@@ -1,17 +1,17 @@
 {
-  "runId": "baseline-12-17T042228",
-  "createdAt": "2026-12-17T04:22:39.778Z",
+  "runId": "baseline-12-17T050206",
+  "createdAt": "2026-12-17T05:02:15.077Z",
   "storeSlug": "bytebazaar",
   "flash": {
-    "productId": "cmxr1zirs0001p9e5vw1q33lw",
-    "variantId": "cmxr1ziuz0003p9e5ihhi887b",
+    "productId": "cmxr3egsi0001p9gh3zloz93l",
+    "variantId": "cmxr3egv60003p9ghaf09b1xw",
     "priceMinor": 1000,
     "stock": 3000,
     "initialStock": 3000
   },
   "contended": {
-    "productId": "cmxr1ziy60005p9e5pbkkub1u",
-    "variantId": "cmxr1zizs0007p9e5k6ev286d",
+    "productId": "cmxr3egxq0005p9ghzmqbrxqd",
+    "variantId": "cmxr3egz10007p9ghdi952mj9",
     "priceMinor": 1000,
     "stock": 500,
     "initialStock": 500
@@ -48,204 +48,204 @@
   ],
   "sessions": [
     {
-      "email": "lt-baseline-12-17T042228-p0@lt.test",
-      "cookie": "sm_session=7e3ffc57769ef9335c14abd583c496db16192a467637d4113c4098ae84c472f7",
-      "userId": "cmxr1zj5f0008p9e59h2ckx2r"
+      "email": "lt-baseline-12-17T050206-p0@lt.test",
+      "cookie": "sm_session=3e3d8ec129e83346d44de9370337b27a0713f20e90b28467caa92691b1b1fdbf",
+      "userId": "cmxr3eh3p0008p9ghhu5r8w91"
     },
     {
-      "email": "lt-baseline-12-17T042228-p1@lt.test",
-      "cookie": "sm_session=5bef8c69396d6c7cc81a24051f30db0df6f5a86b79f46f53cdcc99bc2d0c7e78",
-      "userId": "cmxr1zje70009p9e57mrzv542"
+      "email": "lt-baseline-12-17T050206-p1@lt.test",
+      "cookie": "sm_session=bec399ecc5e7c982b3e877bb86cf88b080341c7d84b3009083e915cbce249b24",
+      "userId": "cmxr3ehax0009p9ghr16uv6x7"
     },
     {
-      "email": "lt-baseline-12-17T042228-p2@lt.test",
-      "cookie": "sm_session=8f47ef9931f30edb3b97341f1364bfc64907b1967baec034db035a60fef92286",
-      "userId": "cmxr1zjjt000ap9e5gx8j9i7a"
+      "email": "lt-baseline-12-17T050206-p2@lt.test",
+      "cookie": "sm_session=de02204009d6d5e0d82398d014ba197f46484135aa796ee810003ed54f6a64b5",
+      "userId": "cmxr3ehfl000ap9ghfvwgxyuu"
     },
     {
-      "email": "lt-baseline-12-17T042228-p3@lt.test",
-      "cookie": "sm_session=f1a9aa8176dec0721ad606801b4bb3c9d087737acfad9c676fe5c6d89b451427",
-      "userId": "cmxr1zjpf000bp9e560beigre"
+      "email": "lt-baseline-12-17T050206-p3@lt.test",
+      "cookie": "sm_session=a2469ddaa59e8c54f333917555ec89055f365fe53d1311c4beb3c539ca0df21b",
+      "userId": "cmxr3ehk9000bp9ghvppohypz"
     },
     {
-      "email": "lt-baseline-12-17T042228-p4@lt.test",
-      "cookie": "sm_session=4ee35137c096177bb6dce881a7fdb3eada241397d76d96f6f45db5e710e5a1ef",
-      "userId": "cmxr1zjv1000cp9e5e16w6gb2"
+      "email": "lt-baseline-12-17T050206-p4@lt.test",
+      "cookie": "sm_session=8348b2417f6bc2153ab674a6e81728054b85bb3f1982631707dff9ac0b8b9ceb",
+      "userId": "cmxr3ehox000cp9ghw85b603c"
     },
     {
-      "email": "lt-baseline-12-17T042228-p5@lt.test",
-      "cookie": "sm_session=4e057de86a6f64c58f570cd2b7ce58277ff36e14db0d6089d43ce4b1e2c6cdf9",
-      "userId": "cmxr1zk0n000dp9e5ijxo5y7r"
+      "email": "lt-baseline-12-17T050206-p5@lt.test",
+      "cookie": "sm_session=4917b798e292bc5dee6643bbc5b26cca018569e48ff781f3f2e9d5d68fb5f9c1",
+      "userId": "cmxr3ehtl000dp9ghwklcaoia"
     },
     {
-      "email": "lt-baseline-12-17T042228-p6@lt.test",
-      "cookie": "sm_session=166241f5e48d736b093b10ba14d140233edd27f4c0cedbbce0935a3a460f401d",
-      "userId": "cmxr1zk6c000ep9e5tcl0dpcu"
+      "email": "lt-baseline-12-17T050206-p6@lt.test",
+      "cookie": "sm_session=2e9da4ad7cf56bd6999723c4b5a25c90459aba84dc55453d297bc58d0eba73e8",
+      "userId": "cmxr3ehya000ep9ghonbehsu4"
     },
     {
-      "email": "lt-baseline-12-17T042228-p7@lt.test",
-      "cookie": "sm_session=9d0f1f479012bd867d46bb5a38b0324708ec0ad7a6dbab1e0af07c62c3e4e4ca",
-      "userId": "cmxr1zkby000fp9e5aan6s93p"
+      "email": "lt-baseline-12-17T050206-p7@lt.test",
+      "cookie": "sm_session=1f6e6a9fe7cada77f3fabc0977db395305e3f929c27832410c446ce2046145db",
+      "userId": "cmxr3ei2x000fp9gh27nktidv"
     },
     {
-      "email": "lt-baseline-12-17T042228-p8@lt.test",
-      "cookie": "sm_session=38863aefaab2fb6fa63eb68fde5f7e0478549937926a6f48b2f55f4bd70f43fa",
-      "userId": "cmxr1zkhk000gp9e5x3ps7u3l"
+      "email": "lt-baseline-12-17T050206-p8@lt.test",
+      "cookie": "sm_session=cd1e3b5e8cf06f8a188a78ca863748116086c2a6e76be7940125f0e6ecd4d6a0",
+      "userId": "cmxr3ei7l000gp9ghzsp8gvwk"
     },
     {
-      "email": "lt-baseline-12-17T042228-p9@lt.test",
-      "cookie": "sm_session=ab63fb059cc326ca6f859d20c8b00e97b5747579ff4b8e0c2545a29918f0fe90",
-      "userId": "cmxr1zkn6000hp9e5bh694l3n"
+      "email": "lt-baseline-12-17T050206-p9@lt.test",
+      "cookie": "sm_session=434a25878eaf3abe1cee949f327125ba0059794f69e9be5347c04ddc39285fae",
+      "userId": "cmxr3eic9000hp9gh6ssi74m7"
     },
     {
-      "email": "lt-baseline-12-17T042228-p10@lt.test",
-      "cookie": "sm_session=901550f7c4fdf33bdd24f42db7f313263c7854ddf0662b4be796190e31823ad7",
-      "userId": "cmxr1zkst000ip9e5ctk9uvgd"
+      "email": "lt-baseline-12-17T050206-p10@lt.test",
+      "cookie": "sm_session=956a198ceb092baa036cfc6df00615980d133055f6cc3bc695dc95b666aa759d",
+      "userId": "cmxr3eigy000ip9gh5v7vcqiy"
     },
     {
-      "email": "lt-baseline-12-17T042228-p11@lt.test",
-      "cookie": "sm_session=98cb36d34eaa739032b1c31968212021fdd299ce5670202213a8bc293c23e1cd",
-      "userId": "cmxr1zkyg000jp9e5dnx872x9"
+      "email": "lt-baseline-12-17T050206-p11@lt.test",
+      "cookie": "sm_session=379d4624f70e9a03f3255a53a4b78cf578caca855150d90b607882354e45b904",
+      "userId": "cmxr3eill000jp9gh5cbg3cai"
     },
     {
-      "email": "lt-baseline-12-17T042228-p12@lt.test",
-      "cookie": "sm_session=097f313a4865cb073aef15d4cd81dcd3fde94dfd1da481ba59d502642c2b47dd",
-      "userId": "cmxr1zl41000kp9e51v2kn8eb"
+      "email": "lt-baseline-12-17T050206-p12@lt.test",
+      "cookie": "sm_session=c8eb74b9a5bbdf4eeccc06efaf0eec741ce3988ff41de6afda4a95184f817a7c",
+      "userId": "cmxr3eiqh000kp9ghbwhd9gek"
     },
     {
-      "email": "lt-baseline-12-17T042228-p13@lt.test",
-      "cookie": "sm_session=f550baa45672ce5e2dbfdd5c17babb8f1a116c2a43b7b9fa8929269542319a4a",
-      "userId": "cmxr1zl9n000lp9e5ksubbx54"
+      "email": "lt-baseline-12-17T050206-p13@lt.test",
+      "cookie": "sm_session=b10e2116ea528b0bdd0d9b7bd9708177c1e83428dd9b623dceef3103b9baf96f",
+      "userId": "cmxr3eiv4000lp9ghodj7eszq"
     },
     {
-      "email": "lt-baseline-12-17T042228-p14@lt.test",
-      "cookie": "sm_session=b163d36d82bf2312e03785e31a65f3b6d2e7c37501b3576d39e900d404a6340b",
-      "userId": "cmxr1zlfg000mp9e5mbbn1m7a"
+      "email": "lt-baseline-12-17T050206-p14@lt.test",
+      "cookie": "sm_session=1c21210c2114c76fcd73878c0c2ba670d6305a98fa3aecbc5f2a6bf195c08627",
+      "userId": "cmxr3eizt000mp9gh3jcv87vg"
     },
     {
-      "email": "lt-baseline-12-17T042228-p15@lt.test",
-      "cookie": "sm_session=61af3b9d416f2a2c95b9175cb7c78528551c1368d53d55fab03c66ccc175a7dc",
-      "userId": "cmxr1zll1000np9e58pimzahc"
+      "email": "lt-baseline-12-17T050206-p15@lt.test",
+      "cookie": "sm_session=b39771bf3f16db37d0433877a1e46891d693d1fc72ac0f70b863416b3cfe9bea",
+      "userId": "cmxr3ej4l000np9ghypbfi09p"
     },
     {
-      "email": "lt-baseline-12-17T042228-p16@lt.test",
-      "cookie": "sm_session=5200b47285d503ac8ca9f0a2ccb883b1876973da054d3a848145d2b148464dd2",
-      "userId": "cmxr1zlqn000op9e5jcymqi5o"
+      "email": "lt-baseline-12-17T050206-p16@lt.test",
+      "cookie": "sm_session=f98b27000a6ef4854dee7f909a0ac4bf64b47a2ecc89f747ea812516cc78d187",
+      "userId": "cmxr3ej9a000op9ghot4dzckn"
     },
     {
-      "email": "lt-baseline-12-17T042228-p17@lt.test",
-      "cookie": "sm_session=208e905ec98c889965d878d547e354f44bcf3545823b0894639bf28aa3b3d30d",
-      "userId": "cmxr1zlw9000pp9e5jxhwdmtu"
+      "email": "lt-baseline-12-17T050206-p17@lt.test",
+      "cookie": "sm_session=2e9b5c5e01b0e50eb52766e67143fdb6008e5414ed006a48e650da0ae7e9a534",
+      "userId": "cmxr3ejdy000pp9ghyh1h7ti7"
     },
     {
-      "email": "lt-baseline-12-17T042228-p18@lt.test",
-      "cookie": "sm_session=a476918815fa371a78686aa8a62c5992676c13bf1519c2295e0089dab1d3ad06",
-      "userId": "cmxr1zm24000qp9e5riylkmpx"
+      "email": "lt-baseline-12-17T050206-p18@lt.test",
+      "cookie": "sm_session=addfcb2699f86d449e402acdf198bb9dc0988c08fa808e922c4bdae4bb538a5a",
+      "userId": "cmxr3ejil000qp9ghx4tfxq5y"
     },
     {
-      "email": "lt-baseline-12-17T042228-p19@lt.test",
-      "cookie": "sm_session=872718a34cd6013f1f605691327d9d1bae2f5c03f106a3e93d2292b878dce434",
-      "userId": "cmxr1zm7q000rp9e5jcine2fu"
+      "email": "lt-baseline-12-17T050206-p19@lt.test",
+      "cookie": "sm_session=eac09478a91fa75a81bebda0e3c53ab15584e3b6f119e9780a9674ba2e91b46f",
+      "userId": "cmxr3ejn9000rp9ghpuun3mc2"
     },
     {
-      "email": "lt-baseline-12-17T042228-p20@lt.test",
-      "cookie": "sm_session=a4f887fc5bc9c71cd6c5c80d046f37280704da7ecb728da8d867d4230eefce02",
-      "userId": "cmxr1zmde000sp9e5oz39njwu"
+      "email": "lt-baseline-12-17T050206-p20@lt.test",
+      "cookie": "sm_session=72cc08ffb018280291d3a4b288213338732b20cdfa84bf92360f0d1264d31537",
+      "userId": "cmxr3ejrx000sp9ghmol4adwc"
     },
     {
-      "email": "lt-baseline-12-17T042228-p21@lt.test",
-      "cookie": "sm_session=4e9dcf30c2fc29c04ee3c315a1003f8f4649fa5ff709fc292d1973bdb71290e3",
-      "userId": "cmxr1zmj0000tp9e5avplgrx6"
+      "email": "lt-baseline-12-17T050206-p21@lt.test",
+      "cookie": "sm_session=24c35897b63e3602222cd76ccd1c3400cbb535059bae26e09967911bc49dc9b6",
+      "userId": "cmxr3ejwj000tp9gh29oajx8u"
     },
     {
-      "email": "lt-baseline-12-17T042228-p22@lt.test",
-      "cookie": "sm_session=0f6b8909e7ab9cedd97012951d60c43b6fc21d704f504ce62557029549c7ede4",
-      "userId": "cmxr1zmom000up9e5rmagdm67"
+      "email": "lt-baseline-12-17T050206-p22@lt.test",
+      "cookie": "sm_session=4b52cfe2eb50f26d3271b7281a402e40b586274d0726b50190f7adc8bf6dd3b2",
+      "userId": "cmxr3ek17000up9ghtv2f7qf3"
     },
     {
-      "email": "lt-baseline-12-17T042228-p23@lt.test",
-      "cookie": "sm_session=e24e753d9b523c1c02f869f131435c0ac24584fcd247730d6fa3c155b2454719",
-      "userId": "cmxr1zmub000vp9e5pvtkclev"
+      "email": "lt-baseline-12-17T050206-p23@lt.test",
+      "cookie": "sm_session=f7834415955ee2f89606f516455ffec515adf71deb4cd877857e3a5d6ada4d84",
+      "userId": "cmxr3ek5u000vp9gh25365933"
     },
     {
-      "email": "lt-baseline-12-17T042228-p24@lt.test",
-      "cookie": "sm_session=0edd4a0539aceb7d9474b3ff3f6f0368546c63943f8928b78a1b1b6f8002515e",
-      "userId": "cmxr1zmzw000wp9e5afrvrb8d"
+      "email": "lt-baseline-12-17T050206-p24@lt.test",
+      "cookie": "sm_session=1668eacffe703edf9ccdf11bc6f263a05629c6dac644affadfad3830501f7e24",
+      "userId": "cmxr3ekag000wp9ghuj9xvozv"
     },
     {
-      "email": "lt-baseline-12-17T042228-p25@lt.test",
-      "cookie": "sm_session=4289cdd333a94db989d959ac913cc28cf9c8c97a0a5fd66988d24119518dd798",
-      "userId": "cmxr1zn5h000xp9e5ax0u5rru"
+      "email": "lt-baseline-12-17T050206-p25@lt.test",
+      "cookie": "sm_session=3c643a5a4b27f36bc6dc30cb34f5837cf5fbcca5926b2303467be84964e02359",
+      "userId": "cmxr3ekf3000xp9ghpm8pwmaa"
     },
     {
-      "email": "lt-baseline-12-17T042228-p26@lt.test",
-      "cookie": "sm_session=b6897e628b2c6d794169ce3d113543706f6991a4c0429216ccf37fdac04ae862",
-      "userId": "cmxr1znb7000yp9e5va73otai"
+      "email": "lt-baseline-12-17T050206-p26@lt.test",
+      "cookie": "sm_session=84260a06ca557df986f1f33245a0cc6eca708a9fecce6d2c8f46c7b5ede1b970",
+      "userId": "cmxr3ekjq000yp9gh4xfh6rxh"
     },
     {
-      "email": "lt-baseline-12-17T042228-p27@lt.test",
-      "cookie": "sm_session=b9583de6ef739f687f24daee01412586ff365526e87fc8ccaa3cd3df343d76be",
-      "userId": "cmxr1zngu000zp9e5mlnhoc0e"
+      "email": "lt-baseline-12-17T050206-p27@lt.test",
+      "cookie": "sm_session=e39c0381c4b43d4687b4c4ed60f4de92a67ea0062ffe37340272415572dd31b5",
+      "userId": "cmxr3ekod000zp9ghx213g5wb"
     },
     {
-      "email": "lt-baseline-12-17T042228-p28@lt.test",
-      "cookie": "sm_session=064e6158b49c619deba6388ff753d729d6ab046a34927245e7f9e5ae8420d474",
-      "userId": "cmxr1znms0010p9e5gjn1ha35"
+      "email": "lt-baseline-12-17T050206-p28@lt.test",
+      "cookie": "sm_session=40cfabd94608102a4e060fae2af2ae866f819d9cfea77183701cf053a49e5923",
+      "userId": "cmxr3ekt10010p9ghmuysz7m6"
     },
     {
-      "email": "lt-baseline-12-17T042228-p29@lt.test",
-      "cookie": "sm_session=04533db3c00fe0a94c71a0527ca5a8903ce31afb705165c885068c4b5d935d28",
-      "userId": "cmxr1znse0011p9e5njod01t5"
+      "email": "lt-baseline-12-17T050206-p29@lt.test",
+      "cookie": "sm_session=52c071c512e94fc645c6cbbefa9dbb3bc686c05c6af619c03a0d069ecb2b361c",
+      "userId": "cmxr3ekxo0011p9gh8rqqbngx"
     },
     {
-      "email": "lt-baseline-12-17T042228-p30@lt.test",
-      "cookie": "sm_session=9123ad0adc653b7918c46e9c563d5da6d06a8368e468eb3bcb8ec78aeed3d787",
-      "userId": "cmxr1zny00012p9e5aksp8d2f"
+      "email": "lt-baseline-12-17T050206-p30@lt.test",
+      "cookie": "sm_session=d1b167cd9d63cb0767aa68310ceaadbbe3315e8212877fb025cd506822c7dc53",
+      "userId": "cmxr3el2b0012p9gh10tna4jh"
     },
     {
-      "email": "lt-baseline-12-17T042228-p31@lt.test",
-      "cookie": "sm_session=c2932b369c2e0d7c9c6a8fd850e9b18111ce83447408feb316e1d635365b75df",
-      "userId": "cmxr1zo3n0013p9e5y4079kys"
+      "email": "lt-baseline-12-17T050206-p31@lt.test",
+      "cookie": "sm_session=1b6e9651d92895d74d2a82d5695cd04e7877f2f8a67282da7680ae1d2e008f1e",
+      "userId": "cmxr3el6x0013p9ghkp9mdhlq"
     },
     {
-      "email": "lt-baseline-12-17T042228-p32@lt.test",
-      "cookie": "sm_session=c7c05ffcb4595400326b4e1368143b8ec45dbd62b7ea50e55f2d63017536411b",
-      "userId": "cmxr1zoa70014p9e5lftfrnrv"
+      "email": "lt-baseline-12-17T050206-p32@lt.test",
+      "cookie": "sm_session=3baa81fb37b1dc1bf293dc3d5e115e48e1e2383fa4cc944248b603580ab848d7",
+      "userId": "cmxr3elbm0014p9gh6a2uq51z"
     },
     {
-      "email": "lt-baseline-12-17T042228-p33@lt.test",
-      "cookie": "sm_session=f61e5202cb115abeb3485b7a8a53c7a7c1d02bd3ff8610be6e3e2d40d4b414b3",
-      "userId": "cmxr1zofu0015p9e58927quf9"
+      "email": "lt-baseline-12-17T050206-p33@lt.test",
+      "cookie": "sm_session=e471056dda418a581c130cf343e6c03a400352e0bb7124483589d0674427cb2a",
+      "userId": "cmxr3elg80015p9ghfexkd27u"
     },
     {
-      "email": "lt-baseline-12-17T042228-p34@lt.test",
-      "cookie": "sm_session=3775bfb9e461961ca74f4dc7018794bd6a01ff2558f5e6b626c381bab6c248bc",
-      "userId": "cmxr1zolg0016p9e5dsdxon9c"
+      "email": "lt-baseline-12-17T050206-p34@lt.test",
+      "cookie": "sm_session=f809dbfcf0d33da48ada1222f38e360bea6343b5c3cc2e22cdfb022193e2bdb8",
+      "userId": "cmxr3elkv0016p9ghbarkfsw1"
     },
     {
-      "email": "lt-baseline-12-17T042228-p35@lt.test",
-      "cookie": "sm_session=f37ccad6ef48dcf619383dd9ccc7db621c28f96bc055687490994e63e3d26cca",
-      "userId": "cmxr1zorq0017p9e5atavvqna"
+      "email": "lt-baseline-12-17T050206-p35@lt.test",
+      "cookie": "sm_session=b4cc6d611ba1c4545812fdee9dc64443d40e6a310375bb4d4c5624324b096ad1",
+      "userId": "cmxr3elpi0017p9ghvmjk138a"
     },
     {
-      "email": "lt-baseline-12-17T042228-p36@lt.test",
-      "cookie": "sm_session=db381207d6078df05abecb12dec6142c5f0e59f684a420142c93737138592661",
-      "userId": "cmxr1zoxe0018p9e50qymsp68"
+      "email": "lt-baseline-12-17T050206-p36@lt.test",
+      "cookie": "sm_session=1c3a9b176e00a613636ec3d108939029655258c6df667629f748493538455697",
+      "userId": "cmxr3elu60018p9ghtud2115i"
     },
     {
-      "email": "lt-baseline-12-17T042228-p37@lt.test",
-      "cookie": "sm_session=59186249fdb6537b0b2ef114d46a6b2c4ba99f63c85ad8a34b87713364eb7a18",
-      "userId": "cmxr1zp2z0019p9e5kq737ryq"
+      "email": "lt-baseline-12-17T050206-p37@lt.test",
+      "cookie": "sm_session=87eed19388ea4f047a96823015a087ef2965ae8f6f51043caa44fbdd35dc2bdd",
+      "userId": "cmxr3elyv0019p9ghhrobmi5x"
     },
     {
-      "email": "lt-baseline-12-17T042228-p38@lt.test",
-      "cookie": "sm_session=22b12bfc6fd684d9562dfddf190f0b0bca15044d2665264d398fcfa327f2249f",
-      "userId": "cmxr1zp8k001ap9e51lyaqx7v"
+      "email": "lt-baseline-12-17T050206-p38@lt.test",
+      "cookie": "sm_session=68e3ee0f9758081d96af85ba7ab21194c8e834fbc61091bc2cc2d67206f50aee",
+      "userId": "cmxr3em3i001ap9ghl0qv2i6b"
     },
     {
-      "email": "lt-baseline-12-17T042228-p39@lt.test",
-      "cookie": "sm_session=1fa57e496450b8a2ce93827fe1c49dcbd1d71709ffc6740a66e663a8faca4a17",
-      "userId": "cmxr1zpe5001bp9e5dpkscb9k"
+      "email": "lt-baseline-12-17T050206-p39@lt.test",
+      "cookie": "sm_session=4a207cf152b0771af4b6f8b33d050e26483dbbe8324eec7c31c72dc3f98da14b",
+      "userId": "cmxr3em8c001bp9ghf2ffsclr"
     }
   ],
   "note": "[LT]-owned fixtures; cleanup ONLY via cleanup.ts (same RUN_ID)"
