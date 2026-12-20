@@ -106,13 +106,13 @@ export function runtimeEnvProblems(env: Record<string, string | undefined>): str
 
   // --- upload storage (G2.1 — src/lib/storage) -----------------------------
   const storageMode = (env.STORAGE_MODE ?? "").trim().toLowerCase();
-  if (storageMode && storageMode !== "local" && storageMode !== "r2" && storageMode !== "supabase") {
-    problems.push(`STORAGE_MODE must be "local", "r2" or "supabase" (got "${storageMode}")`);
+  if (storageMode && storageMode !== "local" && storageMode !== "r2" && storageMode !== "bunny" && storageMode !== "supabase") {
+    problems.push(`STORAGE_MODE must be "local", "r2", "bunny" or "supabase" (got "${storageMode}")`);
   }
   if (storageMode === "supabase") {
     // Reserved mode name with NO driver (parked, roadmap §8) — this value
     // would make every upload fail loudly at runtime; catch it at boot.
-    problems.push('STORAGE_MODE=supabase has no driver implementation (parked) — use "local" or "r2"');
+    problems.push('STORAGE_MODE=supabase has no driver implementation (parked) — use "local", "r2" or "bunny"');
   }
   if (storageMode === "r2") {
     // The R2 driver (src/lib/storage/r2.ts) is implemented but DORMANT until
@@ -141,6 +141,42 @@ export function runtimeEnvProblems(env: Record<string, string | undefined>): str
         }
       } catch {
         problems.push(`R2_PUBLIC_BASE_URL is not a parseable URL (got "${publicBase}")`);
+      }
+    }
+  }
+  // --- Bunny.net storage + CDN (PHASE 2A — src/lib/storage/bunny.ts) ------
+  // Mandatory ONLY when STORAGE_MODE=bunny (never demanded while another
+  // provider is active). The zone PASSWORD is validated for PRESENCE ONLY
+  // — shape-checking a secret would leak its value into boot output.
+  if (storageMode === "bunny") {
+    for (const k of ["BUNNY_STORAGE_ZONE", "BUNNY_STORAGE_PASSWORD", "BUNNY_STORAGE_REGION", "BUNNY_CDN_BASE_URL"]) {
+      if (!(env[k] ?? "").trim()) {
+        problems.push(`STORAGE_MODE=bunny requires ${k} to be set (server env — never NEXT_PUBLIC)`);
+      }
+    }
+    const zone = (env.BUNNY_STORAGE_ZONE ?? "").trim();
+    if (zone && !/^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$/.test(zone)) {
+      problems.push(`BUNNY_STORAGE_ZONE must be the exact Storage Zone name (alphanumeric/hyphen/underscore, got "${zone}")`);
+    }
+    const region = (env.BUNNY_STORAGE_REGION ?? "").trim().toLowerCase();
+    // Fixed region table (src/lib/storage/bunny.ts BUNNY_REGION_HOSTS) —
+    // arbitrary endpoint URLs are structurally impossible: the host is
+    // derived from this code, never configured.
+    const bunnyRegions = ["de", "uk", "ny", "la", "sg", "se", "br", "jh", "syd"];
+    if (region && !bunnyRegions.includes(region)) {
+      problems.push(`BUNNY_STORAGE_REGION must be one of ${bunnyRegions.join(", ")} (got "${region}")`);
+    }
+    const cdnBase = (env.BUNNY_CDN_BASE_URL ?? "").trim();
+    if (cdnBase && !/^https:\/\//i.test(cdnBase)) {
+      problems.push(`BUNNY_CDN_BASE_URL must be an absolute https origin — the Pull Zone hostname (got "${cdnBase}")`);
+    } else if (cdnBase) {
+      try {
+        const u = new URL(cdnBase);
+        if (u.pathname && u.pathname !== "/") {
+          problems.push(`BUNNY_CDN_BASE_URL must be a bare origin (got path "${u.pathname}")`);
+        }
+      } catch {
+        problems.push(`BUNNY_CDN_BASE_URL is not a parseable URL (got "${cdnBase}")`);
       }
     }
   }

@@ -9,7 +9,7 @@
 //                                          ↘ references.recordReference
 //
 // Storage-layer independence (spec §2): the service sits ABOVE the seam;
-// drivers (local / r2 / future bunny) stay Prisma-free and swappable.
+// drivers (local / r2 / bunny — Phase 2A) stay Prisma-free and swappable.
 //
 // CROSS-SYSTEM FAILURE CONTRACT (spec §5): filesystem writes and database
 // registration are NOT one atomic transaction. putUploadAndRegister:
@@ -64,7 +64,12 @@ type RegistrationFields = Pick<
 > & { bytes: Uint8Array };
 
 async function tryRegister(stored: StoredObject, input: RegistrationFields) {
-  const provider = activeStorageDriver() === "r2" ? "r2" : "local";
+  // PHASE 2A: the provider identifier flows from the ACTIVE DRIVER (local /
+  // r2 / bunny — storage/index.ts resolves env once per process). A
+  // mis-set "supabase" mode can never reach here (putUpload throws first),
+  // but the guard keeps the registry string honest regardless.
+  const driver = activeStorageDriver();
+  const provider = driver === "r2" || driver === "bunny" ? driver : "local";
   const sniffed = input.contentType ?? sniffImageMime(input.bytes);
   const dims = sniffed ? imageDimensions(input.bytes, sniffed) : null;
   const registration: RegisterAssetInput = {

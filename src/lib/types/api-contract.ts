@@ -9511,7 +9511,7 @@ export interface FinintScanRow {
 /** GET /api/admin/media-infra/overview — payload. */
 export interface MediaInfraOverviewData {
   storage: {
-    mode: "local" | "r2";
+    mode: "local" | "r2" | "bunny";
     modeDetail: string;
     uploads: {
       root: string;
@@ -9531,6 +9531,19 @@ export interface MediaInfraOverviewData {
       usedBytes: number | null;
       note: string | null;
     };
+  };
+  /** PHASE 2A — Bunny.net status board. `lastTest` is the most recent
+   *  audited provider-test outcome (null = never tested); storageApi /
+   *  cdnDelivery derive honestly from it. Registered bunny assets/bytes are
+   *  REGISTRY-KNOWN numbers only — never account-level storage usage. */
+  bunny: {
+    configured: boolean;
+    active: boolean;
+    storageZone: string | null;
+    region: string | null;
+    cdnBaseUrl: string | null;
+    lastTest: { result: string; testedAt: string; write: boolean } | null;
+    registry: { assets: number; bytes: number | null };
   };
   /** PHASE 1 (media registry) — registry aggregates. Registered storage
    *  bytes = MANAGED-UPLOADS usage recorded by the registry; deliberately
@@ -9573,7 +9586,7 @@ export interface MediaInfraOverviewData {
 
 /** GET /api/admin/media-infra/providers — payload. */
 export interface MediaInfraProvidersData {
-  activeDriver: "local" | "r2";
+  activeDriver: "local" | "r2" | "bunny";
   providers: [
     {
       id: "local";
@@ -9602,16 +9615,26 @@ export interface MediaInfraProvidersData {
       envs: { account: boolean; accessKeyId: boolean; secretAccessKey: boolean; bucket: boolean; publicBaseUrl: boolean };
       publicBaseUrl: string | null;
       testable: boolean;
+      /** Most recent audited connection test (null = never tested). */
+      lastTest: { result: string; testedAt: string; write: boolean } | null;
       notes: string[];
     },
     {
       id: "bunny";
       name: string;
-      status: "not_integrated";
+      /** "active" (STORAGE_MODE=bunny) | "configured" (env complete, driver
+       *  dormant) | "not_configured". The Storage Zone PASSWORD is
+       *  presence-only — its value is never returned. */
+      status: "active" | "configured" | "not_configured";
       driverState: string;
-      envs: null;
-      publicBaseUrl: null;
+      envs: { storageZone: boolean; storagePassword: boolean; storageRegion: boolean; cdnBaseUrl: boolean };
+      regionValid: boolean;
+      storageZone: string | null;
+      region: string | null;
+      storageHost: string | null;
+      cdnBaseUrl: string | null;
       testable: boolean;
+      lastTest: { result: string; testedAt: string; write: boolean } | null;
       notes: string[];
     }
   ];
@@ -9619,19 +9642,21 @@ export interface MediaInfraProvidersData {
 
 /** POST /api/admin/media-infra/providers/test — body. */
 export interface MediaInfraProviderTestBody {
-  provider: "r2";
+  provider: "r2" | "bunny";
   /** Opt-in write probe (PUT+DELETE of a 1-byte object). Default false —
-   *  the default test is a read-only signed HEAD. */
+   *  the default test is read-only (signed HEAD for r2 / authenticated
+   *  zone listing for bunny). Bunny write probes additionally verify CDN
+   *  delivery through the configured Pull Zone. */
   write?: boolean;
 }
 
 /** POST /api/admin/media-infra/providers/test — result. */
 export interface MediaInfraProviderTestData {
-  provider: "r2";
+  provider: "r2" | "bunny";
   write: boolean;
   result: string;
   testedAt: string;
-  stages: { stage: "config" | "auth" | "write" | "delete"; ok: boolean; code: string; ms: number; detail: string | null }[];
+  stages: { stage: "config" | "auth" | "write" | "retrieve" | "cdn" | "delete"; ok: boolean; code: string; ms: number; detail: string | null }[];
   notes: string[];
 }
 

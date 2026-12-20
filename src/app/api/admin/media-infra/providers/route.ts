@@ -2,17 +2,20 @@ import { NextRequest } from "next/server";
 import { handle, ok } from "@/lib/api";
 import { requireAdmin } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
-import { activeStorageDriver, r2EnvSnapshot } from "@/lib/media/config";
+import { activeStorageDriver, r2EnvSnapshot, bunnyEnvSnapshot } from "@/lib/media/config";
 import { measureUploads } from "@/lib/media/stats";
+import { lastProviderTestResults } from "@/lib/media/provider-test";
 import type { MediaInfraProvidersData } from "@/lib/types/api-contract";
 
 // ============================================================================
-// GET /api/admin/media-infra/providers — Phase 0 provider visibility.
+// GET /api/admin/media-infra/providers — Phase 0 provider visibility,
+// extended by PHASE 2A (2026-12-20) with the real Bunny.net driver surface.
 // ----------------------------------------------------------------------------
-// Read-only (requireAdmin). Local Filesystem + Cloudflare R2 + Bunny.net
-// (displayed as NOT INTEGRATED — no credentials requested, no driver exists;
-// Phase 0 boundary). Credential presence is boolean-only; the single value
-// surfaced is R2_PUBLIC_BASE_URL (a non-secret public CDN origin).
+// Read-only (requireAdmin). Local Filesystem + Cloudflare R2 + Bunny.net.
+// Credential presence is boolean-only; the values surfaced are non-secret:
+// the uploads directory, R2_PUBLIC_BASE_URL, and the Bunny zone name /
+// region / storage host / Pull Zone hostname. The Storage Zone password is
+// presence-only and its value NEVER leaves the server process.
 // ?refresh=1 re-measures the uploads directory (cache bypass, manual action).
 // ============================================================================
 
@@ -26,7 +29,12 @@ export const GET = handle(async (req: NextRequest) => {
   const refresh = url.searchParams.get("refresh") === "1";
   const measured = await measureUploads({ refresh });
   const r2 = r2EnvSnapshot();
+  const bunny = bunnyEnvSnapshot();
   const driver = activeStorageDriver();
+
+  // Most recent audited connection-test outcome per provider (null = never
+  // tested) — honest "last test" status with zero new persistence surfaces.
+  const lastTests = await lastProviderTestResults(["r2", "bunny"]);
 
   const payload: MediaInfraProvidersData = {
     activeDriver: driver,
@@ -66,22 +74,29 @@ export const GET = handle(async (req: NextRequest) => {
         envs: r2.vars,
         publicBaseUrl: r2.publicBaseUrl,
         testable: true,
+        lastTest: lastTests.r2 ?? null,
         notes: [
-          "Driver is fully implemented (src/lib/storage/r2.ts) and activates at boot when STORAGE_MODE=r2 — no runtime switch in Phase 0.",
+          "Driver is fully implemented (src/lib/storage/r2.ts) and activates at boot when STORAGE_MODE=r2 — no runtime switch exists.",
           "The legacy /uploads/** redirect layer is implemented in src/proxy.ts and activates with the same env flip.",
         ],
       },
       {
         id: "bunny",
         name: "Bunny.net",
-        status: "not_integrated",
-        driverState: "not_implemented",
-        envs: null,
-        publicBaseUrl: null,
-        testable: false,
+        status: driver === "bunny" ? "active" : bunny.configured ? "configured" : "not_configured",
+        driverState: driver === "bunny" ? "implemented_active" : "implemented_dormant",
+        envs: bunny.vars,
+        regionValid: bunny.regionValid,
+        storageZone: bunny.storageZone,
+        region: bunny.region,
+        storageHost: bunny.storageHost,
+        cdnBaseUrl: bunny.cdnBaseUrl,
+        testable: true,
+        lastTest: lastTests.bunny ?? null,
         notes: [
-          "Future integration (not authorized in Phase 0) — no Bunny driver exists and no credentials are requested or stored.",
-          "Planned shape: a generic S3-compatible driver for Bunny Storage plus a separate Pull-Zone/CDN config surface.",
+          "Driver implemented (PHASE 2A, src/lib/storage/bunny.ts) using Bunny's native HTTP Storage API — the S3-compatible endpoint is deliberately NOT used in this phase.",
+          "Objects are PUT to the Storage Zone with the zone password in the server-side AccessKey header (never the global Bunny account API key) and served through the connected Pull Zone — BUNNY_CDN_BASE_URL + /uploads/….",
+          "The same legacy /uploads/** reverse-proxy redirect maps old rows onto Bunny keys (identical uploads/ key prefix); the Storage API endpoint is never a public media URL.",
         ],
       },
     ],
