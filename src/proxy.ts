@@ -75,20 +75,25 @@
 //     blocks their cross-origin reads even if the gate would allow the
 //     request (e.g. a Bearer-bearing script).
 // ============================================================================
-// G4 (webhost ops core) — /uploads/ → R2 CDN REDIRECT (runtime env-gated).
+// G4 (webhost ops core) — /uploads/ → CDN REDIRECT (runtime env-gated).
 // ============================================================================
-// When media flips to Cloudflare R2 at deploy day (STORAGE_MODE=r2), legacy
-// site-relative URLs still live in old chat messages, DB text columns and
-// third-party links. With BOTH envs set, this layer answers every /uploads/*
-// request with a permanent 308 to the R2 custom domain (R2_PUBLIC_BASE_URL —
-// no trailing slash), preserving the full path + query.
+// When media flips to a CDN-backed provider at deploy day (STORAGE_MODE=r2
+// → R2 custom domain, or STORAGE_MODE=bunny → Bunny Pull Zone, PHASE 2A),
+// legacy site-relative URLs still live in old chat messages, DB text columns
+// and third-party links. With BOTH envs set, this layer answers every
+// /uploads/* request with a permanent 308 to the active provider's public
+// origin (R2_PUBLIC_BASE_URL / BUNNY_CDN_BASE_URL — no trailing slash),
+// preserving the full path + query. Both providers share the identical
+// "uploads/<sub>/<name>" object-key convention, so ONE redirect shape covers
+// both and the target is chosen ONLY by STORAGE_MODE.
 //
 // Dormancy contract (byte-identical to today when dormant):
 //   • STORAGE_MODE unset or "local" → ZERO behavior change: requests pass
 //     through and the static file handler serves public/uploads as before.
-//   • STORAGE_MODE=r2 but R2_PUBLIC_BASE_URL unset/malformed → pass-through
-//     (never redirect into an invalid target — the storage driver's own
-//     boot-time fail-loud naming the missing envs remains the real guard).
+//   • STORAGE_MODE=r2/bunny but the provider's public-base env is unset or
+//     malformed → pass-through (never redirect into an invalid target — the
+//     storage driver's own boot-time fail-loud naming the missing envs
+//     remains the real guard).
 //
 // Env is read PER REQUEST (runtime, not build time) — same proven pattern as
 // the G0.4 CORS layer below — so the deploy-day flip needs only an env change
@@ -103,11 +108,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { buildCsp, explicitOwnOrigins, originOf, splitCsv } from "@/lib/config/csp";
 
-/** A valid redirect target: absolute http(s) URL, no trailing slash enforced
- *  by concatenation below (base + "/uploads/…"). Returns null when unusable
- *  — the caller then passes through instead of redirecting somewhere broken. */
-function r2PublicBaseUrl(): string | null {
-  const base = (process.env.R2_PUBLIC_BASE_URL ?? "").trim();
+/** The active CDN provider's public redirect base per STORAGE_MODE:
+ *  "r2" → R2_PUBLIC_BASE_URL, "bunny" → BUNNY_CDN_BASE_URL (the Pull Zone
+ *  hostname), anything else → null (local mode never redirects here).
+ *  A valid target: absolute http(s) URL, no trailing slash enforced by
+ *  concatenation below (base + "/uploads/…"). Returns null when unusable —
+ *  the caller then passes through instead of redirecting somewhere broken. */
+function cdnRedirectBase(mode: string): string | null {
+  const raw = mode === "bunny" ? process.env.BUNNY_CDN_BASE_URL : mode === "r2" ? process.env.R2_PUBLIC_BASE_URL : "";
+  const base = (raw ?? "").trim();
   if (!base) return null;
   if (!/^https?:\/\//i.test(base)) return null;
   try {
@@ -118,10 +127,11 @@ function r2PublicBaseUrl(): string | null {
   return base.endsWith("/") ? base.slice(0, -1) : base;
 }
 
-/** Permanent redirect for a legacy /uploads URL to the R2 custom domain.
- *  308 (permanent, method/body-preserving) so browsers + CDNs cache it. */
-function uploadsRedirect(req: NextRequest): NextResponse {
-  const base = r2PublicBaseUrl();
+/** Permanent redirect for a legacy /uploads URL to the active CDN origin
+ *  (R2 custom domain or Bunny Pull Zone — same shape). 308 (permanent,
+ *  method/body-preserving) so browsers + CDNs cache it. */
+function uploadsRedirect(req: NextRequest, mode: string): NextResponse {
+  const base = cdnRedirectBase(mode);
   if (!base) return NextResponse.next();
   const target = `${base}${req.nextUrl.pathname}${req.nextUrl.search}`;
   return NextResponse.redirect(target, 308);
@@ -300,8 +310,9 @@ export default function proxy(req: NextRequest): NextResponse {
   // covers HEAD/OPTIONS. Only /uploads/* is matched (the config matcher adds
   // the path); /_next/static and all other public assets are untouched.
   if (pathname.startsWith("/uploads/")) {
-    if ((process.env.STORAGE_MODE ?? "").trim().toLowerCase() === "r2") {
-      return uploadsRedirect(req);
+    const mode = (process.env.STORAGE_MODE ?? "").trim().toLowerCase();
+    if (mode === "r2" || mode === "bunny") {
+      return uploadsRedirect(req, mode);
     }
     return NextResponse.next(); // local mode: static file handler serves it
   }

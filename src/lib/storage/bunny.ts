@@ -136,6 +136,14 @@ export function bunnyContext(): { endpoint: string; zone: string; password: stri
   return cached;
 }
 
+/** TEST-ONLY: drop the resolved context cache so the next bunnyContext() call
+ *  re-reads the env (bun test manipulates env between driver assertions).
+ *  Never used at runtime — the once-per-process cache IS the runtime
+ *  contract (same as every other G0/G2 env read). */
+export function __resetBunnyContextForTests(): void {
+  cached = null;
+}
+
 /** Uppercase SHA-256 hex of the body — the documented "Checksum" header
  *  value Bunny validates on upload. */
 function sha256Upper(bytes: Uint8Array): string {

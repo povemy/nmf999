@@ -235,7 +235,7 @@ export function MediaLibraryTab({ canOperate }: { canOperate: boolean }) {
         <TableSkeleton rows={4} cols={6} />
       ) : (
         <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
-          <KpiCard label="Registered Assets" value={fmtCount(s.totalAssets)} sub={`${fmtCount(s.byProvider.find((p) => p.provider === "local")?.count ?? 0)} local · ${fmtCount(s.byProvider.find((p) => p.provider === "r2")?.count ?? 0)} r2`} icon={Database} tone="teal" />
+          <KpiCard label="Registered Assets" value={fmtCount(s.totalAssets)} sub={s.byProvider.map((p) => `${fmtCount(p.count)} ${p.provider}`).join(" · ") || "none registered yet"} icon={Database} tone="teal" />
           <KpiCard label="Registered Storage" value={s.totalRegisteredBytes !== null ? fmtBytes(s.totalRegisteredBytes) : "—"} sub="managed uploads recorded by the registry" icon={Server} />
           <KpiCard label="Referenced" value={fmtCount(s.referencedAssets)} sub="≥1 verified business reference" icon={Link2} tone="emerald" />
           <KpiCard label="Unreferenced (scanned)" value={fmtCount(s.unreferencedScanned)} sub="NOT proof of deletable" icon={Unlink} />
