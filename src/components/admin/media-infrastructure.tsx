@@ -70,6 +70,9 @@ import {
 import { apiGet, apiSend, useApi } from "./use-api";
 import { useAdminCaps } from "./use-admin-caps";
 import { MediaLibraryTab } from "./media-library";
+import { MediaCdnTab } from "./media-cdn";
+import { MediaLifecycleTab } from "./media-lifecycle";
+import { MediaMigrationTab } from "./media-migration";
 import type {
   MediaInfraOverviewData,
   MediaInfraProviderTestData,
@@ -176,7 +179,7 @@ function bunnyLadderOverview(b: MediaInfraOverviewData["bunny"]): BunnyLadderSta
 /* ------------------------------------------------------------------- view */
 
 export function MediaInfrastructureView() {
-  const [tab, setTab] = useState<"overview" | "providers" | "library">("overview");
+  const [tab, setTab] = useState<"overview" | "providers" | "library" | "cdn" | "lifecycle" | "migration">("overview");
   const caps = useAdminCaps();
   const canTest = caps.can("media.infra");
 
@@ -218,7 +221,7 @@ export function MediaInfrastructureView() {
     <div className="space-y-4">
       <PageHeader
         title="Media Infrastructure"
-        description="Storage delivery status for NOMOFEE media — measured, not guessed. Phase 1 adds the Central Media Registry and the read-only Media Library; write operations are limited to registry backfill/reconciliation."
+        description="Storage delivery status for NOMOFEE media — measured, not guessed. Phase 2B adds CDN management, the media lifecycle (safe deletion + orphan detection) and controlled storage migration with rollback. Every destructive action is privileged (MFA + password + typed confirmation) and audited."
         actions={
           <>
             <Button variant="outline" size="sm" onClick={onRefresh} disabled={refreshing} className="min-h-[36px]">
@@ -229,13 +232,16 @@ export function MediaInfrastructureView() {
         }
       />
 
-      {/* Pill tabs (Update-Center pattern) */}
-      <div className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 p-1 dark:border-slate-800 dark:bg-slate-900">
+      {/* Pill tabs (Update-Center pattern — Phase 2B adds CDN, Lifecycle, Migration) */}
+      <div className="flex flex-wrap items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 p-1 dark:border-slate-800 dark:bg-slate-900">
         {(
           [
             { id: "overview", label: "Overview" },
             { id: "providers", label: "Storage Providers" },
             { id: "library", label: "Media Library" },
+            { id: "cdn", label: "CDN Management" },
+            { id: "lifecycle", label: "Media Lifecycle" },
+            { id: "migration", label: "Storage Migration" },
           ] as const
         ).map((t) => (
           <button
@@ -255,6 +261,12 @@ export function MediaInfrastructureView() {
 
       {tab === "library" ? (
         <MediaLibraryTab canOperate={canTest} />
+      ) : tab === "cdn" ? (
+        <MediaCdnTab canOperate={canTest} />
+      ) : tab === "lifecycle" ? (
+        <MediaLifecycleTab canOperate={canTest} />
+      ) : tab === "migration" ? (
+        <MediaMigrationTab canOperate={canTest} />
       ) : overview.error ? (
         <ErrorState message={overview.error} onRetry={() => void overview.refetch()} />
       ) : overview.loading || !o ? (

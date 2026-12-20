@@ -9,10 +9,16 @@
 // Canonical URL matching (spec §7): discovery starts from trusted DB values
 // and known provider URL patterns ONLY — no fetching, no heuristics about the
 // word "uploads". A business URL maps to a registered asset only when:
-//   • it is site-relative "/uploads/<seg>"  → local key <seg> (and the r2
-//     alias "uploads/<seg>" for the same segment), or
+//   • it is site-relative "/uploads/<seg>"  → local key <seg> (and the r2 /
+//     bunny alias "uploads/<seg>" — PHASE 2B: the site-relative form is
+//     provider-agnostic, so it resolves against every managed object-store
+//     provider's key convention), or
 //   • it is an ABSOLUTE https URL whose origin equals R2_PUBLIC_BASE_URL and
-//     whose path is /uploads/<seg> → r2 key "uploads/<seg>".
+//     whose path is /uploads/<seg> → r2 key "uploads/<seg>", or
+//   • it is an ABSOLUTE https URL whose origin equals BUNNY_CDN_BASE_URL and
+//     whose path is /uploads/<seg> → bunny key "uploads/<seg>" (PHASE 2B —
+//     migrated rows carry absolute Bunny URLs that the /uploads redirect
+//     layer cannot serve retroactively).
 // Everything else (external hosts, /gen /stores /banners repo assets, data:
 // URIs) is classified as an observation and never matched.
 // ============================================================================
@@ -26,10 +32,22 @@ export type ReferenceObservation = {
   referencedUrl: string;
 };
 
+/** A configured provider public origin (non-secret), normalized lowercase. */
+function managedPublicBase(raw: string | undefined): string | null {
+  const base = (raw ?? "").trim().replace(/\/+$/, "");
+  return /^https:\/\//i.test(base) ? base.toLowerCase() : null;
+}
+
 /** The r2 driver's public base URL (non-secret CDN origin), normalized. */
 function r2PublicBase(): string | null {
-  const base = (process.env.R2_PUBLIC_BASE_URL ?? "").trim().replace(/\/+$/, "");
-  return /^https:\/\//i.test(base) ? base.toLowerCase() : null;
+  return managedPublicBase(process.env.R2_PUBLIC_BASE_URL);
+}
+
+/** The bunny driver's Pull Zone origin (non-secret CDN origin), normalized —
+ *  PHASE 2B: migrated rows carry absolute Bunny URLs, so reference matching
+ *  must recognize this managed origin exactly like R2's. */
+function bunnyCdnBase(): string | null {
+  return managedPublicBase(process.env.BUNNY_CDN_BASE_URL);
 }
 
 export type UrlCandidateKeys = {
@@ -37,6 +55,8 @@ export type UrlCandidateKeys = {
   localKey: string | null;
   /** R2-driver storage key ("uploads/" + the same segment). */
   r2Key: string | null;
+  /** Bunny-driver storage key ("uploads/" + the same segment) — PHASE 2B. */
+  bunnyKey: string | null;
 };
 
 /** Canonical key candidates for a business URL value, or null when the URL
@@ -50,7 +70,10 @@ export function canonicalKeysForUrl(rawUrl: string): UrlCandidateKeys | null {
   if (bare.startsWith("/uploads/")) {
     const seg = bare.slice("/uploads/".length);
     if (!isPlainKeySegment(seg)) return null;
-    return { localKey: seg, r2Key: `uploads/${seg}` };
+    // Site-relative form maps to BOTH object-store providers' key convention
+    // (the /uploads redirect serves whichever provider is active; the
+    // registry matches whichever one actually holds the object).
+    return { localKey: seg, r2Key: `uploads/${seg}`, bunnyKey: `uploads/${seg}` };
   }
 
   if (/^https?:\/\//i.test(bare)) {
@@ -58,12 +81,16 @@ export function canonicalKeysForUrl(rawUrl: string): UrlCandidateKeys | null {
       const url = new URL(bare);
       const origin = `${url.protocol}//${url.host}`.toLowerCase();
       const r2Base = r2PublicBase();
-      // Only the R2 public base origin is a KNOWN managed-media domain. Other
-      // absolute origins (third-party hosts, arbitrary CDNs) never match.
-      if (r2Base && origin === r2Base && url.pathname.startsWith("/uploads/")) {
+      const bunnyBase = bunnyCdnBase();
+      // Only the R2 / Bunny public-base origins are KNOWN managed-media
+      // domains. Other absolute origins (third-party hosts, arbitrary CDNs)
+      // never match.
+      if (url.pathname.startsWith("/uploads/")) {
         const seg = url.pathname.slice("/uploads/".length);
-        if (!isPlainKeySegment(seg)) return null;
-        return { localKey: null, r2Key: `uploads/${seg}` };
+        if (isPlainKeySegment(seg)) {
+          if (r2Base && origin === r2Base) return { localKey: null, r2Key: `uploads/${seg}`, bunnyKey: null };
+          if (bunnyBase && origin === bunnyBase) return { localKey: null, r2Key: null, bunnyKey: `uploads/${seg}` };
+        }
       }
       return null;
     } catch {

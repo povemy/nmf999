@@ -185,6 +185,30 @@ export function runtimeEnvProblems(env: Record<string, string | undefined>): str
     problems.push(`UPLOADS_DIR must be an ABSOLUTE directory path (got "${uploadsDir}") — relative roots resolve against process.cwd()`);
   }
 
+  // --- PHASE 2B — CDN management secrets (src/lib/media/cdn.ts) -------------
+  // ALL OPTIONAL: cache purge for Bunny needs the ACCOUNT-level API key
+  // (deliberately SEPARATE from the Storage Zone password — never the same
+  // credential), Cloudflare cache purge needs an API token + zone id. When
+  // unset the CDN tab reports purge "not configured" honestly — it never
+  // pretends the capability exists. Presence-only checks (secrets are never
+  // shape-validated with their value echoed).
+  const bunnyAccountKey = (env.BUNNY_ACCOUNT_API_KEY ?? "").trim();
+  if (bunnyAccountKey && /\s/.test(bunnyAccountKey)) {
+    problems.push("BUNNY_ACCOUNT_API_KEY must not contain whitespace (a single API key value)");
+  }
+  if (bunnyAccountKey && bunnyAccountKey === (env.BUNNY_STORAGE_PASSWORD ?? "").trim()) {
+    problems.push("BUNNY_ACCOUNT_API_KEY must NOT equal BUNNY_STORAGE_PASSWORD — the account API key is a separate credential from the Storage Zone password");
+  }
+  const cfToken = (env.CLOUDFLARE_API_TOKEN ?? "").trim();
+  const cfZone = (env.CLOUDFLARE_ZONE_ID ?? "").trim();
+  if ((cfToken && !cfZone) || (!cfToken && cfZone)) {
+    problems.push("CLOUDFLARE_API_TOKEN and CLOUDFLARE_ZONE_ID must be set together (Cloudflare cache purge needs both)");
+  }
+  if (cfZone && !/^[a-z0-9]{20,64}$/i.test(cfZone)) {
+    // Zone ids are 32-char hex; allow a little slack, flag obvious garbage.
+    problems.push(`CLOUDFLARE_ZONE_ID must be the zone's hexadecimal id (got "${cfZone}")`);
+  }
+
   return problems;
 }
 

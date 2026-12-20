@@ -208,3 +208,221 @@ export async function putUploadBunny(
   // exposed as a media URL, and the zone password is never in any URL.
   return { key, url: `${ctx.cdnBase}/${key}`, bytes: bytes.byteLength };
 }
+
+/* ============================================================================
+ * PHASE 2B — object-management operations (spec §3). Full provider-native keys
+ * ("uploads/<sub>/<name>"), the identity the Central Media Registry stores.
+ * Endpoint discipline is unchanged: the host comes ONLY from the fixed
+ * region→host table, the AccessKey header stays the Storage Zone password,
+ * and every error is redacted to key + HTTP status (+ bounded, whitespace-
+ * scrubbed body text) — the password can never appear in a message.
+ *
+ * stat  — ranged GET (Range: bytes=0-0): 206 + Content-Range carries the total
+ *         size without downloading the object; 404 → null (first-class).
+ * get   — full GET; 404 → null.
+ * put   — same PUT shape as putUploadBunny (checksum included).
+ * delete— DELETE; 404 on delete throws (a state race to investigate — the
+ *         deletion pipeline pre-verifies existence first).
+ * list  — directory listing (GET + Accept: application/json; Bunny returns a
+ *         JSON array), walked recursively with hard entry/time caps. Entry
+ *         field names are parsed defensively (documented shapes vary between
+ *         "ObjectName"/"objectName" eras) but the KEY is always assembled from
+ *         the listed directory + entry name, never from a server-supplied
+ *         absolute path (a hostile path could not smuggle traversal).
+ * ==========================================================================*/
+
+const OBJECT_OP_TIMEOUT_MS = 15_000;
+const GET_OP_TIMEOUT_MS = 60_000;
+const LIST_OP_TIMEOUT_MS = 30_000;
+
+function objectUrl(key: string): string {
+  const ctx = bunnyContext();
+  return `${ctx.endpoint}/${ctx.zone}/${key}`;
+}
+
+async function readErrorDetail(res: Response): Promise<string> {
+  try {
+    return (await res.text()).replace(/\s+/g, " ").trim().slice(0, 200);
+  } catch {
+    return "";
+  }
+}
+
+/** Content-Range "bytes 0-0/TOTAL" (or "bytes 0-0/*") → TOTAL | null. */
+function totalFromContentRange(headerValue: string | null): number | null {
+  if (!headerValue) return null;
+  const m = headerValue.match(/^bytes\s+\d+-\d+\/(\d+|\*)$/i);
+  if (!m || m[1] === "*") return null;
+  const n = Number(m[1]);
+  return Number.isFinite(n) ? n : null;
+}
+
+export async function bunnyStatObject(
+  key: string
+): Promise<{ key: string; bytes: number; lastModified: string | null } | null> {
+  let res: Response;
+  try {
+    res = await fetch(objectUrl(key), {
+      method: "GET",
+      headers: { AccessKey: bunnyContext().password, Range: "bytes=0-0" },
+      signal: AbortSignal.timeout(OBJECT_OP_TIMEOUT_MS),
+    });
+  } catch (e) {
+    throw new Error(`storage/bunny: stat ${key} failed (${e instanceof Error ? e.name : "network error"})`);
+  }
+  if (res.status === 404) return null;
+  if (res.status !== 206 && res.status !== 200) {
+    throw new Error(`storage/bunny: stat ${key} failed (HTTP ${res.status}${(await readErrorDetail(res)) ? ` — ${await readErrorDetail(res)}` : ""})`);
+  }
+  // 206 → total from Content-Range; 200 (range ignored) → Content-Length
+  // header only — the body is discarded without reading it into memory.
+  const total = totalFromContentRange(res.headers.get("content-range"));
+  const len = total ?? (res.status === 200 ? Number(res.headers.get("content-length")) : null);
+  const lm = res.headers.get("last-modified");
+  try {
+    await res.body?.cancel();
+  } catch {
+    /* body disposal — best effort */
+  }
+  return { key, bytes: Number.isFinite(len as number) ? (len as number) : 0, lastModified: lm };
+}
+
+export async function bunnyGetObject(key: string): Promise<{ bytes: Uint8Array; contentType: string | null } | null> {
+  let res: Response;
+  try {
+    res = await fetch(objectUrl(key), {
+      method: "GET",
+      headers: { AccessKey: bunnyContext().password },
+      signal: AbortSignal.timeout(GET_OP_TIMEOUT_MS),
+    });
+  } catch (e) {
+    throw new Error(`storage/bunny: get ${key} failed (${e instanceof Error ? e.name : "network error"})`);
+  }
+  if (res.status === 404) return null;
+  if (!res.ok) {
+    throw new Error(`storage/bunny: get ${key} failed (HTTP ${res.status}${(await readErrorDetail(res)) ? ` — ${await readErrorDetail(res)}` : ""})`);
+  }
+  const buf = await res.arrayBuffer();
+  return { bytes: new Uint8Array(buf), contentType: res.headers.get("content-type") };
+}
+
+/** PUT by full key — byte-identical request shape to putUploadBunny. */
+export async function bunnyPutObject(key: string, bytes: Uint8Array, contentType?: string): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch(objectUrl(key), {
+      method: "PUT",
+      body: new Uint8Array(bytes),
+      headers: {
+        AccessKey: bunnyContext().password,
+        "Content-Type": contentType ?? guessMime(key.split("/").pop() ?? key),
+        Checksum: sha256Upper(bytes),
+      },
+      signal: AbortSignal.timeout(60_000),
+    });
+  } catch (e) {
+    throw new Error(`storage/bunny: PutObject to ${key} failed (${e instanceof Error ? e.name : "network error"})`);
+  }
+  if (res.status !== 201 && res.status !== 200) {
+    throw new Error(`storage/bunny: PutObject failed (HTTP ${res.status}${(await readErrorDetail(res)) ? ` — ${await readErrorDetail(res)}` : ""})`);
+  }
+}
+
+export async function bunnyDeleteObject(key: string): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch(objectUrl(key), {
+      method: "DELETE",
+      headers: { AccessKey: bunnyContext().password },
+      signal: AbortSignal.timeout(OBJECT_OP_TIMEOUT_MS),
+    });
+  } catch (e) {
+    throw new Error(`storage/bunny: DeleteObject ${key} failed (${e instanceof Error ? e.name : "network error"})`);
+  }
+  if (res.status === 404) throw new Error(`storage/bunny: DeleteObject ${key} — object not found (404)`);
+  if (!res.ok) {
+    throw new Error(`storage/bunny: DeleteObject ${key} failed (HTTP ${res.status}${(await readErrorDetail(res)) ? ` — ${await readErrorDetail(res)}` : ""})`);
+  }
+}
+
+/** One directory's listing (raw JSON array → normalized entries). The key is
+ *  assembled from the KNOWN directory prefix + the entry name — server field
+ *  values are never used as paths. */
+async function listBunnyDirectory(dirKey: string): Promise<{ name: string; isDirectory: boolean; bytes: number; lastModified: string | null }[]> {
+  const ctx = bunnyContext();
+  const url = `${ctx.endpoint}/${ctx.zone}/${dirKey ? `${dirKey}/` : ""}`;
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: "GET",
+      headers: { AccessKey: ctx.password, Accept: "application/json" },
+      signal: AbortSignal.timeout(LIST_OP_TIMEOUT_MS),
+    });
+  } catch (e) {
+    throw new Error(`storage/bunny: list ${dirKey || "/"} failed (${e instanceof Error ? e.name : "network error"})`);
+  }
+  if (res.status === 404) return []; // empty directory
+  if (!res.ok) {
+    throw new Error(`storage/bunny: list ${dirKey || "/"} failed (HTTP ${res.status})`);
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(await res.text());
+  } catch {
+    throw new Error(`storage/bunny: list ${dirKey || "/"} returned an unparseable body`);
+  }
+  if (!Array.isArray(parsed)) {
+    throw new Error(`storage/bunny: list ${dirKey || "/"} returned a non-array body`);
+  }
+  const out: { name: string; isDirectory: boolean; bytes: number; lastModified: string | null }[] = [];
+  for (const raw of parsed as Record<string, unknown>[]) {
+    const name = String(raw.ObjectName ?? raw.objectName ?? raw.FileName ?? raw.fileName ?? raw.Name ?? raw.name ?? "");
+    if (!name || name === "." || name === ".." || name.includes("/")) continue;
+    const isDirectory = Boolean(raw.IsDirectory ?? raw.isDirectory ?? false);
+    const bytes = Number(raw.Length ?? raw.length ?? raw.Size ?? raw.size ?? 0) || 0;
+    const lastModified = raw.LastChanged ?? raw.lastChanged ?? raw.DateCreated ?? null;
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name)) continue; // hostile names never become keys
+    out.push({ name, isDirectory, bytes, lastModified: lastModified == null ? null : String(lastModified) });
+  }
+  return out;
+}
+
+/** Recursive bounded listing under a prefix. */
+export async function bunnyListObjects(
+  prefix: string,
+  cap: { maxEntries: number; maxMs: number }
+): Promise<{ entries: { key: string; bytes: number; lastModified: string | null }[]; truncated: boolean }> {
+  const entries: { key: string; bytes: number; lastModified: string | null }[] = [];
+  const started = Date.now();
+  let truncated = false;
+  const queue: string[] = [prefix.replace(/\/+$/, "")];
+  while (queue.length > 0) {
+    if (entries.length >= cap.maxEntries || Date.now() - started > cap.maxMs) {
+      truncated = true;
+      break;
+    }
+    const dir = queue.shift() as string;
+    let listing: { name: string; isDirectory: boolean; bytes: number; lastModified: string | null }[];
+    try {
+      listing = await listBunnyDirectory(dir);
+    } catch (e) {
+      // A listing failure on ONE directory is reported, never swallowed —
+      // the caller receives a partial result + truncated + the error via throw
+      // (inventory honesty rule: no silent gaps).
+      throw e;
+    }
+    for (const entry of listing) {
+      const key = dir ? `${dir}/${entry.name}` : entry.name;
+      if (entry.isDirectory) {
+        queue.push(key);
+      } else {
+        if (entries.length >= cap.maxEntries || Date.now() - started > cap.maxMs) {
+          truncated = true;
+          break;
+        }
+        entries.push({ key, bytes: entry.bytes, lastModified: entry.lastModified });
+      }
+    }
+  }
+  return { entries, truncated };
+}

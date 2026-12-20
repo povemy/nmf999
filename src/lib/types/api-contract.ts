@@ -9744,7 +9744,7 @@ export interface MediaLibraryBackfillBody {
 /** POST /api/admin/media-infra/library/backfill — result summary. */
 export interface MediaLibraryBackfillData {
   dryRun: boolean;
-  provider: "local" | "r2";
+  provider: "local" | "r2" | "bunny";
   root: string;
   accessible: boolean;
   accessError: string | null;
@@ -9781,4 +9781,305 @@ export interface MediaLibraryReconcileData {
   startedAt: string;
   durationMs: number;
   notes: string[];
+}
+
+/* ==========================================================================
+ * PHASE 2B — CDN MANAGEMENT, MEDIA LIFECYCLE & STORAGE MIGRATION (2026-12-21)
+ * ==========================================================================*/
+
+/** GET /api/admin/media-infra/cdn — CDN management status board. */
+export interface MediaInfraCdnData {
+  activeProvider: "local" | "r2" | "bunny";
+  capabilities: {
+    provider: "local" | "r2" | "bunny";
+    active: boolean;
+    configured: boolean;
+    deliveryHostname: string | null;
+    origin: { kind: string; detail: string } | null;
+    cachePolicy: string | null;
+    purge: { supported: boolean; configured: boolean; note: string };
+    lastVerification: { result: string; testedAt: string; write: boolean } | null;
+  }[];
+  notes: string[];
+}
+
+/** POST /api/admin/media-infra/cdn/test — body. */
+export interface MediaInfraCdnTestBody {
+  provider: "local" | "r2" | "bunny";
+  /** Opt-in probe: upload + verify + clean a 1-byte object end-to-end. */
+  write?: boolean;
+}
+
+/** POST /api/admin/media-infra/cdn/test — result (staged, like the provider tests). */
+export interface MediaInfraCdnTestData {
+  provider: "local" | "r2" | "bunny";
+  write: boolean;
+  result: string;
+  testedAt: string;
+  stages: { stage: string; ok: boolean; code: string; ms: number; detail: string | null }[];
+  response: { status: number; headers: Record<string, string>; bytes: number | null; url: string } | null;
+  notes: string[];
+}
+
+/** POST /api/admin/media-infra/cdn/purge — body (typed confirmation + credentials re-check). */
+export interface MediaInfraCdnPurgeBody {
+  assetId: string;
+  /** Typed confirmation — must be exactly "PURGE". */
+  confirm: string;
+  reason: string;
+  password: string;
+  code: string;
+}
+
+/** POST /api/admin/media-infra/cdn/purge — result. */
+export interface MediaInfraCdnPurgeData {
+  provider: "r2" | "bunny";
+  purgedUrls: string[];
+  outcome: "completed" | "failed";
+  detail: string;
+}
+
+/** GET /api/admin/media-infra/lifecycle — lifecycle status board. */
+export interface MediaInfraLifecycleData {
+  counts: Record<string, number>;
+  pending: {
+    assetId: string;
+    storageProvider: string;
+    storageKey: string;
+    byteSize: number | null;
+    reason: string | null;
+    requestedAt: string;
+    graceUntil: string;
+    graceRemainingHours: number;
+    requestedByAdminId: string;
+  }[];
+  recentLedger: {
+    id: string;
+    mediaAssetId: string;
+    storageProvider: string;
+    storageKey: string;
+    channel: string;
+    status: string;
+    reason: string;
+    requestedAt: string;
+    confirmedAt: string | null;
+    completedAt: string | null;
+    graceUntil: string | null;
+  }[];
+  settings: { graceHours: number; scanFreshHours: number };
+}
+
+/** GET /api/admin/media-infra/lifecycle/eligibility?assetId=… — preflight. */
+export interface MediaInfraEligibilityData {
+  assetId: string;
+  eligible: boolean;
+  reasons: string[];
+  checks: {
+    assetFound: boolean;
+    providerManaged: boolean;
+    statusRequestable: boolean;
+    referenceScanComplete: boolean;
+    scanFresh: boolean | null;
+    verifiedReferences: number;
+    freshVerifiedReferences: number | null;
+    objectExists: boolean | null;
+    objectStatError: string | null;
+  };
+}
+
+/** POST /api/admin/media-infra/lifecycle/deletion/request — body. */
+export interface MediaInfraDeletionRequestBody {
+  assetId: string;
+  reason: string;
+}
+
+/** POST /api/admin/media-infra/lifecycle/deletion/confirm — body. */
+export interface MediaInfraDeletionConfirmBody {
+  assetId: string;
+  /** Typed confirmation — must be exactly "DELETE". */
+  confirm: string;
+  password: string;
+  code: string;
+}
+
+/** POST /api/admin/media-infra/lifecycle/deletion/cancel — body. */
+export interface MediaInfraDeletionCancelBody {
+  assetId: string;
+  reason?: string;
+}
+
+/** POST /api/admin/media-infra/lifecycle/quarantine — body. */
+export interface MediaInfraQuarantineBody {
+  assetId: string;
+  on: boolean;
+}
+
+/** POST /api/admin/media-infra/lifecycle/orphan — dry-run orphan report. */
+export interface MediaInfraOrphanData {
+  ranAt: string;
+  durationMs: number;
+  filesInspected: number | null;
+  inventoryTruncated: boolean;
+  registeredObjects: number;
+  unregisteredObjects: number | null;
+  unregisteredSample: { key: string; bytes: number }[];
+  unregisteredBytes: number | null;
+  referencedObjects: number;
+  verifiedOrphans: number;
+  potentialOrphans: number;
+  missingObjects: number;
+  unknownReferenceStatus: number;
+  pendingRegistration: number;
+  affectedBytes: number;
+  verifiedOrphanList: {
+    assetId: string;
+    provider: string;
+    storageKey: string;
+    byteSize: number | null;
+    referenceScanStatus: string;
+    referenceScannedAt: string | null;
+    status: string;
+    objectChecked: boolean;
+    objectExists: boolean | null;
+  }[];
+  potentialOrphanList: MediaInfraOrphanData["verifiedOrphanList"];
+  missingList: MediaInfraOrphanData["verifiedOrphanList"];
+  objectChecks: { performed: number; errors: number; skipped: number };
+  objectCheckLimit: number;
+  scanAgeHours: number | null;
+  notes: string[];
+}
+
+/** POST /api/admin/media-infra/lifecycle/gc — body. */
+export interface MediaInfraGcBody {
+  reason: string;
+  /** Typed confirmation — must be exactly "GC". */
+  confirm: string;
+  password: string;
+  code: string;
+  cap?: number;
+}
+
+/** POST /api/admin/media-infra/lifecycle/gc — result. */
+export interface MediaInfraGcData {
+  gcEnabled: boolean;
+  minUnreferencedHours: number;
+  enqueued: { assetId: string; storageKey: string }[];
+  skipped: { assetId: string; storageKey: string; reason: string }[];
+  cap: number;
+  notes: string[];
+}
+
+/** POST /api/admin/media-infra/migration/dry-run — body + result. */
+export interface MediaInfraMigrationDryRunBody {
+  source: "local" | "r2" | "bunny";
+  destination: "local" | "r2" | "bunny";
+  /** Optional subdirectory scope (e.g. "campaigns") — validated strictly. */
+  keyPrefix?: string;
+}
+
+export interface MediaInfraMigrationPlanData {
+  source: "local" | "r2" | "bunny";
+  destination: "local" | "r2" | "bunny";
+  activeProvider: "local" | "r2" | "bunny";
+  /** Scope filter applied (subdirectory prefix) — null when unscoped. */
+  keyPrefix: string | null;
+  sourceConfigured: boolean;
+  destinationConfigured: boolean;
+  sameProvider: boolean;
+  eligible: { assetId: string; storageKey: string; byteSize: number | null; destinationKey: string }[];
+  skipped: { assetId: string; storageKey: string; reason: string }[];
+  totalObjects: number;
+  totalBytes: number;
+  unknownSizeObjects: number;
+  warnings: string[];
+  notes: string[];
+}
+
+/** POST /api/admin/media-infra/migration/jobs — body. */
+export interface MediaInfraMigrationCreateBody {
+  source: "local" | "r2" | "bunny";
+  destination: "local" | "r2" | "bunny";
+  rollbackWindowHours?: number;
+  /** Optional subdirectory scope (e.g. "campaigns") — validated strictly. */
+  keyPrefix?: string;
+}
+
+/** POST /api/admin/media-infra/migration/jobs — result. */
+export interface MediaInfraMigrationCreateData {
+  jobId: string;
+  source: string;
+  destination: string;
+  totalObjects: number;
+  totalBytes: number;
+  skipped: number;
+  status: string;
+}
+
+/** GET /api/admin/media-infra/migration/jobs — list. */
+export interface MediaInfraMigrationJobsData {
+  jobs: {
+    id: string;
+    sourceProvider: string;
+    destinationProvider: string;
+    status: string;
+    rollbackStatus: string;
+    rollbackWindowHours: number;
+    rollbackDeadline: string | null;
+    startedByAdminId: string;
+    startedAt: string;
+    completedAt: string | null;
+    totalObjects: number;
+    successfulObjects: number;
+    failedObjects: number;
+    skippedObjects: number;
+    totalBytes: number;
+    verifiedBytes: number;
+    progressPercent: number;
+    lastActivityAt: string;
+  }[];
+  workerRunning: boolean;
+}
+
+/** GET /api/admin/media-infra/migration/jobs/[id] — job detail (paged items). */
+export interface MediaInfraMigrationJobDetailData {
+  job: MediaInfraMigrationJobsData["jobs"][number];
+  items: {
+    id: string;
+    mediaAssetId: string;
+    sourceKey: string;
+    destinationKey: string;
+    byteSize: number;
+    status: string;
+    attempts: number;
+    error: string | null;
+    checksumSource: string | null;
+    checksumDestination: string | null;
+    checksumMatch: boolean | null;
+    rewrittenUrls: number;
+    startedAt: string | null;
+    completedAt: string | null;
+  }[];
+  meta: { page: number; size: number; total: number };
+}
+
+/** POST /api/admin/media-infra/migration/jobs/[id]/control — body. */
+export interface MediaInfraMigrationControlBody {
+  action: "pause" | "resume" | "cancel" | "retry-failed" | "rollback";
+  /** Required for rollback only — typed confirmation must be "ROLLBACK". */
+  confirm?: string;
+  password?: string;
+  code?: string;
+}
+
+export interface MediaInfraMigrationControlData {
+  jobId: string;
+  status: string;
+  note: string;
+  rollback?: {
+    rolledBackItems: number;
+    skippedItems: number;
+    destinationCleanup: { deleted: number; kept: number; errors: number };
+    errors: string[];
+  };
 }

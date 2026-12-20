@@ -91,6 +91,17 @@ beforeAll(async () => {
   // UPLOADS_DIR once per process).
   process.env.UPLOADS_DIR = uploadsTempDir;
   process.env.R2_PUBLIC_BASE_URL = "https://cdn.test.example";
+  // Pool cap (the shared dev server + mini-services also use the Supabase
+  // session pooler — pool_size 15): keeps this suite's 12-way parallel
+  // registryStats deterministic instead of occasionally tripping EMAXCONN.
+  try {
+    const dbUrl = new URL(process.env.SUPABASE_DATABASE_URL ?? "");
+    dbUrl.searchParams.set("connection_limit", "2");
+    dbUrl.searchParams.set("pgbouncer", "true");
+    process.env.SUPABASE_DATABASE_URL = dbUrl.toString();
+  } catch {
+    /* leave the URL untouched if unparseable */
+  }
 
   registry = await import("../media/registry");
   references = await import("../media/references");

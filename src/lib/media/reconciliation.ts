@@ -16,11 +16,19 @@
 //    field (ProductImage.url, ProductVariant.imageUrl, Store.logoUrl /
 //    bannerUrl, ShopperUser.avatarUrl, Campaign.banner*Url / thumbnailUrl,
 //    MarketplaceBanner.imageUrl, Category.imageUrl, SeoMeta.ogImage,
-//    AffiliateProfile.avatarUrl), matches values against the registry via
-//    canonical storage keys (lib/media/references.ts — trusted DB values and
-//    known provider URL patterns only; nothing is ever fetched), records /
-//    refreshes verified references, flips vanished URLs' rows to "stale"
-//    (append-only history), and marks every covered asset's scan status.
+//    AffiliateProfile.avatarUrl — PHASE 2B adds Shipment.labelUrl and
+//    ShipmentEvent.proofImageUrl after the spec §4 coverage audit: both are
+//    plain URL columns that can hold managed /uploads objects and were the
+//    only uncovered media-bearing fields in the schema. Base64 evidence
+//    (ReturnRequest.evidenceJson et al.) stays OUT — data URIs are not
+//    managed-storage objects and their migration is a later phase), matches
+//    values against the registry via canonical storage keys
+//    (lib/media/references.ts — trusted DB values and known provider URL
+//    patterns only; nothing is ever fetched), records / refreshes verified
+//    references against ANY managed provider (local / r2 / bunny — PHASE 2B:
+//    migrated assets live under the destination provider's key convention),
+//    flips vanished URLs' rows to "stale" (append-only history), and marks
+//    every covered asset's scan status.
 //
 // Bounded: hard caps on walk file count + wall-clock; no repo static assets;
 // no external fetches; no business-row writes; no deletions anywhere.
@@ -57,7 +65,9 @@ export type BackfillFileOutcome = {
 
 export type BackfillResult = {
   dryRun: boolean;
-  provider: "local" | "r2";
+  /** The ACTIVE driver the run executed under ("bunny" notes a local-
+   *  directory backfill does not apply — the note says so). */
+  provider: "local" | "r2" | "bunny";
   root: string;
   accessible: boolean;
   accessError: string | null;
@@ -318,8 +328,10 @@ export type ReconcileResult = {
   notes: string[];
 };
 
-/** A media-bearing business field the reconciliation service scans. */
-const SCANNED_FIELDS = [
+/** A media-bearing business field the reconciliation service scans. Exported
+ *  for the PHASE 2B lifecycle module's per-asset targeted verification (the
+ *  deletion pipeline re-scans EXACTLY this field set before confirming). */
+export const SCANNED_FIELDS = [
   { model: "productImage" as const, entityType: "ProductImage", fields: ["url"] as const },
   { model: "productVariant" as const, entityType: "ProductVariant", fields: ["imageUrl"] as const },
   { model: "store" as const, entityType: "Store", fields: ["logoUrl", "bannerUrl"] as const },
@@ -329,6 +341,12 @@ const SCANNED_FIELDS = [
   { model: "category" as const, entityType: "Category", fields: ["imageUrl"] as const },
   { model: "seoMeta" as const, entityType: "SeoMeta", fields: ["ogImage"] as const },
   { model: "affiliateProfile" as const, entityType: "AffiliateProfile", fields: ["avatarUrl"] as const },
+  // PHASE 2B coverage expansion (spec §4): the two plain-URL media fields the
+  // Phase 1 audit left outside coverage — shipment labels and courier
+  // proof-of-delivery photos can carry managed /uploads objects, and a zero-
+  // reference verdict is only trustworthy after they are scanned too.
+  { model: "shipment" as const, entityType: "Shipment", fields: ["labelUrl"] as const },
+  { model: "shipmentEvent" as const, entityType: "ShipmentEvent", fields: ["proofImageUrl"] as const },
 ] as const;
 
 type ScanRow = { id: string; values: Record<string, string | null> };
@@ -360,9 +378,11 @@ export async function runReconciliation(): Promise<ReconcileResult> {
   const assets = await db.mediaAsset.findMany({ select: { id: true, storageProvider: true, storageKey: true } });
   const byLocalKey = new Map<string, string>(); // local storageKey -> assetId
   const byR2Key = new Map<string, string>(); // r2 storageKey -> assetId
+  const byBunnyKey = new Map<string, string>(); // bunny storageKey -> assetId (PHASE 2B)
   for (const a of assets) {
     if (a.storageProvider === "local") byLocalKey.set(a.storageKey, a.id);
     else if (a.storageProvider === "r2") byR2Key.set(a.storageKey, a.id);
+    else if (a.storageProvider === "bunny") byBunnyKey.set(a.storageKey, a.id);
   }
 
   const result: ReconcileResult = {
@@ -413,7 +433,11 @@ export async function runReconciliation(): Promise<ReconcileResult> {
           }
           continue;
         }
-        const assetId = (candidates.localKey && byLocalKey.get(candidates.localKey)) ?? (candidates.r2Key && byR2Key.get(candidates.r2Key)) ?? null;
+        const assetId =
+          (candidates.localKey && byLocalKey.get(candidates.localKey)) ??
+          (candidates.r2Key && byR2Key.get(candidates.r2Key)) ??
+          (candidates.bunnyKey && byBunnyKey.get(candidates.bunnyKey)) ??
+          null;
         if (!assetId) {
           // A /uploads/ or R2-origin URL that matches no registered asset —
           // a registry gap (file lost/unregistered), NOT an external URL.

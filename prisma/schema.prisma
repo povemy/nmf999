@@ -3120,17 +3120,37 @@ model MediaAsset {
   source              String                @default("other")
   uploadedByUserId    String?
   uploadedByAdminId   String?
-  /// "active" | "registration_pending" | "missing" | "orphaned" | "processing"
-  /// (processing workflows are NOT implemented in Phase 1 — reserved value).
+  /// "active" | "registration_pending" | "orphaned" | "missing" |
+  /// "pending_deletion" | "quarantined" | "deleted"  (PHASE 2B lifecycle) |
+  /// "processing" (reserved — workflows NOT implemented).
+  ///   pending_deletion — requested, inside the grace window (object intact).
+  ///   quarantined     — admin review hold (object intact; deletion blocked).
+  ///   deleted         — permanent TOMBSTONE: the row is kept forever as the
+  ///                     audit record of a completed deletion; the unique
+  ///                     (storageProvider, storageKey) also prevents accidental
+  ///                     re-registration of the same key without a deliberate
+  ///                     operator decision. "processing" workflows are NOT
+  ///                     implemented (reserved value).
   status              String                @default("active")
   /// "pending" (never scanned) | "scanned" (full pass) | "partial".
   referenceScanStatus String                @default("pending")
   referenceScannedAt  DateTime?
   /// Last filesystem/object existence check (backfill verify pass).
   fileCheckedAt       DateTime?
+  /// ---------------- PHASE 2B lifecycle bookkeeping (all nullable; only
+  /// meaningful around pending_deletion/quarantined/deleted states). ------
+  deletionRequestedAt DateTime?
+  /// Grace window deadline — deletion confirmation refuses before this AND
+  /// after this + a small clock-skew allowance (fresh re-verification only).
+  deletionGraceUntil  DateTime?
+  deletionReason      String?
+  deletedAt           DateTime?
+  deletedByAdminId    String?
+  quarantinedAt       DateTime?
   createdAt           DateTime              @default(now())
   updatedAt           DateTime              @updatedAt
   references          MediaAssetReference[]
+  deletions           MediaAssetDeletion[]
 
   @@unique([storageProvider, storageKey])
   @@index([storageProvider])
@@ -3167,4 +3187,139 @@ model MediaAssetReference {
   @@unique([mediaAssetId, entityType, entityId, fieldName])
   @@index([entityType, entityId])
   @@index([mediaAssetId, referenceStatus])
+}
+
+/// ============================================================================
+/// PHASE 2B — MEDIA LIFECYCLE, MIGRATION & CDN (2026-12-21).
+/// ----------------------------------------------------------------------------
+/// MediaAssetDeletion — the permanent deletion ledger: one row per deletion
+/// request lifecycle (requested → confirmed → completed | failed | cancelled |
+/// blocked). Plain-string mediaAssetId (AdminAuditLog pattern — the ledger is
+/// independent history, never cascaded, never rewritten). Fields snapshot the
+/// provider+key at request time so the ledger stays truthful even if the
+/// registry row later re-registers under a different identity.
+/// ============================================================================
+model MediaAssetDeletion {
+  id                  String    @id @default(cuid())
+  mediaAssetId        String
+  /// Snapshot at request time (survives any later re-registration).
+  storageProvider     String
+  storageKey          String
+  /// "manual" (admin-selected asset) | "gc" (verified-orphan collector).
+  channel             String    @default("manual")
+  reason              String
+  /// "requested" | "confirmed" | "completed" | "failed" | "cancelled" | "blocked"
+  status              String    @default("requested")
+  requestedByAdminId  String
+  requestedAt         DateTime  @default(now())
+  /// Grace window deadline recorded at request time.
+  graceUntil          DateTime?
+  confirmedAt         DateTime?
+  confirmedByAdminId  String?
+  completedAt         DateTime?
+  /// JSON summary of the LAST execution attempt (steps + outcomes, capped,
+  /// secret-free — full history lives in AdminAuditLog rows).
+  lastAttemptJson     String?
+  /// JSON evidence snapshot at confirmation: verified-reference count,
+  /// scan-status/age, object-existence probe — the "it was provably safe"
+  /// record for the tombstone.
+  verificationJson    String?
+  asset               MediaAsset @relation(fields: [mediaAssetId], references: [id], onDelete: Restrict)
+
+  @@index([mediaAssetId])
+  @@index([status, requestedAt])
+  @@index([channel, requestedAt])
+}
+
+/// PHASE 2B — Storage migration job (spec §8): one row per migration run.
+/// Progress aggregates are recomputed from items after every item
+/// transition; "errorSummariesJson" is a capped JSON array (primitives-only
+/// schema rule — no list columns).
+model StorageMigrationJob {
+  id                  String    @id @default(cuid())
+  sourceProvider      String
+  destinationProvider String
+  startedByAdminId   String
+  startedAt          DateTime  @default(now())
+  completedAt        DateTime?
+  /// "queued" | "running" | "paused" | "completed" | "failed" |
+  /// "cancelled" | "rolling_back" | "rolled_back"
+  status              String    @default("queued")
+  totalObjects        Int       @default(0)
+  successfulObjects   Int       @default(0)
+  failedObjects       Int       @default(0)
+  skippedObjects     Int       @default(0)
+  totalBytes          BigInt    @default(0)
+  verifiedBytes       BigInt    @default(0)
+  /// 0–100 integer (successful+skipped / total, rounded).
+  progressPercent     Int       @default(0)
+  /// Capped JSON array of per-failure summaries (≤ 50 entries).
+  errorSummariesJson  String?
+  /// "none" | "in_progress" | "completed" | "failed" | "window_expired" |
+  /// "not_eligible"
+  rollbackStatus      String    @default("none")
+  /// Hours after completion during which rollback is allowed.
+  rollbackWindowHours Int      @default(168)
+  rollbackAt          DateTime?
+  lastActivityAt      DateTime  @default(now())
+  items               StorageMigrationItem[]
+  rewrites            MediaUrlRewrite[]
+
+  @@index([status])
+  @@index([startedAt])
+  @@index([sourceProvider, destinationProvider])
+}
+
+/// PHASE 2B — one migrated object inside a migration job (the per-object
+/// audit: source identity, destination identity, both checksums, attempts,
+/// error, delivery verification).
+model StorageMigrationItem {
+  id                  String    @id @default(cuid())
+  jobId               String
+  mediaAssetId        String
+  sourceProvider      String
+  sourceKey           String
+  destinationProvider String
+  destinationKey      String
+  byteSize            Int       @default(0)
+  checksumSource      String?
+  checksumDestination String?
+  /// "pending" | "in_progress" | "copied" | "verified" | "delivered" |
+  /// "completed" | "failed" | "skipped" | "rolled_back"
+  status              String    @default("pending")
+  attempts            Int       @default(0)
+  error               String?
+  /// Count of business-row URL rewrites driven by this item.
+  rewrittenUrls       Int       @default(0)
+  /// Creation time — FIFO claim order for the bounded worker.
+  createdAt           DateTime  @default(now())
+  startedAt           DateTime?
+  completedAt         DateTime?
+  job                 StorageMigrationJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@unique([jobId, sourceKey])
+  @@index([jobId, status])
+  @@index([mediaAssetId])
+}
+
+/// PHASE 2B — URL transition history: every business-row URL rewrite (forward
+/// or rollback) is journaled here with the full old→new mapping (spec §7 —
+/// "preserve old-to-new mapping history").
+model MediaUrlRewrite {
+  id           String   @id @default(cuid())
+  jobId        String
+  mediaAssetId String
+  entityType   String
+  entityId     String
+  fieldName    String
+  oldUrl       String
+  newUrl       String
+  /// "forward" (migration) | "rollback" (reversal).
+  direction    String   @default("forward")
+  rewrittenAt  DateTime @default(now())
+  job          StorageMigrationJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId])
+  @@index([entityType, entityId])
+  @@index([mediaAssetId])
 }

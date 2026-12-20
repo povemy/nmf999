@@ -107,6 +107,9 @@ const STATUS_LABEL: Record<string, string> = {
   missing: "Missing on disk",
   orphaned: "Orphaned (reserved)",
   processing: "Processing (reserved)",
+  pending_deletion: "Pending deletion",
+  quarantined: "Quarantined",
+  deleted: "Deleted (tombstone)",
 };
 
 const MEDIA_TYPE_ICON: Record<string, LucideIcon> = {

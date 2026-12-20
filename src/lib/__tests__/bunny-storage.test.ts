@@ -384,7 +384,7 @@ describe("C. registry integration through the STORAGE_MODE=bunny seam (spec §6)
       byteSize: PNG_1x1.byteLength,
       source: "campaign_upload",
     });
-    expect(again.id).toBe(first.assetId); // updated in place, not duplicated
+    expect(again.id).toBe(first.assetId as string); // updated in place, not duplicated
 
     const count = await db.mediaAsset.count({
       where: { storageProvider: "bunny", storageKey: `uploads/${TEST_SUBDIR}/seam-3.png` },
