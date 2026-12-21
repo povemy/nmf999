@@ -82,7 +82,7 @@ const ALERT_RING = 50;
 const STATE_FILE = `${import.meta.dir}/state.json`;
 const PROJECT_ENV = "/home/z/my-project/.env";
 
-type Kind = "expiry" | "refund" | "analytics" | "affiliate" | "sessions" | "orders" | "webhook" | "health" | "reviews" | "fulfilment" | "finint" | "settlement";
+type Kind = "expiry" | "refund" | "analytics" | "affiliate" | "sessions" | "orders" | "webhook" | "health" | "reviews" | "fulfilment" | "finint" | "settlement" | "videoreconcile";
 type EndpointState = {
   lastTickAt: string | null;
   lastSuccessAt: string | null;
@@ -150,7 +150,7 @@ function freshState(): State {
     service: "expiry-scheduler",
     startedAt: new Date().toISOString(),
     intervalMs: INTERVAL_MS,
-    endpoints: { expiry: freshEndpoint(), refund: freshEndpoint(), analytics: freshEndpoint(), affiliate: freshEndpoint(), sessions: freshEndpoint(), orders: freshEndpoint(), webhook: freshEndpoint(), health: freshEndpoint(), reviews: freshEndpoint(), fulfilment: freshEndpoint(), finint: freshEndpoint(), settlement: freshEndpoint() },
+    endpoints: { expiry: freshEndpoint(), refund: freshEndpoint(), analytics: freshEndpoint(), affiliate: freshEndpoint(), sessions: freshEndpoint(), orders: freshEndpoint(), webhook: freshEndpoint(), health: freshEndpoint(), reviews: freshEndpoint(), fulfilment: freshEndpoint(), finint: freshEndpoint(), settlement: freshEndpoint(), videoreconcile: freshEndpoint() },
     alerts: [],
   };
 }
@@ -167,7 +167,7 @@ try {
       startedAt: new Date().toISOString(),
       intervalMs: INTERVAL_MS,
       alerts: raw.alerts ?? [],
-      endpoints: { ...raw.endpoints, analytics: raw.endpoints.analytics ?? freshEndpoint(), affiliate: raw.endpoints.affiliate ?? freshEndpoint(), sessions: raw.endpoints.sessions ?? freshEndpoint(), orders: raw.endpoints.orders ?? freshEndpoint(), webhook: raw.endpoints.webhook ?? freshEndpoint(), health: raw.endpoints.health ?? freshEndpoint(), reviews: raw.endpoints.reviews ?? freshEndpoint(), fulfilment: raw.endpoints.fulfilment ?? freshEndpoint(), finint: raw.endpoints.finint ?? freshEndpoint(), settlement: raw.endpoints.settlement ?? freshEndpoint() },
+      endpoints: { ...raw.endpoints, analytics: raw.endpoints.analytics ?? freshEndpoint(), affiliate: raw.endpoints.affiliate ?? freshEndpoint(), sessions: raw.endpoints.sessions ?? freshEndpoint(), orders: raw.endpoints.orders ?? freshEndpoint(), webhook: raw.endpoints.webhook ?? freshEndpoint(), health: raw.endpoints.health ?? freshEndpoint(), reviews: raw.endpoints.reviews ?? freshEndpoint(), fulfilment: raw.endpoints.fulfilment ?? freshEndpoint(), finint: raw.endpoints.finint ?? freshEndpoint(), settlement: raw.endpoints.settlement ?? freshEndpoint(), videoreconcile: (raw.endpoints as Record<string, EndpointState>).videoreconcile ?? freshEndpoint() },
     };
   }
 } catch {
@@ -274,6 +274,12 @@ const ROUTES: Record<Kind, string> = {
   // postings). The route self-throttles to ~5 min; every tick here keeps the
   // rail durable. Provider calls run outside DB transactions.
   settlement: `${APP_BASE}/api/cron/settlement-maturity`,
+  // PHASE 2C (video): lightweight stuck-video reconciliation rail (spec §13)
+  // — bounded to ≤25 provider re-fetches per tick for videos whose last sync
+  // is >10 min old (the route self-throttles further). Webhooks stay primary;
+  // this rail only rescues delayed/missed events. The scheduler tick does
+  // ONLY this thin HTTP call — provider I/O runs inside the route.
+  videoreconcile: `${APP_BASE}/api/cron/video-reconcile`,
 };
 
 /** Extract one {ok, detail?} check verdict from a tick outcome (G4.6 —
@@ -571,6 +577,7 @@ async function pushMetricsSnapshot(): Promise<void> {
       await tick("fulfilment");
       await tick("finint");
       await tick("settlement");
+      await tick("videoreconcile");
     }
   } else {
     // First boot ever — establish the recurring invocation immediately.
@@ -586,6 +593,7 @@ async function pushMetricsSnapshot(): Promise<void> {
     await tick("fulfilment");
     await tick("finint");
     await tick("settlement");
+      await tick("videoreconcile");
   }
   setInterval(() => {
     tick("expiry");

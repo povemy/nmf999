@@ -13,6 +13,9 @@ import { signalSessionExpired } from "@/lib/session-events";
 import type { ApiPageMeta } from "@/lib/types/api-contract";
 import { useApp } from "@/lib/app-store";
 import { fontStack, nameSizePx, priceSizePx, fontLinkHref, type CardStyleTokens } from "@/lib/fonts";
+// PHASE 2C — the platform's responsive image component (AVIF/WebP variants
+// for managed URLs; everything else renders unchanged).
+import { MediaImage } from "@/components/media/media-image";
 import {
   AlertTriangle,
   Bike,
@@ -878,11 +881,13 @@ export function ProductCard({
     return (
       <div className="group relative text-left rounded-[8px] border bg-card shadow-soft overflow-hidden hover:shadow-md hover:border-teal-600/40 hover:-translate-y-0.5 transition-all">
         <div className="relative aspect-square overflow-hidden bg-muted">
-          {/* plain <img> (product mockups / placeholder service) — never next/image here */}
-          <img
+          {/* PHASE 2C: MediaImage (managed URLs gain AVIF/WebP variant
+              srcsets; placeholder/external URLs render exactly as before —
+              still never next/image, which would double-optimize). */}
+          <MediaImage
             src={p.imageUrl}
             alt={p.title}
-            loading="lazy"
+            sizes="(min-width: 1024px) 220px, (min-width: 640px) 33vw, 50vw"
             className={cn("h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.04]", soldOut && "opacity-60 grayscale")}
           />
           {badge}
@@ -932,11 +937,12 @@ export function ProductCard({
       aria-label={openLabel}
     >
       <div className="relative aspect-square overflow-hidden bg-muted">
-        {/* plain <img> (product mockups / placeholder service) — never next/image here */}
-        <img
+        {/* PHASE 2C: MediaImage — managed URLs gain AVIF/WebP variant srcsets;
+            placeholder/external URLs render exactly as before. */}
+        <MediaImage
           src={p.imageUrl}
           alt={p.title}
-          loading="lazy"
+          sizes="(min-width: 1024px) 220px, (min-width: 640px) 33vw, 50vw"
           className={cn("h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.04]", soldOut && "opacity-60 grayscale")}
         />
         {badge}

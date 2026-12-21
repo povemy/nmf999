@@ -73,6 +73,8 @@ import { MediaLibraryTab } from "./media-library";
 import { MediaCdnTab } from "./media-cdn";
 import { MediaLifecycleTab } from "./media-lifecycle";
 import { MediaMigrationTab } from "./media-migration";
+import { MediaImageProcessingTab } from "./media-image-processing";
+import { MediaVideoStreamingTab } from "./media-video-streaming";
 import type {
   MediaInfraOverviewData,
   MediaInfraProviderTestData,
@@ -179,7 +181,7 @@ function bunnyLadderOverview(b: MediaInfraOverviewData["bunny"]): BunnyLadderSta
 /* ------------------------------------------------------------------- view */
 
 export function MediaInfrastructureView() {
-  const [tab, setTab] = useState<"overview" | "providers" | "library" | "cdn" | "lifecycle" | "migration">("overview");
+  const [tab, setTab] = useState<"overview" | "providers" | "library" | "cdn" | "lifecycle" | "migration" | "processing" | "video">("overview");
   const caps = useAdminCaps();
   const canTest = caps.can("media.infra");
 
@@ -242,6 +244,8 @@ export function MediaInfrastructureView() {
             { id: "cdn", label: "CDN Management" },
             { id: "lifecycle", label: "Media Lifecycle" },
             { id: "migration", label: "Storage Migration" },
+            { id: "processing", label: "Image Processing" },
+            { id: "video", label: "Video & Streaming" },
           ] as const
         ).map((t) => (
           <button
@@ -267,6 +271,10 @@ export function MediaInfrastructureView() {
         <MediaLifecycleTab canOperate={canTest} />
       ) : tab === "migration" ? (
         <MediaMigrationTab canOperate={canTest} />
+      ) : tab === "processing" ? (
+        <MediaImageProcessingTab canOperate={canTest} />
+      ) : tab === "video" ? (
+        <MediaVideoStreamingTab canOperate={canTest} />
       ) : overview.error ? (
         <ErrorState message={overview.error} onRetry={() => void overview.refetch()} />
       ) : overview.loading || !o ? (

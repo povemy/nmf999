@@ -3151,6 +3151,17 @@ model MediaAsset {
   updatedAt           DateTime              @updatedAt
   references          MediaAssetReference[]
   deletions           MediaAssetDeletion[]
+  /// PHASE 2C: processing bookkeeping (additive; "none" for assets never
+  /// queued — e.g. video assets, or processing disabled).
+  assetKind           String                @default("image")
+  processingStatus    String                @default("none")
+  processingProfile   String?
+  processingVersion   Int?
+  processedAt         DateTime?
+  processingError     String?
+  variants            MediaAssetVariant[]
+  processingJobs      MediaProcessingJob[]
+  video               MediaVideo?
 
   @@unique([storageProvider, storageKey])
   @@index([storageProvider])
@@ -3200,31 +3211,31 @@ model MediaAssetReference {
 /// registry row later re-registers under a different identity.
 /// ============================================================================
 model MediaAssetDeletion {
-  id                  String    @id @default(cuid())
-  mediaAssetId        String
+  id                 String     @id @default(cuid())
+  mediaAssetId       String
   /// Snapshot at request time (survives any later re-registration).
-  storageProvider     String
-  storageKey          String
+  storageProvider    String
+  storageKey         String
   /// "manual" (admin-selected asset) | "gc" (verified-orphan collector).
-  channel             String    @default("manual")
-  reason              String
+  channel            String     @default("manual")
+  reason             String
   /// "requested" | "confirmed" | "completed" | "failed" | "cancelled" | "blocked"
-  status              String    @default("requested")
-  requestedByAdminId  String
-  requestedAt         DateTime  @default(now())
+  status             String     @default("requested")
+  requestedByAdminId String
+  requestedAt        DateTime   @default(now())
   /// Grace window deadline recorded at request time.
-  graceUntil          DateTime?
-  confirmedAt         DateTime?
-  confirmedByAdminId  String?
-  completedAt         DateTime?
+  graceUntil         DateTime?
+  confirmedAt        DateTime?
+  confirmedByAdminId String?
+  completedAt        DateTime?
   /// JSON summary of the LAST execution attempt (steps + outcomes, capped,
   /// secret-free — full history lives in AdminAuditLog rows).
-  lastAttemptJson     String?
+  lastAttemptJson    String?
   /// JSON evidence snapshot at confirmation: verified-reference count,
   /// scan-status/age, object-existence probe — the "it was provably safe"
   /// record for the tombstone.
-  verificationJson    String?
-  asset               MediaAsset @relation(fields: [mediaAssetId], references: [id], onDelete: Restrict)
+  verificationJson   String?
+  asset              MediaAsset @relation(fields: [mediaAssetId], references: [id], onDelete: Restrict)
 
   @@index([mediaAssetId])
   @@index([status, requestedAt])
@@ -3236,32 +3247,32 @@ model MediaAssetDeletion {
 /// transition; "errorSummariesJson" is a capped JSON array (primitives-only
 /// schema rule — no list columns).
 model StorageMigrationJob {
-  id                  String    @id @default(cuid())
+  id                  String                 @id @default(cuid())
   sourceProvider      String
   destinationProvider String
-  startedByAdminId   String
-  startedAt          DateTime  @default(now())
-  completedAt        DateTime?
+  startedByAdminId    String
+  startedAt           DateTime               @default(now())
+  completedAt         DateTime?
   /// "queued" | "running" | "paused" | "completed" | "failed" |
   /// "cancelled" | "rolling_back" | "rolled_back"
-  status              String    @default("queued")
-  totalObjects        Int       @default(0)
-  successfulObjects   Int       @default(0)
-  failedObjects       Int       @default(0)
-  skippedObjects     Int       @default(0)
-  totalBytes          BigInt    @default(0)
-  verifiedBytes       BigInt    @default(0)
+  status              String                 @default("queued")
+  totalObjects        Int                    @default(0)
+  successfulObjects   Int                    @default(0)
+  failedObjects       Int                    @default(0)
+  skippedObjects      Int                    @default(0)
+  totalBytes          BigInt                 @default(0)
+  verifiedBytes       BigInt                 @default(0)
   /// 0–100 integer (successful+skipped / total, rounded).
-  progressPercent     Int       @default(0)
+  progressPercent     Int                    @default(0)
   /// Capped JSON array of per-failure summaries (≤ 50 entries).
   errorSummariesJson  String?
   /// "none" | "in_progress" | "completed" | "failed" | "window_expired" |
   /// "not_eligible"
-  rollbackStatus      String    @default("none")
+  rollbackStatus      String                 @default("none")
   /// Hours after completion during which rollback is allowed.
-  rollbackWindowHours Int      @default(168)
+  rollbackWindowHours Int                    @default(168)
   rollbackAt          DateTime?
-  lastActivityAt      DateTime  @default(now())
+  lastActivityAt      DateTime               @default(now())
   items               StorageMigrationItem[]
   rewrites            MediaUrlRewrite[]
 
@@ -3274,25 +3285,25 @@ model StorageMigrationJob {
 /// audit: source identity, destination identity, both checksums, attempts,
 /// error, delivery verification).
 model StorageMigrationItem {
-  id                  String    @id @default(cuid())
+  id                  String              @id @default(cuid())
   jobId               String
   mediaAssetId        String
   sourceProvider      String
   sourceKey           String
   destinationProvider String
   destinationKey      String
-  byteSize            Int       @default(0)
+  byteSize            Int                 @default(0)
   checksumSource      String?
   checksumDestination String?
   /// "pending" | "in_progress" | "copied" | "verified" | "delivered" |
   /// "completed" | "failed" | "skipped" | "rolled_back"
-  status              String    @default("pending")
-  attempts            Int       @default(0)
+  status              String              @default("pending")
+  attempts            Int                 @default(0)
   error               String?
   /// Count of business-row URL rewrites driven by this item.
-  rewrittenUrls       Int       @default(0)
+  rewrittenUrls       Int                 @default(0)
   /// Creation time — FIFO claim order for the bounded worker.
-  createdAt           DateTime  @default(now())
+  createdAt           DateTime            @default(now())
   startedAt           DateTime?
   completedAt         DateTime?
   job                 StorageMigrationJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
@@ -3306,7 +3317,7 @@ model StorageMigrationItem {
 /// or rollback) is journaled here with the full old→new mapping (spec §7 —
 /// "preserve old-to-new mapping history").
 model MediaUrlRewrite {
-  id           String   @id @default(cuid())
+  id           String              @id @default(cuid())
   jobId        String
   mediaAssetId String
   entityType   String
@@ -3315,11 +3326,199 @@ model MediaUrlRewrite {
   oldUrl       String
   newUrl       String
   /// "forward" (migration) | "rollback" (reversal).
-  direction    String   @default("forward")
-  rewrittenAt  DateTime @default(now())
+  direction    String              @default("forward")
+  rewrittenAt  DateTime            @default(now())
   job          StorageMigrationJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
 
   @@index([jobId])
   @@index([entityType, entityId])
   @@index([mediaAssetId])
+}
+
+/// ============================================================================
+/// PHASE 2C — IMAGE PROCESSING & VIDEO STREAMING (2026-12-22).
+/// ----------------------------------------------------------------------------
+/// Additive ONLY (spec §20: no destructive migration). Five new models plus
+/// additive MediaAsset columns (assetKind + processing bookkeeping). The
+/// MediaAsset remains the unified identity: Bunny Stream videos register as
+/// MediaAsset rows with assetKind "video" + storageProvider "bunny_stream"
+/// (provider-native identity = the video GUID) and carry their detail row in
+/// MediaVideo — a Bunny Stream video is NEVER treated as an ordinary Bunny
+/// Storage object (separate product, separate credential, separate lifecycle).
+///
+/// Variant rows are DERIVATIVES: every MediaAssetVariant references its
+/// original MediaAsset (Restrict FK — a referenced original can never be
+/// cascade-deleted); the original object is never overwritten (immutable
+/// naming: uuid/hash-addressed originals + versioned derivative keys).
+/// ============================================================================
+
+model MediaAssetVariant {
+  id                String     @id @default(cuid())
+  mediaAssetId      String
+  /// Stable derivative name, e.g. "w320-webp" (width + format).
+  variantName       String
+  /// "webp" | "avif" | "jpeg"
+  format            String
+  storageProvider   String
+  /// Versioned derivative key, e.g. "campaigns/abc__w320_v1.webp" (local) /
+  /// "uploads/campaigns/abc__w320_v1.webp" (r2/bunny) — stable + immutable.
+  storageKey        String
+  /// The URL the variant is delivered from (site-relative or absolute CDN).
+  publicUrl         String
+  mimeType          String
+  byteSize          BigInt?
+  /// ACTUAL output dimensions (never the requested ones).
+  width             Int?
+  height            Int?
+  checksumSha256    String?
+  /// Processing version of the generator that produced this variant — future
+  /// re-processing safely creates NEW rows (v2) instead of mutating v1.
+  processingVersion Int
+  /// "ready" | "failed"
+  status            String     @default("ready")
+  /// Safe, secret-free failure category (null when ready).
+  errorCategory     String?
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+  mediaAsset        MediaAsset @relation(fields: [mediaAssetId], references: [id], onDelete: Restrict)
+
+  @@unique([mediaAssetId, variantName, processingVersion])
+  @@unique([storageProvider, storageKey])
+  @@index([mediaAssetId, status])
+  @@index([storageKey])
+}
+
+/// PHASE 2C — durable image-processing job queue (spec §6). One row per
+/// (asset, profile, processingVersion) — the unique key IS the duplicate-job
+/// guard: re-enqueue = reset of the SAME row (attempts kept); a new processing
+/// version enqueues as a fresh row. Lease-based claim semantics: a worker
+/// claims by flipping status under the WHERE (id, queued|expired-lease) —
+/// single-writer by construction, and a crashed worker's lease expires and the
+/// job returns to claimable state (lease recovery). Heartbeats advance the
+/// lease while a worker is alive.
+model MediaProcessingJob {
+  id                String     @id @default(cuid())
+  mediaAssetId      String
+  /// Profile key, e.g. "campaign_creative" | "product_detail" (image-profile.ts).
+  profileKey        String
+  processingVersion Int
+  /// "queued" | "running" | "completed" | "failed" | "dead"
+  status            String     @default("queued")
+  attempts          Int        @default(0)
+  maxAttempts       Int        @default(3)
+  /// Lease expiry — a running job whose lease lapsed is reclaimable.
+  leaseExpiresAt    DateTime?
+  heartbeatAt       DateTime?
+  workerId          String?
+  startedAt         DateTime?
+  finishedAt        DateTime?
+  /// Safe, secret-free last-error summary (capped).
+  lastError         String?
+  /// Machine category: "validation" | "processing" | "storage_write" |
+  /// "registration" | "timeout" | "unknown"
+  errorCategory     String?
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+  mediaAsset        MediaAsset @relation(fields: [mediaAssetId], references: [id], onDelete: Restrict)
+
+  @@unique([mediaAssetId, profileKey, processingVersion])
+  @@index([status, createdAt])
+  @@index([updatedAt])
+}
+
+/// PHASE 2C — Bunny Stream video detail row. The MediaAsset parent carries the
+/// unified identity/reference mechanism; this table carries the video-native
+/// facts (provider GUID, encoding state, playback URLs). Binary video NEVER
+/// lives in Postgres, and a Bunny Stream video is never a Bunny Storage file.
+model MediaVideo {
+  id                   String         @id @default(cuid())
+  /// Parent MediaAsset (assetKind "video", storageProvider "bunny_stream",
+  /// storageKey = video GUID).
+  mediaAssetId         String         @unique
+  libraryId            String
+  /// Provider-native video GUID (Bunny Stream identity).
+  videoGuid            String         @unique
+  /// Owning store + the uploading seller (ownership is enforced on every
+  /// resume/status/attach call — cross-store access is rejected).
+  storeId              String
+  uploadedByUserId     String?
+  /// "created" (upload authorized, awaiting bytes) | "uploaded" (bytes
+  /// received, awaiting provider processing) | "processing" | "ready" |
+  /// "failed" | "cancelled"
+  status               String         @default("created")
+  /// 0-100 provider encoding progress (nullable — never fabricated).
+  encodeProgress       Int?
+  productId            String?
+  originalFilename     String?
+  mimeType             String?
+  /// Reported upload size where known (provider or client-declared then
+  /// provider-confirmed).
+  fileBytes            BigInt?
+  durationSeconds      Int?
+  width                Int?
+  height               Int?
+  playbackUrl          String?
+  posterUrl            String?
+  uploadGrantExpiresAt DateTime?
+  uploadedAt           DateTime?
+  readyAt              DateTime?
+  /// Safe, classified failure detail (never provider secrets).
+  failureCategory      String?
+  failureDetail        String?
+  lastProviderSyncAt   DateTime?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+  mediaAsset           MediaAsset     @relation(fields: [mediaAssetId], references: [id], onDelete: Restrict)
+  productVideos        ProductVideo[]
+
+  @@index([storeId])
+  @@index([status])
+  @@index([productId])
+  @@index([libraryId, videoGuid])
+}
+
+/// PHASE 2C — product ↔ video association (spec §12). The per-product video
+/// limit is a POLICY (admin-configurable per-product video limit setting),
+/// enforced in the service layer, not a hard schema constraint.
+model ProductVideo {
+  id           String     @id @default(cuid())
+  productId    String
+  mediaVideoId String
+  storeId      String
+  /// Render position (single-video policy today; forward-compatible).
+  position     Int        @default(0)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  mediaVideo   MediaVideo @relation(fields: [mediaVideoId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, mediaVideoId])
+  @@index([productId])
+  @@index([storeId])
+}
+
+/// PHASE 2C — Bunny Stream webhook idempotency ledger (spec §13): one row per
+/// accepted event, keyed so repeated notifications (Bunny re-emits status 3
+/// after re-encoding) collapse into a single processed row. REJECTED events
+/// (bad secret / unknown library / unregistered GUID) are also recorded for
+/// observability — with no provider payloads beyond the safe digest.
+model StreamWebhookEvent {
+  id          String    @id @default(cuid())
+  /// `${libraryId}:${videoGuid}:${eventName}:${webhookId ?? digest}` — the
+  /// idempotency key; a re-delivered identical event hits the unique index
+  /// and is classified "duplicate" instead of re-processed.
+  eventKey    String    @unique
+  libraryId   String
+  videoGuid   String
+  eventName   String
+  webhookId   String?
+  /// SHA-256 of the raw body (safe digest — no payloads stored).
+  bodyDigest  String
+  /// "processed" | "rejected" | "duplicate"
+  status      String
+  detail      String?
+  receivedAt  DateTime  @default(now())
+  processedAt DateTime?
+
+  @@index([videoGuid])
+  @@index([receivedAt])
 }

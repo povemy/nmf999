@@ -209,6 +209,40 @@ export function runtimeEnvProblems(env: Record<string, string | undefined>): str
     problems.push(`CLOUDFLARE_ZONE_ID must be the zone's hexadecimal id (got "${cfZone}")`);
   }
 
+  // --- PHASE 2C — Bunny Stream video credentials (src/lib/media/video/*) ---
+  // ALL OPTIONAL by design (spec §9): Bunny Stream is a SEPARATE product from
+  // Bunny Storage with SEPARATE credentials. Unset = the Video & Streaming tab
+  // reports the provider honestly as "implemented, unconfigured". When set,
+  // shape-validate and enforce the separation rules:
+  //   • the Stream API key must NEVER equal the Storage Zone password or the
+  //     account API key (three distinct credentials, three distinct roles);
+  //   • the library id is numeric (Bunny Stream library ids are integers);
+  //   • the webhook secret is an opaque shared secret, never echoed.
+  const streamLibraryId = (env.BUNNY_STREAM_LIBRARY_ID ?? "").trim();
+  if (streamLibraryId && !/^\d{1,10}$/.test(streamLibraryId)) {
+    problems.push(`BUNNY_STREAM_LIBRARY_ID must be the numeric Stream library id (got "${streamLibraryId}")`);
+  }
+  const streamApiKey = (env.BUNNY_STREAM_API_KEY ?? "").trim();
+  if (streamApiKey && /\s/.test(streamApiKey)) {
+    problems.push("BUNNY_STREAM_API_KEY must not contain whitespace (a single API key value)");
+  }
+  if (streamApiKey && streamApiKey === (env.BUNNY_STORAGE_PASSWORD ?? "").trim()) {
+    problems.push("BUNNY_STREAM_API_KEY must NOT equal BUNNY_STORAGE_PASSWORD — Bunny Stream and Bunny Storage are separate services with separate credentials (spec §9)");
+  }
+  if (streamApiKey && streamApiKey === bunnyAccountKey) {
+    problems.push("BUNNY_STREAM_API_KEY must NOT equal BUNNY_ACCOUNT_API_KEY — use a dedicated, scoped Stream library API key, never the global account key");
+  }
+  if (streamLibraryId && !streamApiKey) {
+    problems.push("BUNNY_STREAM_LIBRARY_ID is set but BUNNY_STREAM_API_KEY is missing — configure both or neither");
+  }
+  if (!streamLibraryId && streamApiKey) {
+    problems.push("BUNNY_STREAM_API_KEY is set but BUNNY_STREAM_LIBRARY_ID is missing — configure both or neither");
+  }
+  const streamWebhookSecret = (env.BUNNY_STREAM_WEBHOOK_SECRET ?? "").trim();
+  if (streamWebhookSecret && streamWebhookSecret.length < 16) {
+    problems.push("BUNNY_STREAM_WEBHOOK_SECRET should be at least 16 characters (an opaque shared secret, e.g. 32+ random hex)");
+  }
+
   return problems;
 }
 

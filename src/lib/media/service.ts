@@ -29,6 +29,11 @@ import { putUpload, type StoredObject } from "@/lib/storage";
 import { activeStorageDriver } from "./config";
 import { registerAsset, sha256HexBytes, type AssetSource, type RegisterAssetInput } from "./registry";
 import { imageDimensions, sniffImageMime } from "./image-meta";
+// PHASE 2C (spec §7): after a successful upload+registration the service
+// enqueues the background image-processing job for the asset's source
+// profile. enqueueForSource is deliberately NON-FATAL (an upload never
+// fails because processing could not be queued — failures log inside it).
+import { enqueueForSource } from "./processing/image-jobs";
 
 export type PutUploadAndRegisterInput = {
   subDir: string;
@@ -103,6 +108,11 @@ export async function putUploadAndRegister(input: PutUploadAndRegisterInput): Pr
 
   try {
     const { assetId } = await tryRegister(stored, input);
+    // PHASE 2C: register → enqueue the durable processing job (non-fatal —
+    // enqueueForSource itself never throws; failures are logged inside).
+    if (assetId) {
+      await enqueueForSource(assetId, input.source);
+    }
     return { stored, assetId, registered: true, registrationError: null };
   } catch (e) {
     // The uploaded file STAYS (never delete durable storage on a registry

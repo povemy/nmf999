@@ -44,6 +44,7 @@ import type {
 } from "@/lib/types/api-contract";
 import { pdpTrack, setPdpAnalyticsContext } from "./analytics";
 import { PdpGallery } from "./gallery";
+import { ProductVideoPlayer } from "@/components/media/product-video-player";
 import { PdpCtaBar } from "./cta-bar";
 import { PdpStickyBar } from "./sticky-bar";
 import { PdpReportListing } from "./report-listing";
@@ -612,6 +613,12 @@ export default function PdpView({ ctx, slug, pSlug }: { ctx: ShopperCtx; slug: s
 
       {/* full-width content sections below the fold */}
       <div className="mt-4 space-y-4 md:mt-8">
+        {/* PHASE 2C — buyer-facing product video (renders ONLY for published
+            products with a provider-READY video; hidden until then, so pages
+            without video render byte-identically to before). Placed below the
+            fold intro — never blocking initial product-page rendering. */}
+        <ProductVideoPlayer productId={product.id} />
+
         <PdpDescriptionBlock description={product.description} />
         <PdpReviewsBlock
           reviews={data.reviews}

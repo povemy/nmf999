@@ -40,6 +40,7 @@ const MINI_ROOT = join(PROJECT_ROOT, "mini-services");
 const SERVICES: { dir: string; port: number; holdId: string }[] = [
   { dir: "chat-service", port: 3003, holdId: "chat" },
   { dir: "expiry-scheduler", port: 3005, holdId: "scheduler" },
+  { dir: "image-worker", port: 3006, holdId: "imageworker" },
 ];
 
 /** A healer window this long suppresses duplicate launches (install + boot

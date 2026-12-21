@@ -29,6 +29,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Skeleton } from "@/components/ui/skeleton";
+import { MediaImage } from "@/components/media/media-image";
 import {
   sectionDef,
   DEFAULT_THEME,
@@ -491,7 +492,7 @@ function SfHeader({ props, rctx }: { props: Record<string, unknown>; rctx: SfRen
       <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3">
         <button type="button" onClick={() => nav({ name: "storefront", slug: store.slug })} className="flex min-h-[44px] items-center gap-2" aria-label={`${store.name} home`}>
           {store.logoUrl ? (
-            <img src={store.logoUrl} alt={`${store.name} logo`} className="h-8 w-8 rounded object-cover" />
+            <MediaImage src={store.logoUrl} alt={`${store.name} logo`} sizes="32px" className="h-8 w-8 rounded object-cover" />
           ) : (
             <span className="flex h-8 w-8 items-center justify-center rounded text-white" style={{ backgroundColor: "var(--sf-primary)" }}>
               {store.name.slice(0, 1).toUpperCase()}

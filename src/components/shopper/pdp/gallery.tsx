@@ -20,6 +20,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Eye, Star, ZoomOut } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatViewCount } from "../ui-bits";
+import { MediaImage } from "@/components/media/media-image";
 
 const MAX_SCALE = 4;
 const TAP_SCALE = 2.5;
@@ -197,10 +198,14 @@ export function PdpGallery({
               onPointerCancel={endPointer}
               onPointerLeave={endPointer}
             >
-              <img
+              {/* PHASE 2C: managed images render the AVIF/WebP variant
+                  srcset (batch-resolved, no N+1); anything else renders
+                  unchanged — the zoom/pan layer above is untouched. */}
+              <MediaImage
                 src={url}
                 alt={`${title} — image ${i + 1}`}
-                loading={i === 0 ? "eager" : "lazy"}
+                priority={i === 0}
+                sizes="(min-width: 1024px) 640px, 96vw"
                 draggable={false}
                 className={cn("h-full w-full select-none object-cover", zoomed ? "cursor-grab active:cursor-grabbing" : "md:cursor-zoom-in")}
                 style={{
@@ -293,7 +298,7 @@ export function PdpGallery({
                 i === active ? "border-teal-600" : "border-transparent opacity-70 hover:opacity-100"
               )}
             >
-              <img src={url} alt="" loading="lazy" className="h-full w-full object-cover" />
+              <MediaImage src={url} alt="" sizes="64px" className="h-full w-full object-cover" />
             </button>
           ))}
         </div>

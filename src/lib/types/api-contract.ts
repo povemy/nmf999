@@ -10083,3 +10083,156 @@ export interface MediaInfraMigrationControlData {
     errors: string[];
   };
 }
+
+// ============================================================================
+// PHASE 2C — image processing & video streaming contracts (2026-12-22).
+// ============================================================================
+
+/** POST /api/store/product-video response — the minimum the authorized
+ *  browser needs for the direct tus upload (never the Stream API key). */
+export interface ProductVideoAuthorizeData {
+  videoId: string;
+  tusEndpoint: string;
+  /** The documented upload credential (SHA-256 of the library key) for THIS
+   *  already-authorized upload only, under OUR expiring grant. */
+  tusAuthorization: string;
+  grantExpiresInSeconds: number;
+  policy: {
+    maxSizeMb: number;
+    maxDurationSeconds: number;
+    perProductLimit: number;
+    allowedFormats: string[];
+  };
+}
+
+/** POST /api/store/product-video/resume response. */
+export interface ProductVideoResumeData {
+  tusEndpoint: string;
+  tusAuthorization: string;
+  grantExpiresInSeconds: number;
+}
+
+/** GET /api/store/product-video/status item. */
+export interface ProductVideoStatusItem {
+  id: string;
+  status: "created" | "uploaded" | "processing" | "ready" | "failed" | "cancelled";
+  encodeProgress: number | null;
+  posterUrl: string | null;
+  playbackUrl: string | null;
+  failureCategory: string | null;
+  failureDetail: string | null;
+  durationSeconds: number | null;
+  width: number | null;
+  height: number | null;
+  productId: string | null;
+}
+
+/** GET /api/public/product-video — buyer-side video facts for a PUBLISHED
+ *  product with a READY video (drafts never expose). */
+export interface PublicProductVideoData {
+  playbackUrl: string;
+  posterUrl: string | null;
+  durationSeconds: number | null;
+}
+
+/** POST /api/cron/video-reconcile response. */
+export interface VideoReconcileData {
+  checked: number;
+  updated: number;
+  errors: number;
+  ranAt: string;
+}
+
+/** Admin Media Infrastructure — Image Processing tab payload. */
+export interface MediaInfraProcessingData {
+  enabled: boolean;
+  profiles: {
+    key: string;
+    label: string;
+    widths: number[];
+    square: boolean;
+    sizesHint: string;
+  }[];
+  config: {
+    webpQuality: number;
+    avifQuality: number;
+    jpegQuality: number;
+    formats: string[];
+    maxDimension: number;
+    maxPixels: number;
+    concurrency: number;
+  };
+  queue: {
+    queueDepth: number;
+    running: number;
+    failed: number;
+    dead: number;
+    completed: number;
+    oldestQueuedMs: number | null;
+    lastHeartbeatAt: string | null;
+    lastCompletedAt: string | null;
+    totalJobs: number;
+  };
+  /** Variant registry aggregates (all providers). */
+  variants: {
+    ready: number;
+    failed: number;
+    totalBytesBytes: number | null;
+    byFormat: { format: string; count: number }[];
+  };
+  assets: {
+    complete: number;
+    pending: number;
+    processing: number;
+    failed: number;
+    none: number;
+  };
+  worker: {
+    url: string;
+    port: number;
+    reachable: boolean | null;
+  };
+  processingVersion: number;
+}
+
+/** Admin Media Infrastructure — Video & Streaming tab payload. */
+export interface MediaInfraVideoData {
+  configured: boolean;
+  missing: string[];
+  libraryId: string | null;
+  apiKeyPresent: boolean;
+  webhookSecretPresent: boolean;
+  webhookUrl: string;
+  policy: {
+    maxSizeMb: number;
+    maxDurationSeconds: number;
+    perProductLimit: number;
+    allowedFormats: string[];
+  };
+  totals: {
+    videos: number;
+    ready: number;
+    processing: number;
+    failed: number;
+    uploadedAwaiting: number;
+    totalSeconds: number | null;
+    totalBytesBytes: number | null;
+  };
+  recent: {
+    id: string;
+    status: string;
+    encodeProgress: number | null;
+    durationSeconds: number | null;
+    failureCategory: string | null;
+    createdAt: string;
+  }[];
+  webhookEvents: {
+    total: number;
+    processed: number;
+    duplicate: number;
+    rejected: number;
+    lastReceivedAt: string | null;
+  };
+  lastVerification: string | null;
+  notes: string[];
+}

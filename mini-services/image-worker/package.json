@@ -1,0 +1,12 @@
+{
+  "name": "image-worker",
+  "module": "index.ts",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "bun --hot --env-file=../../.env index.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "latest"
+  }
+}

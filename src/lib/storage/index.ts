@@ -60,8 +60,8 @@
 
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import { putUploadR2 } from "./r2";
-import { putUploadBunny } from "./bunny";
+import { putUploadR2, r2GetObject } from "./r2";
+import { putUploadBunny, bunnyGetObject } from "./bunny";
 
 export type StorageMode = "local" | "r2" | "bunny" | "supabase";
 export type StoredObject = { key: string; url: string; bytes: number };
@@ -146,4 +146,60 @@ export async function putUpload(
   await fs.writeFile(path.join(dir, cleanName), bytes);
   const key = `${cleanSub}/${cleanName}`;
   return { key, url: `/uploads/${key}`, bytes: bytes.byteLength };
+}
+
+/* ============================================================================
+ * PHASE 2C — object READ-BACK (spec §2: the image-processing service reads
+ * originals back through the SAME abstraction it writes through; never coupled
+ * to a specific provider). The key here is the MEDIA-REGISTRY identity
+ * (MediaAsset.storageKey): provider-native — "uploads/<sub>/<name>" for
+ * r2/bunny, "<sub>/<name>" for local. Not-found is a FIRST-CLASS null result.
+ * ==========================================================================*/
+
+/** A registry storage key is slash-separated safe segments (no ".."), each
+ *  matching the guarded charset — validated before ANY filesystem or object
+ *  namespace use. R2/Bunny keys additionally carry the fixed "uploads/"
+ *  prefix, which is preserved for those drivers and absent for local. */
+function assertSafeRegistryKey(key: string): string {
+  const segments = key.split("/").filter((s) => s.length > 0);
+  if (segments.length === 0) throw new Error(`storage: unsafe storage key "${key}"`);
+  for (const s of segments) {
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(s) || s.includes("..")) {
+      throw new Error(`storage: unsafe storage key segment "${s}"`);
+    }
+  }
+  return segments.join("/");
+}
+
+/** Read a registered object back. Returns null when the object does not
+ *  exist (a first-class state the lifecycle/orphan layers reason about);
+ *  throws on provider errors. Local reads use the same path guard set. */
+export async function getUpload(
+  key: string
+): Promise<{ bytes: Uint8Array; contentType: string | null } | null> {
+  const cleanKey = assertSafeRegistryKey(key);
+
+  if (storageMode === "r2") {
+    return r2GetObject(cleanKey);
+  }
+  if (storageMode === "bunny") {
+    return bunnyGetObject(cleanKey);
+  }
+  if (storageMode === "supabase") {
+    throw new Error("storage: STORAGE_MODE=supabase has no driver implementation (parked)");
+  }
+
+  const filePath = path.join(uploadsRoot, cleanKey);
+  let data: Uint8Array;
+  try {
+    data = new Uint8Array(await fs.readFile(filePath));
+  } catch (e) {
+    if (e instanceof Error && "code" in e && (e as NodeJS.ErrnoException).code === "ENOENT") {
+      return null;
+    }
+    throw e;
+  }
+  // Local objects are served by static file serving — content type is inferred
+  // from the extension at delivery time, so null is honest here.
+  return { bytes: data, contentType: null };
 }

@@ -30,6 +30,8 @@ import type { MarketHomeData, SellerProductCreateBody, SellerProductDeleteData, 
 import { Archive, ImageIcon, Loader2, Package, Plus, Search, Sparkles, Trash2 } from "lucide-react";
 import { PricingPreviewPanel } from "./pricing-preview";
 import { FeeStagesStrip } from "./fee-stages";
+import { MediaImage } from "@/components/media/media-image";
+import { ProductVideoUpload } from "./product-video-upload";
 
 // ---------------------------------------------------------------- types
 
@@ -172,7 +174,7 @@ export default function SellerProducts({
                     <div className="flex items-center gap-3">
                       <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-muted">
                         {p.images[0] ? (
-                          <img src={p.images[0].url} alt={p.title} className="h-full w-full object-cover" />
+                          <MediaImage src={p.images[0].url} alt={p.title} sizes="40px" className="h-full w-full object-cover" />
                         ) : (
                           <ImageIcon className="h-4 w-4 text-muted-foreground" />
                         )}
@@ -476,6 +478,10 @@ function ProductEditor({
                   className="h-8 text-xs"
                 />
               </div>
+              {/* PHASE 2C — product video (spec §15 seller flow). Only for
+                  SAVED products (the upload targets a real product id; a new
+                  draft gains video after first save). */}
+              {product ? <ProductVideoUpload productId={product.id} /> : <p className="text-[11px] text-muted-foreground">Save the product once to enable product video upload.</p>}
             </div>
           </div>
 

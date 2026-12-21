@@ -1,0 +1,1162 @@
+PROJECT: NOMOFEE — PHASE 2C IMPLEMENTATION
+IMAGE OPTIMIZATION, VIDEO PROCESSING & ADAPTIVE STREAMING
+
+IMPLEMENTATION AUTHORIZATION
+
+I authorize Phase 2C of NOMOFEE's Media Infrastructure development.
+
+PREVIOUS PHASES:
+
+- Phase 0: Central Media Infrastructure Administration — COMPLETED.
+- Phase 1: Central Media Registry & Read-Only Media Library — COMPLETED.
+- Phase 2A: Bunny.net Storage Provider Integration — IMPLEMENTED.
+- Phase 2B: CDN Management, Media Lifecycle & Storage Migration — VERIFY CURRENT REPOSITORY STATUS BEFORE PROCEEDING.
+
+OBJECTIVE
+
+Introduce a genuine media-processing pipeline into NOMOFEE.
+
+This phase covers two major capabilities:
+
+A. IMAGE PROCESSING AND OPTIMIZATION.
+B. VIDEO UPLOAD, TRANSCODING AND ADAPTIVE STREAMING.
+
+The intended architecture:
+
+IMAGE:
+Original Upload
+    ↓
+Media Management Service
+    ↓
+Central Media Registry
+    ↓
+Background Image Processing
+    ↓
+Sharp Image Optimization
+    ↓
+Multiple Image Variants
+    ↓
+Selected Storage Provider
+    ↓
+CDN Delivery
+    ↓
+Optimized Responsive Images
+
+VIDEO:
+Seller Browser
+    ↓
+NOMOFEE Authentication
+    ↓
+Video Upload Authorization
+    ↓
+Bunny Stream Direct Resumable Upload
+    ↓
+Bunny Video Processing
+    ↓
+Adaptive Resolution Generation
+    ↓
+HLS Streaming
+    ↓
+Bunny CDN
+    ↓
+NOMOFEE Video Player
+    ↓
+Buyer Browser
+
+IMPORTANT ARCHITECTURAL DECISIONS:
+
+1. Use Sharp for server-side image processing, provided the existing installed dependency is suitable.
+2. Use a dedicated background worker for image processing.
+3. Use Bunny Stream as the preferred managed video-processing and streaming provider.
+4. Upload large video files directly from the browser to Bunny Stream using its supported resumable upload protocol.
+5. Do not transfer large video files through the NOMOFEE application server.
+6. Do not run heavy FFmpeg video transcoding on the main application VPS.
+7. Keep Bunny Storage and Bunny Stream as separate services with separate credentials and responsibilities.
+8. Preserve the existing Local, R2 and Bunny Storage drivers.
+9. Keep the Media Registry as the authoritative record of managed media and its relationships.
+
+Official documentation:
+
+https://docs.bunny.net/stream
+
+https://docs.bunny.net/stream/upload/tus
+
+https://docs.bunny.net/stream/pricing
+
+https://sharp.pixelplumbing.com/
+
+==================================================
+SECTION 1 — RE-INSPECT EXISTING ARCHITECTURE
+==================================================
+
+Before implementation, inspect the latest repository.
+
+Do not assume previous delivery reports describe the current code exactly.
+
+Inspect:
+
+- src/lib/storage/**
+- src/lib/media/**
+- src/lib/import/runner.ts
+- src/app/api/admin/campaign-media/route.ts
+- MediaAsset schema.
+- MediaAssetReference schema.
+- Any Phase 2B processing or migration job infrastructure.
+- Existing worker and scheduler processes.
+- Existing admin Media Infrastructure UI.
+- Existing seller product creation and editing workflows.
+- Existing product image components.
+- Existing product detail page.
+- Existing marketplace product cards.
+- Existing category and shop image components.
+- Existing video-related UI or dependencies.
+- Existing environment validation.
+- Existing CSP and proxy configuration.
+
+Determine:
+
+1. Whether Phase 2B has introduced a reusable background job system.
+2. Whether storage providers support reading objects back for processing.
+3. Whether the CDN delivery configuration is actually operational.
+4. Whether Bunny Storage has been verified with real credentials.
+5. Whether the Media Registry can represent image variants.
+6. Whether there are existing video-related database structures.
+
+If Phase 2B functionality is missing, do not silently assume it exists or rebuild it unnecessarily.
+
+Document missing prerequisites and reuse the existing architecture wherever possible.
+
+==================================================
+SECTION 2 — CENTRAL IMAGE PROCESSING ARCHITECTURE
+==================================================
+
+Create or extend the centralized image-processing service.
+
+Suggested structure:
+
+src/lib/media/processing/
+
+- image-processor.ts
+- image-variants.ts
+- image-validation.ts
+- image-profile.ts
+- image-jobs.ts
+
+The image-processing system must be provider-independent.
+
+It should communicate through:
+
+Central Media Management Service
+    ↓
+Image Processing Service
+    ↓
+Storage Abstraction
+    ↓
+Local / R2 / Bunny
+
+Do not couple Sharp directly to Bunny, R2 or another storage provider.
+
+The same processing logic must work regardless of the active storage provider.
+
+==================================================
+SECTION 3 — IMAGE OPTIMIZATION USING SHARP
+==================================================
+
+Inspect the existing Sharp installation.
+
+The earlier audit identified Sharp as installed but runtime-inert.
+
+Verify its current package version, supported codecs and compatibility with the deployment environment.
+
+Use the existing package if suitable.
+
+Do not introduce unnecessary image-processing dependencies.
+
+Implement:
+
+A. IMAGE VALIDATION
+
+- Verify actual file signatures.
+- Verify supported formats.
+- Validate file sizes.
+- Validate image dimensions.
+- Protect against decompression bombs and excessive pixel counts.
+- Reject corrupted images.
+- Reject unsupported formats.
+- Preserve existing SVG restrictions unless a separately reviewed sanitization system exists.
+- Handle animated images without silently flattening or damaging animation.
+
+B. IMAGE PROCESSING
+
+Implement:
+
+- Automatic orientation correction.
+- EXIF metadata removal, including location metadata.
+- Appropriate color-space handling.
+- Image resizing.
+- Image compression.
+- WebP generation.
+- AVIF generation where supported.
+- JPEG fallback.
+- Transparency preservation.
+- Aspect-ratio preservation.
+- No unnecessary upscaling.
+
+Do not convert transparent images into formats that lose transparency.
+
+Preserve the original uploaded asset.
+
+Do not overwrite the original object with an optimized variant.
+
+C. OUTPUT QUALITY
+
+Introduce configurable processing settings.
+
+Use sensible, measured quality defaults.
+
+Allow administrators to configure:
+
+- WebP quality.
+- AVIF quality.
+- JPEG quality.
+- Maximum image dimensions.
+- Maximum pixel count.
+- Enabled output formats.
+- Enabled image profiles.
+- Maximum processing concurrency.
+
+Do not expose arbitrary executable options or unrestricted processing parameters in the admin interface.
+
+==================================================
+SECTION 4 — RESPONSIVE IMAGE VARIANTS
+==================================================
+
+Introduce reusable image-processing profiles.
+
+Recommended profiles:
+
+PRODUCT THUMBNAIL:
+- 160px
+- 320px
+- 640px
+
+PRODUCT DETAIL:
+- 640px
+- 960px
+- 1280px
+
+PRODUCT GALLERY:
+- 960px
+- 1280px
+- 1920px
+
+SHOP AVATAR:
+- 96px
+- 192px
+- 384px
+
+SHOP BANNER:
+- 640px
+- 1280px
+- 1920px
+
+CAMPAIGN CREATIVE:
+- 640px
+- 1280px
+- 1920px
+
+These are recommended maximum-width profiles, not instructions to generate every size for every image.
+
+Generate only useful variants.
+
+Never upscale an image beyond its original dimensions.
+
+Use the appropriate aspect-ratio behaviour for each profile.
+
+Avoid generating duplicate variants when the original image is already smaller than the required output.
+
+Use stable, versioned storage keys.
+
+Example:
+
+original:
+products/abc123/original.jpg
+
+variants:
+products/abc123/320.webp
+products/abc123/640.webp
+products/abc123/960.webp
+products/abc123/1280.webp
+
+Include the processing version in the variant identity or generation metadata so that future processing changes can be performed safely.
+
+==================================================
+SECTION 5 — MEDIA VARIANT DATABASE STRUCTURE
+==================================================
+
+Inspect whether the existing MediaAsset model can represent generated variants cleanly.
+
+If required, introduce an additive Prisma model:
+
+MediaAssetVariant
+
+Suggested fields:
+
+- id
+- mediaAssetId
+- variantName
+- format
+- storageProvider
+- storageKey
+- publicUrl
+- mimeType
+- byteSize
+- width
+- height
+- checksumSha256
+- processingVersion
+- status
+- createdAt
+- updatedAt
+
+Requirements:
+
+1. Every derivative must reference its original MediaAsset.
+2. Original and derivative objects must remain distinguishable.
+3. Enforce appropriate uniqueness constraints.
+4. Preserve the original file.
+5. Record actual output dimensions.
+6. Record actual output file size.
+7. Record actual checksum.
+8. Record processing failures.
+9. Support future regenerated variants.
+10. Never treat a missing variant as proof that the original asset is missing.
+
+The registry must distinguish:
+
+- Original asset.
+- Optimized image variant.
+- Processing pending.
+- Processing complete.
+- Processing failed.
+- Variant missing.
+
+Do not duplicate the original asset into several unrelated MediaAsset records without an explicit relationship.
+
+==================================================
+SECTION 6 — DURABLE BACKGROUND IMAGE PROCESSING
+==================================================
+
+Image transformation must not happen synchronously inside normal buyer or seller requests.
+
+Inspect existing Phase 2B job infrastructure.
+
+Reuse it if it supports durable processing, retry, locking and independent execution.
+
+If no suitable queue exists, introduce a durable database-backed media-processing job system.
+
+Requirements:
+
+- Persistent jobs.
+- Idempotent job execution.
+- Concurrency limits.
+- Retry with backoff.
+- Job timeout.
+- Worker heartbeat.
+- Lease recovery after worker failure.
+- Failed-job classification.
+- Dead-letter or terminal failure state.
+- Processing version tracking.
+- Duplicate-job prevention.
+
+Create a dedicated worker process following the existing mini-service and supervisor conventions.
+
+Do not execute heavy image processing on the Next.js request path.
+
+Do not run image processing inside the existing 30-second scheduler callback unless it is merely a lightweight scheduling operation.
+
+Initial worker concurrency must be conservative.
+
+Use concurrency 1 by default unless actual benchmark evidence supports more.
+
+Protect the application VPS from processing spikes.
+
+Avoid excessive temporary files and memory usage.
+
+Clean up processing temporary files safely.
+
+If the worker is unavailable, uploads must not disappear or be falsely marked as processed.
+
+Record the original upload and pending-processing state so the job can resume.
+
+==================================================
+SECTION 7 — CONNECT IMAGE PROCESSING TO EXISTING UPLOAD FLOWS
+==================================================
+
+Integrate image processing with the existing Media Management Service.
+
+Inspect every existing managed-media write operation.
+
+At minimum:
+
+A. Admin campaign upload.
+B. Marketplace import image copy.
+
+When an image is successfully uploaded and registered:
+
+1. Enqueue the appropriate processing job.
+2. Preserve the original object.
+3. Generate variants asynchronously.
+4. Upload variants through the existing storage abstraction.
+5. Register variant metadata.
+6. Mark the original's processing state appropriately.
+7. Make successful variants available for delivery.
+
+If processing fails:
+
+- Keep the original image.
+- Mark processing as failed.
+- Record a useful error category.
+- Allow safe retries.
+- Never break an existing product image URL.
+
+IMPORTANT:
+
+Product images currently support URL strings.
+
+Do not automatically download arbitrary third-party URLs merely to optimize them.
+
+External URLs that have not been copied into managed storage must continue using their existing delivery behaviour.
+
+Use the established SSRF-safe import mechanism when copying external images.
+
+Do not expand upload size limits without a separate reason and verification.
+
+==================================================
+SECTION 8 — RESPONSIVE FRONTEND IMAGE DELIVERY
+==================================================
+
+Introduce a reusable component following NOMOFEE's existing frontend conventions.
+
+Suggested:
+
+src/components/media/media-image.tsx
+
+The component should support:
+
+- AVIF source where available.
+- WebP source where available.
+- Original-format fallback.
+- Responsive srcset.
+- Correct sizes attribute.
+- Lazy loading.
+- Eager loading for important above-the-fold images.
+- Explicit width and height.
+- Aspect-ratio preservation.
+- Loading placeholder.
+- Broken-image fallback.
+- Appropriate alt text.
+
+Use native picture/source/srcset or the repository's appropriate equivalent.
+
+Do not automatically send every image through the Next.js image optimizer if the platform already serves optimized variants through its storage/CDN layer.
+
+Integrate the reusable component into the most important media surfaces:
+
+- Marketplace product cards.
+- Search results.
+- Homepage product collections.
+- Product detail main image.
+- Product gallery.
+- Shop logo.
+- Shop banner.
+- Category image.
+- Campaign banners.
+- User avatars where supported.
+
+Inspect the existing approximately 77 image-rendering locations.
+
+Prioritize actual managed-media URLs.
+
+Do not unnecessarily rewrite every static repository asset or external URL.
+
+EXTERNAL URL FALLBACK:
+
+If an image has no registered variants, continue rendering its original URL.
+
+Do not break:
+
+- External HTTPS images.
+- /api/img placeholder URLs.
+- Repository static assets.
+- Existing legacy media references.
+
+Variant lookup must not introduce an N+1 database-query problem.
+
+Provide the correct variant information through the relevant server-side data layer or an appropriately cached media resolver.
+
+Ensure existing browser layout and NOMOFEE design conventions are preserved.
+
+==================================================
+SECTION 9 — BUNNY STREAM VIDEO ARCHITECTURE
+==================================================
+
+Use Bunny Stream as the preferred managed video-processing and adaptive-streaming provider.
+
+IMPORTANT:
+
+Bunny Stream is a separate product from Bunny Storage.
+
+Do not reuse:
+
+BUNNY_STORAGE_PASSWORD
+
+as a Bunny Stream API credential.
+
+Introduce separate environment variables:
+
+BUNNY_STREAM_LIBRARY_ID=
+BUNNY_STREAM_API_KEY=
+BUNNY_STREAM_WEBHOOK_SECRET=
+
+Use an appropriately scoped Stream API key.
+
+Grant only the required capabilities, such as video creation, reading and updating.
+
+Do not grant video deletion permission unless separately authorized.
+
+Never expose the Stream API key to browsers.
+
+Never expose the global Bunny account API key.
+
+Do not implement self-hosted video transcoding as the default.
+
+Do not invoke FFmpeg on the application VPS for normal video-processing jobs.
+
+If Bunny Stream is unavailable or unconfigured, report the provider as unavailable. Do not silently fall back to expensive local transcoding.
+
+==================================================
+SECTION 10 — DIRECT RESUMABLE VIDEO UPLOAD
+==================================================
+
+Implement secure direct-to-Bunny Stream uploads using the currently supported TUS resumable upload protocol.
+
+The video must not pass through the NOMOFEE application server.
+
+Expected flow:
+
+Seller selects video
+    ↓
+NOMOFEE authenticates seller
+    ↓
+Backend verifies ownership and quotas
+    ↓
+Backend creates Bunny Stream video resource
+    ↓
+Backend creates short-lived upload authorization
+    ↓
+Browser uploads directly through TUS
+    ↓
+Upload progress is displayed
+    ↓
+Upload can resume after interruption
+    ↓
+Bunny Stream processes video
+    ↓
+Webhook/polling updates NOMOFEE
+    ↓
+Video becomes playable
+
+Backend responsibilities:
+
+1. Authenticate the seller.
+2. Verify the seller owns the relevant store and product.
+3. Validate the product relationship.
+4. Enforce upload limits.
+5. Check the current user's upload permissions.
+6. Create the provider video resource.
+7. Generate the documented upload signature.
+8. Return only the minimum required upload details.
+9. Verify ownership before allowing resume or status requests.
+10. Prevent one seller from accessing another seller's video resource.
+
+The browser must never receive the long-lived Stream API key.
+
+Support resumable uploads without allowing arbitrary video IDs.
+
+Only allow video IDs registered to the authenticated owner.
+
+Do not use generic unauthenticated upload endpoints.
+
+==================================================
+SECTION 11 — VIDEO VALIDATION AND LIMITS
+==================================================
+
+Establish configurable marketplace video policies.
+
+Initial conservative defaults:
+
+- Maximum video size: 100 MB.
+- Maximum duration: 120 seconds.
+- Maximum resolution: 1080p.
+- Maximum videos per product: 1.
+- Supported formats: MP4, MOV and WebM, subject to provider support.
+
+These defaults must be configurable through validated administrative settings.
+
+Before implementation, inspect existing Plan configuration and media-limit fields.
+
+Do not automatically interpret the dormant Plan.mediaLimitMb field as a fully implemented quota system.
+
+Enforce at least:
+
+- File-size limits.
+- Upload-count limits.
+- Per-product ownership.
+- Per-seller upload authorization.
+- Upload creation rate limits.
+- Concurrent upload restrictions.
+- Video duration checks.
+- Supported format checks.
+
+Because browser-side metadata is untrusted, verify video properties through Bunny Stream's processing/metadata API or another trusted provider response.
+
+Do not mark a video ready before the provider confirms successful processing.
+
+==================================================
+SECTION 12 — VIDEO DATABASE AND REGISTRY INTEGRATION
+==================================================
+
+Inspect the existing MediaAsset and MediaAssetReference structures.
+
+Introduce the smallest clean schema extension necessary.
+
+The video registry should track:
+
+- MediaAsset relationship.
+- Provider identifier.
+- Stream library ID.
+- Video GUID.
+- Upload owner.
+- Associated product.
+- Original filename.
+- MIME type.
+- Original file size where available.
+- Duration.
+- Width and height.
+- Processing status.
+- Encoding progress.
+- Playback URL.
+- Thumbnail/poster URL.
+- Upload timestamp.
+- Processing completion timestamp.
+- Failure details, safely classified.
+
+Do not store video binaries in Postgres.
+
+Do not treat Bunny Stream as an ordinary Bunny Storage file.
+
+Use a dedicated MediaVideo detail model or another clearly separated design if necessary.
+
+Keep MediaAsset as the unified identity and reference mechanism where technically appropriate.
+
+Introduce a proper ProductVideo relationship if required by the existing schema.
+
+Product videos must be associated with their owning products and visible in the Media Library.
+
+Ensure reference tracking includes the new product-video relationship.
+
+Do not rewrite existing ProductImage records.
+
+==================================================
+SECTION 13 — VIDEO WEBHOOKS AND PROCESSING STATUS
+==================================================
+
+Implement reliable Bunny Stream event handling.
+
+Inspect the current official webhook documentation and authentication options.
+
+Do not assume that an arbitrary incoming webhook is authentic.
+
+Use a supported signature or secret-verification mechanism.
+
+If Bunny does not provide the necessary cryptographic signature mechanism:
+
+- Use a protected webhook endpoint.
+- Validate the configured secret using a constant-time comparison.
+- Validate the expected video library ID.
+- Validate the video GUID against a locally registered video.
+- Re-fetch trusted video status through the authenticated Bunny API before making important state transitions.
+
+Implement idempotent event processing.
+
+Handle relevant processing states, including:
+
+- Created.
+- Queued.
+- Processing.
+- Encoding.
+- Partially playable.
+- Ready.
+- Failed.
+
+Use provider event IDs where supplied.
+
+Bunny status 3 may be emitted again after re-encoding, so handle repeated notifications using idempotent upserts.
+
+Implement a periodic lightweight reconciliation mechanism for videos that remain stuck in processing because an event was delayed or missed.
+
+Do not rely exclusively on webhooks.
+
+Do not repeatedly fetch every video during normal page requests.
+
+==================================================
+SECTION 14 — VIDEO TRANSCODING AND ADAPTIVE STREAMING
+==================================================
+
+Use Bunny Stream's managed encoding service.
+
+Configure a conservative standard-encoding profile suitable for marketplace product videos.
+
+Recommended initial ladder:
+
+- 360p.
+- 480p.
+- 720p.
+- 1080p where the source supports it.
+
+Do not enable 1440p or 4K by default.
+
+Do not enable Premium Encoding by default.
+
+Do not enable optional paid features such as:
+
+- Premium codec outputs.
+- AI transcription.
+- Smart Generate.
+- DRM.
+- Additional GEO replication.
+- Unnecessary preview animations.
+- Other billable enhancements.
+
+Inspect the current official provider pricing and encoding configuration before enabling anything.
+
+Standard encoding, storage and delivery are separate cost dimensions.
+
+Produce a cost assessment based on realistic expected video durations and traffic.
+
+The cost model must distinguish:
+
+- Encoding.
+- Storage.
+- CDN bandwidth.
+- Additional storage replication.
+- Optional paid features.
+
+Keep original-video preservation as the default until an explicit retention policy is approved.
+
+Explain the storage implications of retaining originals, multiple resolutions and thumbnails.
+
+Do not automatically delete original videos to save money.
+
+Use Bunny's official playback/player or HLS playback interface.
+
+The player must support adaptive playback rather than simply downloading one fixed MP4 file.
+
+==================================================
+SECTION 15 — SELLER AND BUYER FRONTEND
+==================================================
+
+SELLER EXPERIENCE
+
+Integrate video upload into the existing seller product creation/editing workflow.
+
+The seller should be able to:
+
+- Select a product video.
+- View allowed size and duration limits.
+- Upload directly through resumable TUS.
+- See upload progress.
+- Resume an interrupted upload.
+- See encoding progress.
+- Preview the video when ready.
+- Understand validation and processing errors.
+- See which product the video belongs to.
+
+Do not allow sellers to attach arbitrary videos to products they do not own.
+
+BUYER EXPERIENCE
+
+Integrate playback into the product detail page.
+
+Requirements:
+
+- Display video thumbnail/poster.
+- Load the player only when appropriate.
+- Use adaptive streaming.
+- Preserve responsive aspect ratios.
+- Support portrait and landscape videos.
+- Provide loading and failure states.
+- Avoid blocking initial product-page rendering.
+- Avoid autoplay with sound.
+- Respect user playback interaction.
+- Do not load large player scripts unnecessarily.
+
+Product drafts must not expose unpublished videos publicly.
+
+Verify Bunny Stream's supported token-authentication or playback-protection mechanisms where needed.
+
+Do not rely on obscurity of video GUIDs as access control.
+
+Use the existing product publication and ownership rules.
+
+==================================================
+SECTION 16 — ADMIN MEDIA INFRASTRUCTURE UI
+==================================================
+
+Extend the existing Media Infrastructure administration page.
+
+Introduce internal tabs:
+
+- Overview.
+- Storage Providers.
+- Media Library.
+- Image Processing.
+- Video & Streaming.
+
+IMAGE PROCESSING TAB
+
+Display:
+
+- Image processing enabled/disabled.
+- Active image profiles.
+- Output formats.
+- Quality settings.
+- Worker status.
+- Processing queue length.
+- Successful jobs.
+- Failed jobs.
+- Last processing activity.
+- Average processing duration where measurable.
+
+Provide controlled settings for:
+
+- WebP quality.
+- AVIF quality.
+- JPEG quality.
+- Enabled formats.
+- Maximum dimensions.
+- Pixel limits.
+- Processing concurrency.
+
+VIDEO & STREAMING TAB
+
+Display:
+
+- Bunny Stream configuration status.
+- Library identifier (non-secret).
+- API credential presence.
+- Webhook verification status.
+- Upload activity.
+- Encoding activity.
+- Ready videos.
+- Failed videos.
+- Storage usage where obtainable.
+- Video duration totals where obtainable.
+- CDN delivery status.
+- Last successful provider verification.
+
+Provide a connection-test mechanism.
+
+Do not display Stream API keys.
+
+Do not display imaginary video statistics.
+
+Use the existing NOMOFEE admin design system, compact cards, responsive tables and standard status indicators.
+
+==================================================
+SECTION 17 — PROCESSING SETTINGS AND COST CONTROL
+==================================================
+
+Use the existing SETTINGS_REGISTRY architecture for configurable operational settings.
+
+Validate:
+
+- Accepted numeric ranges.
+- Allowed output formats.
+- Upload limits.
+- Video duration limits.
+- Concurrent processing jobs.
+- Per-product video limits.
+- Queue retry limits.
+
+Sensitive Stream credentials must remain environment-managed or use the existing secure credential vault pattern if runtime credential management is separately justified.
+
+Do not store secrets as plaintext Setting values.
+
+Cost protection:
+
+1. Prevent unauthenticated uploads.
+2. Prevent unrestricted video creation.
+3. Enforce file-size and duration limits.
+4. Enforce per-product video limits.
+5. Apply rate limits.
+6. Disable unnecessary paid Stream features.
+7. Record uploaded video sizes and durations.
+8. Display warnings when provider usage cannot be measured.
+9. Do not silently upgrade to Premium Encoding.
+
+==================================================
+SECTION 18 — PERFORMANCE AND RESOURCE ISOLATION
+==================================================
+
+NOMOFEE must not allow media processing to destabilize marketplace operations.
+
+Image processing:
+
+- Dedicated worker.
+- Concurrency 1 by default.
+- Bounded pixel count.
+- Bounded temporary storage.
+- Processing timeouts.
+- Memory-aware execution.
+- Job retry limits.
+
+Video processing:
+
+- Bunny Stream handles transcoding.
+- Video bytes bypass the application VPS.
+- The application server handles authorization and metadata only.
+- Do not invoke FFmpeg for production video processing.
+- Do not introduce local transcoding as an automatic fallback.
+
+Monitor:
+
+- Worker CPU and memory.
+- Processing backlog.
+- Job duration.
+- Upload throughput.
+- Video processing failures.
+- Provider request failures.
+
+Do not claim 100k-concurrent-user readiness based on code inspection.
+
+Provide measured tests and clearly identify untested limits.
+
+==================================================
+SECTION 19 — REGRESSION AND TESTING
+==================================================
+
+IMAGE TESTS
+
+- JPEG processing.
+- PNG processing.
+- Transparent PNG preservation.
+- WebP input.
+- AVIF generation.
+- JPEG fallback.
+- EXIF orientation correction.
+- EXIF metadata removal.
+- Corrupted image rejection.
+- Excessive pixel-count rejection.
+- GIF animation preservation.
+- No-upscaling behaviour.
+- Variant generation.
+- Processing failure and retry.
+- Duplicate-job prevention.
+
+VIDEO TESTS
+
+- Authorized video creation.
+- Unauthorized seller rejection.
+- Cross-store ownership rejection.
+- Signed upload generation.
+- Invalid video metadata.
+- File-size limit.
+- Duration limit.
+- TUS resume authorization.
+- Duplicate upload prevention.
+- Webhook authentication.
+- Duplicate webhook handling.
+- Encoding status transitions.
+- Provider processing failure.
+- Playback visibility.
+- Draft-video privacy.
+- Product-video reference tracking.
+
+SYSTEM REGRESSION
+
+- Local storage.
+- R2 storage.
+- Bunny Storage.
+- Media Registry.
+- MediaAssetReference.
+- Existing campaign uploads.
+- Existing image import workflow.
+- Existing Media Library.
+- Existing product image rendering.
+- Existing admin dashboard.
+- Existing buyer and seller workflows.
+
+Use mocked external APIs for automated tests.
+
+Perform actual Bunny Stream tests only when valid preview credentials are configured.
+
+Never use production credentials in ordinary automated tests.
+
+==================================================
+SECTION 20 — PRODUCTION AND MIGRATION SAFETY
+==================================================
+
+Do not:
+
+- Change production STORAGE_MODE.
+- Activate production Bunny Stream.
+- Rewrite existing media URLs.
+- Delete original images.
+- Delete original videos.
+- Migrate existing media.
+- Modify unrelated product records.
+- Automatically process every external URL.
+- Run FFmpeg on the production application VPS.
+- Enable paid Stream features without explicit approval.
+- Apply production database migrations automatically.
+
+Implement and verify in the development/preview environment first.
+
+If credentials are missing:
+
+- Complete mocked implementation and tests.
+- Mark Bunny Stream as implemented but unconfigured.
+- Document the required provider setup.
+- Do not claim successful transcoding or playback without a genuine test.
+
+==================================================
+SECTION 21 — FINAL DELIVERY REPORT
+==================================================
+
+Produce:
+
+"NOMOFEE — PHASE 2C IMAGE PROCESSING & VIDEO STREAMING DELIVERY REPORT"
+
+Include:
+
+1. Executive summary.
+2. Existing architecture reused.
+3. Image-processing architecture.
+4. Sharp implementation.
+5. Image variant profiles.
+6. New database models and migrations.
+7. Background worker design.
+8. Seller image/video workflow changes.
+9. Bunny Stream integration.
+10. Direct TUS upload implementation.
+11. Video processing and status management.
+12. HLS/adaptive playback implementation.
+13. Buyer-facing video player.
+14. Admin processing configuration.
+15. Storage and CDN integration.
+16. Cost assessment.
+17. Worker resource benchmarks.
+18. Test results.
+19. Security verification.
+20. Preview browser verification.
+21. Screenshots.
+22. New files.
+23. Modified files.
+24. Remaining limitations.
+25. Production activation requirements.
+26. Rollback procedure.
+
+Clearly distinguish:
+
+- Implemented.
+- Configured.
+- Tested with mocks.
+- Verified with real Bunny credentials.
+- Operational in preview.
+- Production-active.
+
+Do not claim that video streaming works merely because the player component renders.
+
+Actual provider processing and playback must be demonstrated.
+
+==================================================
+FINAL ARCHITECTURAL OBJECTIVE
+==================================================
+
+The completed NOMOFEE media architecture should support:
+
+IMAGE FLOW
+
+Original image
+    ↓
+Media Management Service
+    ↓
+Media Registry
+    ↓
+Durable Processing Queue
+    ↓
+Dedicated Image Worker
+    ↓
+Sharp
+    ↓
+Original + Optimized Variants
+    ↓
+Selected Object Storage
+    ↓
+CDN
+    ↓
+Responsive Buyer Interface
+
+VIDEO FLOW
+
+Seller Browser
+    ↓
+NOMOFEE Authentication
+    ↓
+Backend Upload Authorization
+    ↓
+Bunny Stream
+    ↓
+Resumable Direct Upload
+    ↓
+Managed Transcoding
+    ↓
+Adaptive Resolution Outputs
+    ↓
+HLS / Adaptive Playback
+    ↓
+Bunny CDN
+    ↓
+Buyer Interface
+
+The Media Registry must maintain a reliable record of both image assets and video assets.
+
+The Media Management Service must remain provider-independent wherever practical.
+
+Image processing must remain independent from video transcoding.
+
+The application VPS must not become a video-transcoding server.
+
+The admin interface must provide genuine operational visibility rather than decorative controls.
+
+MOST IMPORTANT:
+
+Preserve every existing working storage provider and marketplace workflow.
+
+Do not destroy original media when generating variants.
+
+Do not expose private upload authorization or provider credentials.
+
+Do not introduce unbounded background processing.
+
+Do not enable unnecessary paid video features.
+
+Do not claim a video is ready before provider verification.
+
+Implement Phase 2C only.
+
+Stop after the completed delivery report.
+
+Await separate authorization for production activation or any subsequent media infrastructure expansion.
