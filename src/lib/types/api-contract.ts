@@ -9414,7 +9414,23 @@ export interface FinintFindingRow {
 /** GET /api/admin/finint/findings/[id] — full evidence + financial timeline. */
 export interface FinintFindingDetailData extends FinintFindingRow {
   evidence: unknown;
-  timeline: { at: string; actor: string; action: string; detail?: unknown }[];
+  /**
+   * Financial timeline (§7.4 trace). `kind` is the structured, UI-stable event
+   * class (detected | escalated | assigned | containment_active |
+   * containment_released | resolved); `action` remains the human-readable
+   * sentence fragment; `detail` is a small structured object (or a plain note
+   * string for release/resolution notes). The UI renders plain-language rows,
+   * never raw JSON.
+   */
+  timeline: {
+    at: string;
+    actor: string;
+    action: string;
+    kind?: string;
+    scope?: string;
+    status?: string;
+    detail?: unknown;
+  }[];
   containments: {
     id: string;
     scopeType: string;
@@ -9430,7 +9446,31 @@ export interface FinintFindingDetailData extends FinintFindingRow {
     releasedBy: string | null;
     releaseNote: string | null;
   }[];
-  ledgerTxns: { id: string; txnType: string; refType: string | null; refId: string | null; description: string | null; occurredAt: string | null }[];
+  /**
+   * Ledger transactions touching this subject (§7.4 trace, bounded to 20).
+   * `amountMinor` is the total money movement (sum of debit lines == sum of
+   * credit lines — every transaction balances). `lines` carries the
+   * from→to breakdown so the UI can show where money came from and where it
+   * went, including hold availability (availableAt) per credit line.
+   */
+  ledgerTxns: {
+    id: string;
+    txnType: string;
+    refType: string | null;
+    refId: string | null;
+    description: string | null;
+    occurredAt: string | null;
+    reasonCode: string | null;
+    amountMinor: number;
+    lines: {
+      accountCode: string;
+      direction: string;
+      amountMinor: number;
+      walletId: string | null;
+      availableAt: string | null;
+      memo: string | null;
+    }[];
+  }[];
 }
 
 /** POST /api/admin/finint/findings/[id] — investigate action body (§7.5). */

@@ -40,6 +40,10 @@ export const GET = handle(async (_req: NextRequest, ctx: Ctx) => {
   // Wallet subjects trace via lines.walletId; every other subject traces via
   // the denormalized ref (txn.refId OR line.refId) — catches T1/T5/T3/T8 and
   // any corrective posting referencing the subject regardless of refType.
+  // Lines are included so the UI can render the from → to money movement
+  // (amounts, accounts, hold availability) in plain language instead of raw
+  // transaction codes. The stored JSON shape is untouched — this is a read-
+  // time enrichment only.
   const ledgerTxns = await db.ledgerTransaction.findMany({
     where:
       f.subjectType === "wallet"
@@ -47,18 +51,21 @@ export const GET = handle(async (_req: NextRequest, ctx: Ctx) => {
         : { OR: [{ refId: f.subjectId }, { lines: { some: { refId: f.subjectId } } }] },
     orderBy: { occurredAt: "desc" },
     take: 20,
-    select: { id: true, txnType: true, refType: true, refId: true, description: true, occurredAt: true },
+    include: { lines: true },
   });
 
+  // Each timeline entry carries a stable `kind` so the UI never has to parse
+  // the human sentence; the sentence stays as fallback. detail remains the
+  // small structured object recorded at read time (or a plain note string).
   const timeline: FinintFindingDetailData["timeline"] = [
-    { at: f.firstSeenAt.toISOString(), actor: "watchdog", action: "detected", detail: { code: f.code, severity: f.severity, scanId: f.scanId } },
-    ...f.escalatedAt ? [{ at: f.escalatedAt.toISOString(), actor: "watchdog", action: "escalated (review deadline passed — severity raised to critical)" }] : [],
-    ...f.assignedAt && f.assignedTo ? [{ at: f.assignedAt.toISOString(), actor: f.assignedTo, action: "assigned (investigation owner)" }] : [],
+    { at: f.firstSeenAt.toISOString(), actor: "watchdog", action: "detected", kind: "detected", detail: { code: f.code, severity: f.severity, scanId: f.scanId } },
+    ...f.escalatedAt ? [{ at: f.escalatedAt.toISOString(), actor: "watchdog", action: "escalated (review deadline passed — severity raised to critical)", kind: "escalated" }] : [],
+    ...f.assignedAt && f.assignedTo ? [{ at: f.assignedAt.toISOString(), actor: f.assignedTo, action: "assigned (investigation owner)", kind: "assigned" }] : [],
     ...f.containments.flatMap((c) => [
-      { at: c.createdAt.toISOString(), actor: c.createdBy, action: `containment ${c.scopeType} ACTIVE`, detail: { ruleCode: c.ruleCode, reason: c.reason, reviewDueAt: c.reviewDueAt.toISOString() } },
-      ...c.releasedAt ? [{ at: c.releasedAt.toISOString(), actor: c.releasedBy ?? "unknown", action: "containment RELEASED", detail: c.releaseNote ?? undefined }] : [],
+      { at: c.createdAt.toISOString(), actor: c.createdBy, action: `containment ${c.scopeType} ACTIVE`, kind: "containment_active", scope: c.scopeType, detail: { ruleCode: c.ruleCode, reason: c.reason, reviewDueAt: c.reviewDueAt.toISOString() } },
+      ...c.releasedAt ? [{ at: c.releasedAt.toISOString(), actor: c.releasedBy ?? "unknown", action: "containment RELEASED", kind: "containment_released", scope: c.scopeType, detail: c.releaseNote ?? undefined }] : [],
     ]),
-    ...f.resolvedAt ? [{ at: f.resolvedAt.toISOString(), actor: f.resolvedBy ?? "unknown", action: `resolved (${f.status})`, detail: f.resolutionNote ?? undefined }] : [],
+    ...f.resolvedAt ? [{ at: f.resolvedAt.toISOString(), actor: f.resolvedBy ?? "unknown", action: `resolved (${f.status})`, kind: "resolved", status: f.status, detail: f.resolutionNote ?? undefined }] : [],
   ].sort((a, b) => (a.at < b.at ? -1 : 1));
 
   const payload: FinintFindingDetailData = {
@@ -101,14 +108,31 @@ export const GET = handle(async (_req: NextRequest, ctx: Ctx) => {
       releasedBy: c.releasedBy,
       releaseNote: c.releaseNote,
     })),
-    ledgerTxns: ledgerTxns.map((t) => ({
-      id: t.id,
-      txnType: t.txnType,
-      refType: t.refType,
-      refId: t.refId,
-      description: t.description,
-      occurredAt: t.occurredAt ? t.occurredAt.toISOString() : null,
-    })),
+    ledgerTxns: ledgerTxns.map((t) => {
+      // Total movement = sum of debit lines (identically the credit sum —
+      // the double-entry invariant the watchdog verifies on every scan).
+      const debitMinor = t.lines
+        .filter((l) => l.direction === "debit")
+        .reduce((s, l) => s + l.amountMinor, 0);
+      return {
+        id: t.id,
+        txnType: t.txnType,
+        refType: t.refType,
+        refId: t.refId,
+        description: t.description,
+        occurredAt: t.occurredAt ? t.occurredAt.toISOString() : null,
+        reasonCode: t.reasonCode,
+        amountMinor: debitMinor,
+        lines: t.lines.map((l) => ({
+          accountCode: l.accountCode,
+          direction: l.direction,
+          amountMinor: l.amountMinor,
+          walletId: l.walletId,
+          availableAt: l.availableAt ? l.availableAt.toISOString() : null,
+          memo: l.memo,
+        })),
+      };
+    }),
   };
   return ok(payload);
 });

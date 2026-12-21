@@ -60,6 +60,7 @@ import {
   timeAgo,
 } from "./ui-bits";
 import { apiGet, apiSend, useApi, useDebounced } from "./use-api";
+import { EvidenceCard, LedgerTxnList, TimelineList } from "./finint-evidence";
 import type {
   FinintContainmentRow,
   FinintFindingDetailData,
@@ -652,28 +653,17 @@ function DetailDialog({
             </p>
           )}
 
-          <ScrollY className="max-h-[45vh] pr-1">
+          <ScrollY className="max-h-[60vh] pr-1">
             <div className="space-y-5">
               {detail ? (
                 <>
-                  {/* timeline (§7.4 trace) */}
+                  {/* timeline (§7.4 trace) — plain-language stepper */}
                   <section>
                     <h3 className="text-sm font-bold">Financial timeline</h3>
-                    <ol className="mt-2 space-y-2">
-                      {detail.timeline.map((t, i) => (
-                        <li key={i} className="flex gap-3 text-xs">
-                          <span className="w-36 shrink-0 whitespace-nowrap text-muted-foreground" title={fmtDT(t.at)}>
-                            {fmtDT(t.at)}
-                          </span>
-                          <span>
-                            <span className="font-medium">{t.actor}</span> — {t.action}
-                            {t.detail != null ? (
-                              <span className="block text-muted-foreground">{JSON.stringify(t.detail).slice(0, 220)}</span>
-                            ) : null}
-                          </span>
-                        </li>
-                      ))}
-                    </ol>
+                    <p className="mb-2 text-[11px] text-muted-foreground">
+                      The life of this incident from detection to close — every step in plain words.
+                    </p>
+                    <TimelineList entries={detail.timeline} />
                   </section>
 
                   {/* containments (§4.2) */}
@@ -706,34 +696,24 @@ function DetailDialog({
                     </section>
                   ) : null}
 
-                  {/* ledger slice (§7.4) */}
+                  {/* ledger slice (§7.4) — money movements in plain language */}
                   {detail.ledgerTxns.length > 0 ? (
                     <section>
-                      <h3 className="text-sm font-bold">Ledger transactions touching this subject</h3>
-                      <div className="mt-2 space-y-1">
-                        {detail.ledgerTxns.map((t) => (
-                          <p key={t.id} className="text-xs">
-                            <span className="text-muted-foreground">{fmtDT(t.occurredAt)}</span> <span className="font-medium">{t.txnType}</span>
-                            {t.refType ? (
-                              <span className="text-muted-foreground">
-                                {" "}· {t.refType}:{t.refId}
-                              </span>
-                            ) : null}
-                            {t.description ? <span className="text-muted-foreground"> — {t.description}</span> : null}
-                          </p>
-                        ))}
-                      </div>
+                      <h3 className="text-sm font-bold">Ledger — money movements touching this subject</h3>
+                      <p className="mb-1 text-[11px] text-muted-foreground">
+                        Every payment, refund, payout or fee recorded against this subject, with where the money came from and where it went.
+                      </p>
+                      <LedgerTxnList txns={detail.ledgerTxns} />
                     </section>
                   ) : null}
 
-                  {/* evidence */}
+                  {/* evidence — the append-only document as a drift card */}
                   <section>
                     <h3 className="text-sm font-bold">Evidence (append-only)</h3>
-                    <ScrollY className="mt-2 max-h-64 rounded-lg bg-slate-50 p-3">
-                      <pre className="whitespace-pre-wrap break-all text-[11px] leading-relaxed text-slate-700">
-                        {JSON.stringify(detail.evidence, null, 2)}
-                      </pre>
-                    </ScrollY>
+                    <p className="mb-2 text-[11px] text-muted-foreground">
+                      What the watchdog recorded when it first detected this incident and at the latest re-scan — the system keeps it as JSON; here it is in plain form (raw JSON is one click away).
+                    </p>
+                    <EvidenceCard evidence={detail.evidence} findingCode={row.code} />
                   </section>
                 </>
               ) : (
