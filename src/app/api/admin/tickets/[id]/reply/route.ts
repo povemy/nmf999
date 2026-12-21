@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { handle, ok, ApiError, auditAdmin } from "@/lib/api";
-import { requireAdmin } from "@/lib/auth";
+import { requireCap } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { readBody, reqStr } from "@/app/api/admin/_helpers";
 import type { AdminTicketReplyBody, AdminTicketReplyData } from "@/lib/types/api-contract";
@@ -9,7 +9,7 @@ type Ctx = { params: Promise<{ id: string }> };
 
 // POST /api/admin/tickets/[id]/reply {body}
 export const POST = handle(async (req: NextRequest, ctx: Ctx) => {
-  const admin = await requireAdmin();
+  const admin = await requireCap("support.manage");
   const { id } = await ctx.params;
   const payload = (await readBody(req)) as AdminTicketReplyBody & Record<string, unknown>;
   const text = reqStr(payload, "body", "body");

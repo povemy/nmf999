@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { handle, ok, logActivity } from "@/lib/api";
-import { requireAdmin } from "@/lib/auth";
+import { requireCap } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
 import { revokeLogUnlock } from "@/lib/update-center/log-gate";
 
@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 // already locked succeeds silently.
 export const POST = handle(async (req: NextRequest) => {
   rateLimit(req, "uc-log-unlock", 20);
-  const admin = await requireAdmin();
+  const admin = await requireCap("system.update");
   revokeLogUnlock(admin.id);
   await logActivity({
     actorType: "admin",

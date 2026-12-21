@@ -1,13 +1,13 @@
 import { NextRequest } from "next/server";
 import { handle, ok } from "@/lib/api";
-import { requireAdmin } from "@/lib/auth";
+import { requireCap } from "@/lib/auth";
 import { simulateCommission } from "@/lib/commission";
 import { readBody, optNum } from "@/app/api/admin/_helpers";
 import type { SimulateBody, SimulateData } from "@/lib/types/api-contract";
 
 // POST /api/admin/commission/simulate — pure computation, admin-only
 export const POST = handle(async (req: NextRequest) => {
-  await requireAdmin();
+  await requireCap("commission.manage");
   const body = (await readBody(req)) as SimulateBody & Record<string, unknown>;
 
   const result = await simulateCommission({

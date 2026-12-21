@@ -58,8 +58,11 @@ export const POST = handle(async (req: Request) => {
   const payload: Record<string, unknown> = { providerRef: referenceNo, eventType, amountMinor, ts };
   if (result === "failed" && body.reason) payload.reason = String(body.reason);
 
-  // Server-side signature — same MAC the gateway would send.
-  const sig = expectedSignature(referenceNo, eventType, amountMinor, ts);
+  // Server-side signature — same MAC the gateway would send. F-04b: the
+  // optional protected fields (paymentId / pspFeeMinor / reason) are bound
+  // into the MAC; this rail only ever carries `reason` (failed payouts).
+  const reasonValue = result === "failed" && body.reason ? String(body.reason) : null;
+  const sig = expectedSignature(referenceNo, eventType, amountMinor, ts, reasonValue ? { reason: reasonValue } : undefined);
 
   const outcome = await processPaymentWebhook({
     provider: "mock",

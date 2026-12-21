@@ -102,7 +102,7 @@ async function pollHealth(): Promise<boolean> {
 }
 
 function hmacSig(providerRef: string, eventType: string, amountMinor: number, ts: number): string {
-  return createHmac("sha256", WEBHOOK_SECRET).update(`${providerRef}.${eventType}.${amountMinor}.${ts}`).digest("hex");
+  return createHmac("sha256", WEBHOOK_SECRET).update(`${providerRef}.${eventType}.${amountMinor}.${ts}...`).digest("hex");
 }
 
 // ---------- results ----------

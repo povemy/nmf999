@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { handle, ok, ApiError, auditAdmin } from "@/lib/api";
-import { requireAdmin } from "@/lib/auth";
+import { requireCap } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { AdminFeaturedDeleteData } from "@/lib/types/api-contract";
 
@@ -8,7 +8,7 @@ type Ctx = { params: Promise<{ id: string }> };
 
 // DELETE /api/admin/featured/[id]
 export const DELETE = handle(async (req: NextRequest, ctx: Ctx) => {
-  const admin = await requireAdmin();
+  const admin = await requireCap("campaigns.manage");
   const { id } = await ctx.params;
 
   const slot = await db.featuredSlot.findUnique({ where: { id }, include: { product: true } });

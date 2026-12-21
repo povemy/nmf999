@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { handle, ok, ApiError, auditAdmin } from "@/lib/api";
-import { requireAdmin } from "@/lib/auth";
+import { requireCap } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { readBody, str, optNum } from "@/app/api/admin/_helpers";
 import type { AdminCategoryDetail, AdminCategoryDeleteData, CategoryUpdateBody } from "@/lib/types/api-contract";
@@ -9,7 +9,7 @@ type Ctx = { params: Promise<{ id: string }> };
 
 // PATCH /api/admin/categories/[id] {name?, commissionPercent?, sortOrder?}
 export const PATCH = handle(async (req: NextRequest, ctx: Ctx) => {
-  const admin = await requireAdmin();
+  const admin = await requireCap("products.moderate");
   const { id } = await ctx.params;
   const body = (await readBody(req)) as CategoryUpdateBody & Record<string, unknown>;
 
@@ -56,7 +56,7 @@ export const PATCH = handle(async (req: NextRequest, ctx: Ctx) => {
 
 // DELETE /api/admin/categories/[id] — detach products (categoryId=null), re-parent children, then delete
 export const DELETE = handle(async (req: NextRequest, ctx: Ctx) => {
-  const admin = await requireAdmin();
+  const admin = await requireCap("products.moderate");
   const { id } = await ctx.params;
 
   const category = await db.category.findUnique({ where: { id } });

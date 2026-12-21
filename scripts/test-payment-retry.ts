@@ -97,7 +97,8 @@ function signedBody(ref: string, eventType = "payment.succeeded") {
   const amountMinor = amountByRef.get(ref)!;
   const ts = Date.now();
   const payload = { providerRef: ref, eventType, amountMinor, ts };
-  const sig = hmacSha256Hex(SECRET, `${ref}.${eventType}.${amountMinor}.${ts}`);
+  // F-04b: trailing paymentId/pspFeeMinor/reason segments are empty here.
+  const sig = hmacSha256Hex(SECRET, `${ref}.${eventType}.${amountMinor}.${ts}...`);
   return JSON.stringify({ ...payload, sig });
 }
 
@@ -165,7 +166,7 @@ const badAmountRes = await fetch(`${BASE}/api/webhooks/payments/mock`, {
     const ref = refs[2];
     const ts = Date.now();
     const payload = { providerRef: ref, eventType: "payment.succeeded", amountMinor: amountByRef.get(ref)! + 1, ts };
-    return JSON.stringify({ ...payload, sig: hmacSha256Hex(SECRET, `${ref}.payment.succeeded.${payload.amountMinor}.${ts}`) });
+    return JSON.stringify({ ...payload, sig: hmacSha256Hex(SECRET, `${ref}.payment.succeeded.${payload.amountMinor}.${ts}...`) });
   })(),
 });
 check("negative: amount mismatch → 409 AMOUNT_MISMATCH", badAmountRes.status === 409, `status=${badAmountRes.status}`);

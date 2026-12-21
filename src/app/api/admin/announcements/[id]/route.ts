@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { handle, ok, ApiError, auditAdmin } from "@/lib/api";
-import { requireAdmin } from "@/lib/auth";
+import { requireCap } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { readBody, str, optDate, optBool } from "@/app/api/admin/_helpers";
 import type { AdminAnnouncementRow, AnnouncementPatchBody } from "@/lib/types/api-contract";
@@ -9,7 +9,7 @@ type Ctx = { params: Promise<{ id: string }> };
 
 // PATCH /api/admin/announcements/[id]
 export const PATCH = handle(async (req: NextRequest, ctx: Ctx) => {
-  const admin = await requireAdmin();
+  const admin = await requireCap("campaigns.manage");
   const { id } = await ctx.params;
   const body = (await readBody(req)) as AnnouncementPatchBody & Record<string, unknown>;
 

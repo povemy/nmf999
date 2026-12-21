@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { handle, ok, auditAdmin } from "@/lib/api";
-import { requireAdmin } from "@/lib/auth";
+import { requireAdmin, requireCap } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { bustPublicCacheSafe, PUBLIC_CACHE_TAGS } from "@/lib/public-cache";
 import { readBody, reqStr, str, optNum, optBool } from "@/app/api/admin/_helpers";
@@ -39,7 +39,8 @@ export const GET = handle(async (req: NextRequest) => {
 
 // POST /api/admin/banners
 export const POST = handle(async (req: NextRequest) => {
-  const admin = await requireAdmin();
+  // 2026-12-21 hardening: mutations need a capability, not just any admin.
+  const admin = await requireCap("campaigns.manage");
   const body = (await readBody(req)) as BannerCreateBody & Record<string, unknown>;
   const title = reqStr(body, "title", "title");
   const imageUrl = str(body, "imageUrl") ?? "/api/img/banner-new?w=1600&h=520&label=Banner";

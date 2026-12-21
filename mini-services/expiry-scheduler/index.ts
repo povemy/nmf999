@@ -496,7 +496,13 @@ async function superviseChatHub(): Promise<void> {
 
 function monitor() {
   const now = Date.now();
-  for (const kind of ["expiry", "refund", "analytics", "affiliate", "sessions", "orders", "webhook", "health", "reviews"] as Kind[]) {
+  // ALL 13 rails (2026-12-21 fix): the previous list covered only 9 —
+  // fulfilment, finint, settlement and videoreconcile could silently stop
+  // ticking without ever raising OVERDUE_SWEEP.
+  for (const kind of [
+    "expiry", "refund", "analytics", "affiliate", "sessions", "orders", "webhook",
+    "health", "reviews", "fulfilment", "finint", "settlement", "videoreconcile",
+  ] as Kind[]) {
     const st = state.endpoints[kind];
     if (st.lastSuccessAt) {
       const age = now - Date.parse(st.lastSuccessAt);
@@ -608,6 +614,10 @@ async function pushMetricsSnapshot(): Promise<void> {
     tick("fulfilment");
     tick("finint");
     tick("settlement");
+    // 2026-12-21 fix: videoreconcile was only ever ticked in the boot
+    // catch-up block, never in the recurring loop — after a restart the rail
+    // ran exactly once and then went dormant (stuck videos never rescued).
+    tick("videoreconcile");
     monitor();
     // G4.6: metrics push on every 2nd tick (≈60 s at the default cadence).
     // Inert unless METRICS_PUSH_URL + METRICS_TOKEN are both configured.

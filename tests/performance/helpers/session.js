@@ -104,7 +104,7 @@ export function sellerLogin(email, password) {
 // Payment signing — the REAL signed-webhook pipeline (proven shape).
 // ---------------------------------------------------------------------------
 export function signWebhook(secret, ref, eventType, amountMinor, ts) {
-  return crypto.hmac("sha256", secret, `${ref}.${eventType}.${amountMinor}.${ts}`, "hex");
+  return crypto.hmac("sha256", secret, `${ref}.${eventType}.${amountMinor}.${ts}...`, "hex");
 }
 
 /** Pay a created checkout through the SIGNED webhook (the real pipeline). */

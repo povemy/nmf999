@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { handle, ok, ApiError, auditAdmin } from "@/lib/api";
-import { requireAdmin } from "@/lib/auth";
+import { requireCap } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { bustPublicCacheSafe, PUBLIC_CACHE_TAGS } from "@/lib/public-cache";
 import { readBody, str, optNum, optBool } from "@/app/api/admin/_helpers";
@@ -10,7 +10,7 @@ type Ctx = { params: Promise<{ id: string }> };
 
 // PATCH /api/admin/banners/[id]
 export const PATCH = handle(async (req: NextRequest, ctx: Ctx) => {
-  const admin = await requireAdmin();
+  const admin = await requireCap("campaigns.manage");
   const { id } = await ctx.params;
   const body = (await readBody(req)) as BannerUpdateBody & Record<string, unknown>;
 
@@ -60,7 +60,7 @@ export const PATCH = handle(async (req: NextRequest, ctx: Ctx) => {
 
 // DELETE /api/admin/banners/[id]
 export const DELETE = handle(async (req: NextRequest, ctx: Ctx) => {
-  const admin = await requireAdmin();
+  const admin = await requireCap("campaigns.manage");
   const { id } = await ctx.params;
 
   const banner = await db.marketplaceBanner.findUnique({ where: { id } });

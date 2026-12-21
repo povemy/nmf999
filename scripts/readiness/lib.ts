@@ -80,7 +80,11 @@ export async function pgClient() {
 }
 
 export function signWebhook(providerRef: string, eventType: string, amountMinor: number, ts: number) {
-  return hmacSha256Hex(WEBHOOK_SECRET, `${providerRef}.${eventType}.${amountMinor}.${ts}`);
+  // F-04b (2026-12-21): mirrors expectedSignature in
+  // src/app/api/webhooks/payments/process.ts — the trailing three fields
+  // (paymentId / pspFeeMinor / reason) are empty for every payload these
+  // harnesses post.
+  return hmacSha256Hex(WEBHOOK_SECRET, `${providerRef}.${eventType}.${amountMinor}.${ts}...`);
 }
 
 export async function timed<T>(fn: () => Promise<T>): Promise<{ ms: number; res: T }> {

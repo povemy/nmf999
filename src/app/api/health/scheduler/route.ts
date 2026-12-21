@@ -65,6 +65,16 @@ const KNOWN_RAILS: KnownRail[] = [
   { key: "cron.review_moderation.last", cadenceSec: BASE_CADENCE_SEC, note: "review auto-approve sweep (2-day pending moderation SLA)" },
   { key: "cron.webhook_delivery.last", cadenceSec: BASE_CADENCE_SEC, note: "seller webhook retry sweep (C2.8)" },
   { key: "cron.session_purge.last", cadenceSec: SESSION_PURGE_CADENCE_SEC, note: "expired session/OTP purge (self-throttled to 1/10 min)" },
+  // 2026-12-21: the remaining five rails were previously reported only as
+  // "unlisted cron rail" verdicts judged against the 30 s base cadence —
+  // which reads self-throttled rails (5 min fulfilment/finint, 60 s
+  // settlement/video) as permanently "stale". Promote them to known rails
+  // with their real cadences so the health verdict is honest.
+  { key: "cron.health_watch.last", cadenceSec: BASE_CADENCE_SEC, note: "shared live/ready health watch (G4.6)" },
+  { key: "cron.fulfilment_watch.last", cadenceSec: 300, note: "seller-consequence recording + non-delivery watchdog (self-throttled to ~5 min)" },
+  { key: "cron.finint_watch.last", cadenceSec: 300, note: "financial-integrity three-pillar scan (finint.scan_interval_ms, default 5 min)" },
+  { key: "cron.settlement_maturity.last", cadenceSec: 60, note: "settlement-maturity sweep (self-throttled to 1/min)" },
+  { key: "cron.video_reconcile.last", cadenceSec: 60, note: "stuck-video reconciliation (self-throttled to 1/min; Phase 2C)" },
 ];
 
 function parseOutcome(raw: string): Record<string, unknown> | null {

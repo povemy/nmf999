@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { handle, ok, ApiError, auditAdmin } from "@/lib/api";
-import { requireAdmin } from "@/lib/auth";
+import { requireAdmin, requireCap } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { readBody, str } from "@/app/api/admin/_helpers";
 import type { AdminTicketDetailData, AdminTicketMessage, AdminTicketPatchBody, AdminTicketSummary } from "@/lib/types/api-contract";
@@ -49,7 +49,7 @@ export const GET = handle(async (req: NextRequest, ctx: Ctx) => {
 
 // PATCH /api/admin/tickets/[id] {status?, priority?}
 export const PATCH = handle(async (req: NextRequest, ctx: Ctx) => {
-  const admin = await requireAdmin();
+  const admin = await requireCap("support.manage");
   const { id } = await ctx.params;
   const body = (await readBody(req)) as AdminTicketPatchBody & Record<string, unknown>;
 

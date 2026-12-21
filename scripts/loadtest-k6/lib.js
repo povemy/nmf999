@@ -107,7 +107,7 @@ export function browse(latencies) {
 }
 
 export function signWebhook(secret, ref, eventType, amountMinor, ts) {
-  return crypto.hmac("sha256", secret, `${ref}.${eventType}.${amountMinor}.${ts}`, "hex");
+  return crypto.hmac("sha256", secret, `${ref}.${eventType}.${amountMinor}.${ts}...`, "hex");
 }
 
 /** One purchase attempt. Returns {outcome, ref, amountMinor, ms}. */

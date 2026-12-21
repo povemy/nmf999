@@ -93,8 +93,30 @@ export const WEBHOOK_TS_WINDOW_MS = 10 * 60_000;
  *  refund obligation + 409 ORDER_EXPIRED. Never escapes this module. */
 class OrderStateAbort extends Error {}
 
-export function expectedSignature(providerRef: string, eventType: string, amountMinor: number, ts: number): string {
-  return hmacSha256Hex(webhookSecret(), `${providerRef}.${eventType}.${amountMinor}.${ts}`);
+// F-04b hardening (2026-12-21, audit finding): the MAC previously covered
+// ONLY ${providerRef}.${eventType}.${amountMinor}.${ts} — the optional
+// `paymentId`, `pspFeeMinor` and `reason` fields sat OUTSIDE the signature
+// (a captured signature could be replayed over a body with those fields
+// altered; the T8 true-up reads pspFeeMinor into the ledger and refund
+// flows read reason). They are now bound into the MAC from the PARSED body
+// values at both sign and verify time (a raw-body digest would be
+// self-referential — the sig field itself lives in the raw body). Callers
+// that sign payloads WITHOUT the extras (all existing simulate/test
+// harnesses) omit the extra argument and the empty-string defaults match.
+export function expectedSignature(
+  providerRef: string,
+  eventType: string,
+  amountMinor: number,
+  ts: number,
+  extra?: { paymentId?: string | null; pspFeeMinor?: number | null; reason?: string | null }
+): string {
+  const paymentId = extra?.paymentId ?? "";
+  const pspFeeMinor = extra?.pspFeeMinor ?? "";
+  const reason = extra?.reason ?? "";
+  return hmacSha256Hex(
+    webhookSecret(),
+    `${providerRef}.${eventType}.${amountMinor}.${ts}.${paymentId}.${pspFeeMinor}.${reason}`
+  );
 }
 
 export type ProcessResult = {
@@ -353,7 +375,13 @@ export async function processPaymentWebhookImpl(input: {
   // Phase 1 (E3): in recovery mode the row records the HMAC result; the
   // freshness of the ORIGINAL receipt is what authorizes reprocessing.
   const providedSig = input.headerSignature ?? (input.body.sig ? String(input.body.sig) : null);
-  const expected = expectedSignature(providerRef, eventType, amountMinor, ts);
+  // F-04b: the expected MAC binds the optional protected fields from the
+  // parsed body (paymentId / pspFeeMinor / reason) — see expectedSignature.
+  const expected = expectedSignature(providerRef, eventType, amountMinor, ts, {
+    paymentId: input.body.paymentId ?? null,
+    pspFeeMinor: input.body.pspFeeMinor ?? null,
+    reason: input.body.reason ?? null,
+  });
   // PR-C1: a provider-natively authenticated event (Stage A passed, Stage B
   // resolved authoritative fields) does not ALSO need the platform HMAC — the
   // provider's own signature IS the authentication. The replay window still

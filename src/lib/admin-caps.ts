@@ -67,6 +67,11 @@ export const ADMIN_CAPS: Record<string, string[]> = {
    *  system.github: it exercises live infrastructure credentials, so it is
    *  credential-grade and deliberately excludes moderator/finance. */
   "media.infra": ["superadmin", "ops"],
+  /** Customer-support ticket operations (2026-12-21 hardening: the tickets
+   *  mutation routes previously ran on bare requireAdmin — any admin role,
+   *  including moderator, could reply/close tickets). Same ops tier as the
+   *  other support-facing surfaces. */
+  "support.manage": ["superadmin", "ops"],
 };
 
 export type AdminCap = keyof typeof ADMIN_CAPS;

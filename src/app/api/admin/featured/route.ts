@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { handle, ok, ApiError, auditAdmin } from "@/lib/api";
-import { requireAdmin } from "@/lib/auth";
+import { requireAdmin, requireCap } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { readBody, str, optNum } from "@/app/api/admin/_helpers";
 import type { AdminFeaturedRow, FeaturedCreateBody, FeaturedCreateData } from "@/lib/types/api-contract";
@@ -42,7 +42,7 @@ export const GET = handle(async (req: NextRequest) => {
 
 // POST /api/admin/featured {productId, slot?}
 export const POST = handle(async (req: NextRequest) => {
-  const admin = await requireAdmin();
+  const admin = await requireCap("campaigns.manage");
   const body = (await readBody(req)) as FeaturedCreateBody & Record<string, unknown>;
   const productId = typeof body.productId === "string" ? body.productId : "";
   const slot = str(body, "slot") ?? "home_grid";

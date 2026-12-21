@@ -512,18 +512,44 @@ export async function sweepDueWebhookDeliveries(opts: { deadlineMs?: number; bat
   };
 
   // Coarse candidate filter: due-ness is derived (lastAttemptAt + backoff),
-  // so the SQL narrows to "pending, under the attempt cap, last attempt at
-  // least one claim-spacing ago (or never attempted)"; the exact schedule is
-  // re-checked per row inside deliverWebhookDelivery.
+  // so the SQL narrows to "pending, under the attempt cap, and DUE on the
+  // schedule" — one OR branch per attempts value (never-attempted rows are
+  // due immediately; a row with attempts N is due when its last attempt is
+  // at least BACKOFF[N] old). The exact schedule is still re-checked per row
+  // inside deliverWebhookDelivery.
+  //
+  // STARVATION FIX (2026-12-21): the previous filter tested only the 60 s
+  // claim spacing and ordered by createdAt asc, so the 100 OLDEST pending
+  // rows — all deep in multi-hour backoff — permanently occupied the
+  // candidate window, every tick scanned them as not_due, and newer rows
+  // that were genuinely due (344 rows at attempts=1 had not been retried for
+  // days in the live sandbox) were starved behind them. The filter below
+  // selects only rows that are actually due, and orders them
+  // due-est-first (never-attempted first, then oldest lastAttemptAt).
   let candidates: { id: string }[] = [];
   try {
+    const nowMs = Date.now();
+    // Branches for attempts = 0..7 (attempts >= MAX is excluded above).
+    // attempts=0: never attempted (null) is due; an anomalous
+    // attempts=0-with-lastAttemptAt row is due after claim spacing.
+    // attempts=N (>=1): due when lastAttemptAt <= now - BACKOFF[N]
+    //   (BACKOFF[N] >= 60 s, so claim spacing is subsumed).
+    // Prisma infers each literal structurally against WebhookDeliveryWhereInput.
+    const dueBranches = [
+      { lastAttemptAt: null },
+      { attempts: 0, lastAttemptAt: { lte: new Date(nowMs - WEBHOOK_CLAIM_SPACING_MS) } },
+      ...Array.from({ length: MAX_WEBHOOK_ATTEMPTS - 1 }, (_, i) => ({
+        attempts: i + 1,
+        lastAttemptAt: { lte: new Date(nowMs - WEBHOOK_BACKOFF_SCHEDULE_MS[i + 1]) },
+      })),
+    ];
     candidates = await db.webhookDelivery.findMany({
       where: {
         status: "pending",
         attempts: { lt: MAX_WEBHOOK_ATTEMPTS },
-        OR: [{ lastAttemptAt: null }, { lastAttemptAt: { lte: new Date(Date.now() - WEBHOOK_CLAIM_SPACING_MS) } }],
+        OR: dueBranches,
       },
-      orderBy: { createdAt: "asc" },
+      orderBy: [{ lastAttemptAt: { sort: "asc", nulls: "first" } }, { createdAt: "asc" }],
       take: 100,
       select: { id: true },
     });

@@ -704,9 +704,24 @@ export async function mfaEnrollmentGate(role: string, adminId: string): Promise<
     row = await db.adminMfaEnrollment.findUnique({ where: { adminId }, select: { confirmedAt: true } });
   } catch (e) {
     if (isPrismaMissingTableError(e)) {
+      // FAIL-CLOSED (2026-12-21 hardening, audit finding): previously this
+      // branch failed OPEN (enrollmentRequired: false) whenever the
+      // AdminMfaEnrollment table was missing — a money-capable role then
+      // bypassed the mandatory-MFA gate entirely on an un-migrated
+      // deployment. In production the table missing now means enrollment
+      // IS required: the admin can still self-recover through the
+      // ungated bootstrap routes (enroll/confirm need only the current
+      // password — but those routes themselves tolerate the missing table,
+      // so the lockout is recoverable by applying migration
+      // 20261101000002 and enrolling). Dev/sandbox keeps the historical
+      // warn-and-pass posture so the un-migrated dev rails stay usable.
+      if (process.env.NODE_ENV === "production") {
+        console.error("[mfa] enrollment table missing in PRODUCTION — failing CLOSED (money-capable roles require enrollment; apply migration 20261101000002)");
+        return { enrollmentRequired: true };
+      }
       if (!gateWarned) {
         gateWarned = true;
-        console.warn("[mfa] enrollment table missing — mandatory-enrollment gate inactive until 20261101000002 is applied");
+        console.warn("[mfa] enrollment table missing — mandatory-enrollment gate inactive until 20261101000002 is applied (dev-only posture; production fails closed)");
       }
       return { enrollmentRequired: false };
     }

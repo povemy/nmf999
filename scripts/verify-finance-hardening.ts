@@ -154,7 +154,7 @@ async function simulate(ref: string): Promise<{ status: number; json: Json }> {
 
 function signedWebhookBody(providerRef: string, eventType: string, amountMinor: number) {
   const ts = Date.now();
-  const sig = createHmac("sha256", WEBHOOK_SECRET).update(`${providerRef}.${eventType}.${amountMinor}.${ts}`).digest("hex");
+  const sig = createHmac("sha256", WEBHOOK_SECRET).update(`${providerRef}.${eventType}.${amountMinor}.${ts}...`).digest("hex");
   return { providerRef, eventType, amountMinor, ts, sig };
 }
 

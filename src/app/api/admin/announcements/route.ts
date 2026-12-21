@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { handle, ok, ApiError, auditAdmin } from "@/lib/api";
-import { requireAdmin } from "@/lib/auth";
+import { requireAdmin, requireCap } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { readBody, reqStr, str, optDate, optBool } from "@/app/api/admin/_helpers";
 import type { AdminAnnouncementRow, AnnouncementPostBody } from "@/lib/types/api-contract";
@@ -40,7 +40,7 @@ export const GET = handle(async (req: NextRequest) => {
 
 // POST /api/admin/announcements
 export const POST = handle(async (req: NextRequest) => {
-  const admin = await requireAdmin();
+  const admin = await requireCap("campaigns.manage");
   const body = (await readBody(req)) as AnnouncementPostBody & Record<string, unknown>;
   const title = reqStr(body, "title", "title");
   const audience = str(body, "audience") ?? "all";

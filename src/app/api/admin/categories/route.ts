@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { handle, ok, ApiError, auditAdmin, slugify } from "@/lib/api";
-import { requireAdmin } from "@/lib/auth";
+import { requireAdmin, requireCap } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { readBody, reqStr, optNum } from "@/app/api/admin/_helpers";
 import type { AdminCategoryDetail, AdminCategoryNode, CategoryCreateBody } from "@/lib/types/api-contract";
@@ -35,7 +35,7 @@ export const GET = handle(async (req: NextRequest) => {
 
 // POST /api/admin/categories {name, parentId?, commissionPercent?}
 export const POST = handle(async (req: NextRequest) => {
-  const admin = await requireAdmin();
+  const admin = await requireCap("products.moderate");
   const body = (await readBody(req)) as CategoryCreateBody & Record<string, unknown>;
   const name = reqStr(body, "name", "name");
   const parentId = typeof body.parentId === "string" && body.parentId !== "" ? body.parentId : null;
