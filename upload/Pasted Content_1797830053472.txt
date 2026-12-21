@@ -1,0 +1,1181 @@
+PROJECT: NOMOFEE — COMPLETE PLATFORM CONFIGURATION, PROVIDER & INTEGRATION READINESS AUDIT
+
+TASK TYPE: FULL-SYSTEM TECHNICAL DISCOVERY AND CONFIGURATION AUDIT
+
+MODE: STRICTLY READ-ONLY — NO IMPLEMENTATION OR CONFIGURATION CHANGES
+
+==================================================
+PRIMARY OBJECTIVE
+==================================================
+
+I want a complete understanding of every feature, service, integration, provider, infrastructure component and external dependency throughout the entire NOMOFEE platform that requires configuration, credentials, API keys, account registration, domain configuration, webhook setup, environment variables or other operator intervention before it can work properly.
+
+I have been developing NOMOFEE progressively, introducing multiple integrations and infrastructure capabilities.
+
+However, many features may have been implemented or scaffolded without their corresponding external provider accounts, credentials, environment variables, callback URLs, webhook configurations or production settings being established.
+
+I have lost track of what is actually ready and what still requires my attention.
+
+I therefore need a comprehensive, repository-wide and environment-aware audit.
+
+THE CENTRAL QUESTION:
+
+"What does NOMOFEE currently have, what still needs to be configured, what external accounts or credentials do I need to obtain, what has already been connected, and what remains unverified before the entire platform can operate as intended?"
+
+I do not want an audit limited to third-party providers.
+
+Investigate EVERYTHING, including small features, individual settings, background services, scheduled jobs, administrative modules, optional integrations, dormant functionality and partially implemented infrastructure.
+
+The final result must become NOMOFEE's master configuration register and operator setup checklist.
+
+==================================================
+SECTION 1 — COMPLETE ENVIRONMENT VARIABLE AUDIT
+==================================================
+
+Inspect every environment-variable reference across the entire repository.
+
+Search:
+
+- process.env
+- import.meta.env
+- Environment schemas.
+- Runtime configuration modules.
+- Server-only configuration.
+- Client-side public configuration.
+- Docker and deployment files.
+- Caddy configuration.
+- Worker configuration.
+- Scheduler configuration.
+- Mini-service configuration.
+- CI/CD workflows.
+- .env.example and related documentation.
+- Existing secret-management mechanisms.
+
+Inspect the real development/preview environment configuration where accessible.
+
+Inspect production environment configuration only if the IDE has authorized access to it.
+
+NEVER print actual secret values.
+
+For every discovered environment variable, record:
+
+1. Variable name.
+2. Purpose.
+3. Feature or service using it.
+4. Required or optional.
+5. Whether it exists in the current environment.
+6. Whether the current value passes validation.
+7. Whether the variable is actually consumed by executable code.
+8. Whether it is only referenced by dormant or unused code.
+9. Whether it is required in production.
+10. Whether it is duplicated or superseded by another variable.
+11. Whether it is exposed to client-side code.
+12. Whether it needs a value obtained from an external provider.
+
+Classify each variable:
+
+- PRESENT AND VALIDATED
+- PRESENT BUT INVALID
+- MISSING — REQUIRED
+- MISSING — OPTIONAL
+- CONFIGURED BUT UNUSED
+- DEPRECATED
+- UNVERIFIABLE
+
+Report secret presence as booleans only.
+
+Never print, copy, export or include passwords, tokens, private keys, database credentials, webhook secrets or API keys in the final report.
+
+==================================================
+SECTION 2 — COMPLETE EXTERNAL PROVIDER INVENTORY
+==================================================
+
+Investigate every external provider referenced anywhere in the project.
+
+Do not limit the investigation to the examples below.
+
+A. PAYMENT INFRASTRUCTURE
+
+Investigate:
+
+- Razorpay Curlec.
+- Curlec Route.
+- FPX.
+- Payment methods.
+- Payment verification.
+- Payment webhooks.
+- Refund APIs.
+- Split payments.
+- Seller settlement.
+- Provider reconciliation.
+- Payout and transfer services.
+- Test/sandbox credentials.
+- Live credentials.
+
+Verify whether payment-related functionality is:
+
+- Implemented.
+- Configured.
+- Connected.
+- Tested in sandbox.
+- Verified with real provider responses.
+- Production-active.
+
+Identify every missing credential, merchant account setup, webhook endpoint, provider-side permission and activation requirement.
+
+Pay particular attention to the NOMOFEE seller payable, platform commission, shipping reserve and refund flows.
+
+Do not initiate real payments or refunds.
+
+B. SHIPPING AND LOGISTICS
+
+Investigate:
+
+- EasyParcel.
+- Master EasyParcel account.
+- Shipping-rate API.
+- Shipment creation.
+- AWB generation.
+- Courier selection.
+- Tracking APIs.
+- Shipping webhooks.
+- Proof of delivery.
+- Shipping label generation.
+- Shipping reserve integration.
+- Courier account configuration.
+
+Identify which functions use mock data, simulated providers or real API credentials.
+
+Determine whether production courier accounts, API credentials and webhook endpoints have been configured.
+
+Do not create real shipments.
+
+C. MEDIA AND STORAGE
+
+Inspect all components from Phases 0, 1, 2A, 2B and 2C.
+
+Investigate:
+
+- Local Storage.
+- Cloudflare R2.
+- Bunny Storage.
+- Bunny Pull Zone.
+- Bunny Stream.
+- CDN configuration.
+- Storage credentials.
+- Stream credentials.
+- Webhook secrets.
+- Image Processing worker.
+- Media Registry.
+- Image variants.
+- TUS uploads.
+- Video transcoding.
+- HLS playback.
+- Cache management.
+- Migration infrastructure.
+- Storage lifecycle services.
+
+Identify exactly which Bunny resources still need to be created or configured in the Bunny dashboard.
+
+Separate Bunny Storage credentials from Bunny Stream credentials and Bunny account-level API credentials.
+
+D. DATABASE AND BACKEND SERVICES
+
+Investigate:
+
+- Supabase Postgres.
+- Supavisor session pooler.
+- Transaction pooler.
+- Database connection strings.
+- Database authentication.
+- Connection pooling.
+- Prisma.
+- Migrations.
+- Database backup.
+- Automated recovery.
+- Database health checks.
+- Database replication or pooling configuration.
+
+Verify which services depend on database credentials and which are actually operational.
+
+Do not expose database URLs or credentials.
+
+E. EMAIL AND COMMUNICATION
+
+Search for every email-related implementation.
+
+Investigate:
+
+- SMTP.
+- Transactional email providers.
+- Supabase Auth email.
+- Seller registration emails.
+- Buyer notifications.
+- Order confirmations.
+- Payment confirmations.
+- Refund notifications.
+- Password-reset emails.
+- Email verification.
+- Admin emails.
+- Scheduled email campaigns.
+- Email templates.
+
+Identify whether email sending is real, mocked, disabled or using a development transport.
+
+Determine:
+
+- Whether a provider account exists in configuration.
+- Whether SMTP/API credentials are present.
+- Whether sender domains are configured.
+- Whether SPF, DKIM and DMARC are required.
+- Whether email verification is operational.
+- Whether delivery callbacks or bounce webhooks exist.
+
+F. SMS AND OTP
+
+Investigate:
+
+- SMS providers.
+- OTP delivery.
+- Phone verification.
+- Login verification.
+- Password-reset OTP.
+- Admin authentication.
+- MFA/TOTP.
+- WhatsApp integrations, if present.
+
+Clearly distinguish internally generated TOTP authentication from externally delivered SMS OTP.
+
+Identify which features actually require an external provider.
+
+G. PUSH NOTIFICATIONS
+
+Investigate:
+
+- Web Push.
+- VAPID.
+- Firebase Cloud Messaging.
+- APNs.
+- Native application push.
+- Browser push subscriptions.
+- Service workers.
+- Notification scheduling.
+
+Determine whether each feature is implemented, scaffolded, configured or missing.
+
+Identify required public/private keys, application identifiers, certificates, bundle IDs and provider resources.
+
+H. AUTHENTICATION AND SOCIAL LOGIN
+
+Investigate:
+
+- Supabase Auth.
+- Google OAuth.
+- Apple Sign-In.
+- Facebook Login.
+- Other OAuth providers.
+- Email/password login.
+- OTP.
+- Session management.
+- MFA.
+- TOTP enrollment.
+- Callback URLs.
+- Redirect URL configuration.
+- Production domain requirements.
+
+For every OAuth integration, document:
+
+- Provider.
+- Client ID presence.
+- Client secret presence.
+- Redirect URI.
+- Required provider console setup.
+- Authorized domains.
+- Application verification requirements, where applicable.
+
+Do not test by performing actual user authentication with external accounts.
+
+I. ANALYTICS AND TRACKING
+
+Investigate:
+
+- Google Analytics.
+- Google Tag Manager.
+- Meta Pixel.
+- TikTok Pixel.
+- Conversion tracking.
+- Server-side events.
+- Search analytics.
+- Marketplace analytics.
+- Seller analytics.
+- Affiliate tracking.
+- Referral tracking.
+
+Identify which services have actual tracking identifiers configured.
+
+Distinguish internal NOMOFEE analytics from external analytics providers.
+
+J. SEARCH AND DISCOVERY
+
+Investigate:
+
+- Database search.
+- Full-text search.
+- Meilisearch.
+- Elasticsearch.
+- OpenSearch.
+- Algolia.
+- External search providers.
+- Search indexing.
+- Search synchronization.
+- Recommendation engines.
+
+Determine whether any external search infrastructure is actually present or whether search operates entirely through the database.
+
+K. AI AND AUTOMATION
+
+Investigate every AI-related package, model reference and integration.
+
+Examples include:
+
+- OpenAI API.
+- Anthropic API.
+- Google Gemini.
+- Image-generation APIs.
+- Text-generation APIs.
+- Embeddings.
+- AI search.
+- Chatbots.
+- Automated product descriptions.
+- Translation.
+- Recommendation systems.
+- Moderation APIs.
+
+Identify whether AI functionality is truly implemented or merely represented by installed packages, unused SDKs or placeholder UI.
+
+Record every required model identifier, API key, account and usage configuration.
+
+L. CLOUD INFRASTRUCTURE AND CDN
+
+Investigate:
+
+- Cloudflare.
+- Bunny.net.
+- VPS providers.
+- Domains.
+- DNS.
+- SSL/TLS.
+- Caddy.
+- Reverse proxy.
+- CDN.
+- Object storage.
+- DNS verification.
+- Custom domains.
+- Origin configuration.
+- Firewall settings.
+- Hosting environment variables.
+
+Identify which infrastructure services are configured and which are only documented or scaffolded.
+
+M. SOURCE CONTROL AND DEPLOYMENT
+
+Investigate:
+
+- GitHub.
+- GitHub Apps.
+- Repository connection.
+- Personal access tokens.
+- OAuth applications.
+- SSH keys.
+- Webhooks.
+- Deploy keys.
+- GitHub Actions.
+- Automatic deployment.
+- Preview deployment.
+- Production deployment.
+- Rollback.
+- Deployment authentication.
+- Update Center.
+- MFA requirements.
+
+Determine which GitHub-related functions require provider-side configuration or permissions.
+
+N. MONITORING AND OBSERVABILITY
+
+Investigate:
+
+- Prometheus.
+- Grafana.
+- Sentry.
+- OpenTelemetry.
+- Error tracking.
+- Uptime monitoring.
+- Log aggregation.
+- Alert notifications.
+- Health endpoints.
+- Service heartbeats.
+- Resource monitoring.
+- Backup monitoring.
+
+Determine whether the platform only produces internal logs or has actual external monitoring services connected.
+
+O. CHAT AND REAL-TIME SERVICES
+
+Investigate:
+
+- Socket.IO.
+- Chat Hub.
+- Presence.
+- Reconnection.
+- Message delivery.
+- Push notification integration.
+- Redis, if any.
+- Chat persistence.
+- External real-time infrastructure.
+
+Verify the current :3003 Chat Hub and its configuration dependencies.
+
+P. OTHER PROVIDERS
+
+Search for ANY additional provider or external service, even if it does not fit the categories above.
+
+Examples:
+
+- Maps.
+- Geocoding.
+- Translation.
+- Currency exchange.
+- Tax calculation.
+- Fraud detection.
+- Identity verification.
+- KYC.
+- Digital signatures.
+- Document generation.
+- PDF services.
+- Captcha.
+- Bot protection.
+- Affiliate networks.
+- Advertising networks.
+- Social integrations.
+- Webhook destinations.
+- External APIs.
+
+Do not ignore minor features.
+
+==================================================
+SECTION 3 — EVERY ADMIN MODULE AND INTERNAL PLATFORM FEATURE
+==================================================
+
+The audit must also cover features that may not require external credentials.
+
+Inspect all admin navigation groups and every registered admin view.
+
+The previous assessment identified approximately 44 admin navigation views; verify the current count.
+
+For each module, determine:
+
+1. Is the module implemented?
+2. Does it have an actual backend?
+3. Does it have a database dependency?
+4. Does it require configuration?
+5. Are its settings configured?
+6. Does it depend on another feature?
+7. Does it currently operate?
+8. Is any part only a UI placeholder?
+9. Are there disabled features?
+10. Are there hidden or dormant features?
+
+Inspect at least:
+
+- Dashboard.
+- Orders.
+- Payments.
+- Refunds.
+- Sellers.
+- Buyers.
+- Shops.
+- Products.
+- Categories.
+- Campaigns.
+- Marketplace banners.
+- Affiliate.
+- Commission.
+- Platform fees.
+- Shipping.
+- Shipping reserve.
+- Settlement.
+- Refund management.
+- Returns.
+- Customer support.
+- Chat.
+- Reviews.
+- Moderation.
+- KYC.
+- Analytics.
+- SEO.
+- Promotions.
+- Notifications.
+- Admin settings.
+- RBAC.
+- MFA.
+- Audit logs.
+- Health monitoring.
+- Update Center.
+- GitHub connection.
+- Database maintenance.
+- Media Infrastructure.
+- Other discovered modules.
+
+Also inspect seller-side, buyer-side and public marketplace features.
+
+Do not restrict the audit to admin navigation.
+
+==================================================
+SECTION 4 — BACKGROUND SERVICES, WORKERS AND SCHEDULED JOBS
+==================================================
+
+Investigate every background service, worker, scheduler, cron job and recurring task.
+
+Known NOMOFEE service references to verify:
+
+- Port 3000: Application preview/production.
+- Port 3002: Development.
+- Port 3003: Chat Hub.
+- Port 3005: Expiry scheduler.
+- Port 3006: Image worker.
+
+Do not assume that all these processes are active in every environment.
+
+For each service, document:
+
+- Purpose.
+- Port or execution mechanism.
+- Startup method.
+- Supervisor.
+- Required environment variables.
+- External provider dependencies.
+- Current health.
+- Last successful activity.
+- Restart behaviour.
+- Production status.
+
+Inspect every scheduled rail.
+
+Identify whether each requires:
+
+- CRON_SECRET.
+- Provider credentials.
+- External callbacks.
+- Webhook authentication.
+- Database configuration.
+- External service availability.
+
+Determine which scheduled tasks are configured but silently failing due to missing credentials.
+
+Do not trigger arbitrary scheduled tasks or destructive operations.
+
+==================================================
+SECTION 5 — WEBHOOK AND CALLBACK INVENTORY
+==================================================
+
+Identify every inbound and outbound webhook across the platform.
+
+For each webhook, report:
+
+- Name.
+- Provider.
+- Endpoint.
+- Purpose.
+- Expected HTTP method.
+- Authentication mechanism.
+- Secret/configuration variable.
+- Whether the provider-side webhook must be manually registered.
+- Whether signature verification exists.
+- Whether replay protection exists.
+- Whether idempotency exists.
+- Whether it is configured in the current environment.
+- Whether real delivery has been verified.
+
+Include:
+
+- Curlec payment webhooks.
+- Shipping callbacks.
+- Bunny Stream webhooks.
+- GitHub webhooks.
+- Authentication callbacks.
+- Email events.
+- Notification callbacks.
+- Other discovered endpoints.
+
+Do not expose webhook secrets.
+
+Do not send artificial live webhook events to production.
+
+==================================================
+SECTION 6 — FEATURE FLAGS, SETTINGS AND DISABLED FEATURES
+==================================================
+
+Inspect:
+
+- SETTINGS_REGISTRY.
+- Database Setting records.
+- Environment-controlled flags.
+- Feature toggles.
+- Provider activation switches.
+- Hidden settings.
+- Admin UI toggles.
+- Disabled modules.
+- Deprecated settings.
+- Hardcoded mock modes.
+- Demo modes.
+- Development-only switches.
+
+Identify features that are:
+
+- Built but disabled.
+- Configured but switched off.
+- Switched on but missing credentials.
+- Enabled in development but disabled in production.
+- Still relying on mock data.
+- Dependent on a future integration.
+- Unused despite having a visible UI.
+
+For each, explain what action is required to activate it.
+
+Do not change any setting.
+
+==================================================
+SECTION 7 — PROVIDER ACCOUNT AND DASHBOARD SETUP REQUIREMENTS
+==================================================
+
+For every external provider, prepare an operator setup record.
+
+The record must explain:
+
+1. Provider name.
+2. Feature it enables.
+3. Whether an account is required.
+4. Whether a paid plan is required.
+5. What resources must be created in the provider dashboard.
+6. Which credentials must be obtained.
+7. Exact environment variable names.
+8. Required callback or webhook URLs.
+9. Required domains or DNS records.
+10. Required permissions/scopes.
+11. Whether a sandbox/test account is available.
+12. Whether production verification is required.
+13. Whether the feature is dependent on another provider.
+
+Provide official provider documentation links where available.
+
+Do not guess dashboard navigation or credential requirements.
+
+When requirements cannot be established from the repository, identify what needs external documentation verification.
+
+IMPORTANT:
+
+Do not assume that creating a provider account alone makes an integration operational.
+
+For example, an integration may require all of:
+
+- Provider account.
+- Service-specific resource.
+- API key.
+- Webhook secret.
+- Public callback URL.
+- Domain verification.
+- Provider permissions.
+- Application environment configuration.
+- Successful connection test.
+
+Identify every required item.
+
+==================================================
+SECTION 8 — ENVIRONMENT-BY-ENVIRONMENT READINESS
+==================================================
+
+Produce separate readiness assessments for:
+
+A. LOCAL DEVELOPMENT.
+B. SANDBOX / PREVIEW.
+C. PRODUCTION.
+
+For each environment, establish:
+
+- Application runtime.
+- Database connection.
+- Storage provider.
+- CDN provider.
+- Payment provider.
+- Shipping provider.
+- Email provider.
+- Notification provider.
+- OAuth providers.
+- Background workers.
+- Scheduled jobs.
+- Video services.
+- Image processing.
+- Monitoring.
+- Deployment configuration.
+
+Never assume the development environment matches production.
+
+If production environment access is unavailable, classify production configuration as UNVERIFIED.
+
+Do not infer that production is configured merely because a variable exists in .env.example or the current sandbox.
+
+==================================================
+SECTION 9 — CONFIGURATION DEPENDENCY MAP
+==================================================
+
+Create a dependency graph showing which features depend on other services.
+
+Examples:
+
+ORDER CREATION
+    ↓
+PAYMENT PROVIDER
+    ↓
+PAYMENT WEBHOOK
+    ↓
+ORDER PAYMENT STATUS
+    ↓
+SELLER FULFILMENT
+    ↓
+SHIPPING PROVIDER
+    ↓
+TRACKING WEBHOOK
+    ↓
+SETTLEMENT
+
+PRODUCT IMAGE
+    ↓
+MEDIA REGISTRY
+    ↓
+STORAGE PROVIDER
+    ↓
+IMAGE PROCESSING
+    ↓
+CDN DELIVERY
+
+PRODUCT VIDEO
+    ↓
+SELLER AUTHORIZATION
+    ↓
+BUNNY STREAM
+    ↓
+WEBHOOK
+    ↓
+VIDEO PROCESSING STATUS
+    ↓
+BUYER PLAYBACK
+
+EMAIL NOTIFICATION
+    ↓
+EMAIL PROVIDER
+    ↓
+DOMAIN AUTHENTICATION
+    ↓
+DELIVERY VERIFICATION
+
+Use actual discovered dependencies.
+
+Mark missing dependencies and configuration blockers.
+
+This map should help me understand why a feature cannot operate when another service has not been configured.
+
+==================================================
+SECTION 10 — CONFIGURATION STATUS CLASSIFICATION
+==================================================
+
+Use a consistent status taxonomy.
+
+For every feature and integration, distinguish:
+
+1. IMPLEMENTED
+Code exists and the application has a real execution path.
+
+2. SCAFFOLDED
+Partial implementation, placeholder, interface or incomplete integration.
+
+3. INSTALLED ONLY
+Dependency exists, but no meaningful application execution path is found.
+
+4. CONFIGURED
+Required settings are present and pass validation.
+
+5. CREDENTIALS MISSING
+Required credentials are absent.
+
+6. RESOURCE MISSING
+Provider account/resource has not been created or connected.
+
+7. CONNECTION TESTED
+A non-destructive connection test succeeded.
+
+8. OPERATIONALLY VERIFIED
+A real end-to-end workflow was successfully demonstrated.
+
+9. MOCK ONLY
+The feature operates against simulated or mocked services.
+
+10. DISABLED
+Implemented but intentionally switched off.
+
+11. DORMANT
+Configuration or code exists but is not being used.
+
+12. BLOCKED
+A missing dependency prevents the feature from operating.
+
+13. PRODUCTION-ACTIVE
+The feature is verified to serve actual production traffic.
+
+14. UNVERIFIED
+Evidence is insufficient.
+
+IMPORTANT:
+
+A credential being present does not prove that it is valid.
+
+A connection test succeeding does not prove that the complete business workflow works.
+
+A mock test succeeding does not prove that an external provider integration is operational.
+
+A preview workflow succeeding does not prove that production is configured.
+
+Use evidence for each classification.
+
+==================================================
+SECTION 11 — REQUIRED MASTER CONFIGURATION REGISTER
+==================================================
+
+Create a master inventory table.
+
+At minimum, include these columns:
+
+- ID.
+- Platform module.
+- Feature.
+- Provider.
+- Purpose.
+- Relevant source files.
+- Required credentials/settings.
+- Credential presence.
+- Provider resource setup.
+- Callback/webhook setup.
+- Implementation status.
+- Configuration status.
+- Connectivity status.
+- Preview status.
+- Production status.
+- Dependencies.
+- Blocking issues.
+- Required operator action.
+- Priority.
+
+Each feature must have its own identifiable record.
+
+Do not merge unrelated credentials or provider resources into a single vague entry.
+
+For example, Bunny Storage and Bunny Stream must be separate records.
+
+Curlec payment API and Curlec Route credentials must be separately identified if their configuration requirements differ.
+
+==================================================
+SECTION 12 — OPERATOR ACTION CHECKLIST
+==================================================
+
+This is one of the most important deliverables.
+
+Create a practical checklist of everything I personally need to do.
+
+Group the actions into:
+
+A. CREATE PROVIDER ACCOUNTS.
+
+B. CREATE PROVIDER RESOURCES.
+
+C. OBTAIN API CREDENTIALS.
+
+D. CONFIGURE ENVIRONMENT VARIABLES.
+
+E. CONFIGURE DOMAINS AND DNS.
+
+F. REGISTER WEBHOOKS AND CALLBACK URLS.
+
+G. CONFIGURE PERMISSIONS AND API SCOPES.
+
+H. ENABLE DISABLED FEATURES.
+
+I. PERFORM CONNECTION TESTS.
+
+J. PERFORM END-TO-END VERIFICATION.
+
+K. COMPLETE PRODUCTION ACTIVATION.
+
+For every action, give:
+
+- Exact provider/dashboard.
+- Resource to create.
+- Required credential or setting.
+- Exact environment variable name.
+- Application module affected.
+- Dependency or prerequisite.
+- Documentation URL.
+- Priority.
+- Whether it can be done now or must wait.
+
+Do not produce vague instructions such as "configure payment".
+
+Tell me precisely what needs to be created or obtained.
+
+==================================================
+SECTION 13 — PRIORITIZATION
+==================================================
+
+Rank outstanding configuration tasks into:
+
+P0 — CRITICAL
+
+Required for safe production operation, payments, security, database integrity or core infrastructure.
+
+P1 — CORE PLATFORM
+
+Needed for normal buyer/seller marketplace workflows.
+
+P2 — IMPORTANT ENHANCEMENTS
+
+Useful operational integrations and significant platform capabilities.
+
+P3 — OPTIONAL / FUTURE
+
+Features that are intentionally deferred or not necessary for initial production.
+
+For every priority, explain the reason.
+
+Do not classify optional features as mandatory merely because their environment variables are missing.
+
+For example, an unused AI package does not mean NOMOFEE cannot launch.
+
+==================================================
+SECTION 14 — EXISTING TECHNICAL RISKS
+==================================================
+
+Identify:
+
+- Credentials present but not validated.
+- Provider integrations with no real connection evidence.
+- Mock-mode fallbacks.
+- Silent provider fallbacks.
+- Missing webhook secrets.
+- Missing CRON_SECRET.
+- Disabled background services.
+- Missing database migrations.
+- Unconfigured callback URLs.
+- Missing DNS verification.
+- Incomplete OAuth configuration.
+- Unused SDKs.
+- Orphaned environment variables.
+- Duplicate configuration mechanisms.
+- Settings that appear active but are not consumed by code.
+- Services running without monitoring.
+- Credentials configured in one environment but missing in another.
+
+Identify whether any feature may appear operational in the admin interface while the underlying provider is not actually configured.
+
+Do not modify anything to correct these findings.
+
+==================================================
+SECTION 15 — FINAL REPORT AND DELIVERABLES
+==================================================
+
+Produce a comprehensive report titled:
+
+"NOMOFEE — COMPLETE PLATFORM CONFIGURATION & INTEGRATION READINESS REGISTER"
+
+The report must contain:
+
+PART 1 — Executive Summary.
+
+PART 2 — Overall Platform Readiness.
+
+PART 3 — Complete Environment Variable Inventory.
+
+PART 4 — External Provider Inventory.
+
+PART 5 — Payment Infrastructure Readiness.
+
+PART 6 — Shipping and Logistics Readiness.
+
+PART 7 — Media, Storage and CDN Readiness.
+
+PART 8 — Email, SMS and Notification Readiness.
+
+PART 9 — Authentication and OAuth Readiness.
+
+PART 10 — Analytics, Search and AI Readiness.
+
+PART 11 — Cloud Infrastructure and Deployment Readiness.
+
+PART 12 — All Admin Modules and Internal Features.
+
+PART 13 — Workers, Schedulers and Background Services.
+
+PART 14 — Webhook and Callback Inventory.
+
+PART 15 — Feature Flags and Settings Inventory.
+
+PART 16 — Environment-by-Environment Readiness.
+
+PART 17 — Configuration Dependency Diagrams.
+
+PART 18 — Master Configuration Register.
+
+PART 19 — Operator Account and Setup Checklist.
+
+PART 20 — Prioritized Outstanding Tasks.
+
+PART 21 — Critical Technical Risks and Blockers.
+
+PART 22 — Final Platform Readiness Verdict.
+
+==================================================
+SECTION 16 — FINAL QUESTIONS YOU MUST ANSWER DIRECTLY
+==================================================
+
+1. How many external providers are referenced in NOMOFEE?
+
+2. How many have real implementations?
+
+3. How many are merely scaffolded?
+
+4. How many are installed but unused?
+
+5. How many have credentials configured?
+
+6. How many have successfully passed a real connection test?
+
+7. How many have been verified through real end-to-end workflows?
+
+8. Which features are currently operating only through mock providers?
+
+9. Which provider accounts do I still need to create?
+
+10. Which API keys and credentials do I still need to obtain?
+
+11. Which environment variables are missing?
+
+12. Which webhooks have not been registered?
+
+13. Which domains or DNS records remain unconfigured?
+
+14. Which background workers or scheduled services are not operational?
+
+15. Which admin modules contain incomplete or placeholder functionality?
+
+16. Which implemented features are disabled by configuration?
+
+17. Which features are dependent on other unconfigured providers?
+
+18. What prevents NOMOFEE from becoming production-ready?
+
+19. What should I configure first?
+
+20. Which features can safely remain unconfigured until a later phase?
+
+21. What is the overall platform readiness level, based on verified evidence?
+
+==================================================
+MANDATORY INVESTIGATION RULES
+==================================================
+
+1. READ-ONLY.
+
+Do not implement, modify, install, remove, activate, migrate, deploy or reconfigure anything.
+
+2. NO SECRET DISCLOSURE.
+
+Never display actual secret values, tokens, passwords, private keys or full connection strings.
+
+3. DO NOT ASSUME.
+
+An environment variable existing in .env.example is not proof it exists in the actual environment.
+
+A dependency appearing in package.json is not proof it is used.
+
+A UI control is not proof of a working backend.
+
+4. TRACE REAL EXECUTION PATHS.
+
+Follow features from their frontend to backend, provider adapter, external service and response handling.
+
+5. CHECK EVERY MODULE.
+
+Inspect the entire repository, not just known integrations or recently modified media infrastructure.
+
+6. CHECK EVERY ENVIRONMENT.
+
+Separate development, preview and production.
+
+Mark inaccessible environments UNVERIFIED.
+
+7. SAFE TESTING ONLY.
+
+Only perform non-destructive checks that cannot create charges, payments, shipments, external notifications, provider resources or irreversible state changes.
+
+If a real test requires such an operation, document it as an operator action instead.
+
+8. PRESERVE THE PLATFORM.
+
+Do not modify environment files, database values, credentials, provider settings, feature flags or production configuration.
+
+9. EVIDENCE REQUIRED.
+
+Provide source paths, environment variable names, configuration references, API endpoints and relevant database models for important findings.
+
+10. NO FALSE READINESS CLAIMS.
+
+Clearly distinguish implemented, configured, credentials-present, connection-tested, operational and production-active.
+
+11. NO UNSOLICITED CLEANUP.
+
+Do not remove unused packages, dormant integrations, abandoned code or obsolete settings during this audit.
+
+12. DO NOT LIMIT THE AUDIT TO EXTERNAL PROVIDERS.
+
+Every internal feature that depends on manual configuration, external services, settings, workers, scheduled execution or deployment infrastructure must be included.
+
+==================================================
+ULTIMATE EXPECTATION
+==================================================
+
+I want a complete operational map of NOMOFEE.
+
+I want to know:
+
+- WHAT has been built.
+- WHAT has been scaffolded.
+- WHAT is installed but unused.
+- WHAT requires configuration.
+- WHAT requires provider accounts.
+- WHAT requires API credentials.
+- WHAT requires DNS or domain setup.
+- WHAT requires webhook registration.
+- WHAT is disabled.
+- WHAT is already connected.
+- WHAT is genuinely operational.
+- WHAT is still blocked.
+- WHAT I personally need to do next.
+
+The final checklist must be detailed enough that I can work through the outstanding configuration tasks one by one without having to revisit the codebase or guess what each provider requires.
+
+Do not start fixing anything.
+
+Do not proceed with additional feature development.
+
+Your responsibility is to give me complete visibility into the existing NOMOFEE platform and its configuration readiness.
+
+STOP AFTER DELIVERING THE REPORT AND OPERATOR CHECKLIST.
+
+AWAIT SEPARATE AUTHORIZATION BEFORE MAKING ANY CHANGES.
