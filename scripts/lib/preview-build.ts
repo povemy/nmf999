@@ -101,8 +101,38 @@ export function rebuildPreview(log: (msg: string) => void, depth = 0): boolean {
 
   let ok = false;
   try {
+    // MEMORY-SHAPED PREVIEW REBUILD (2026-12-22 OOM postmortem): a COLD
+    // post-reboot rebuild running Turbopack compile + the in-build type
+    // checker concurrently peaked at ~3.2 GB and was OOM-killed (exit 137,
+    // dmesg-confirmed) on this 4 GB sandbox while dev :3002 + the mini
+    // services were also starting — the supervisor's rapid-fail pacing then
+    // kept the preview dark until manual intervention (the recurring
+    // "preview died again" incident). Shape it EXACTLY like the release
+    // runner (update-deploy-runner.ts STAGE 4): (1) type-check in its OWN
+    // bounded process (the same tsconfig.ci.json scope next build uses),
+    // which exits and returns its memory before (2) `next build` runs with
+    // NMF_RELEASE_BUILD_NO_TSC=1. Type errors still hard-fail the rebuild —
+    // nothing is served unchecked. Manual `bun run build:preview` keeps the
+    // full in-build check (max strictness for human-invoked builds).
+    log("preview type gate: tsc -p tsconfig.ci.json --noEmit (bounded process; memory-shaped rebuild).");
+    const gate = spawnSync("bunx", ["tsc", "-p", "tsconfig.ci.json", "--noEmit"], {
+      cwd: PROJECT_ROOT,
+      encoding: "utf8",
+      timeout: 600_000,
+    });
+    if (gate.stdout) process.stdout.write(gate.stdout);
+    if (gate.stderr) process.stderr.write(gate.stderr);
+    if (gate.status !== 0) {
+      log(`FATAL: preview type gate failed (tsc exited ${gate.status ?? "signal"}) — not building a type-broken preview.`);
+      return false;
+    }
     log("rebuilding the production preview (bun run build:preview)…");
-    const rc = spawnSync("bun", ["run", "build:preview"], { cwd: PROJECT_ROOT, encoding: "utf8", timeout: 300_000 });
+    const rc = spawnSync("bun", ["run", "build:preview"], {
+      cwd: PROJECT_ROOT,
+      encoding: "utf8",
+      timeout: 300_000,
+      env: { ...process.env, NMF_RELEASE_BUILD_NO_TSC: "1" },
+    });
     if (rc.stdout) process.stdout.write(rc.stdout);
     if (rc.stderr) process.stderr.write(rc.stderr);
     if (rc.status !== 0) {

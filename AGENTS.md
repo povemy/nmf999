@@ -33,3 +33,22 @@ user has EXPLICITLY requested a push in the current conversation.**
 - Feature specs & session journals: `docs/<feature>/`. Workplan rule 5
   applies repo-wide: any done-marked task in a doc must cite its pushed
   commit SHA.
+
+## Rule 4 — Post-reboot resurrection (2026-12-22 incident, user-facing)
+
+The sandbox platform reboots periodically (observed 2026-11-19, 2026-12-07,
+2026-12-22). A reboot restores FILES but kills every user-space process —
+nothing auto-starts the stack (no crontab/systemd; PID 1 only restores the
+project tree). If ALL app ports are dark (:3000 preview, :3002 dev, :3003
+chat hub, :3005 scheduler, :3006 image-worker), the fix is ONE command:
+
+    bun run dev
+
+It self-heals the whole stack: secrets → preview rebuild if wiped → preview
+server + supervisor → mini services → dev :3002. The rebuild is memory-shaped
+(tsc gate in its own process, then compile-only build — see
+scripts/lib/preview-build.ts) and the chain WAITS for an in-flight rebuild
+(scripts/wait-preview-build.ts) so the cold build is never OOM-killed by the
+dev tier again. Run it detached (setsid/nohup); it is idempotent — safe to
+run even when parts of the stack are already up. Do not start pieces manually
+unless diagnosis shows a specific failure.
