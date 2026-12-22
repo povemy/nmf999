@@ -82,7 +82,7 @@ const ALERT_RING = 50;
 const STATE_FILE = `${import.meta.dir}/state.json`;
 const PROJECT_ENV = "/home/z/my-project/.env";
 
-type Kind = "expiry" | "refund" | "analytics" | "affiliate" | "sessions" | "orders" | "webhook" | "health" | "reviews" | "fulfilment" | "finint" | "settlement" | "videoreconcile";
+type Kind = "expiry" | "refund" | "analytics" | "affiliate" | "sessions" | "orders" | "webhook" | "health" | "reviews" | "fulfilment" | "finint" | "settlement" | "videoreconcile" | "autocancel";
 type EndpointState = {
   lastTickAt: string | null;
   lastSuccessAt: string | null;
@@ -150,7 +150,7 @@ function freshState(): State {
     service: "expiry-scheduler",
     startedAt: new Date().toISOString(),
     intervalMs: INTERVAL_MS,
-    endpoints: { expiry: freshEndpoint(), refund: freshEndpoint(), analytics: freshEndpoint(), affiliate: freshEndpoint(), sessions: freshEndpoint(), orders: freshEndpoint(), webhook: freshEndpoint(), health: freshEndpoint(), reviews: freshEndpoint(), fulfilment: freshEndpoint(), finint: freshEndpoint(), settlement: freshEndpoint(), videoreconcile: freshEndpoint() },
+    endpoints: { expiry: freshEndpoint(), refund: freshEndpoint(), analytics: freshEndpoint(), affiliate: freshEndpoint(), sessions: freshEndpoint(), orders: freshEndpoint(), webhook: freshEndpoint(), health: freshEndpoint(), reviews: freshEndpoint(), fulfilment: freshEndpoint(), finint: freshEndpoint(), settlement: freshEndpoint(), videoreconcile: freshEndpoint(), autocancel: freshEndpoint() },
     alerts: [],
   };
 }
@@ -167,7 +167,7 @@ try {
       startedAt: new Date().toISOString(),
       intervalMs: INTERVAL_MS,
       alerts: raw.alerts ?? [],
-      endpoints: { ...raw.endpoints, analytics: raw.endpoints.analytics ?? freshEndpoint(), affiliate: raw.endpoints.affiliate ?? freshEndpoint(), sessions: raw.endpoints.sessions ?? freshEndpoint(), orders: raw.endpoints.orders ?? freshEndpoint(), webhook: raw.endpoints.webhook ?? freshEndpoint(), health: raw.endpoints.health ?? freshEndpoint(), reviews: raw.endpoints.reviews ?? freshEndpoint(), fulfilment: raw.endpoints.fulfilment ?? freshEndpoint(), finint: raw.endpoints.finint ?? freshEndpoint(), settlement: raw.endpoints.settlement ?? freshEndpoint(), videoreconcile: (raw.endpoints as Record<string, EndpointState>).videoreconcile ?? freshEndpoint() },
+      endpoints: { ...raw.endpoints, analytics: raw.endpoints.analytics ?? freshEndpoint(), affiliate: raw.endpoints.affiliate ?? freshEndpoint(), sessions: raw.endpoints.sessions ?? freshEndpoint(), orders: raw.endpoints.orders ?? freshEndpoint(), webhook: raw.endpoints.webhook ?? freshEndpoint(), health: raw.endpoints.health ?? freshEndpoint(), reviews: raw.endpoints.reviews ?? freshEndpoint(), fulfilment: raw.endpoints.fulfilment ?? freshEndpoint(), finint: raw.endpoints.finint ?? freshEndpoint(), settlement: raw.endpoints.settlement ?? freshEndpoint(), videoreconcile: (raw.endpoints as Record<string, EndpointState>).videoreconcile ?? freshEndpoint(), autocancel: (raw.endpoints as Record<string, EndpointState>).autocancel ?? freshEndpoint() },
     };
   }
 } catch {
@@ -280,6 +280,15 @@ const ROUTES: Record<Kind, string> = {
   // this rail only rescues delayed/missed events. The scheduler tick does
   // ONLY this thin HTTP call — provider I/O runs inside the route.
   videoreconcile: `${APP_BASE}/api/cron/video-reconcile`,
+  // No-fulfilment auto-cancel rail (2026-12-21, industry ship-by enforcement):
+  // paid orders with zero fulfilment progress past the buyer-protection
+  // deadline + buffer are force-cancelled with a FULL automatic buyer refund
+  // through the audited C3 chain (lib/cancel-refund-chain.ts). The route
+  // self-throttles to 60s; candidates close the window at genuine shipment or
+  // courier collection (first-scan rule). Legacy pre-clock orders get their
+  // deadline computed from paidAt — no unfulfilled paid order survives
+  // forever. Seller demerit + notifications recorded per cancel.
+  autocancel: `${APP_BASE}/api/cron/auto-cancel`,
 };
 
 /** Extract one {ok, detail?} check verdict from a tick outcome (G4.6 —
@@ -496,12 +505,14 @@ async function superviseChatHub(): Promise<void> {
 
 function monitor() {
   const now = Date.now();
-  // ALL 13 rails (2026-12-21 fix): the previous list covered only 9 —
-  // fulfilment, finint, settlement and videoreconcile could silently stop
-  // ticking without ever raising OVERDUE_SWEEP.
+  // ALL 14 rails (2026-12-21 fix + auto-cancel build): the previous list
+  // covered only 9 — fulfilment, finint, settlement and videoreconcile could
+  // silently stop ticking without ever raising OVERDUE_SWEEP. The
+  // autocancel rail (no-fulfilment force-cancel + full buyer refund) joined
+  // 2026-12-21.
   for (const kind of [
     "expiry", "refund", "analytics", "affiliate", "sessions", "orders", "webhook",
-    "health", "reviews", "fulfilment", "finint", "settlement", "videoreconcile",
+    "health", "reviews", "fulfilment", "finint", "settlement", "videoreconcile", "autocancel",
   ] as Kind[]) {
     const st = state.endpoints[kind];
     if (st.lastSuccessAt) {
@@ -584,6 +595,7 @@ async function pushMetricsSnapshot(): Promise<void> {
       await tick("finint");
       await tick("settlement");
       await tick("videoreconcile");
+      await tick("autocancel");
     }
   } else {
     // First boot ever — establish the recurring invocation immediately.
@@ -600,6 +612,7 @@ async function pushMetricsSnapshot(): Promise<void> {
     await tick("finint");
     await tick("settlement");
       await tick("videoreconcile");
+      await tick("autocancel");
   }
   setInterval(() => {
     tick("expiry");
@@ -618,6 +631,9 @@ async function pushMetricsSnapshot(): Promise<void> {
     // catch-up block, never in the recurring loop — after a restart the rail
     // ran exactly once and then went dormant (stuck videos never rescued).
     tick("videoreconcile");
+    // 2026-12-21: no-fulfilment auto-cancel rail (force-cancel + full buyer
+    // refund through the audited C3 chain; route self-throttles to 60s).
+    tick("autocancel");
     monitor();
     // G4.6: metrics push on every 2nd tick (≈60 s at the default cadence).
     // Inert unless METRICS_PUSH_URL + METRICS_TOKEN are both configured.

@@ -497,11 +497,22 @@ export async function postOrderPaid(input: {
     );
   }
   const sellerPayableMinor = input.sellerNetMinor - buyerShippingMinor - pspFeeMinor;
+  // ZERO-LINE GUARD (2026-12-22, LEDGER_LINE_INVALID remediation): a ledger
+  // line with amountMinor = 0 is structurally invalid accounting (the finint
+  // watchdog flags it; the DB CHECK only rejects negatives). Recipes may
+  // compute zero for OPTIONAL legs (zero-commission tier, fully-reversed
+  // refund) — those legs are simply not posted; a zero leg contributes
+  // nothing to either side, so journal balancing is unaffected. At least one
+  // credit leg is always > 0 because totalMinor > 0 by contract.
   const lines: LedgerLineInput[] = [
     { accountCode: ACCOUNTS.gateway(input.provider), direction: "debit", amountMinor: input.totalMinor, memo: `Order ${input.orderNumber}` },
-    { accountCode: ACCOUNTS.sellerPayable(input.walletId), direction: "credit", amountMinor: sellerPayableMinor, walletId: input.walletId, availableAt: input.holdUntil, memo: `Seller net for ${input.orderNumber}` },
-    { accountCode: ACCOUNTS.revenueCommission(), direction: "credit", amountMinor: input.commissionMinor, walletId: input.walletId, memo: `Commission for ${input.orderNumber}` },
   ];
+  if (sellerPayableMinor > 0) {
+    lines.push({ accountCode: ACCOUNTS.sellerPayable(input.walletId), direction: "credit", amountMinor: sellerPayableMinor, walletId: input.walletId, availableAt: input.holdUntil, memo: `Seller net for ${input.orderNumber}` });
+  }
+  if (input.commissionMinor > 0) {
+    lines.push({ accountCode: ACCOUNTS.revenueCommission(), direction: "credit", amountMinor: input.commissionMinor, walletId: input.walletId, memo: `Commission for ${input.orderNumber}` });
+  }
   if (buyerShippingMinor > 0) {
     lines.push({
       accountCode: ACCOUNTS.shippingReserve(),
@@ -735,10 +746,18 @@ export async function postRefund(input: {
   const sellerShare = Math.max(0, input.amountMinor - input.commissionReversalMinor - affiliateReversal - shippingReserve);
   const feeAllowance = Math.min(Math.max(0, input.feeAllowanceMinor ?? 0), input.amountMinor);
   const gatewayCredit = input.amountMinor - feeAllowance;
-  const lines: LedgerLineInput[] = [
-    { accountCode: ACCOUNTS.sellerPayable(input.walletId), direction: "debit", amountMinor: sellerShare, walletId: input.walletId, memo: `Refund seller share ${input.orderNumber}` },
-    { accountCode: ACCOUNTS.revenueCommission(), direction: "debit", amountMinor: input.commissionReversalMinor, walletId: input.walletId, memo: `Commission reversal ${input.orderNumber}` },
-  ];
+  // ZERO-LINE GUARD (2026-12-22): skip zero-amount legs — a zero commission
+  // reversal (rounding on small returns) must not mint an invalid RM0.00
+  // LedgerLine (the class of the two historical LEDGER_LINE_INVALID
+  // findings, NM-103710/NM-103733). Zero legs contribute nothing to the
+  // journal balance, so dropping them is byte-compatible accounting-wise.
+  const lines: LedgerLineInput[] = [];
+  if (sellerShare > 0) {
+    lines.push({ accountCode: ACCOUNTS.sellerPayable(input.walletId), direction: "debit", amountMinor: sellerShare, walletId: input.walletId, memo: `Refund seller share ${input.orderNumber}` });
+  }
+  if (input.commissionReversalMinor > 0) {
+    lines.push({ accountCode: ACCOUNTS.revenueCommission(), direction: "debit", amountMinor: input.commissionReversalMinor, walletId: input.walletId, memo: `Commission reversal ${input.orderNumber}` });
+  }
   if (shippingReserve > 0) {
     lines.push({
       accountCode: ACCOUNTS.shippingReserve(),

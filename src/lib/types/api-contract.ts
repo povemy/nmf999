@@ -384,6 +384,39 @@ export interface OrderMaintenanceStatusData { lastRun: OrderMaintenanceOutcome |
 /** GET /api/cron/order-maintenance — response */
 export type OrderMaintenanceStatusResponse = ApiOk<OrderMaintenanceStatusData>;
 
+/** POST /api/cron/auto-cancel — no-fulfilment auto-cancel tick outcome (industry-standard
+ *  ship-by enforcement: paid order with no fulfilment progress past the protection
+ *  deadline + buffer is force-cancelled with a full buyer refund through the C3 chain). */
+export interface AutoCancelOutcome {
+  ranAt: string;
+  durationMs: number;
+  /** Present (true) when the fulfilment.auto_cancel_enabled kill-switch is off. */
+  disabled?: boolean;
+  autoCancel: {
+    candidates: number;
+    cancelled: number;
+    refundsProcessed: number;
+    degraded: number;
+    casLost: number;
+    cutoff: string;
+    extraDays: number;
+  };
+  errors: string[];
+  auth: string;
+}
+
+/** POST /api/cron/auto-cancel — in-process-throttled variant (60s) */
+export interface AutoCancelThrottledData { throttled: true; skippedForMs: number; auth: string }
+
+/** POST /api/cron/auto-cancel — response (outcome | throttled) */
+export type AutoCancelResponse = ApiOk<AutoCancelOutcome | AutoCancelThrottledData>;
+
+/** GET /api/cron/auto-cancel — observability payload */
+export interface AutoCancelStatusData { lastRun: AutoCancelOutcome | null; backlog: number }
+
+/** GET /api/cron/auto-cancel — response */
+export type AutoCancelStatusResponse = ApiOk<AutoCancelStatusData>;
+
 /** POST /api/cron/affiliate-tick — commission lifecycle tick payload */
 export interface AffiliateTickData { approved: number; matured: number; remainingPending: number; durationMs: number; at: string; authMode: string }
 

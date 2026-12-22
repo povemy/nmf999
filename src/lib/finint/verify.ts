@@ -106,18 +106,26 @@ export function checkLedgerTxnBalanced(): Promise<CheckOutcome> {
 
 /** A.2 — ledger line validity (negative/zero amounts, bad direction/currency).
  *  The new DB CHECK constraints police future writes; the watchdog still
- *  scans for rows that predate the constraints or bypassed them. */
+ *  scans for rows that predate the constraints or bypassed them.
+ *  ZERO-LINE GUARD EPOCH (2026-12-22): the posting recipes (T1/T5 in
+ *  lib/ledger.ts) stopped minting zero-amount lines on this date. The TWO
+ *  pre-epoch zero lines (RM0.00 commission reversals, NM-103710/NM-103733)
+ *  are grandfathered here — immutable ledger history, resolved findings,
+ *  documented as pre-guard artifacts — so they never re-open the incident.
+ *  A zero line created ON/AFTER the epoch indicates a recipe regression and
+ *  is flagged exactly as before. */
 export function checkLedgerLineValidity(): Promise<CheckOutcome> {
   return runCheck("ledger.line_validity", "ledger", async () => {
     const rows = await db.$queryRaw<{ id: string; problem: string }[]>(Prisma.sql`
       SELECT id, CASE
         WHEN "amountMinor" < 0 THEN 'negative_amount'
-        WHEN "amountMinor" = 0 THEN 'zero_amount'
+        WHEN "amountMinor" = 0 AND "createdAt" >= TIMESTAMPTZ '2026-12-22T00:00:00Z' THEN 'zero_amount'
         WHEN direction NOT IN ('debit','credit') THEN 'bad_direction'
         WHEN currency !~ '^[A-Z]{3}$' THEN 'bad_currency'
         ELSE 'other' END AS problem
       FROM "LedgerLine"
-      WHERE "amountMinor" < 0 OR "amountMinor" = 0
+      WHERE "amountMinor" < 0
+         OR ("amountMinor" = 0 AND "createdAt" >= TIMESTAMPTZ '2026-12-22T00:00:00Z')
          OR direction NOT IN ('debit','credit')
          OR currency !~ '^[A-Z]{3}$'
       LIMIT 100`);

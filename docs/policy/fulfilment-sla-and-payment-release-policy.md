@@ -149,6 +149,7 @@ Everything below was verified against the code on 2026-12-12.
 1. `collectedAt` has exactly two writers (webhook, mock-sync) — source-gated forever.
 2. `availableAt` on a posted T1 credit line has exactly one mutator (`releasePayoutHold` / `releaseHoldIntoRefund`), only ever **sentinel → event time** (monotone-earlier-only), fully logged. No other ledger line may ever be mutated.
 3. No automation may refund money. Button availability, request creation, sweeps and crons never move money; only the admin process route (and the existing C3 chain for unpacked `paid` cancels) may, behind the interlock.
+   *(Owner decision 2026-12-21 — the auto-cancel exception, deliberately documented:* the no-fulfilment auto-cancel rail (`/api/cron/auto-cancel`, 14th scheduler rail) force-cancels paid orders with zero fulfilment progress past the buyer-protection deadline + `fulfilment.auto_cancel_extra_days` buffer (default 2 days, industry ship-by enforcement à la Shopee/Lazada/Amazon) and refunds the buyer IN FULL **by calling the existing C3 chain verbatim** — no new money code, the same CAS claim, the same kill-switch (`orders.self_cancel_auto_refund`), the same PSP interlock, the same degraded-to-admin semantics. The rail never writes `ReturnRequest` rows; the window closes at genuine shipment/courier collection, open requests/refunds/disputes exclude the order, and legacy pre-clock orders get their deadline computed from `paidAt` so no unfulfilled paid order survives forever. See §5.5.)*
 4. The `fulfilment-watch` cron writes `SellerPerformanceEvent` rows only — never `ReturnRequest`/`Refund` rows (the existing frozen invariant stands; the admin queue filters open cancel requests by evaluating the eligibility predicate **at read time**).
 5. All existing frozen items stay frozen: 48h review moderation cron, unpaid expiry sweep, 14d auto-receipt / 30d rating windows, late-payment reconciliation.
 
@@ -196,6 +197,28 @@ The webhook is push-based with HMAC + replay protection (F-05) — this is alrea
 From the alert a human path takes over: the buyer's order page offers a "parcel delayed — get help" entry, which opens a mediation case; an admin reviews the courier's records and resolves it; any refund is processed through the existing admin-gated refund chain. The platform never auto-refunds. *(Specification note, added 2026-12-12 — the edge-J coherence fix: this buyer entry point is required. A parcel lost in transit never reaches `delivered`, so without it the post-delivery return policy would have no door to knock on for exactly the case edge J exists for. The request is human-created — buyer affordance or admin-filed — keeping the frozen "no cron writes ReturnRequest/Refund" invariant intact; see the returns spec §5.3 watchdog exception.)*
 
 **Who pays for a lost parcel — the owner's allocation.** The courier does; that is what carriage liability and their insurance are for. The buyer is made whole first through the existing refund chain; the seller — already paid at collection — recovers through the courier's claims process, with NOMOFEE handing over the evidence (signed collection record, full tracking history). The platform does not control the courier, does not absorb the loss, and follows the legal claim route whatever the outcome — if a claim is ultimately denied, the loss stays where the legal process leaves it.
+
+### 5.6 The auto-cancel rail (owner decision, 2026-12-21 — §4.5 exception, edge-B closure)
+
+**The gap, honestly stated.** The buyer-first design left one hole the financial-integrity watchdog kept flagging (`HOLD_RELEASE_UNJUSTIFIED`): a paid order the seller NEVER fulfils and the buyer NEVER cancels sits in `processing` forever. Its seller-share hold (legacy time-based lines) silently matures into withdrawable money with zero fulfilment — the seller can withdraw payment for goods never shipped. No industry marketplace allows this.
+
+**The rule (Shopee/Lazada/Amazon ship-by enforcement, adapted to our own clocks).** When a paid order shows zero fulfilment progress past `cancelEligibleAt` (the buyer's own cancel deadline, stamped write-once at payment = WD+N(paidAt) + grace) **+ `fulfilment.auto_cancel_extra_days` buffer (default 2 days, clamp 0-7)** — roughly 4-6 calendar days total with defaults — the platform force-cancels the order and refunds the buyer IN FULL. The buyer always gets the first window; the system is the backstop, never the aggressor.
+
+**Zero fulfilment progress means ALL of:** status still `paid`/`processing` (never `shipped`), no tracking number, no shipment in a booked/in-transit state, `collectedAt` null (courier never took it). The window closes at genuine handover — the industry "first scan" rule — enforced both in the candidate filter AND inside the chain's CAS claim under the row lock, so a last-second handover serializes safely.
+
+**The money path is NOT new code.** The rail calls the existing C3 chain verbatim (`lib/cancel-refund-chain.ts`): CAS claim → history row → restock + InventoryLog → voucher restore → Refund auto-approved → auto-PROCESS through `processRefundCore` (ledger T5 + reversals + PaymentIntent flip) behind the SAME kill-switch (`orders.self_cancel_auto_refund`) and the SAME PSP interlock. Degradation semantics are the chain's own: kill-switch/interlock/wallet-shortfall → the cancel stands, the refund waits in the admin queue.
+
+**Anti-exploit / anti-gap rules (all enforced):**
+1. Genuine shipment or courier collection closes the window (first-scan rule) — CAS-serialized races.
+2. Packed-but-never-shipped orders ARE cancellable — packing alone is not fulfilment.
+3. Legacy pre-clock orders (2026-12-12 build) get their deadline computed from `paidAt` with the same working-day math — no unfulfilled paid order survives forever.
+4. Orders with an open ReturnRequest (any type) or open Refund are excluded — the human queues own them.
+5. Disputed orders are excluded (mirrors the settlement-maturity rail).
+6. Idempotent by construction: candidate filter + CAS claim + ledger dedupKey — a re-run is a no-op.
+7. Seller accountability: a `missed_fulfilment_protection` demerit is recorded per cancelled order (unique with the fulfilment-watch sweep's own event on the same order).
+8. Bounded batch (20/tick) + 60s self-throttle — the rail can never monopolise the DB pool.
+
+**Special remark recorded on every auto-cancel** (OrderStatusHistory + Refund.reason + ActivityLog meta, marker `[AUTO_CANCEL_NO_FULFILMENT]`): the seller did not fulfil within the protection window (deadline + buffer); full refund issued automatically. Buyers and sellers are notified; the setting `cron.auto_cancel.last` records each tick's outcome for operator observability; the whole rail is one kill-switch (`fulfilment.auto_cancel_enabled`, default ON) away from being stood down.
 
 ---
 
@@ -257,7 +280,7 @@ Everything else in the existing policy survives untouched: post-delivery evidenc
 | Courier integration outage (edge F) | technical | Webhook is fail-closed; sweep auto-waives violations in the outage window; buyer buttons keep appearing (correct: buyer-protective); money stays held (correct: safe default) |
 | Lost-in-transit after collection (edge J) | buyer financial | Non-delivery watchdog (Phase 2, alert-only); buyer entry point via the watchdog exception (returns spec §5.3, 2026-12-12); admin mediation + existing refund chain; courier claims for platform-booked shipments; `RETURNED` status opens the refund path. **Owner allocation on record (2026-12-12): transit loss is courier liability (cost/insurance/claim) — the platform follows the legal route and never absorbs it; if a claim is denied, the loss stays where the legal process leaves it |
 | Refund while payout already released (edge L) | financial | Existing T5 + wallet sufficiency, unchanged |
-| Seller ignores orders entirely (edge B) | buyer experience | C1 cancel from payment; `order_not_acknowledged` events; buyer nudges; **no automatic order cancellation** (money is captured — that is precisely the "never auto-refund" rule) |
+| Seller ignores orders entirely (edge B) | buyer experience | C1 cancel from payment; `order_not_acknowledged` events; buyer nudges; **auto-cancel rail (2026-12-21 supersession, owner decision — §4.5 exception + §5.5)**: after the buyer's own window (deadline + `auto_cancel_extra_days` buffer, default 2d), the platform force-cancels + fully refunds through the audited C3 chain behind the interlock — the money is never new code, and the window closes at genuine shipment/collection. Industry parity (Shopee/Lazada/Amazon ship-by enforcement) |
 | Late-but-eventually-ships sellers (edge M) | fairness | Every late instance recorded with `delayMinutes`; ladder escalates; buyer keeps the goods; no retroactive cancellation |
 | Working-day/holiday ambiguity | operational | §4.0 definitions; settings-managed holiday list; Friday-payment worked example documented; copy states "national holidays" |
 | `availableAt` mutation purity (R2) | audit | Single mutator, monotone-earlier-only, logged; R3 upgrade path documented |
