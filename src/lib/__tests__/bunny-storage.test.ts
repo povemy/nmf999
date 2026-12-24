@@ -51,6 +51,17 @@ const STORAGE_HOST = "sg.storage.bunnycdn.com";
 const ZONE_ROOT_URL = `https://${STORAGE_HOST}/${FAKE_ZONE}/`;
 const TEST_SUBDIR = "mediatest-bunny"; // seam-safe (starts alphanumeric)
 
+// CI GUARD (2026-12-24): sections B-seam + C need the storage seam to have
+// resolved STORAGE_MODE=bunny in THIS process, and C is DB-backed. GitHub
+// Actions runs the whole dir in ONE bun process with a dummy
+// SUPABASE_DATABASE_URL — another suite (e.g. phase2b-storage-objects'
+// media/migration import) resolves the seam "local" first, so these
+// sections are order-dependent there (and CI has no DB). They stay fully
+// active in the documented per-file run:
+//   bun test src/lib/__tests__/bunny-storage.test.ts
+// Sections A / D / E are pure unit tests and keep running everywhere.
+const IN_CI = process.env.CI === "true";
+
 /** 1×1 transparent PNG (same fixture as media-registry.test.ts). */
 const PNG_1x1 = new Uint8Array(
   Buffer.from(
@@ -161,11 +172,16 @@ beforeAll(async () => {
   registry = await import("../media/registry");
   providerTest = await import("../media/provider-test");
   envSchema = await import("../config/env-schema");
-  db = (await import("../db")).db;
+  if (!IN_CI) db = (await import("../db")).db; // lazy Prisma import: no DB client in CI
 });
 
 afterAll(async () => {
   if (db) {
+    // Children FIRST (FK is Restrict): putUploadAndRegister assets may have
+    // processing jobs / variants attached — deleting the asset row before
+    // them trips P2003 MediaProcessingJob_mediaAssetId_fkey.
+    await db.mediaProcessingJob.deleteMany({ where: { mediaAssetId: { in: createdAssetIds } } });
+    await db.mediaAssetVariant.deleteMany({ where: { mediaAssetId: { in: createdAssetIds } } });
     await db.mediaAsset.deleteMany({ where: { id: { in: createdAssetIds } } });
     await db.$disconnect();
   }
@@ -301,7 +317,7 @@ describe("B. storage-mode selection", () => {
     expect(storage.resolveStorageMode(undefined)).toBe("local");
   });
 
-  test("the seam was imported under STORAGE_MODE=bunny (active driver)", () => {
+  test.skipIf(IN_CI)("the seam was imported under STORAGE_MODE=bunny (active driver)", () => {
     expect(storage.storageMode).toBe("bunny");
   });
 
@@ -317,7 +333,7 @@ describe("B. storage-mode selection", () => {
 
 /* ====================================================================== C */
 
-describe("C. registry integration through the STORAGE_MODE=bunny seam (spec §6)", () => {
+describe.skipIf(IN_CI)("C. registry integration through the STORAGE_MODE=bunny seam (spec §6)", () => {
   test("putUpload returns the canonical key + Pull Zone URL", async () => {
     install(() => new Response(null, { status: 201 }));
     const stored = await storage.putUpload(TEST_SUBDIR, "seam-1.png", PNG_1x1, { contentType: "image/png" });

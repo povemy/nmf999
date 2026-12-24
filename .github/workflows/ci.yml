@@ -108,6 +108,15 @@ jobs:
       # grant/proxy-CSRF/rate-limit bounds/search-normalize/url-guard/
       # safe-fetch/MFA/password/payment-claim-states) was previously NEVER
       # executed in CI — a regression in any of them kept CI green.
+      # 2026-12-24 update: the media-phase INTEGRATION suites (media-registry,
+      # bunny-storage B/C, phase2b-lifecycle-migration, phase2c) self-skip via
+      # their IN_CI guards (process.env.CI === "true") — they need the real
+      # Supabase DB and/or the live dev server, which this job never has (env
+      # above is deliberately dummy), and bun runs the whole dir in ONE
+      # process where the storage-seam/env module caching makes them mutually
+      # order-dependent anyway. They stay fully active for the documented
+      # per-file dev runs (each file's header: "Run: bun test <file>"). The
+      # CI gate covers the pure unit subset (~280 tests).
       - name: Unit tests (src/lib/__tests__)
         run: bun test src/lib/__tests__
 

@@ -33,13 +33,25 @@ const createdProductIds: string[] = [];
 const createdStoreIds: string[] = [];
 let realFetch: typeof fetch;
 
+// CI GUARD (2026-12-24): image-pipeline section is DB-backed (REAL registry
+// DB) and the HTTP section needs the live dev server — GitHub Actions runs
+// with a dummy SUPABASE_DATABASE_URL (ci:ci@127.0.0.1:5432) and no server,
+// so the whole file is skipped there (twin guards in media-registry /
+// phase2b-lifecycle-migration). Fully active in local/dev runs where bun
+// auto-loads .env. The afterAll db import + fetch restore MUST stay guarded
+// too: resetting globalThis.fetch to undefined would poison later test
+// files sharing this bun process.
+const IN_CI = process.env.CI === "true";
+
 beforeAll(async () => {
+  if (IN_CI) return; // no database/dev server in CI — describes below are skipped
   uploadsTempDir = await mkdtemp(path.join(tmpdir(), "p2c-processing-test-"));
   process.env.UPLOADS_DIR = uploadsTempDir;
   realFetch = globalThis.fetch;
 });
 
 afterAll(async () => {
+  if (IN_CI) return; // nothing was set up — restoring fetch=undefined would poison the process
   globalThis.fetch = realFetch;
   const { db } = await import("@/lib/db");
   // Namespaced cleanup, child-first.
@@ -111,7 +123,7 @@ async function variantsOf(assetId: string) {
 /* A. IMAGE PIPELINE (real Sharp + real local storage + real registry)    */
 /* ===================================================================== */
 
-describe("phase2c image pipeline", () => {
+describe.skipIf(IN_CI)("phase2c image pipeline", () => {
   test("A1 JPEG input → webp + jpeg variants, registry rows with real facts", async () => {
     const bytes = await makeTestImage({ width: 1600, height: 1200, format: "jpeg" });
     const res = await uploadAndRegister(bytes, `p2c-a1-${Date.now()}.jpg`, "image/jpeg");
@@ -341,7 +353,7 @@ describe("phase2c image pipeline", () => {
 /* B. VIDEO (mocked provider boundary; unconfigured-honesty vs real env) */
 /* ===================================================================== */
 
-describe("phase2c video streaming", () => {
+describe.skipIf(IN_CI)("phase2c video streaming", () => {
   test("B1 tus auth shape: SHA-256 hex of the Stream key (never the raw key)", async () => {
     const { tusAuthorizationValue } = await import("@/lib/media/video/stream-client");
     const key = "p2c-test-stream-key";
@@ -583,7 +595,7 @@ describe("phase2c video streaming", () => {
 /* C. DELIVERY SURFACE smoke (live dev server, read-only endpoints)      */
 /* ===================================================================== */
 
-describe("phase2c delivery surfaces (HTTP)", () => {
+describe.skipIf(IN_CI)("phase2c delivery surfaces (HTTP)", () => {
   const BASE = process.env.SMOKE_BASE ?? "http://127.0.0.1:3002";
 
   test("C1 /api/media/resolve batches and answers public variant facts", async () => {

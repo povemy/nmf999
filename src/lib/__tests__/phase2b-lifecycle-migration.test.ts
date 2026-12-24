@@ -43,6 +43,13 @@ const FAKE_CDN = "https://test.b-cdn.net";
 const STORAGE_HOST = "sg.storage.bunnycdn.com";
 const TEST_NS = "p2btest";
 
+// CI GUARD (2026-12-24): DB-backed integration suite (shared dev database +
+// live dev-server smoke) — GitHub Actions runs with a dummy
+// SUPABASE_DATABASE_URL (ci:ci@127.0.0.1:5432) and no server, so the whole
+// file is skipped there (see media-registry.test.ts for the twin guard).
+// Fully active in local/dev runs where bun auto-loads .env.
+const IN_CI = process.env.CI === "true";
+
 const PNG_1x1 = new Uint8Array(
   Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64")
 );
@@ -188,6 +195,7 @@ async function seedStoreWithLogo(url: string): Promise<string> {
 }
 
 beforeAll(async () => {
+  if (IN_CI) return; // no database in CI — describes below are skipped
   uploadsTempDir = await mkdtemp(path.join(tmpdir(), "p2b-lifecycle-test-"));
   // Cap THIS process's Prisma pool (the shared dev server also uses the
   // Supabase session pooler — pool_size 15) so the suite stays deterministic.
@@ -252,7 +260,7 @@ afterAll(async () => {
 
 /* =========================================================== A. deletion guards */
 
-describe("A. deletion eligibility guards", () => {
+describe.skipIf(IN_CI)("A. deletion eligibility guards", () => {
   test("incomplete reference scan blocks eligibility (zero refs is NOT proof)", async () => {
     const id = await seedAsset("guard-unscanned.png", { file: true, scanned: false });
     const check = await lifecycle.deletionEligibility(id, { fresh: true });
@@ -292,7 +300,7 @@ describe("A. deletion eligibility guards", () => {
 
 /* ========================================================= B. deletion pipeline */
 
-describe("B. deletion pipeline (request → grace → privileged confirm → tombstone)", () => {
+describe.skipIf(IN_CI)("B. deletion pipeline (request → grace → privileged confirm → tombstone)", () => {
   test("requestDeletion on an ineligible asset is refused with the reason list", async () => {
     const id = await seedAsset("req-ineligible.png", { file: true, scanned: false });
     let code = "";
@@ -389,7 +397,7 @@ describe("B. deletion pipeline (request → grace → privileged confirm → tom
 
 /* ========================================================= C. orphan detection */
 
-describe("C. orphan detection & garbage collection", () => {
+describe.skipIf(IN_CI)("C. orphan detection & garbage collection", () => {
   test("dry-run report classifies every category separately and honestly", async () => {
     await seedAsset("orphan-verified.png", { file: true, scanned: true }); // unreferenced + object present
     await seedAsset("orphan-unknown.png", { file: true, scanned: false }); // never scanned
@@ -438,7 +446,7 @@ describe("C. orphan detection & garbage collection", () => {
 
 /* ========================================================= D. migration engine */
 
-describe("D. migration engine (local → bunny, mocked destination)", () => {
+describe.skipIf(IN_CI)("D. migration engine (local → bunny, mocked destination)", () => {
   test("dry run inventories eligibility honestly (skips + warnings; no writes)", async () => {
     await seedAsset("mig-a.png", { file: true, scanned: true });
     const plan = await migration.planMigration("local", "bunny", { keyPrefix: `${TEST_NS}/mig` });
@@ -586,7 +594,7 @@ describe("D. migration engine (local → bunny, mocked destination)", () => {
 
 /* ========================================================= E. HTTP security */
 
-describe("E. HTTP security — the new destructive routes reject unauthenticated callers", () => {
+describe.skipIf(IN_CI)("E. HTTP security — the new destructive routes reject unauthenticated callers", () => {
   test("all Phase 2B routes answer 401 without a session", async () => {
     const targets: [string, string, string][] = [
       ["GET", "/api/admin/media-infra/cdn", ""],
