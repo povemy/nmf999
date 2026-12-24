@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>NOMOFEE Admin Command Centre — The Complete Field Guide</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:wght@700;800;900&display=swap" rel="stylesheet">
+<style>
+/* ============ NOMOFEE Admin Field Guide — Creative Flow 720×1020 ============ */
+@page { size: 720px 1020px; margin: 0; }
+:root{
+  --ink:#12292c; --ink-soft:#45605f; --paper:#f6fbfa; --card:#ffffff;
+  --tint:#ecfdf5; --tint-2:#e2f3ef; --line:#d7e9e6;
+  --teal-deep:#0f766e; --teal:#0d9488; --teal-bright:#00c4b4; --teal-blue:#0891b2;
+  --dark:#042f2e; --dark-2:#0b3f3c;
+  --amber:#92400e; --amber-bg:#fbf3e4; --red:#a0221f; --red-bg:#fdecea;
+  --green:#047857; --green-bg:#e4f5ee; --slate:#5b706c; --slate-bg:#eef4f2;
+}
+html,body{ margin:0; padding:0; width:720px; background:var(--dark); color:var(--ink);
+  font-family:'Inter',-apple-system,'Segoe UI',sans-serif; font-size:13.5px; line-height:1.62; }
+body{ line-break:strict; word-break:normal; overflow-wrap:break-word; }
+p,td,li{ overflow-wrap:break-word; }
+@media screen{
+  html{ height:auto; display:flex; justify-content:center; background:#12211f; }
+  body{ zoom:1; margin:18px auto; box-shadow:0 30px 80px rgba(0,0,0,.5); }
+}
+
+/* ---------- COVER ---------- */
+.cover{ width:720px; height:1020px; box-sizing:border-box; break-after:page; overflow:hidden;
+  position:relative; background:var(--dark); color:#eef7f5; display:flex; flex-direction:column;
+  align-items:center; justify-content:center; padding:64px 60px; text-align:center; }
+.cover .bg-arc{ position:absolute; right:-560px; top:420px; width:1050px; height:1050px;
+  border-radius:50%; background:rgba(255,255,255,0.04); }
+.cover .bg-arc2{ position:absolute; left:-620px; bottom:-560px; width:900px; height:900px;
+  border-radius:50%; background:rgba(255,255,255,0.03); }
+.cover .hair-v{ position:absolute; left:60px; top:0; width:0.5px; height:100%; background:rgba(255,255,255,0.09); }
+.cover .hair-h{ position:absolute; left:0; top:214px; width:100%; height:0.5px; background:rgba(255,255,255,0.09); }
+.cover .ghost{ position:absolute; right:-16px; top:50%; transform:translateY(-50%) rotate(-90deg);
+  transform-origin:center; font-family:'Playfair Display',serif; font-weight:900; font-size:120px;
+  color:rgba(255,255,255,0.045); white-space:nowrap; line-height:1; letter-spacing:6px; }
+.cover .mark{ font-family:'Inter',sans-serif; font-weight:800; font-size:20px; letter-spacing:4px;
+  color:#9fe8e0; margin-bottom:10px; }
+.cover .mark b{ color:#ffffff; }
+.cover .brandbar{ width:120px; height:6px; border-radius:6px; margin:26px auto;
+  background:linear-gradient(90deg,var(--teal-bright),var(--teal-blue)); }
+.cover .tag{ font-size:11px; font-weight:700; letter-spacing:5px; color:var(--teal-bright);
+  text-transform:uppercase; margin-bottom:22px; }
+.cover h1{ font-family:'Playfair Display',serif; font-weight:800; font-size:64px; line-height:1.06;
+  margin:0 0 18px; color:#ffffff; }
+.cover h1 em{ font-style:normal; color:var(--teal-bright); }
+.cover .subtitle{ font-size:16px; line-height:1.7; color:#bcd9d5; max-width:440px; margin:0 auto 34px; }
+.cover .meta-chips{ display:flex; flex-wrap:wrap; gap:10px; justify-content:center; max-width:100%; }
+.cover .mchip{ font-size:11px; font-weight:700; letter-spacing:1px; padding:8px 16px; border-radius:999px;
+  border:1px solid rgba(0,196,180,0.35); color:#cdeee9; background:rgba(0,196,180,0.07); }
+.cover .edition{ position:absolute; bottom:56px; left:0; width:100%; text-align:center;
+  font-size:11px; letter-spacing:2.5px; color:#7fa8a2; text-transform:uppercase; }
+
+/* ---------- FLOWING BODY ---------- */
+.main-content{ background:var(--paper); padding:56px 58px 46px; }
+
+.chapter-header{ break-after:avoid; break-inside:avoid; margin-top:26px; padding-top:8px; }
+.chapter-header.first{ margin-top:0; }
+.chapter-tag{ font-size:10px; font-weight:800; letter-spacing:3px; text-transform:uppercase;
+  color:var(--teal-deep); margin-bottom:6px; }
+.chapter-title{ font-family:'Playfair Display',serif; font-weight:800; font-size:30px; line-height:1.15;
+  margin:0 0 10px; color:var(--ink); }
+.divider{ height:3px; width:64px; border-radius:2px; margin:6px 0 16px;
+  background:linear-gradient(90deg,var(--teal-bright),var(--teal-blue)); }
+.lead{ font-size:14.5px; line-height:1.7; color:var(--ink); margin:0 0 14px; }
+.lead::first-letter{ font-family:'Playfair Display',serif; font-weight:900; font-size:34px;
+  float:left; line-height:.82; padding:4px 8px 0 0; color:var(--teal-deep); }
+
+h3.sub{ break-after:avoid; font-size:16.5px; font-weight:800; color:var(--teal-deep);
+  margin:24px 0 8px; letter-spacing:.2px; }
+h4.min{ break-after:avoid; font-size:13px; font-weight:800; color:var(--ink); margin:16px 0 6px; }
+p.body{ margin:0 0 10px; }
+ul.bl{ margin:6px 0 12px; padding-left:0; list-style:none; }
+ul.bl li{ padding-left:20px; position:relative; margin-bottom:7px; }
+ul.bl li::before{ content:''; position:absolute; left:2px; top:8px; width:7px; height:7px;
+  border-radius:2px; background:var(--teal); }
+ul.bl li b{ color:var(--ink); }
+
+/* function card */
+.fn{ margin:0 0 8px; }
+.fn-head{ break-after:avoid; break-inside:avoid; display:flex; align-items:flex-start; gap:12px;
+  margin:20px 0 8px; }
+.fn-num{ flex-shrink:0; width:30px; height:30px; border-radius:9px; color:#fff; font-size:13px;
+  font-weight:800; display:flex; align-items:center; justify-content:center;
+  background:linear-gradient(135deg,var(--teal-bright),var(--teal-blue)); }
+.fn-tt{ flex:1 1 auto; min-width:0; }
+.fn-name{ font-size:17px; font-weight:800; color:var(--ink); line-height:1.25; margin-bottom:3px; }
+.fn-where{ font-size:10.5px; font-weight:700; letter-spacing:1px; color:var(--teal-deep);
+  background:var(--tint-2); border:1px solid #c9e6e0; border-radius:6px; padding:2px 9px;
+  display:inline-block; margin-right:6px; }
+.fn-where::before{ content:'⌘ '; opacity:.7; }
+.fn-sub{ font-size:12px; color:var(--ink-soft); margin-top:4px; }
+
+/* buttons rendered inline */
+.btn{ font-family:'Inter',sans-serif; font-size:11.5px; font-weight:700; color:var(--teal-deep);
+  background:var(--tint-2); border:1px solid #bfe2da; border-radius:6px; padding:1px 8px; white-space:nowrap; }
+.btn.warn{ color:var(--amber); background:var(--amber-bg); border-color:#ecd9b0; }
+.btn.bad{ color:var(--red); background:var(--red-bg); border-color:#eec9c5; }
+.btn.slate{ color:var(--slate); background:var(--slate-bg); border-color:#d5e2df; }
+
+/* chips */
+.chips{ display:flex; flex-wrap:wrap; gap:6px; max-width:100%; margin:6px 0 10px; }
+.chip{ font-size:10px; font-weight:700; letter-spacing:.5px; padding:2px 9px; border-radius:999px;
+  white-space:nowrap; }
+.chip.ok{ color:var(--green); background:var(--green-bg); }
+.chip.warn{ color:var(--amber); background:var(--amber-bg); }
+.chip.bad{ color:var(--red); background:var(--red-bg); }
+.chip.hold{ color:var(--slate); background:var(--slate-bg); }
+.chip.info{ color:var(--teal-deep); background:var(--tint); }
+.chip.mono{ font-family:'Inter',sans-serif; font-size:9.5px; letter-spacing:0; }
+
+/* callouts */
+.callout{ break-inside:avoid; border-radius:10px; padding:12px 15px 11px; margin:10px 0 12px; max-width:100%; }
+.call-label{ font-size:9.5px; font-weight:800; letter-spacing:2.5px; text-transform:uppercase; margin-bottom:4px; }
+.callout p{ margin:0; font-size:12.5px; line-height:1.6; }
+.callout p + p{ margin-top:6px; }
+.callout.ex{ background:var(--tint); border:1px solid #b9e8dc; border-left:4px solid var(--teal); }
+.callout.ex .call-label{ color:var(--teal-deep); }
+.callout.tip{ background:var(--card); border:1px dashed #b9d3cd; }
+.callout.tip .call-label{ color:var(--slate); }
+.callout.careful{ background:var(--amber-bg); border:1px solid #edd8ae; border-left:4px solid #d97706; }
+.callout.careful .call-label{ color:var(--amber); }
+.callout.danger{ background:var(--red-bg); border:1px solid #eec9c5; border-left:4px solid #ba1a1a; }
+.callout.danger .call-label{ color:var(--red); }
+.callout.money{ background:linear-gradient(135deg,#0f766e,#115e59); color:#eafaf7; }
+.callout.money .call-label{ color:#7fe3d6; }
+.callout.money p{ color:#eafaf7; }
+.callout.money .btn{ background:rgba(255,255,255,.14); color:#ffffff; border-color:rgba(255,255,255,.3); }
+
+/* steps */
+ol.steps{ margin:8px 0 14px; padding:0; list-style:none; counter-reset:st; }
+ol.steps li{ counter-increment:st; position:relative; padding-left:34px; margin-bottom:9px; break-inside:avoid; }
+ol.steps li::before{ content:counter(st); position:absolute; left:0; top:1px; width:22px; height:22px;
+  border-radius:50%; background:var(--teal-deep); color:#fff; font-size:11px; font-weight:800;
+  display:flex; align-items:center; justify-content:center; }
+
+/* tables */
+table.t{ width:100%; border-collapse:collapse; margin:8px 0 14px; font-size:12px; }
+table.t thead{ display:table-header-group; }
+table.t th{ text-align:left; font-size:10.5px; font-weight:800; letter-spacing:.8px; text-transform:uppercase;
+  color:var(--teal-deep); background:var(--tint-2); padding:7px 10px; border:1px solid var(--line); }
+table.t td{ padding:7px 10px; border:1px solid var(--line); vertical-align:top; background:var(--card); }
+table.t tr{ break-inside:avoid; }
+table.t tbody tr:nth-child(even) td{ background:#f3faf8; }
+table.t.small{ font-size:11px; }
+table.t.small td, table.t.small th{ padding:5px 8px; }
+
+/* flow strip */
+.flow{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; max-width:100%; margin:8px 0 12px; }
+.flow .st{ flex:0 1 auto; min-width:60px; max-width:100%; font-size:11px; font-weight:700;
+  padding:4px 10px; border-radius:8px; background:var(--tint-2); color:var(--teal-deep);
+  border:1px solid #c9e6e0; text-align:center; }
+.flow .st + .st::before{ content:'→'; }
+.flow .st.hot{ background:var(--teal-deep); color:#fff; border-color:var(--teal-deep); }
+.flow .st.warn{ background:var(--amber-bg); color:var(--amber); border-color:#ecd9b0; }
+
+/* misc */
+.fieldnote{ break-inside:avoid; border-radius:12px; background:var(--card); border:1px solid var(--line);
+  border-left:5px solid var(--teal-blue); padding:13px 16px; margin:16px 0; }
+.fieldnote .fn-label{ font-size:9.5px; font-weight:800; letter-spacing:2.5px; color:var(--teal-blue);
+  text-transform:uppercase; margin-bottom:4px; }
+.fieldnote p{ margin:0; font-size:13px; line-height:1.65; color:var(--ink); font-style:italic; }
+.keep{ break-inside:avoid; }
+.grid2{ display:flex; flex-wrap:wrap; gap:12px; max-width:100%; margin:10px 0 14px; }
+.grid2 .minicard{ flex:1 1 260px; min-width:220px; max-width:100%; break-inside:avoid;
+  background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+.minicard h5{ margin:0 0 6px; font-size:12.5px; font-weight:800; color:var(--teal-deep); }
+.minicard p{ margin:0 0 4px; font-size:11.5px; line-height:1.55; color:var(--ink); }
+.fine{ font-size:11px; color:var(--ink-soft); margin:6px 0 10px; }
+.spacer{ height:14px; }
+code.k{ font-family:'Inter',sans-serif; font-size:11px; background:var(--slate-bg); color:var(--ink);
+  border:1px solid #d5e2df; border-radius:5px; padding:0 5px; }
+
+/* TOC */
+.toc{ margin:6px 0 8px; }
+.toc .row{ display:flex; align-items:baseline; gap:8px; font-size:13px; padding:6px 0 6px 0;
+  border-bottom:1px dotted #cfe3de; }
+.toc .row .no{ font-weight:800; color:var(--teal); width:26px; flex-shrink:0; }
+.toc .row .t{ font-weight:700; color:var(--ink); }
+.toc .row .d{ font-size:11px; color:var(--ink-soft); }
+.toc .row .pg{ margin-left:auto; flex-shrink:0; font-family:'Inter',sans-serif; font-weight:700;
+  font-size:12px; color:var(--teal-deep); }
+
+/* ending */
+.ending{ width:720px; height:1020px; box-sizing:border-box; break-before:page; overflow:hidden;
+  background:var(--dark); color:#eef7f5; display:flex; flex-direction:column; align-items:center;
+  justify-content:center; text-align:center; padding:70px 60px; position:relative; }
+.ending .brandbar{ width:120px; height:6px; border-radius:6px; margin:26px auto;
+  background:linear-gradient(90deg,var(--teal-bright),var(--teal-blue)); }
+.ending .big{ font-family:'Playfair Display',serif; font-weight:800; font-size:40px; line-height:1.2;
+  color:#fff; max-width:520px; }
+.ending p{ color:#bcd9d5; max-width:460px; font-size:14px; }
+.ending .edition{ position:absolute; bottom:56px; left:0; width:100%; text-align:center;
+  font-size:11px; letter-spacing:2.5px; color:#7fa8a2; text-transform:uppercase; }
+</style>
+</head>
+<body>
+
+<!-- ================= COVER ================= -->
+<div class="cover">
+  <div class="bg-arc"></div><div class="bg-arc2"></div>
+  <div class="hair-v"></div><div class="hair-h"></div>
+  <div class="ghost">NOMOFEE</div>
+  <div class="mark">NOMO<b>FEE</b> · ADMIN</div>
+  <div class="tag">The Field Guide</div>
+  <h1>Command<br>Centre <em>Companion</em></h1>
+  <div class="brandbar"></div>
+  <div class="subtitle">Every screen, every button, every status colour and every little thing in the NOMOFEE admin backend — explained in plain English, with worked examples.</div>
+  <div class="meta-chips">
+    <div class="mchip">12 SIDEBAR SECTIONS</div>
+    <div class="mchip">48 CONSOLES</div>
+    <div class="mchip">157 ADMIN ACTIONS</div>
+  </div>
+  <div class="edition">First Edition · December 2026 · For platform staff</div>
+</div>
+
+<!-- ================= FLOWING BODY ================= -->
+<div class="main-content">
+
+<!-- ===== HOW TO USE THIS BOOK ===== -->
+<div class="chapter-header first">
+  <div class="chapter-tag">Before you begin</div>
+  <div class="chapter-title">How to use this book</div>
+  <div class="divider"></div>
+</div>
+<p class="lead">This guide walks through the entire admin backend in the same order as the left-hand sidebar — from Dashboard to Media Infrastructure — so you can read it front-to-back like a training course, or jump straight to the page you need like a reference manual. Every console gets the same treatment: what it is for, what you will see on screen, which buttons do what, and a worked example with realistic numbers.</p>
+
+<p class="body">Two habits of the platform will come up again and again, so they are worth learning once, here. First, <b>the platform is honest by design</b>: when something has not been configured or measured, it says so instead of showing a hopeful green tick. An empty state that reads “No incidents match these filters — that is the honest state, not a placeholder” is working correctly. Second, <b>every action is audited</b>: each click you make is written to the audit log with a before/after snapshot. The footer of every page says so — “PART 4 wireframes · NOMOFEE v1 / All actions are audited.” Nothing you do is invisible, which is a feature, not a threat.</p>
+
+<h3 class="sub">The callout boxes</h3>
+<p class="body">Throughout the book, coloured boxes flag the things that matter most:</p>
+<div class="callout ex"><div class="call-label">Example</div>
+<p>A worked scenario with realistic order numbers and amounts. Follow these and you will recognise every situation in real life.</p></div>
+<div class="callout tip"><div class="call-label">Good to know</div>
+<p>Small habits and details that save time — the “small little things” that make you look like you have used the platform for years.</p></div>
+<div class="callout careful"><div class="call-label">Careful</div>
+<p>Something that can trip you up: a two-step process, a rule about who can act, or a state that looks like a bug but is not.</p></div>
+<div class="callout danger"><div class="call-label">Danger zone</div>
+<p>Permanent, destructive actions. They always ask you to type the record ID, or your password plus a fresh authenticator code, before they will fire.</p></div>
+<div class="callout money"><div class="call-label">Money moves here</div>
+<p>Marks the exact buttons where real money changes position in the ledger. Everything else is bookkeeping and status.</p></div>
+
+<h3 class="sub">The status colours</h3>
+<p class="body">The admin backend renders status as small coloured pills. The same colour language is used everywhere, so learn it once:</p>
+<div class="chips">
+  <span class="chip ok">green · healthy</span>
+  <span class="chip info">teal · in flight</span>
+  <span class="chip warn">amber · waiting</span>
+  <span class="chip bad">red · trouble</span>
+  <span class="chip hold">slate · dormant</span>
+</div>
+<p class="body">Green means paid, approved, live, verified, delivered, processed. Teal and amber mean pending, processing, requested, under review — work in progress, not failure. Red means suspended, rejected, failed, banned, escalated. Slate means dormant, archived, or “not configured”. If a pill ever says <b>UNKNOWN</b> or <b>NOT CONFIGURED</b>, the platform is telling the truth about itself; it has not gone wrong.</p>
+
+<h3 class="sub">The lay of the land</h3>
+<p class="body">The sidebar is grouped into twelve sections. Each is one chapter of this book:</p>
+<table class="t">
+  <thead><tr><th style="width:22%">Section</th><th style="width:40%">What lives there</th><th>You will visit it when…</th></tr></thead>
+  <tbody>
+    <tr><td><b>Dashboard</b></td><td>The platform pulse: sales, queues, finance, health</td><td>Every morning, and whenever anything feels off</td></tr>
+    <tr><td><b>Sellers</b></td><td>Seller list, KYC queue, seller detail console</td><td>A new seller signs up, or one misbehaves</td></tr>
+    <tr><td><b>Stores</b></td><td>Stores &amp; custom domains</td><td>A store goes live or a domain fails SSL</td></tr>
+    <tr><td><b>Catalog</b></td><td>Product moderation, product reports, reviews, categories</td><td>New listings await approval; a counterfeit report lands</td></tr>
+    <tr><td><b>Orders</b></td><td>All orders + the after-sales family: returns, cancellations, refunds, disputes, fraud, seller performance</td><td>Buyers need money back; sellers miss deadlines</td></tr>
+    <tr><td><b>Finance</b></td><td>Platform fees, payment gateway, wallets, ledger, payouts, banks, financial integrity — ten consoles</td><td>Money must move, or money looks wrong</td></tr>
+    <tr><td><b>Affiliate</b></td><td>Programme, accounts, commissions, payouts, reconciliation</td><td>Referral partners earn and cash out</td></tr>
+    <tr><td><b>Marketing</b></td><td>Banners, campaigns, homepage layout, featured, coupons</td><td>Raya is coming and the homepage must look festive</td></tr>
+    <tr><td><b>Support</b></td><td>Tickets — buyer complaints and seller tickets</td><td>Someone needs a human</td></tr>
+    <tr><td><b>Reports</b></td><td>Aggregated performance + CSV exports</td><td>The board asks how the month went</td></tr>
+    <tr><td><b>System</b></td><td>Update Center, settings, audit, activity, PDPA, notifications, health, media infrastructure</td><td>The platform itself needs attention</td></tr>
+    <tr><td><b>Detail views</b></td><td>Seller Detail, Order Detail, Payout Batch — opened from lists</td><td>You clicked a row to drill in</td></tr>
+  </tbody>
+</table>
+
+<h3 class="sub">Buttons in this book</h3>
+<p class="body">When the guide says “press <span class="btn">Approve</span>”, that is a real button rendered the way you will see it. Amber-tinted buttons like <span class="btn warn">Reject</span> decline things; red-tinted buttons like <span class="btn bad">Terminate</span> are the permanent ones. Where a button needs a typed confirmation, the book says exactly what you will be asked to type.</p>
+
+<div class="fieldnote"><div class="fn-label">Field note · the reading paths</div>
+<p>“Finance day”: read chapters 7 and the back-matter money map, then open Wallets and Payout Batches side by side. “Moderation morning”: chapters 2 and 4 with the queues open. “New starter, first week”: read the whole book once — it takes about an hour — and keep the dictionaries at the back bookmarked.</p></div>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,114 @@
+<!-- ============ CHAPTER 2 — SELLERS ============ -->
+<div class="chapter-header">
+  <div class="chapter-tag">Chapter Two</div>
+  <div class="chapter-title">Sellers — tenants, KYC and lifecycle</div>
+  <div class="divider"></div>
+</div>
+<p class="lead">Three consoles run the seller side of the marketplace: the list of everyone, the KYC queue where new applicants wait, and the deep seller detail console where overrides, wallets, banks and notes live. The lifecycle actions — approve, reject, suspend, terminate — are deliberately staged: the more permanent the action, the more it demands from you before firing.</p>
+
+<div class="fn-head"><div class="fn-num">1</div><div class="fn-tt">
+  <div class="fn-name">All Sellers</div>
+  <div class="fn-where">Sellers → All Sellers</div>
+  <div class="fn-sub">Search · status &amp; risk filters · overrides at a glance</div></div></div>
+<p class="body">One row per seller: name and store, email, status, a risk chip (<span class="chip info">risk: low/medium/high</span>), GMV over the last 30 days, wallet available (red when negative — a seller who owes the platform), and a commission-override badge showing either a custom “N%” or “inherit”. Filters along the top: free-text search on name, store or email; status (onboarding, pending_review, active, suspended, rejected, terminated); and risk tier.</p>
+<p class="body">Each row’s ⋮ menu (Actions for {name}) offers <span class="btn">Open detail</span>, <span class="btn">Approve seller</span> when the seller is pending or rejected, and <span class="btn bad">Suspend seller</span> when active. Approving asks one confirm — “{name} will become active and their store will go live.” Suspending warns that the seller is suspended and their store set to draft. Clicking anywhere on the row opens the full detail console.</p>
+<div class="callout tip"><div class="call-label">Good to know</div>
+<p>The “Wallet avail.” column turning red is your early-warning radar: it means a seller’s balance has gone negative — usually refunds exceeding sales — and the Debt Settlement console (chapter 7) is where that gets resolved.</p></div>
+
+<div class="fn-head"><div class="fn-num">2</div><div class="fn-tt">
+  <div class="fn-name">KYC Queue</div>
+  <div class="fn-where">Sellers → KYC Queue</div>
+  <div class="fn-sub">Identity, bank and catalog readiness — one card per applicant</div></div></div>
+<p class="body">Each waiting seller appears as a card: name and store, how long they have waited, document badges per KYC doc type, a bank verified/unverified badge, product count, and the submission time. A red border marks anyone waiting over 48 hours — the platform politely shames long queues, because slow KYC is lost sellers. Where no real document record exists the card says so (“No document records”) rather than pretending.</p>
+<p class="body">Buttons per card: <span class="btn">Approve</span> (confirm: seller becomes active, store live, KYC approved) and <span class="btn">Open detail</span> to inspect documents first. <span class="btn">Refresh</span> re-pulls the queue.</p>
+<div class="callout ex"><div class="call-label">Example</div>
+<p>“Lamp &amp; Llama Sdn Bhd” waits 61 hours — card edged red. You open detail: identity document pending review, bank submitted but unverified, 4 products already keyed in. You approve the two KYC documents in the detail console, verify the bank in Finance → Bank Verification, then return and press Approve seller — the store goes live with all four products.</p></div>
+
+<div class="fn-head"><div class="fn-num">3</div><div class="fn-tt">
+  <div class="fn-name">Seller Detail — the seven tabs</div>
+  <div class="fn-where">All Sellers → click a row</div>
+  <div class="fn-sub">Overview · KYC docs · Products · Orders · Wallet · Bank · Notes</div></div></div>
+<p class="body">The header row shows status, risk chip, KYC status, email verification, plan, marketplace opt-in, and GMV 30d — plus lifecycle actions on the right: <span class="btn">Approve</span>, <span class="btn warn">Reject</span> (reason required), <span class="btn warn">Suspend</span> (store to draft), <span class="btn">Activate</span>, and <span class="btn bad">Terminate</span>.</p>
+<h4 class="min">Overview — commission &amp; risk controls</h4>
+<p class="body">The controls that override platform defaults for this seller: <b>Risk tier</b> (low/medium/high), <b>Commission override %</b> (blank inherits category and global rules), <b>Payout hold days override</b> (blank inherits the global policy), and a <b>Marketplace opt-in</b> switch. Press <span class="btn">Save changes</span> — the button reads “Saving…” while it posts. A lifecycle card records created, submitted, approved, and any reject reason in red.</p>
+<h4 class="min">KYC docs</h4>
+<p class="body">Per document: type, file, status, reviewed date, and decision buttons <span class="btn warn">Reject</span> (reason dialog) / <span class="btn">Approve</span> for pending docs. Ops only — everyone else sees “ops tier only”.</p>
+<h4 class="min">Products · Orders</h4>
+<p class="body">Their listings with price and status; their orders with totals — clicking one jumps to Order Detail.</p>
+<h4 class="min">Wallet</h4>
+<p class="body">Four cards — Pending, Available, Lifetime earned, Lifetime commission — with the note that balances are ledger truth, refreshed on write. Adjustments belong in Finance → Wallets, not here.</p>
+<h4 class="min">Bank</h4>
+<p class="body">Holder, bank, masked account number, status, and <span class="btn warn">Reject</span> (seller asked to re-submit) / <span class="btn">Verify</span>.</p>
+<h4 class="min">Notes — internal</h4>
+<p class="body">A free-text case file visible to admins only: add a note with author and timestamp; it is the place for “phone call 3 Nov, promised bank slip Friday”.</p>
+<div class="callout danger"><div class="call-label">Danger zone</div>
+<p><b>Terminate seller</b> is permanent and asks you to type the seller’s ID into the confirmation dialog before the button unlocks. It bans the seller from the platform. Prefer suspend-first, terminate-later; notes exist so the next admin knows why.</p></div>
+
+<!-- ============ CHAPTER 3 — STORES ============ -->
+<div class="chapter-header">
+  <div class="chapter-tag">Chapter Three</div>
+  <div class="chapter-title">Stores &amp; Domains</div>
+  <div class="divider"></div>
+</div>
+<p class="lead">One console, two tabs: the stores themselves and the custom domains sellers point at them. This is a read-mostly console — the interesting work (going live) happens through the seller lifecycle, and DNS setup is done in the seller portal. What you do here is watch status and re-check failing domains.</p>
+
+<div class="fn-head"><div class="fn-num">1</div><div class="fn-tt">
+  <div class="fn-name">Stores</div>
+  <div class="fn-where">Stores → Stores &amp; Domains</div>
+  <div class="fn-sub">Status, catalog size, domain count</div></div></div>
+<p class="body">Search by name (applies on Enter or blur), then a table: store with globe icon, slug, seller, status, product count, and how many domains are attached. A store’s status moves with its seller — active seller, live store; suspended seller, draft store.</p>
+
+<div class="fn-head"><div class="fn-num">2</div><div class="fn-tt">
+  <div class="fn-name">Domains</div>
+  <div class="fn-where">Stores &amp; Domains → Domains tab</div>
+  <div class="fn-sub">DNS · SSL · re-check</div></div></div>
+<p class="body">Columns: domain (a “primary” badge where applicable), store, mode, status, SSL state, and last error. Rows in failed, pending or verifying states expose a <span class="btn">Re-check</span> button (“Checking…” while it runs) that re-runs the DNS and SSL verification on demand. When the table is empty it says “No domain data exposed” — the seller portal manages DNS setup, so an empty domain tab for a healthy store is normal.</p>
+<div class="callout tip"><div class="call-label">Good to know</div>
+<p>Sellers set DNS records in their own portal; the admin console verifies. When a domain stays “failed”, the fix is nearly always a DNS typo on the seller side — press Re-check once you have confirmed with them, not as a substitute for the confirmation.</p></div>
+
+<!-- ============ CHAPTER 4 — CATALOG ============ -->
+<div class="chapter-header">
+  <div class="chapter-tag">Chapter Four</div>
+  <div class="chapter-title">Catalog — moderation &amp; taxonomy</div>
+  <div class="divider"></div>
+</div>
+<p class="lead">Four consoles guard what may be sold: the product moderation queue for new listings, the enforcement queue for reported products, the review moderation queue for shopper reviews, and the category tree that also carries per-category commission rates. The philosophy is consistent: nothing goes live, and nothing stays live, without a human decision — yours.</p>
+
+<div class="fn-head"><div class="fn-num">1</div><div class="fn-tt">
+  <div class="fn-name">Product Moderation</div>
+  <div class="fn-where">Catalog → Product Moderation</div>
+  <div class="fn-sub">Every listing waits here before it is buyable</div></div></div>
+<p class="body">A gallery of pending products — image, title, store, price, submitted date, and a badge counting moderation flags. Clicking a card opens a drawer with the full picture strip, facts (price, category, status, report count, store link), the flag list, and the description. Three endings are available, each escalating in gravity:</p>
+<div class="chips">
+  <span class="chip ok">Approve → goes live &amp; buyable</span>
+  <span class="chip warn">Reject → returned to seller with your reason</span>
+  <span class="chip bad">Ban → removed from sale permanently</span>
+</div>
+<p class="body">Approve is a single confirm. Reject asks for a reason (the seller gets it verbatim). Ban is a typed confirmation — you type the product ID into the dialog — because it is permanent and audited.</p>
+<div class="callout ex"><div class="call-label">Example</div>
+<p>A listing for a “handmade brass lamp” carries 2 flags — price far above category norm and stock photo used as the gallery. You open the drawer, see both flags rendered as badges, check the store (a new seller, 1 product), and choose <span class="btn warn">Reject…</span> with the reason “Gallery photos must be your own product shots — stock imagery is not allowed.” The seller revises; next submission is clean and you approve it.</p></div>
+
+<div class="fn-head"><div class="fn-num">2</div><div class="fn-tt">
+  <div class="fn-name">Product Reports</div>
+  <div class="fn-where">Catalog → Product Reports</div>
+  <div class="fn-sub">Counterfeit &amp; prohibited-product enforcement</div></div></div>
+<p class="body">Shoppers report suspicious products; this queue enforces. Filter by All / Submitted / Reviewing / Actioned / Dismissed. Each row shows the product (with total report count and date), store and seller, the reason (badge plus details), the product’s current status, and a <span class="btn">Review</span> button. The review dialog shows the evidence, then offers an <b>Outcome</b> (Still reviewing / Actioned / Dismissed), a findings note (“e.g. Counterfeit confirmed — listing removed, seller warned”), and a checkbox: <b>Ban the listing</b> (removes it from storefront and marketplace).</p>
+<div class="callout careful"><div class="call-label">Careful</div>
+<p>Banning a listing is a product-level decision; suspending the seller behind it is a separate, deliberate action in the Sellers console. The helper text says exactly that — enforcement on accounts is handled from seller management with full audit, not smuggled into a product review.</p></div>
+
+<div class="fn-head"><div class="fn-num">3</div><div class="fn-tt">
+  <div class="fn-name">Review Moderation</div>
+  <div class="fn-where">Catalog → Review Moderation</div>
+  <div class="fn-sub">Verified-purchase reviews before publication</div></div></div>
+<p class="body">Reviews from real orders wait here before the public sees them. Filter chips: Pending / Published / Rejected / All. Each card shows the star row, the review title and body, the buyer (full name and email shown only to you, alongside the public display name), the product and store, and — the important context — a badge like <span class="chip ok">Verified purchase · NM-103688 (received)</span>, or “No order link (legacy)” for old records. Unsafe content is shown blanked publicly; membership reward badges like “reward credited (+50 pts)” also appear.</p>
+<p class="body">For pending reviews: <span class="btn">Approve</span> opens “Publish this review?” — publishing makes it public, and the membership reward was already credited at submission, so approval never re-credits. <span class="btn warn">Reject</span> opens a dialog with an optional reason and one serious checkbox: <b>Reverse the membership reward (−N pts)</b> — for proven fraud only, requires a reason, and is recorded in the audit log with your identity.</p>
+<div class="callout tip"><div class="call-label">Good to know</div>
+<p>Reviews auto-approve after 48 hours if nobody looks at them — the queue is a filter for the bad ones, not a bottleneck for the good ones. Visiting daily means you only ever see the suspicious tail.</p></div>
+
+<div class="fn-head"><div class="fn-num">4</div><div class="fn-tt">
+  <div class="fn-name">Categories</div>
+  <div class="fn-where">Catalog → Categories</div>
+  <div class="fn-sub">The taxonomy that prices commission — nearest ancestor wins</div></div></div>
+<p class="body">A tree with expand/collapse chevrons, child badges and depth indentation. The <b>Commission %</b> column is editable inline — set a rate and the category badge shows “N%”; leave it and it shows “inherit”, deferring to the nearest ancestor that does set one, ultimately the global default. Create with <span class="btn">New category</span> (name, parent, or top level). Delete is typed-confirm: “Delete {name}?” — products in the category are unlinked, child categories re-parented upward.</p>
+<div class="callout ex"><div class="call-label">Example</div>
+<p>Electronics carries 8%. You add child “Cameras” with no rate → it inherits 8%. Six months later cameras become high-touch returns, so you edit Cameras to 10% — only cameras pay 10%; “Cameras → Lenses” still inherits its nearest ancestor, Cameras, at 10%. Nothing below ever needs re-keying.</p></div>

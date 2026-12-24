@@ -1,0 +1,1065 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>NOMOFEE Admin Command Centre — The Complete Field Guide</title>
+<style>
+/* ============ NOMOFEE Admin Field Guide — Creative Flow 720×1020 ============ */
+@page { size: 720px 1020px; margin: 0; }
+:root{
+  --ink:#12292c; --ink-soft:#45605f; --paper:#f6fbfa; --card:#ffffff;
+  --tint:#ecfdf5; --tint-2:#e2f3ef; --line:#d7e9e6;
+  --teal-deep:#0f766e; --teal:#0d9488; --teal-bright:#00c4b4; --teal-blue:#0891b2;
+  --dark:#042f2e; --dark-2:#0b3f3c;
+  --amber:#92400e; --amber-bg:#fbf3e4; --red:#a0221f; --red-bg:#fdecea;
+  --green:#047857; --green-bg:#e4f5ee; --slate:#5b706c; --slate-bg:#eef4f2;
+}
+html,body{ margin:0; padding:0; width:720px; background:var(--dark); color:var(--ink);
+  font-family:'Noto Sans SC','Liberation Sans',sans-serif; font-size:13.5px; line-height:1.62; }
+body{ line-break:strict; word-break:normal; overflow-wrap:break-word; }
+p,td,li{ overflow-wrap:break-word; }
+@media screen{
+  html{ height:auto; display:flex; justify-content:center; background:#12211f; }
+  body{ zoom:1; margin:18px auto; box-shadow:0 30px 80px rgba(0,0,0,.5); }
+}
+
+/* ---------- COVER ---------- */
+.cover{ width:720px; height:1020px; box-sizing:border-box; break-after:page; overflow:hidden;
+  position:relative; background:var(--dark); color:#eef7f5; display:flex; flex-direction:column;
+  align-items:center; justify-content:center; padding:64px 60px; text-align:center; }
+.cover{ background:
+  radial-gradient(circle at 88% 84%, rgba(255,255,255,0.05) 0, transparent 40%),
+  radial-gradient(circle at 6% 10%, rgba(255,255,255,0.04) 0, transparent 36%),
+  linear-gradient(180deg, #052f2d 0%, #042f2e 60%, #032523 100%); }
+.cover .hair-v{ position:absolute; left:60px; top:0; width:0.5px; height:100%; background:rgba(255,255,255,0.09); }
+.cover .hair-h{ position:absolute; left:0; top:214px; width:100%; height:0.5px; background:rgba(255,255,255,0.09); }
+.cover .ghost{ position:absolute; right:14px; top:50%; transform:translateY(-50%) rotate(-90deg);
+  transform-origin:center; font-family:'Noto Serif SC','Liberation Serif',serif; font-weight:900; font-size:92px;
+  color:rgba(255,255,255,0.05); white-space:nowrap; line-height:1; letter-spacing:6px; }
+.cover .mark{ font-family:'Noto Sans SC',sans-serif; font-weight:800; font-size:20px; letter-spacing:4px;
+  color:#9fe8e0; margin-bottom:10px; }
+.cover .mark b{ color:#ffffff; }
+.cover .brandbar{ width:120px; height:6px; border-radius:6px; margin:26px auto;
+  background:linear-gradient(90deg,var(--teal-bright),var(--teal-blue)); }
+.cover .tag{ font-size:11px; font-weight:700; letter-spacing:5px; color:var(--teal-bright);
+  text-transform:uppercase; margin-bottom:22px; }
+.cover h1{ font-family:'Noto Serif SC','Liberation Serif',serif; font-weight:800; font-size:64px; line-height:1.06;
+  margin:0 0 18px; color:#ffffff; }
+.cover h1 em{ font-style:normal; color:var(--teal-bright); }
+.cover .subtitle{ font-size:16px; line-height:1.7; color:#bcd9d5; max-width:440px; margin:0 auto 34px; }
+.cover .meta-chips{ display:flex; flex-wrap:wrap; gap:10px; justify-content:center; max-width:100%; }
+.cover .mchip{ font-size:11px; font-weight:700; letter-spacing:1px; padding:8px 16px; border-radius:999px;
+  border:1px solid rgba(0,196,180,0.35); color:#cdeee9; background:rgba(0,196,180,0.07); }
+.cover .edition{ position:absolute; bottom:56px; left:0; width:100%; text-align:center;
+  font-size:11px; letter-spacing:2.5px; color:#7fa8a2; text-transform:uppercase; }
+
+
+/* ---------- TOC PAGE ---------- */
+.tocpage{ width:720px; height:1020px; box-sizing:border-box; break-after:page; overflow:hidden;
+  background:var(--paper); padding:66px 62px 56px; position:relative; }
+.tocpage .chapter-tag{ margin-bottom:8px; }
+.tocpage h2{ font-family:'Noto Serif SC','Liberation Serif',serif; font-weight:800; font-size:34px;
+  margin:0 0 6px; color:var(--ink); }
+.tocpage .divider{ margin:10px 0 22px; }
+.tocpage .intro{ font-size:12.5px; color:var(--ink-soft); margin:0 0 18px; max-width:560px; }
+.toc{ margin:0; }
+.toc .row{ display:flex; align-items:baseline; gap:8px; font-size:13px; padding:7.5px 0 7.5px 0;
+  border-bottom:1px dotted #cfe3de; }
+.toc .row .no{ font-weight:800; color:var(--teal); width:30px; flex-shrink:0; font-size:12px; }
+.toc .row .t{ font-weight:700; color:var(--ink); }
+.toc .row .d{ font-size:10.5px; color:var(--ink-soft); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.toc .row .pg{ margin-left:auto; flex-shrink:0; font-weight:700; font-size:12px; color:var(--teal-deep); }
+.tocpage .fine{ margin-top:16px; }
+.tocpage .tochair{ position:absolute; bottom:0; left:0; width:100%; height:8px;
+  background:linear-gradient(90deg,var(--teal-bright),var(--teal-blue)); }
+
+/* ---------- FLOWING BODY ---------- */
+.main-content{ background:var(--paper); padding:56px 58px 46px; }
+
+.chapter-header{ break-after:avoid; break-inside:avoid; margin-top:26px; padding-top:8px; }
+.chapter-header.first{ margin-top:0; }
+.chapter-tag{ font-size:10px; font-weight:800; letter-spacing:3px; text-transform:uppercase;
+  color:var(--teal-deep); margin-bottom:6px; }
+.chapter-title{ font-family:'Noto Serif SC','Liberation Serif',serif; font-weight:800; font-size:30px; line-height:1.15;
+  margin:0 0 10px; color:var(--ink); }
+.divider{ height:3px; width:64px; border-radius:2px; margin:6px 0 16px;
+  background:linear-gradient(90deg,var(--teal-bright),var(--teal-blue)); }
+.lead{ font-size:14.5px; line-height:1.7; color:var(--ink); margin:0 0 14px; }
+.lead::first-letter{ font-family:'Noto Serif SC','Liberation Serif',serif; font-weight:900; font-size:34px;
+  float:left; line-height:.82; padding:4px 8px 0 0; color:var(--teal-deep); }
+
+h3.sub{ break-after:avoid; font-size:16.5px; font-weight:800; color:var(--teal-deep);
+  margin:24px 0 8px; letter-spacing:.2px; }
+h4.min{ break-after:avoid; font-size:13px; font-weight:800; color:var(--ink); margin:16px 0 6px; }
+p.body{ margin:0 0 10px; }
+ul.bl{ margin:6px 0 12px; padding-left:0; list-style:none; }
+ul.bl li{ padding-left:20px; position:relative; margin-bottom:7px; }
+ul.bl li::before{ content:''; position:absolute; left:2px; top:8px; width:7px; height:7px;
+  border-radius:2px; background:var(--teal); }
+ul.bl li b{ color:var(--ink); }
+
+/* function card */
+.fn{ margin:0 0 8px; }
+.fn-head{ break-after:avoid; break-inside:avoid; display:flex; align-items:flex-start; gap:12px;
+  margin:20px 0 8px; }
+.fn-num{ flex-shrink:0; width:30px; height:30px; border-radius:9px; color:#fff; font-size:13px;
+  font-weight:800; display:flex; align-items:center; justify-content:center;
+  background:linear-gradient(135deg,var(--teal-bright),var(--teal-blue)); }
+.fn-tt{ flex:1 1 auto; min-width:0; }
+.fn-name{ font-size:17px; font-weight:800; color:var(--ink); line-height:1.25; margin-bottom:3px; }
+.fn-where{ font-size:10.5px; font-weight:700; letter-spacing:1px; color:var(--teal-deep);
+  background:var(--tint-2); border:1px solid #c9e6e0; border-radius:6px; padding:2px 9px;
+  display:inline-block; margin-right:6px; }
+.fn-where::before{ content:'⌘ '; opacity:.7; }
+.fn-sub{ font-size:12px; color:var(--ink-soft); margin-top:4px; }
+
+/* buttons rendered inline */
+.btn{ font-family:'Noto Sans SC',sans-serif; font-size:11.5px; font-weight:700; color:var(--teal-deep);
+  background:var(--tint-2); border:1px solid #bfe2da; border-radius:6px; padding:1px 8px; white-space:nowrap; }
+.btn.warn{ color:var(--amber); background:var(--amber-bg); border-color:#ecd9b0; }
+.btn.bad{ color:var(--red); background:var(--red-bg); border-color:#eec9c5; }
+.btn.slate{ color:var(--slate); background:var(--slate-bg); border-color:#d5e2df; }
+
+/* chips */
+.chips{ display:flex; flex-wrap:wrap; gap:6px; max-width:100%; margin:6px 0 10px; }
+.chip{ font-size:10px; font-weight:700; letter-spacing:.5px; padding:2px 9px; border-radius:999px;
+  white-space:nowrap; }
+.chip.ok{ color:var(--green); background:var(--green-bg); }
+.chip.warn{ color:var(--amber); background:var(--amber-bg); }
+.chip.bad{ color:var(--red); background:var(--red-bg); }
+.chip.hold{ color:var(--slate); background:var(--slate-bg); }
+.chip.info{ color:var(--teal-deep); background:var(--tint); }
+.chip.mono{ font-family:'Noto Sans SC',sans-serif; font-size:10px; letter-spacing:0; }
+
+/* callouts */
+.callout{ break-inside:avoid; border-radius:10px; padding:12px 15px 11px; margin:10px 0 12px; max-width:100%; }
+.call-label{ font-size:10px; font-weight:800; letter-spacing:2.5px; text-transform:uppercase; margin-bottom:4px; }
+.callout p{ margin:0; font-size:12.5px; line-height:1.6; }
+.callout p + p{ margin-top:6px; }
+.callout.ex{ background:var(--tint); border:1px solid #b9e8dc; border-left:4px solid var(--teal); }
+.callout.ex .call-label{ color:var(--teal-deep); }
+.callout.tip{ background:var(--card); border:1px dashed #b9d3cd; }
+.callout.tip .call-label{ color:var(--slate); }
+.callout.careful{ background:var(--amber-bg); border:1px solid #edd8ae; border-left:4px solid #d97706; }
+.callout.careful .call-label{ color:var(--amber); }
+.callout.danger{ background:var(--red-bg); border:1px solid #eec9c5; border-left:4px solid #ba1a1a; }
+.callout.danger .call-label{ color:var(--red); }
+.callout.money{ background:linear-gradient(135deg,#0f766e,#115e59); color:#eafaf7; }
+.callout.money .call-label{ color:#7fe3d6; }
+.callout.money p{ color:#eafaf7; }
+.callout.money .btn{ background:rgba(255,255,255,.14); color:#ffffff; border-color:rgba(255,255,255,.3); }
+
+/* steps */
+ol.steps{ margin:8px 0 14px; padding:0; list-style:none; counter-reset:st; }
+ol.steps li{ counter-increment:st; position:relative; padding-left:34px; margin-bottom:9px; break-inside:avoid; }
+ol.steps li::before{ content:counter(st); position:absolute; left:0; top:1px; width:22px; height:22px;
+  border-radius:50%; background:var(--teal-deep); color:#fff; font-size:11px; font-weight:800;
+  display:flex; align-items:center; justify-content:center; }
+
+/* tables */
+table.t{ width:100%; border-collapse:collapse; margin:8px 0 14px; font-size:12px; }
+table.t thead{ display:table-header-group; }
+table.t th{ text-align:left; font-size:10.5px; font-weight:800; letter-spacing:.8px; text-transform:uppercase;
+  color:var(--teal-deep); background:var(--tint-2); padding:7px 10px; border:1px solid var(--line); }
+table.t td{ padding:7px 10px; border:1px solid var(--line); vertical-align:top; background:var(--card); }
+table.t tr{ break-inside:avoid; }
+table.t tbody tr:nth-child(even) td{ background:#f3faf8; }
+table.t.small{ font-size:11px; }
+table.t.small td, table.t.small th{ padding:5px 8px; }
+
+/* flow strip */
+.flow{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; max-width:100%; margin:8px 0 12px; }
+.flow .st{ flex:0 1 auto; min-width:60px; max-width:100%; font-size:11px; font-weight:700;
+  padding:4px 10px; border-radius:8px; background:var(--tint-2); color:var(--teal-deep);
+  border:1px solid #c9e6e0; text-align:center; }
+.flow .st + .st::before{ content:'→'; }
+.flow .st.hot{ background:var(--teal-deep); color:#fff; border-color:var(--teal-deep); }
+.flow .st.warn{ background:var(--amber-bg); color:var(--amber); border-color:#ecd9b0; }
+
+/* misc */
+.fieldnote{ break-inside:avoid; border-radius:12px; background:var(--card); border:1px solid var(--line);
+  border-left:5px solid var(--teal-blue); padding:13px 16px; margin:16px 0; }
+.fieldnote .fn-label{ font-size:9.5px; font-weight:800; letter-spacing:2.5px; color:var(--teal-blue);
+  text-transform:uppercase; margin-bottom:4px; }
+.fieldnote p{ margin:0; font-size:13px; line-height:1.65; color:var(--ink); font-style:italic; }
+.keep{ break-inside:avoid; }
+.grid2{ display:flex; flex-wrap:wrap; gap:12px; max-width:100%; margin:10px 0 14px; }
+.grid2 .minicard{ flex:1 1 260px; min-width:220px; max-width:100%; break-inside:avoid;
+  background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+.minicard h5{ margin:0 0 6px; font-size:12.5px; font-weight:800; color:var(--teal-deep); }
+.minicard p{ margin:0 0 4px; font-size:11.5px; line-height:1.55; color:var(--ink); }
+.fine{ font-size:11px; color:var(--ink-soft); margin:6px 0 10px; }
+.spacer{ height:14px; }
+code.k{ font-family:'Noto Sans SC',sans-serif; font-size:11px; background:var(--slate-bg); color:var(--ink);
+  border:1px solid #d5e2df; border-radius:5px; padding:0 5px; }
+
+/* TOC */
+.toc{ margin:6px 0 8px; }
+.toc .row{ display:flex; align-items:baseline; gap:8px; font-size:13px; padding:6px 0 6px 0;
+  border-bottom:1px dotted #cfe3de; }
+.toc .row .no{ font-weight:800; color:var(--teal); width:26px; flex-shrink:0; }
+.toc .row .t{ font-weight:700; color:var(--ink); }
+.toc .row .d{ font-size:11px; color:var(--ink-soft); }
+.toc .row .pg{ margin-left:auto; flex-shrink:0; font-family:'Noto Sans SC',sans-serif; font-weight:700;
+  font-size:12px; color:var(--teal-deep); }
+
+/* ending */
+.ending{ width:720px; height:1020px; box-sizing:border-box; break-before:page; overflow:hidden;
+  background:var(--dark); color:#eef7f5; display:flex; flex-direction:column; align-items:center;
+  justify-content:center; text-align:center; padding:70px 60px; position:relative; }
+.ending .brandbar{ width:120px; height:6px; border-radius:6px; margin:26px auto;
+  background:linear-gradient(90deg,var(--teal-bright),var(--teal-blue)); }
+.ending .big{ font-family:'Noto Serif SC','Liberation Serif',serif; font-weight:800; font-size:40px; line-height:1.2;
+  color:#fff; max-width:520px; }
+.ending p{ color:#bcd9d5; max-width:460px; font-size:14px; }
+.ending .edition{ position:absolute; bottom:56px; left:0; width:100%; text-align:center;
+  font-size:11px; letter-spacing:2.5px; color:#7fa8a2; text-transform:uppercase; }
+</style>
+</head>
+<body>
+
+<!-- ================= COVER ================= -->
+<div class="cover">
+  <div class="hair-v"></div><div class="hair-h"></div>
+  <div class="ghost">NOMOFEE</div>
+  <div class="mark">NOMO<b>FEE</b> · ADMIN</div>
+  <div class="tag">The Field Guide</div>
+  <h1>Command<br>Centre <em>Companion</em></h1>
+  <div class="brandbar"></div>
+  <div class="subtitle">Every screen, every button, every status colour and every little thing in the NOMOFEE admin backend — explained in plain English, with worked examples.</div>
+  <div class="meta-chips">
+    <div class="mchip">12 SIDEBAR SECTIONS</div>
+    <div class="mchip">48 CONSOLES</div>
+    <div class="mchip">157 ADMIN ACTIONS</div>
+  </div>
+  <div class="edition">First Edition · December 2026 · For platform staff</div>
+</div>
+
+
+<!-- ================= CONTENTS ================= -->
+<div class="tocpage">
+  <div class="chapter-tag">NOMOFEE Admin Field Guide</div>
+  <h2>Contents</h2>
+  <div class="divider"></div>
+  <p class="intro">Fifteen chapters and a closing page. Page numbers match the page indicator in any PDF viewer — type one into the viewer, or jump via the bookmarks panel.</p>
+  <div class="toc">
+    <div class="row"><span class="no">—</span><span class="t">How to use this book</span><span class="d">callouts · colours · the map</span><span class="pg">3</span></div>
+    <div class="row"><span class="no">0</span><span class="t">Signing in &amp; the ground rules</span><span class="d">login · MFA · roles</span><span class="pg">5</span></div>
+    <div class="row"><span class="no">1</span><span class="t">Dashboard</span><span class="d">the platform pulse</span><span class="pg">7</span></div>
+    <div class="row"><span class="no">2</span><span class="t">Sellers</span><span class="d">tenants · KYC · lifecycle</span><span class="pg">9</span></div>
+    <div class="row"><span class="no">3</span><span class="t">Stores &amp; Domains</span><span class="d">status · SSL · re-check</span><span class="pg">11</span></div>
+    <div class="row"><span class="no">4</span><span class="t">Catalog</span><span class="d">moderation · reports · reviews · categories</span><span class="pg">11</span></div>
+    <div class="row"><span class="no">5</span><span class="t">Orders</span><span class="d">the list · the dossier</span><span class="pg">13</span></div>
+    <div class="row"><span class="no">6</span><span class="t">After-sales</span><span class="d">returns · cancellations · refunds · disputes</span><span class="pg">15</span></div>
+    <div class="row"><span class="no">7</span><span class="t">Finance</span><span class="d">ten consoles · one ledger</span><span class="pg">18</span></div>
+    <div class="row"><span class="no">8</span><span class="t">Affiliate</span><span class="d">the referral programme</span><span class="pg">23</span></div>
+    <div class="row"><span class="no">9</span><span class="t">Marketing</span><span class="d">banners · campaigns · coupons</span><span class="pg">25</span></div>
+    <div class="row"><span class="no">10</span><span class="t">Support</span><span class="d">tickets &amp; threads</span><span class="pg">27</span></div>
+    <div class="row"><span class="no">11</span><span class="t">Reports &amp; Exports</span><span class="d">KPIs · CSV gates</span><span class="pg">27</span></div>
+    <div class="row"><span class="no">12</span><span class="t">System</span><span class="d">Update Center · settings · logs · media</span><span class="pg">28</span></div>
+    <div class="row"><span class="no">B</span><span class="t">The plain-language dictionaries</span><span class="d">order life · money map · robots · quick answers</span><span class="pg">32</span></div>
+    <div class="row"><span class="no">—</span><span class="t">Closing</span><span class="d">commanded with confidence</span><span class="pg">35</span></div>
+  </div>
+  <p class="fine">Detail consoles reached from lists — Seller Detail, Order Detail and Payout Batch — are covered inside their chapters, not in this table.</p>
+  <div class="tochair"></div>
+</div>
+
+<!-- ================= FLOWING BODY ================= -->
+<div class="main-content">
+
+<!-- ===== HOW TO USE THIS BOOK ===== -->
+<div class="chapter-header first">
+  <div class="chapter-tag">Before you begin</div>
+  <div class="chapter-title">How to use this book</div>
+  <div class="divider"></div>
+</div>
+<p class="lead">This guide walks through the entire admin backend in the same order as the left-hand sidebar — from Dashboard to Media Infrastructure — so you can read it front-to-back like a training course, or jump straight to the page you need like a reference manual. Every console gets the same treatment: what it is for, what you will see on screen, which buttons do what, and a worked example with realistic numbers.</p>
+
+<p class="body">Two habits of the platform will come up again and again, so they are worth learning once, here. First, <b>the platform is honest by design</b>: when something has not been configured or measured, it says so instead of showing a hopeful green tick. An empty state that reads “No incidents match these filters — that is the honest state, not a placeholder” is working correctly. Second, <b>every action is audited</b>: each click you make is written to the audit log with a before/after snapshot. The footer of every page says so — “PART 4 wireframes · NOMOFEE v1 / All actions are audited.” Nothing you do is invisible, which is a feature, not a threat.</p>
+
+<h3 class="sub">The callout boxes</h3>
+<p class="body">Throughout the book, coloured boxes flag the things that matter most:</p>
+<div class="callout ex"><div class="call-label">Example</div>
+<p>A worked scenario with realistic order numbers and amounts. Follow these and you will recognise every situation in real life.</p></div>
+<div class="callout tip"><div class="call-label">Good to know</div>
+<p>Small habits and details that save time — the “small little things” that make you look like you have used the platform for years.</p></div>
+<div class="callout careful"><div class="call-label">Careful</div>
+<p>Something that can trip you up: a two-step process, a rule about who can act, or a state that looks like a bug but is not.</p></div>
+<div class="callout danger"><div class="call-label">Danger zone</div>
+<p>Permanent, destructive actions. They always ask you to type the record ID, or your password plus a fresh authenticator code, before they will fire.</p></div>
+<div class="callout money"><div class="call-label">Money moves here</div>
+<p>Marks the exact buttons where real money changes position in the ledger. Everything else is bookkeeping and status.</p></div>
+
+<h3 class="sub">The status colours</h3>
+<p class="body">The admin backend renders status as small coloured pills. The same colour language is used everywhere, so learn it once:</p>
+<div class="chips">
+  <span class="chip ok">green · healthy</span>
+  <span class="chip info">teal · in flight</span>
+  <span class="chip warn">amber · waiting</span>
+  <span class="chip bad">red · trouble</span>
+  <span class="chip hold">slate · dormant</span>
+</div>
+<p class="body">Green means paid, approved, live, verified, delivered, processed. Teal and amber mean pending, processing, requested, under review — work in progress, not failure. Red means suspended, rejected, failed, banned, escalated. Slate means dormant, archived, or “not configured”. If a pill ever says <b>UNKNOWN</b> or <b>NOT CONFIGURED</b>, the platform is telling the truth about itself; it has not gone wrong.</p>
+
+<h3 class="sub">The lay of the land</h3>
+<p class="body">The sidebar is grouped into twelve sections. Each is one chapter of this book:</p>
+<table class="t">
+  <thead><tr><th style="width:22%">Section</th><th style="width:40%">What lives there</th><th>You will visit it when…</th></tr></thead>
+  <tbody>
+    <tr><td><b>Dashboard</b></td><td>The platform pulse: sales, queues, finance, health</td><td>Every morning, and whenever anything feels off</td></tr>
+    <tr><td><b>Sellers</b></td><td>Seller list, KYC queue, seller detail console</td><td>A new seller signs up, or one misbehaves</td></tr>
+    <tr><td><b>Stores</b></td><td>Stores &amp; custom domains</td><td>A store goes live or a domain fails SSL</td></tr>
+    <tr><td><b>Catalog</b></td><td>Product moderation, product reports, reviews, categories</td><td>New listings await approval; a counterfeit report lands</td></tr>
+    <tr><td><b>Orders</b></td><td>All orders + the after-sales family: returns, cancellations, refunds, disputes, fraud, seller performance</td><td>Buyers need money back; sellers miss deadlines</td></tr>
+    <tr><td><b>Finance</b></td><td>Platform fees, payment gateway, wallets, ledger, payouts, banks, financial integrity — ten consoles</td><td>Money must move, or money looks wrong</td></tr>
+    <tr><td><b>Affiliate</b></td><td>Programme, accounts, commissions, payouts, reconciliation</td><td>Referral partners earn and cash out</td></tr>
+    <tr><td><b>Marketing</b></td><td>Banners, campaigns, homepage layout, featured, coupons</td><td>Raya is coming and the homepage must look festive</td></tr>
+    <tr><td><b>Support</b></td><td>Tickets — buyer complaints and seller tickets</td><td>Someone needs a human</td></tr>
+    <tr><td><b>Reports</b></td><td>Aggregated performance + CSV exports</td><td>The board asks how the month went</td></tr>
+    <tr><td><b>System</b></td><td>Update Center, settings, audit, activity, PDPA, notifications, health, media infrastructure</td><td>The platform itself needs attention</td></tr>
+    <tr><td><b>Detail views</b></td><td>Seller Detail, Order Detail, Payout Batch — opened from lists</td><td>You clicked a row to drill in</td></tr>
+  </tbody>
+</table>
+
+<h3 class="sub">Buttons in this book</h3>
+<p class="body">When the guide says “press <span class="btn">Approve</span>”, that is a real button rendered the way you will see it. Amber-tinted buttons like <span class="btn warn">Reject</span> decline things; red-tinted buttons like <span class="btn bad">Terminate</span> are the permanent ones. Where a button needs a typed confirmation, the book says exactly what you will be asked to type.</p>
+
+<div class="fieldnote"><div class="fn-label">Field note · the reading paths</div>
+<p>“Finance day”: read chapters 7 and the back-matter money map, then open Wallets and Payout Batches side by side. “Moderation morning”: chapters 2 and 4 with the queues open. “New starter, first week”: read the whole book once — it takes about an hour — and keep the dictionaries at the back bookmarked.</p></div>
+
+
+<!-- ============ CHAPTER 0 — SIGNING IN ============ -->
+<div class="chapter-header">
+  <div class="chapter-tag">Chapter Zero</div>
+  <div class="chapter-title">Signing in &amp; the ground rules</div>
+  <div class="divider"></div>
+</div>
+<p class="lead">Before any button matters, you have to get in — and the platform takes that seriously. This chapter covers the sign-in card, the two-factor step, the role system that decides which menus you can even see, and the security settings that keep the money-tier locked. It ends with the account menu and the small print you will glance at a hundred times.</p>
+
+<h3 class="sub">The login card</h3>
+<p class="body">The admin surface opens on a card with the NOMOFEE wordmark and the subtitle “Command Centre”. Enter your work email and password — the password field has a small eye toggle to show what you typed, and while the platform checks your credentials the button reads “Signing in…”. Administrator credentials are issued by the platform team; they are never published inside the application bundle, so the seeded demo accounts must be typed by hand.</p>
+<p class="body">If your email belongs to more than one portal — say you also sell on the marketplace — the platform stops and shows an account-type picker: <span class="btn">Continue as Seller → Seller Centre</span>, <span class="btn">Continue as Buyer → Marketplace</span>, <span class="btn">Continue as Admin → Admin Console</span>, plus “Use different credentials”. Signing in with a non-admin account earns a gentle toast — “This account is not an administrator” — and you are routed to your own portal instead. Successful admin sign-in greets you by name.</p>
+
+<h3 class="sub">The two-factor step</h3>
+<p class="body">If your account has two-factor authentication enabled, a second panel appears: “Two-factor authentication”. Enter the 6-digit code from your authenticator app, or switch to one of your ten recovery codes — each works exactly once. Too many wrong attempts and the panel tells you how many you have left before a short lock; if your challenge expires, the panel offers to let you start again rather than guess.</p>
+<div class="callout tip"><div class="call-label">Good to know</div>
+<p>Codes refresh every 30 seconds. If a code “doesn’t work”, it usually expired a second ago — wait for the next one rather than burning an attempt. Recovery codes are shown once, at enrolment: store them somewhere safe, not in the same notes app as your password.</p></div>
+
+<h3 class="sub">Your role decides what you see</h3>
+<p class="body">There are four admin roles: <b>superadmin</b>, <b>ops</b>, <b>finance</b>, and <b>moderator</b>. The sidebar hides anything you cannot act on, and the server independently refuses requests you should not send — the menu is a courtesy, not the lock. The capability matrix looks like this:</p>
+<table class="t">
+  <thead><tr><th style="width:30%">Capability</th><th>superadmin</th><th>ops</th><th>finance</th><th>moderator</th></tr></thead>
+  <tbody>
+    <tr><td>Approve / suspend sellers, KYC, banks</td><td>●</td><td>●</td><td>—</td><td>—</td></tr>
+    <tr><td>Moderate products &amp; reviews</td><td>●</td><td>●</td><td>—</td><td>●</td></tr>
+    <tr><td>Refunds, disputes, returns, cancellations</td><td>●</td><td>●</td><td>●</td><td>—</td></tr>
+    <tr><td>Commission &amp; payout management</td><td>●</td><td>—</td><td>●</td><td>—</td></tr>
+    <tr><td>Financial integrity (finint)</td><td>●</td><td>—</td><td>●</td><td>—</td></tr>
+    <tr><td>Affiliate programme</td><td>●</td><td>●</td><td>finance half</td><td>—</td></tr>
+    <tr><td>Campaigns &amp; marketing</td><td>●</td><td>●</td><td>—</td><td>—</td></tr>
+    <tr><td>Exports, settings, purge, impersonation</td><td>●</td><td>—</td><td>—</td><td>—</td></tr>
+    <tr><td>Update Center &amp; media infrastructure</td><td>●</td><td>●</td><td>—</td><td>—</td></tr>
+  </tbody>
+</table>
+<p class="fine">“Money-tier” roles — superadmin, finance, and ops for money matters — must have two-factor enrolled before the platform will let them touch money. The same matrix runs in the server, so a hidden menu item is never a security boundary, and a visible one is never a promise.</p>
+
+<h3 class="sub">The mandatory-MFA lock</h3>
+<p class="body">If your role requires two-factor and you have not enrolled yet, the whole admin locks down behind an amber panel: “Two-factor authentication is required for your role — administrative functions are locked until you enroll.” The panel embeds the enrolment card and a <span class="btn">Re-check access</span> button; after you enrol and confirm, you sign in again with your authenticator, and the Centre opens.</p>
+
+<h3 class="sub">Settings → Security: the MFA card</h3>
+<p class="body">Enrolment (and later management) lives in <b>System → Settings → Security</b>. The card shows a status badge — <span class="chip ok">On</span>, <span class="chip warn">Setup pending</span> or <span class="chip bad">Off</span> — and behaves in stages:</p>
+<ol class="steps">
+  <li><b>Off → start.</b> Press <span class="btn">Enable two-factor</span>, confirm your current password, and the platform issues a secret plus an otpauth URL — both copyable with dedicated Copy buttons. Load the secret into Google Authenticator, 1Password, or Aegis.</li>
+  <li><b>Verify.</b> Type a current authenticator code and press <span class="btn">Verify &amp; enable</span>. Getting it wrong lets you restart the enrolment without penalty.</li>
+  <li><b>Recovery codes.</b> On success you are signed out everywhere and shown your ten one-time recovery codes — grouped like <code class="k">abcde-fghij</code> — with a Copy-all button. This is the only time they are ever shown.</li>
+  <li><b>Disable later.</b> Requires your current password plus a live authenticator or recovery code. It is deliberately a small ceremony.</li>
+</ol>
+<div class="callout careful"><div class="call-label">Careful</div>
+<p>Every posture change — enabling, disabling, restarting enrolment — signs you out of all sessions. That is intentional: it invalidates any session an attacker might have opened. Plan enrolment for a quiet moment, not mid-payout-run.</p></div>
+
+<h3 class="sub">The top bar and the account menu</h3>
+<p class="body">The sticky header always shows the title of the view you are in; on small screens a hamburger opens the navigation sheet. Your avatar sits at the right — clicking it shows your name, email and role badge, and one item: <span class="btn slate">Sign out</span>. The sidebar footer carries the eternal small print — all actions are audited — and, in the sandbox, a <span class="chip hold">DEMO</span> badge reminding you that seeded data surrounds you.</p>
+<div class="callout ex"><div class="call-label">Example</div>
+<p>Day one: you receive your <code class="k">ops@nomofee.io</code> credentials, sign in, and hit the amber MFA lock. You open Settings → Security, press Enable two-factor, scan the QR with your phone, verify the code — and the platform hands you ten recovery codes. You copy them into the team vault, sign in again with a fresh 6-digit code, and the Command Centre opens for the first time.</p></div>
+
+<!-- ============ CHAPTER 1 — DASHBOARD ============ -->
+<div class="chapter-header">
+  <div class="chapter-tag">Chapter One</div>
+  <div class="chapter-title">Dashboard — the platform pulse</div>
+  <div class="divider"></div>
+</div>
+<p class="lead">The Dashboard is your morning newspaper: one screen of the numbers that say whether the marketplace is healthy today. It is read-only — nothing here moves money — and everything it counts can be clicked to jump straight to the queue behind the number.</p>
+
+<div class="fn-head"><div class="fn-num">1</div><div class="fn-tt">
+  <div class="fn-name">The KPI grid</div>
+  <div class="fn-where">Dashboard</div>
+  <div class="fn-sub">Twelve tiles, each one sentence long</div></div></div>
+<p class="body">The hero tile is <b>GMV today</b> — gross merchandise value, the ringgit value of orders placed today — with a chip reading “N orders today”. Around it sit the tiles that answer the day’s first questions:</p>
+<ul class="bl">
+  <li><b>Orders today</b> and <b>Commission today</b> — the marketplace’s pace and its cut of it.</li>
+  <li><b>Active stores</b> — live storefronts selling right now.</li>
+  <li><b>Pending KYC</b> — jumps you to the seller review queue; the number turns amber as it grows.</li>
+  <li><b>To moderate</b> — products waiting for review; also one click to the moderation queue.</li>
+  <li><b>Refunds queue</b> — refund requests awaiting action, and <b>Disputes open</b> — buyer escalations.</li>
+  <li><b>Payouts due</b> — money owed to sellers across the accounts, and <b>Ledger health</b> — the platform’s own bookkeeping check (“N txns · N wallets”), with a health dot.</li>
+  <li><b>Error-free</b> — whether the database and ledger checks ran clean — and <b>Admin</b>, the reminder tile that says Command Centre.</li>
+</ul>
+<p class="body">Any tile’s emphasis tone flips amber or red when its number is non-zero where zero is ideal — the refunds queue at 3 is amber, the ledger health dot turns red if drift is detected. Numbers are always in RM, and the <span class="btn">Refresh</span> button re-pulls the whole board.</p>
+
+<div class="fn-head"><div class="fn-num">2</div><div class="fn-tt">
+  <div class="fn-name">Charts, leaders and signups</div>
+  <div class="fn-where">Dashboard</div>
+  <div class="fn-sub">GMV trend · featured stores · new sellers</div></div></div>
+<p class="body">Below the KPIs: an area chart of <b>GMV over the last 30 days</b> (all storefronts combined); a “Featured stores — 30d” table ranking stores by GMV; and a “Recent seller signups” list with each seller’s status chip and a relative timestamp. Empty states are worded honestly — “No GMV data yet”, “No signups yet” — rather than fake zeros.</p>
+<div class="callout ex"><div class="call-label">Example</div>
+<p>A Tuesday glance: GMV today RM 4,812 · 23 orders · commission RM 336. Pending KYC shows 2 — you click the tile, land in the KYC queue, review two applications, and the tile returns to zero on the next refresh. Nothing about the Dashboard changed the world; it just pointed you at the two minutes of work that mattered.</p></div>
+<div class="fieldnote"><div class="fn-label">Field note</div>
+<p>The Dashboard is a smoke detector, not a control panel. When a number here looks wrong, the fix almost always lives one click deeper — in the queue the tile links to.</p></div>
+
+<!-- ============ CHAPTER 2 — SELLERS ============ -->
+<div class="chapter-header">
+  <div class="chapter-tag">Chapter Two</div>
+  <div class="chapter-title">Sellers — tenants, KYC and lifecycle</div>
+  <div class="divider"></div>
+</div>
+<p class="lead">Three consoles run the seller side of the marketplace: the list of everyone, the KYC queue where new applicants wait, and the deep seller detail console where overrides, wallets, banks and notes live. The lifecycle actions — approve, reject, suspend, terminate — are deliberately staged: the more permanent the action, the more it demands from you before firing.</p>
+
+<div class="fn-head"><div class="fn-num">1</div><div class="fn-tt">
+  <div class="fn-name">All Sellers</div>
+  <div class="fn-where">Sellers → All Sellers</div>
+  <div class="fn-sub">Search · status &amp; risk filters · overrides at a glance</div></div></div>
+<p class="body">One row per seller: name and store, email, status, a risk chip (<span class="chip info">risk: low/medium/high</span>), GMV over the last 30 days, wallet available (red when negative — a seller who owes the platform), and a commission-override badge showing either a custom “N%” or “inherit”. Filters along the top: free-text search on name, store or email; status (onboarding, pending_review, active, suspended, rejected, terminated); and risk tier.</p>
+<p class="body">Each row’s ⋮ menu (Actions for {name}) offers <span class="btn">Open detail</span>, <span class="btn">Approve seller</span> when the seller is pending or rejected, and <span class="btn bad">Suspend seller</span> when active. Approving asks one confirm — “{name} will become active and their store will go live.” Suspending warns that the seller is suspended and their store set to draft. Clicking anywhere on the row opens the full detail console.</p>
+<div class="callout tip"><div class="call-label">Good to know</div>
+<p>The “Wallet avail.” column turning red is your early-warning radar: it means a seller’s balance has gone negative — usually refunds exceeding sales — and the Debt Settlement console (chapter 7) is where that gets resolved.</p></div>
+
+<div class="fn-head"><div class="fn-num">2</div><div class="fn-tt">
+  <div class="fn-name">KYC Queue</div>
+  <div class="fn-where">Sellers → KYC Queue</div>
+  <div class="fn-sub">Identity, bank and catalog readiness — one card per applicant</div></div></div>
+<p class="body">Each waiting seller appears as a card: name and store, how long they have waited, document badges per KYC doc type, a bank verified/unverified badge, product count, and the submission time. A red border marks anyone waiting over 48 hours — the platform politely shames long queues, because slow KYC is lost sellers. Where no real document record exists the card says so (“No document records”) rather than pretending.</p>
+<p class="body">Buttons per card: <span class="btn">Approve</span> (confirm: seller becomes active, store live, KYC approved) and <span class="btn">Open detail</span> to inspect documents first. <span class="btn">Refresh</span> re-pulls the queue.</p>
+<div class="callout ex"><div class="call-label">Example</div>
+<p>“Lamp &amp; Llama Sdn Bhd” waits 61 hours — card edged red. You open detail: identity document pending review, bank submitted but unverified, 4 products already keyed in. You approve the two KYC documents in the detail console, verify the bank in Finance → Bank Verification, then return and press Approve seller — the store goes live with all four products.</p></div>
+
+<div class="fn-head"><div class="fn-num">3</div><div class="fn-tt">
+  <div class="fn-name">Seller Detail — the seven tabs</div>
+  <div class="fn-where">All Sellers → click a row</div>
+  <div class="fn-sub">Overview · KYC docs · Products · Orders · Wallet · Bank · Notes</div></div></div>
+<p class="body">The header row shows status, risk chip, KYC status, email verification, plan, marketplace opt-in, and GMV 30d — plus lifecycle actions on the right: <span class="btn">Approve</span>, <span class="btn warn">Reject</span> (reason required), <span class="btn warn">Suspend</span> (store to draft), <span class="btn">Activate</span>, and <span class="btn bad">Terminate</span>.</p>
+<h4 class="min">Overview — commission &amp; risk controls</h4>
+<p class="body">The controls that override platform defaults for this seller: <b>Risk tier</b> (low/medium/high), <b>Commission override %</b> (blank inherits category and global rules), <b>Payout hold days override</b> (blank inherits the global policy), and a <b>Marketplace opt-in</b> switch. Press <span class="btn">Save changes</span> — the button reads “Saving…” while it posts. A lifecycle card records created, submitted, approved, and any reject reason in red.</p>
+<h4 class="min">KYC docs</h4>
+<p class="body">Per document: type, file, status, reviewed date, and decision buttons <span class="btn warn">Reject</span> (reason dialog) / <span class="btn">Approve</span> for pending docs. Ops only — everyone else sees “ops tier only”.</p>
+<h4 class="min">Products · Orders</h4>
+<p class="body">Their listings with price and status; their orders with totals — clicking one jumps to Order Detail.</p>
+<h4 class="min">Wallet</h4>
+<p class="body">Four cards — Pending, Available, Lifetime earned, Lifetime commission — with the note that balances are ledger truth, refreshed on write. Adjustments belong in Finance → Wallets, not here.</p>
+<h4 class="min">Bank</h4>
+<p class="body">Holder, bank, masked account number, status, and <span class="btn warn">Reject</span> (seller asked to re-submit) / <span class="btn">Verify</span>.</p>
+<h4 class="min">Notes — internal</h4>
+<p class="body">A free-text case file visible to admins only: add a note with author and timestamp; it is the place for “phone call 3 Nov, promised bank slip Friday”.</p>
+<div class="callout danger"><div class="call-label">Danger zone</div>
+<p><b>Terminate seller</b> is permanent and asks you to type the seller’s ID into the confirmation dialog before the button unlocks. It bans the seller from the platform. Prefer suspend-first, terminate-later; notes exist so the next admin knows why.</p></div>
+
+<!-- ============ CHAPTER 3 — STORES ============ -->
+<div class="chapter-header">
+  <div class="chapter-tag">Chapter Three</div>
+  <div class="chapter-title">Stores &amp; Domains</div>
+  <div class="divider"></div>
+</div>
+<p class="lead">One console, two tabs: the stores themselves and the custom domains sellers point at them. This is a read-mostly console — the interesting work (going live) happens through the seller lifecycle, and DNS setup is done in the seller portal. What you do here is watch status and re-check failing domains.</p>
+
+<div class="fn-head"><div class="fn-num">1</div><div class="fn-tt">
+  <div class="fn-name">Stores</div>
+  <div class="fn-where">Stores → Stores &amp; Domains</div>
+  <div class="fn-sub">Status, catalog size, domain count</div></div></div>
+<p class="body">Search by name (applies on Enter or blur), then a table: store with globe icon, slug, seller, status, product count, and how many domains are attached. A store’s status moves with its seller — active seller, live store; suspended seller, draft store.</p>
+
+<div class="fn-head"><div class="fn-num">2</div><div class="fn-tt">
+  <div class="fn-name">Domains</div>
+  <div class="fn-where">Stores &amp; Domains → Domains tab</div>
+  <div class="fn-sub">DNS · SSL · re-check</div></div></div>
+<p class="body">Columns: domain (a “primary” badge where applicable), store, mode, status, SSL state, and last error. Rows in failed, pending or verifying states expose a <span class="btn">Re-check</span> button (“Checking…” while it runs) that re-runs the DNS and SSL verification on demand. When the table is empty it says “No domain data exposed” — the seller portal manages DNS setup, so an empty domain tab for a healthy store is normal.</p>
+<div class="callout tip"><div class="call-label">Good to know</div>
+<p>Sellers set DNS records in their own portal; the admin console verifies. When a domain stays “failed”, the fix is nearly always a DNS typo on the seller side — press Re-check once you have confirmed with them, not as a substitute for the confirmation.</p></div>
+
+<!-- ============ CHAPTER 4 — CATALOG ============ -->
+<div class="chapter-header">
+  <div class="chapter-tag">Chapter Four</div>
+  <div class="chapter-title">Catalog — moderation &amp; taxonomy</div>
+  <div class="divider"></div>
+</div>
+<p class="lead">Four consoles guard what may be sold: the product moderation queue for new listings, the enforcement queue for reported products, the review moderation queue for shopper reviews, and the category tree that also carries per-category commission rates. The philosophy is consistent: nothing goes live, and nothing stays live, without a human decision — yours.</p>
+
+<div class="fn-head"><div class="fn-num">1</div><div class="fn-tt">
+  <div class="fn-name">Product Moderation</div>
+  <div class="fn-where">Catalog → Product Moderation</div>
+  <div class="fn-sub">Every listing waits here before it is buyable</div></div></div>
+<p class="body">A gallery of pending products — image, title, store, price, submitted date, and a badge counting moderation flags. Clicking a card opens a drawer with the full picture strip, facts (price, category, status, report count, store link), the flag list, and the description. Three endings are available, each escalating in gravity:</p>
+<div class="chips">
+  <span class="chip ok">Approve → goes live &amp; buyable</span>
+  <span class="chip warn">Reject → returned to seller with your reason</span>
+  <span class="chip bad">Ban → removed from sale permanently</span>
+</div>
+<p class="body">Approve is a single confirm. Reject asks for a reason (the seller gets it verbatim). Ban is a typed confirmation — you type the product ID into the dialog — because it is permanent and audited.</p>
+<div class="callout ex"><div class="call-label">Example</div>
+<p>A listing for a “handmade brass lamp” carries 2 flags — price far above category norm and stock photo used as the gallery. You open the drawer, see both flags rendered as badges, check the store (a new seller, 1 product), and choose <span class="btn warn">Reject…</span> with the reason “Gallery photos must be your own product shots — stock imagery is not allowed.” The seller revises; next submission is clean and you approve it.</p></div>
+
+<div class="fn-head"><div class="fn-num">2</div><div class="fn-tt">
+  <div class="fn-name">Product Reports</div>
+  <div class="fn-where">Catalog → Product Reports</div>
+  <div class="fn-sub">Counterfeit &amp; prohibited-product enforcement</div></div></div>
+<p class="body">Shoppers report suspicious products; this queue enforces. Filter by All / Submitted / Reviewing / Actioned / Dismissed. Each row shows the product (with total report count and date), store and seller, the reason (badge plus details), the product’s current status, and a <span class="btn">Review</span> button. The review dialog shows the evidence, then offers an <b>Outcome</b> (Still reviewing / Actioned / Dismissed), a findings note (“e.g. Counterfeit confirmed — listing removed, seller warned”), and a checkbox: <b>Ban the listing</b> (removes it from storefront and marketplace).</p>
+<div class="callout careful"><div class="call-label">Careful</div>
+<p>Banning a listing is a product-level decision; suspending the seller behind it is a separate, deliberate action in the Sellers console. The helper text says exactly that — enforcement on accounts is handled from seller management with full audit, not smuggled into a product review.</p></div>
+
+<div class="fn-head"><div class="fn-num">3</div><div class="fn-tt">
+  <div class="fn-name">Review Moderation</div>
+  <div class="fn-where">Catalog → Review Moderation</div>
+  <div class="fn-sub">Verified-purchase reviews before publication</div></div></div>
+<p class="body">Reviews from real orders wait here before the public sees them. Filter chips: Pending / Published / Rejected / All. Each card shows the star row, the review title and body, the buyer (full name and email shown only to you, alongside the public display name), the product and store, and — the important context — a badge like <span class="chip ok">Verified purchase · NM-103688 (received)</span>, or “No order link (legacy)” for old records. Unsafe content is shown blanked publicly; membership reward badges like “reward credited (+50 pts)” also appear.</p>
+<p class="body">For pending reviews: <span class="btn">Approve</span> opens “Publish this review?” — publishing makes it public, and the membership reward was already credited at submission, so approval never re-credits. <span class="btn warn">Reject</span> opens a dialog with an optional reason and one serious checkbox: <b>Reverse the membership reward (−N pts)</b> — for proven fraud only, requires a reason, and is recorded in the audit log with your identity.</p>
+<div class="callout tip"><div class="call-label">Good to know</div>
+<p>Reviews auto-approve after 48 hours if nobody looks at them — the queue is a filter for the bad ones, not a bottleneck for the good ones. Visiting daily means you only ever see the suspicious tail.</p></div>
+
+<div class="fn-head"><div class="fn-num">4</div><div class="fn-tt">
+  <div class="fn-name">Categories</div>
+  <div class="fn-where">Catalog → Categories</div>
+  <div class="fn-sub">The taxonomy that prices commission — nearest ancestor wins</div></div></div>
+<p class="body">A tree with expand/collapse chevrons, child badges and depth indentation. The <b>Commission %</b> column is editable inline — set a rate and the category badge shows “N%”; leave it and it shows “inherit”, deferring to the nearest ancestor that does set one, ultimately the global default. Create with <span class="btn">New category</span> (name, parent, or top level). Delete is typed-confirm: “Delete {name}?” — products in the category are unlinked, child categories re-parented upward.</p>
+<div class="callout ex"><div class="call-label">Example</div>
+<p>Electronics carries 8%. You add child “Cameras” with no rate → it inherits 8%. Six months later cameras become high-touch returns, so you edit Cameras to 10% — only cameras pay 10%; “Cameras → Lenses” still inherits its nearest ancestor, Cameras, at 10%. Nothing below ever needs re-keying.</p></div>
+
+<!-- ============ CHAPTER 5 — ORDERS ============ -->
+<div class="chapter-header">
+  <div class="chapter-tag">Chapter Five</div>
+  <div class="chapter-title">Orders — every order, one dossier</div>
+  <div class="divider"></div>
+</div>
+<p class="lead">All Orders is the searchable list of everything ever bought; Order Detail is the single-order dossier where the money, the items, the timeline, the payment and the shipping all sit together. Order detail is deliberately read-only about money — commission was computed at checkout and is never recomputed — because a price that changes after the fact is a price nobody can trust.</p>
+
+<div class="fn-head"><div class="fn-num">1</div><div class="fn-tt">
+  <div class="fn-name">All Orders</div>
+  <div class="fn-where">Orders → All Orders</div>
+  <div class="fn-sub">Search · status &amp; store filters · pager</div></div></div>
+<p class="body">Search by order number or customer; filter by status and by store; clear filters with the × button. Columns: order number (monospace), store, customer with email, total, commission, status, paid-at, age. Rows are clickable — one click and you are in the dossier. The pager reads “N records · page X of Y”.</p>
+<table class="t small">
+  <thead><tr><th style="width:26%">Status</th><th>Plain English</th></tr></thead>
+  <tbody>
+    <tr><td><span class="chip warn">payment_pending</span></td><td>Buyer started checkout; stock is reserved awaiting payment.</td></tr>
+    <tr><td><span class="chip info">paid</span></td><td>Money received; seller now owes a shipment.</td></tr>
+    <tr><td><span class="chip info">processing</span></td><td>Seller acknowledged and is packing.</td></tr>
+    <tr><td><span class="chip info">shipped</span></td><td>Courier has it; tracking live.</td></tr>
+    <tr><td><span class="chip info">delivered</span></td><td>Courier confirmed delivery.</td></tr>
+    <tr><td><span class="chip ok">received</span></td><td>Buyer tapped “Order received” (or the 14-day auto-receipt fired).</td></tr>
+    <tr><td><span class="chip ok">completed</span></td><td>Rating window done — the order is history, but auditable history.</td></tr>
+    <tr><td><span class="chip bad">cancelled</span></td><td>Cancelled by buyer, seller, or admin — money returned where applicable.</td></tr>
+    <tr><td><span class="chip warn">refunding</span></td><td>A refund is in motion somewhere on this order.</td></tr>
+    <tr><td><span class="chip warn">partially_refunded</span></td><td>Some money went back; the rest of the order continues.</td></tr>
+    <tr><td><span class="chip ok">refunded</span></td><td>Fully refunded; ledger balanced; books closed.</td></tr>
+    <tr><td><span class="chip hold">closed</span></td><td>Administratively closed.</td></tr>
+  </tbody>
+</table>
+
+<div class="fn-head"><div class="fn-num">2</div><div class="fn-tt">
+  <div class="fn-name">Order Detail</div>
+  <div class="fn-where">All Orders → click a row</div>
+  <div class="fn-sub">Money · items · timeline · payment · shipping</div></div></div>
+<p class="body">A back button, the order number with a copy button, and the status chip up top. Then, in order of how often you will need them:</p>
+<ul class="bl">
+  <li><b>Risk flags banner (amber)</b> — automated baseline indicators recorded at payment confirmation. Read them as context, not verdicts: the footer says the flags are informational only and that fraud handling belongs to the Fraud queue.</li>
+  <li><b>Disputed banner (red)</b> — when a buyer dispute is open, its reason and resolution state sit at the very top where you cannot miss them.</li>
+  <li><b>Money card</b> — subtotal, discount (shown negative), shipping, tax, total, commission and seller net; a “Coupon applied: CODE” row when one was used. Read-only snapshot, computed at checkout, never recomputed.</li>
+  <li><b>Items card</b> — every line with qty, unit price, line total, commission with percent, and seller net; clicking a row expands its per-line money and the full commission breakdown trace as chips. Refunded items carry a red “refunded RM x” badge.</li>
+  <li><b>Refunds table</b> — every refund on the order: amount, reason, status, date. “No refunds requested.” when clean.</li>
+  <li><b>Status timeline</b> — every transition the order has made, from-state to to-state, by whom, with note.</li>
+  <li><b>Payment intents</b> — provider, status, provider reference (copyable), amount and expiry.</li>
+  <li><b>Shipping &amp; customer</b> — ship-to address block, customer note, courier line “provider · tracking number”. “No address recorded” is the honest empty state.</li>
+</ul>
+<div class="callout ex"><div class="call-label">Example</div>
+<p>Order <code class="k">NM-103705</code>: paid RM 85.42, commission RM 4.27, seller net RM 81.15. The buyer opens a dispute — the red banner appears; clicking Review in the Disputes queue shows the reason. You rule in the buyer’s favour; the seller files a refund; you approve then process it (chapter 6) — the order flips to refunded, the item row sprouts its red badge, and this page becomes the permanent record of everything that happened and when.</p></div>
+
+<!-- ============ CHAPTER 6 — AFTER-SALES ============ -->
+<div class="chapter-header">
+  <div class="chapter-tag">Chapter Six</div>
+  <div class="chapter-title">After-sales — the money-back family</div>
+  <div class="divider"></div>
+</div>
+<p class="lead">Six consoles, one doctrine: <b>money moves only through the shared refund core, and only on your explicit confirmation</b>. Returns, mediation and disputes change statuses; the refund process posts the ledger reversal; cancellations are their own guarded chain. Learn the differences once and the whole family makes sense.</p>
+
+<div class="fn-head"><div class="fn-num">1</div><div class="fn-tt">
+  <div class="fn-name">Returns &amp; Exchanges</div>
+  <div class="fn-where">Orders → Returns &amp; Exchanges</div>
+  <div class="fn-sub">Seller-managed, platform-mediated when escalated</div></div></div>
+<p class="body">Sellers manage their own returns; the platform steps in only when the buyer escalates. The list filters by status: Requested / Info requested / Approved / <b>Escalated (mediation)</b> / Resolved / Rejected / Cancelled. Each row shows order, type and reason, store, the seller’s <b>SLA</b> state — “answered”, “due {date}”, an amber “overdue” badge, or a red “escalated {date}” — and a <span class="btn">Mediate</span> button for escalated cases.</p>
+<p class="body">The mediation dialog shows the message thread between buyer and seller, then asks for an <b>Outcome</b>: resolve in buyer’s favour or in seller’s favour, plus a mediation note visible to both parties. The helper text is the doctrine in one sentence: mediation does not move money — if a refund is awarded, it is filed through the standard admin-gated refund flow.</p>
+<div class="callout money"><div class="call-label">Money moves here — no. Mediation never moves money.</div>
+<p>Resolving a return closes the case and the linked dispute, notifies both parties, and stops. The refund, if any, is a separate, deliberate decision in the Refunds console.</p></div>
+
+<div class="fn-head"><div class="fn-num">2</div><div class="fn-tt">
+  <div class="fn-name">Cancellations</div>
+  <div class="fn-where">Orders → Cancellations</div>
+  <div class="fn-sub">Missed-fulfilment requests — verified against the courier</div></div></div>
+<p class="body">This queue handles buyer cancellation requests on orders the seller has not fulfilled. The <b>queue badge</b> tells you whose desk the request is on: <span class="chip bad">NOMOFEE review</span> (red — admin-resolvable now), <span class="chip warn">Seller review — now eligible</span> (amber — the deadline crossed; seller still has a window), or <span class="chip hold">Seller review</span> (slate — still within the seller’s grace).</p>
+<p class="body>A card at the top shows the <b>instant-refund interlock</b>: the kill-switch setting, whether a real PSP is active, and the effective state (“auto-refund active (mock rails)” or “auto-refund suspended”). Pre-packing buyer self-cancels refund instantly when the interlock allows; this console is for everything past that point.</p>
+<p class="body">Pressing <span class="btn">Review</span> opens the verification panel — the heart of this console:</p>
+<ul class="bl">
+  <li><b>Courier verification</b> — big badges: <span class="chip bad">Collection CONFIRMED</span> (red — the parcel is with the courier; cancelling now is a delivery-return problem, not this flow) or <span class="chip info">Not collected</span> (teal — safe to cancel).</li>
+  <li><b>Eligibility clock</b> — chips reading “crossed {date} — protection engaged” or “not crossed — opens {date}”, plus fulfilment due, late-collection due, collected-at and tracking.</li>
+  <li><b>Event timeline with sources</b> — every shipment event tagged courier / mock courier / system, and any <span class="chip warn">synthetic backfill</span> carries a tooltip: never counts as collection evidence.</li>
+  <li><b>Buyer messages</b> — the request thread.</li>
+</ul>
+<p class="body">Then two actions, deliberately exclusive: <span class="btn warn">Reject</span> (reason required, min 4 characters; buyer is informed and pointed at the return flow) or <span class="btn bad">Cancel &amp; refund</span> — a confirm dialog: “This cancels the order, restocks items and processes the refund through the approved refund chain.” If collection was confirmed since you opened the panel, a 409 alert warns you the ground moved; reject and let the parcel arrive instead.</p>
+<div class="callout money"><div class="call-label">Money moves here</div>
+<p><b>Cancel &amp; refund</b> is one confirmed action that does three things together — cancels the order, restocks the items, and processes the full refund. It posts the same ledger refund chain the Refunds console uses. Nothing automatic fires from this screen; the button waits for your confirm.</p></div>
+<div class="callout ex"><div class="call-label">Example</div>
+<p>Buyer requests cancellation on <code class="k">NM-100022</code> (RM 468.12, paid 3 days ago). The queue badge reads NOMOFEE review — the order crossed its cancellation-eligibility deadline unfulfilled. You open Review: “Not collected” in teal, timeline shows only system events, no courier booking. You press Cancel &amp; refund, confirm, and the order returns to cancelled with the buyer’s money on its way back.</p></div>
+
+<div class="fn-head"><div class="fn-num">3</div><div class="fn-tt">
+  <div class="fn-name">Refunds</div>
+  <div class="fn-where">Orders → Refunds</div>
+  <div class="fn-sub">Approve, then process — two deliberate steps</div></div></div>
+<p class="body">The refund queue: filter tabs for all / requested / approved / processed / rejected. Columns: order, amount, reason, requester, status, created, and the action cell. The flow is a staircase, each step its own button:</p>
+<div class="flow">
+  <span class="st">Requested</span>
+  <span class="st">Approve → <b>approved</b></span>
+  <span class="st hot">Process → posts ledger refund</span>
+  <span class="st">processed</span>
+</div>
+<ul class="bl">
+  <li><span class="btn warn">Reject</span> — reason dialog; seller and shopper are notified with your reason. Terminal.</li>
+  <li><span class="btn">Approve</span> — flips the request to approved. No money has moved yet; the toast says exactly that: “Ready to process (posts ledger refund.)”</li>
+  <li><span class="btn">Process</span> — the money step. A confirm dialog explains what will happen: posts the ledger refund for the order, reverses commission and adjusts the seller wallet; variants are restocked. After it completes, the action cell shows a relative timestamp and the toast reads “Ledger T5 posted and wallet adjusted.”</li>
+</ul>
+<div class="callout careful"><div class="call-label">Careful</div>
+<p>Approve is cheap and reversible-before-processing; Process is the money. The two-step split exists so a second pair of eyes can sit between “we agreed to refund” and “the ledger moved”. Use it — approve in the morning, process after the sanity check, not both in one reflex.</p></div>
+
+<div class="fn-head"><div class="fn-num">4</div><div class="fn-tt">
+  <div class="fn-name">Disputes</div>
+  <div class="fn-where">Orders → Disputes</div>
+  <div class="fn-sub">Buyer escalations on orders</div></div></div>
+<p class="body">One row per dispute: order link, reason, status, who opened it and when, and a <span class="btn">Review</span> button. The review dialog shows the order summary, the reason, any current resolution note, and lets you <b>Set status</b> — under review / resolved / rejected — with a resolution-note textarea (“Outcome shared with buyer and seller…”). Update writes it and notifies both parties. A dispute never moves money directly; it steers what happens next in returns and refunds.</p>
+
+<div class="fn-head"><div class="fn-num">5</div><div class="fn-tt">
+  <div class="fn-name">Fraud Reports</div>
+  <div class="fn-where">Orders → Fraud Reports</div>
+  <div class="fn-sub">Seller-requested investigations &amp; platform cases</div></div></div>
+<p class="body">The investigation queue: filter All / Submitted / Investigating / Resolved / Dismissed. Cases are either tied to an order (“Order NM-…” plus a description) or general suspicious-activity reports, with seller, store and category badge. <span class="btn">Review</span> opens a dialog with the summary, a status select, and a findings textarea for what you examined and what enforcement was taken. Account-level enforcement — suspension — stays in the Sellers console; this queue records the investigation itself.</p>
+
+<div class="fn-head"><div class="fn-num">6</div><div class="fn-tt">
+  <div class="fn-name">Seller Performance</div>
+  <div class="fn-where">Orders → Seller Performance</div>
+  <div class="fn-sub">The 30-day fulfilment-violation ladder</div></div></div>
+<p class="body">When sellers miss commitments, the fulfilment watchdog records events — not to punish automatically, but so this console can show you the pattern. Events: <b>Order not acknowledged</b>, <b>Late collection</b> (with how many minutes late), <b>Missed-fulfilment protection engaged</b> (buyer protected on an unshipped order), and <b>False shipment claim</b>. Each event is Active (counting, within the 30-day window) or Waived (with who, when and why).</p>
+<p class="body">The <b>penalty ladder</b> is advisory and explicitly never automatic: 1 event → warning notification; 2–3 → standing penalty (search-ranking demotion, Phase 2); 4–5 → moderation reinstated for new listings (Phase 2); 6+ → suspension recommendation — your call, always. Sellers on the ladder appear as chips (“{store} · N in 30d · stage”) with stages Clear / Warning / Standing penalty / Moderation / Suspension recommended.</p>
+<p class="body"><span class="btn">Waive</span> opens a reason dialog — courier evidence, force majeure — and the event stops counting. Waiving is for genuine excuses (courier fault), not for popularity; every waiver is audit material with your name on it.</p>
+<div class="fieldnote"><div class="fn-label">Field note</div>
+<p>The ladder is a windscreen, not a hammer. The seller who misses one collection because the courier van broke down gets a waiver and a coffee; the seller with six “false shipment claim” events gets the suspension recommendation and your full attention.</p></div>
+
+<!-- ============ CHAPTER 7 — FINANCE ============ -->
+<div class="chapter-header">
+  <div class="chapter-tag">Chapter Seven</div>
+  <div class="chapter-title">Finance — ten consoles, one ledger</div>
+  <div class="divider"></div>
+</div>
+<p class="lead">Finance is where the marketplace keeps its promises. Ten consoles share one underlying truth — a double-entry ledger where every ringgit that moves is written twice, once as a debit and once as a credit, and where every money-moving button is deliberately loud about being a money-moving button. Work through them in the order below and the machinery will feel organised, not overwhelming.</p>
+
+<div class="fn-head"><div class="fn-num">1</div><div class="fn-tt">
+  <div class="fn-name">Platform Fees</div>
+  <div class="fn-where">Finance → Platform Fees</div>
+  <div class="fn-sub">Five tabs: the one authoritative fee engine</div></div></div>
+<p class="body">A branded console headed “One authoritative fee engine — progressive pricing, campaigns, PSP cost separation and financial reporting.” A summary bar shows the active pricing version (“Progressive · vN” or a “Legacy fallback” pill), minimum fee, stages and orders priced by the live version; <span class="btn">Refresh</span> re-pulls and <span class="btn">Manage structure</span> jumps to the structure tab.</p>
+
+<h4 class="min">Tab 1 — Fee Structure</h4>
+<p class="body">A status banner tells you who is pricing orders right now: “Progressive pricing is live — vN · {name}” with an <span class="chip ok">Authoritative</span> pill, or the amber warning that no progressive config is active and the legacy commission chain is pricing new orders. Below: the pricing stages (a tier band — e.g. first RM 500 at one rate, RM 500–5,000 at a lower one, above at the lowest), the minimum-fee tile (“a floor on the TOTAL fee, never an extra charge”), worked calculation examples, and the configuration history table where every version is immutable once created and “orders priced” counts stick to the version that actually priced them.</p>
+<p class="body">Two buttons matter here. <span class="btn">New version</span> opens a create dialog — version name, per-stage rates and thresholds, minimum fee — and warns that versions are immutable once created and activation is a separate, password-plus-MFA step. <span class="btn">Activate…</span> on a history row opens the activation dialog: current password plus a fresh authenticator code, with a “What activation does” list and the note that the same code cannot be reused. This is the fee engine’s equivalent of a key ceremony.</p>
+<p class="body">The <b>Fee calculator</b> card is your sandbox: type any subtotal and it returns the tiered breakdown, minimum-fee floor, campaign caps and effective rate — server-verified, so the number you quote is the number the engine charges. When someone asks “what would we earn on a RM 3,000 order?”, this card answers in one paste.</p>
+<div class="callout careful"><div class="call-label">Careful</div>
+<p>Creating a version prices nothing. Only <b>Activate</b> switches the live engine, and it requires password + MFA precisely so a fat-fingered fee change cannot happen between two morning coffees. The trade-off: activation is deliberate friction — schedule it when you have both hands free.</p></div>
+
+<h4 class="min">Tab 2 — Campaigns (RM1 Days &amp; fee holidays)</h4>
+<p class="body">“RM1 Days” are promotional fee-cap windows: table of campaign, window (Asia/Kuala_Lumpur time), fee cap, a live report (orders, fees charged, savings granted) and status pills — <span class="chip ok">active now</span>, <span class="chip warn">scheduled</span>, <span class="chip hold">expired / disabled</span>. Enable/disable per row; create with <span class="btn">New campaign</span> (name, description, local start/end, cap in RM). Fee holidays — 0% waiver windows — are managed in the same tab below.</p>
+
+<h4 class="min">Tab 3 — PSP Fees</h4>
+<p class="body">Admin-entered <i>estimates</i> of what each payment method costs the buyer side — used for seller-facing previews only, clearly separated from NOMOFEE’s own fees. Edit the percentages and fixed fees, <span class="btn">Save schedule</span>. A pointer card links to the Payment Gateway console where the estimates now primarily live.</p>
+
+<h4 class="min">Tab 4 — Reports &amp; Exports</h4>
+<p class="body">Commission analytics over a selectable window (30/90/365 days) with KPIs, a weekly commission trend, top stores by commission, the platform-fee-revenue vs PSP-pass-through split, and <span class="btn">Export CSV</span> plus an export history with per-row download.</p>
+
+<h4 class="min">Tab 5 — Legacy &amp; Audit</h4>
+<p class="body">The honest museum: read-only legacy settings (default %, fixed fee, minimum, shipping rule) with a banner stating the legacy chain is a dormant rollback fallback — or, on a misconfigured day, “CURRENTLY PRICING NEW ORDERS” so nobody mistakes it. The <b>Settlement policy</b> card is active in both modes: payout hold days, grace days, and the hold-release rule — <i>days after payment</i> (legacy) vs <i>days after delivery</i> (event-based) — with save guarded by a before→after confirmation grid. Commission overrides (scoped to category/seller/product) and the full-resolution fee simulator (rule trace: pricing mode, version, base, percent and fixed parts, flags) round out the tab.</p>
+
+<div class="fn-head"><div class="fn-num">2</div><div class="fn-tt">
+  <div class="fn-name">Payment Gateway</div>
+  <div class="fn-where">Finance → Payment Gateway</div>
+  <div class="fn-sub">PSP operations — five tabs, sandbox-honest</div></div></div>
+<p class="body">The header pills say the quiet part loudly — “Sandbox rails live”, “Mock rails enabled” or “Mock rails denied” — so you always know whether real money can even flow. The summary bar counts live checkout methods, provider adapters by state, payout mode, and gateway events (ok vs rejected).</p>
+<ul class="bl">
+  <li><b>Gateway Status</b> — checkout methods buyers see (live/hidden per method), recent gateway activity with statuses succeeded/failed/expired/requires payment, environment facts, inbound webhook deliveries (each event chip signed/bad-sig, processed/queued), and the provider adapter registry with staged-key states. A footer link notes PSP cost estimates live in Platform Fees.</li>
+  <li><b>Adapter Credentials</b> — the vault. Onboarding is documented as a four-step ceremony (sign the contract, stage the keys here, adapter implementation, sandbox test then go live). Per-provider cards show staged sandbox/live keys masked (“saved: sk_…1234”), notes on where keys come from, <span class="btn">Update</span>/<span class="btn warn">Remove</span>, and staging dialogs that always end with your admin password. PSP availability toggles switch each provider on or off — switching one off warns that checkout will reject it (PROVIDER_DISABLED) and takes effect immediately.</li>
+  <li><b>Split Settlement</b> — the dormant scaffold, labelled honestly: split PSP settlement needs a real adapter; the auto-settle toggle and candidates table are here for when that day comes.</li>
+  <li><b>Payout Rails</b> — payout execution mode: Manual (“the PSP is a human today”), Transfer, or Bank payout; the batch pipeline status and a link to open Payout Batches; a “how a payout moves” strip: requested → approve → processing → provider confirms → paid.</li>
+  <li><b>Rails &amp; Settings</b> — the payment settings registry (per-setting switches and selects, unsaved-change pills, per-row Undo, <span class="btn">Save N changes</span>).</li>
+</ul>
+<div class="callout tip"><div class="call-label">Good to know</div>
+<p>Credentials are staged and tested — never “connected” blindly. The rule is written into the card: Test first, activate after — the working connection stays in force until a successful test of the new one. Removal asks for your password; the token is never displayed again after it is saved.</p></div>
+
+<div class="fn-head"><div class="fn-num">3</div><div class="fn-tt">
+  <div class="fn-name">Wallets</div>
+  <div class="fn-where">Finance → Wallets</div>
+  <div class="fn-sub">Pending vs available, per seller</div></div></div>
+<p class="body">One row per seller wallet: pending (money earned but still inside the holding period), available (free to pay out), lifetime earned, lifetime commission. Negative available renders red — the seller owes the platform. Two actions live here: <span class="btn warn">Settle…</span> for negative balances (opens a debt-settlement case) and <span class="btn">Adjust…</span> for manual corrections.</p>
+<p class="body">The <b>manual adjustment dialog</b> is a discipline in form: amount and direction (credit/debit), a structured reason code (the queryable vocabulary), a free-text reason that is required and audited, and an optional link to a case record. Post it and, if the amount is at or above the approval threshold, the request parks for a second finance admin — “No money moved yet” — and appears in the next console.</p>
+
+<div class="fn-head"><div class="fn-num">4</div><div class="fn-tt">
+  <div class="fn-name">Adjustment Approvals</div>
+  <div class="fn-where">Finance → Adjustment Approvals</div>
+  <div class="fn-sub">Maker–checker for large wallet adjustments</div></div></div>
+<p class="body">Pending and History tabs. A request shows seller, amount (±, with the honest note that a debit “may go negative”), reason code and text, case link, and who requested it. The requester can <span class="btn warn">Withdraw</span>; any other finance admin can <span class="btn warn">Reject…</span> (reason mandatory — it becomes audit) or <span class="btn">Approve…</span>. The approve dialog states the fact plainly: approving posts the ledger transaction immediately and cannot be undone — a reversal would itself be a new transaction.</p>
+<div class="callout money"><div class="call-label">Money moves here</div>
+<p><b>Approve &amp; post</b> executes the parked adjustment into the ledger. One request, two admins, one posting — the maker–checker pattern that keeps individual humans from moving large sums alone.</p></div>
+
+<div class="fn-head"><div class="fn-num">5</div><div class="fn-tt">
+  <div class="fn-name">Debt Settlements</div>
+  <div class="fn-where">Finance → Debt Settlements</div>
+  <div class="fn-sub">Negative wallets made whole</div></div></div>
+<p class="body">When a wallet goes negative, an open case asks the seller to bank-transfer the shortfall and submit the reference. The queue shows seller, amount due, status, transfer ref and submission time; actions <span class="btn">Verify &amp; credit…</span> and <span class="btn warn">Reject…</span>. The verify dialog is precise on purpose: confirm the transfer against your statement, then credit — and the credit may be <i>less</i> than the amount due (partial settlement), never more.</p>
+
+<div class="fn-head"><div class="fn-num">6</div><div class="fn-tt">
+  <div class="fn-name">Ledger Explorer</div>
+  <div class="fn-where">Finance → Ledger Explorer</div>
+  <div class="fn-sub">The books, open on the table</div></div></div>
+<p class="body">Two tabs. <b>Transactions</b>: filter by type — order_paid, gateway_settlement, payout_initiated, payout_confirmed, payout_failed, refund, admin_adjustment — or search descriptions; each row is a journal transaction with DR/CR totals; expand it and the <b>journal lines</b> show every account it touched, with direction badges and amounts. Money on hold renders a badge you will learn to love: <span class="chip warn">awaiting hold release</span> — the sentinel date that means “this sits until the courier/delivery/receipt event actually happens”, versus “immediate” or a plain date. <b>Accounts</b>: every account code with total debits, credits and a balance note — the sellers’ PAYABLE accounts, the platform’s revenue, clearing and reserve accounts.</p>
+<div class="callout tip"><div class="call-label">Good to know</div>
+<p>“Awaiting hold release” with a far-future date (the year 2999) is not a bug — it is the event-based hold: payout money that only becomes available after collection/delivery/receipt, so no seller can withdraw money for orders that never shipped. When the anchor event fires, the hold date collapses to reality. The dictionary at the back of this book maps every transaction recipe.</p></div>
+
+<div class="fn-head"><div class="fn-num">7</div><div class="fn-tt">
+  <div class="fn-name">Shipping Reserve</div>
+  <div class="fn-where">Finance → Shipping Reserve</div>
+  <div class="fn-sub">Buyer shipping money — held, consumed, refunded, released</div></div></div>
+<p class="body">Buyer-funded shipping is not revenue: it is held in a restricted per-order liability, consumed by courier bookings, refunded on T5 reversals, and released when unused. The console’s KPI row counts exactly that: available reserve, allocated lifetime, consumed by bookings, refunded to buyers, released buffer, and shortfall collected (courier overages). A “ledger truth vs projection” card reconciles the ledger figure against the sum of open reserves and says <span class="chip ok">match</span> or <span class="chip bad">mismatch</span> outright.</p>
+<p class="body">Below: aging of open reserves (0–7 / 8–30 / 31–90 / 90+ days), the courier pipeline with awaiting-reconciliation counts, the five-step money flow (Capture → Hold → Consume → Settle → Adjust), a per-seller shipping P&amp;L (held, released, unused credited, shortfalls borne, net) and the reserves table — open/closed/all — linking each reserve to its order. The footer repeats the doctrine: the ledger remains the source of truth; this console is a measured projection of it.</p>
+
+<div class="fn-head"><div class="fn-num">8</div><div class="fn-tt">
+  <div class="fn-name">Payout Batches</div>
+  <div class="fn-where">Finance → Payout Batches</div>
+  <div class="fn-sub">Who is owed money right now — and the runs that paid them</div></div></div>
+<p class="body">Two cards up top. <b>Due now</b>: sellers whose available wallets meet the minimum payout — seller, available, any seller-requested amount, bank state (verified tick / unverified warning / “no bank on file”), last paid; a helper notes where the rest of the money is (pending in the holding period). <b>Seller requests</b>: sellers who explicitly asked — approve ✓ (moves to processing) or reject ✗ (terminal, reason emailed, balance kept).</p>
+<p class="body"><span class="btn">New Payout Batch</span> always dry-runs first: the preview dialog shows the minimum payout, mode, eligible wallets and the exact “Will pay” amounts, plus an amber panel listing skipped wallets (request pending). Only then does <span class="btn">Confirm run (N)</span> create the batch for real. The history table lists every batch — run type, status, payouts, total, started and finished — and clicking one opens the detail console.</p>
+
+<div class="fn-head"><div class="fn-num">9</div><div class="fn-tt">
+  <div class="fn-name">Payout Batch Detail</div>
+  <div class="fn-where">Payout Batches → click a batch</div>
+  <div class="fn-sub">Per-payout statements — reconciled before you touch them</div></div></div>
+<p class="body">Expand any payout row and its <b>settlement statement</b> renders with a reconciliation banner: <span class="chip ok">Ledger-reconciled — Σ(lines) = net payout</span> or an amber “Not reconciled … (legacy demo snapshot)” for old records. The statement lists the orders that compose the payout and its bank account card. For payouts in processing, the ending is human: <span class="btn">Mark paid…</span> (requires the bank reference number — recorded on the payout and posted to the ledger as T4) or <span class="btn warn">Mark failed…</span> (reason required — the debit reverses, T4f, funds return to the seller wallet).</p>
+<div class="callout money"><div class="call-label">Money moves here</div>
+<p>Approving a seller request posts T3 (money leaves available into processing). Marking paid posts T4. Marking failed posts the T4f reversal. Every state you can put a payout in has a ledger recipe — which is why the statement can prove itself reconciled.</p></div>
+
+<div class="fn-head"><div class="fn-num">10</div><div class="fn-tt">
+  <div class="fn-name">Bank Verification</div>
+  <div class="fn-where">Finance → Bank Verification</div>
+  <div class="fn-sub">Payout destinations, verified by eyeballs</div></div></div>
+<p class="body">Seller-submitted bank accounts queue here. Each card shows the holder name with a heuristic badge — <span class="chip ok">holder name match</span> (green, it resembles the store identity) or <span class="chip warn">check holder name</span> (amber, look closer) — plus the bank and masked number, and the seller’s status. <span class="btn">Verify</span> makes the account payout-eligible; <span class="btn warn">Reject</span> asks the seller to re-submit. Verified accounts sit below with an un-verify escape hatch for the day the details go stale.</p>
+
+<div class="fn-head"><div class="fn-num">11</div><div class="fn-tt">
+  <div class="fn-name">Financial Integrity</div>
+  <div class="fn-where">Finance → Financial Integrity</div>
+  <div class="fn-sub">The watchdog — independent, honest, never fake-green</div></div></div>
+<p class="body">An independent auditor that lives inside the platform: it re-verifies the ledger (double-entry), the business logic (payouts never exceed balances, refunds never exceed payments, holds released only with a fulfilment anchor) and reconciliation (PSP vs ledger), every few minutes automatically or on demand with <span class="btn">Run scan</span>. The health board shows five cards — Overall, Double-entry ledger, Business logic, Reconciliation, Watchdog — with pills from <span class="chip ok">HEALTHY</span> through <span class="chip warn">WARNING / DEGRADED / SCAN OVERDUE</span> to <span class="chip bad">CRITICAL</span>, and an honest vocabulary that includes UNKNOWN and NOT CONFIGURED. A red banner appears when a <b>global payout pause</b> is active; containments never auto-release.</p>
+<p class="body">Three sub-tabs do the daily work:</p>
+<ul class="bl">
+  <li><b>Investigation queue</b> — findings with severity, code, title, subject, expected vs actual, amount at risk, status (open / escalated / resolved / false_positive). The detail dialog is a plain-language case file: a “Financial timeline” written as sentences, the ledger money movements touching the subject, append-only evidence cards, and actions <span class="btn">Assign</span> / <span class="btn">Resolve</span> (root cause + corrective action) / <span class="btn">False positive</span> (why).</li>
+  <li><b>Containments</b> — pauses on money flows the watchdog imposed while investigating: per-seller payout pauses, per-order refund pauses, or global. Release is a deliberate admin action with a recorded justification — never automatic, and overdue containments escalate loudly.</li>
+  <li><b>Scan history</b> — every scan with trigger, scope, duration, findings opened and checks run; errored checks render in red with their messages.</li>
+</ul>
+<div class="callout ex"><div class="call-label">Example</div>
+<p>The watchdog files a <code class="k">HOLD_RELEASE_UNJUSTIFIED</code> finding on order NM-103705: payout money became available without a fulfilment anchor — the seller could withdraw money for a never-shipped order. You open the finding, read the plain-language timeline and the ledger lines, confirm containment is active (payouts paused for that seller), refund the buyer through the Refunds console, then release the containment with the note “Buyer refunded in full; hold rule now event-based.” The finding moves to resolved with your name on it.</p></div>
+<div class="fieldnote"><div class="fn-label">Field note</div>
+<p>Treat the watchdog like the smoke detector again: it is boring for months, then it is the most important screen in the building. The empty state here is the proudest sentence in the platform — “No incidents match these filters — that is the honest state, not a placeholder.”</p></div>
+
+<!-- ============ CHAPTER 8 — AFFILIATE ============ -->
+<div class="chapter-header">
+  <div class="chapter-tag">Chapter Eight</div>
+  <div class="chapter-title">Affiliate — the referral programme</div>
+  <div class="divider"></div>
+</div>
+<p class="lead">Five consoles run the sponsorship economics: an overview for the programme’s health, accounts for investigating partners, commissions for holding or releasing their earnings, payouts for the manual bank-transfer workflow, and reconciliation for proving the whole programme still adds up against the ledger.</p>
+
+<div class="fn-head"><div class="fn-num">1</div><div class="fn-tt">
+  <div class="fn-name">Programme</div>
+  <div class="fn-where">Affiliate → Programme</div>
+  <div class="fn-sub">Read-only rollup, kill switch visible</div></div></div>
+<p class="body">KPI cards cover affiliates (with suspended count), commissions posted (pool vs allocated), held/pending review, available (“requestable by affiliates now”), paid out, reversals (refunds clawed back from pools), open payouts and liability outstanding — the last one carrying its own invariant note: “ledger invariant OK”, or a variance warning pointing at reconciliation. A launch-gate banner appears when the programme kill switch is off (the fix is in System → Settings), and an amber note marks the sponsor override as pending legal clearance rather than pretending it is live.</p>
+<p class="body">The <b>Programme settings</b> card is deliberately read-only — kill switch, sponsor override, max commission rate ceiling, attribution windows, review window, minimum payout — with an “Edit in System → Settings” shortcut for superadmins.</p>
+
+<div class="fn-head"><div class="fn-num">2</div><div class="fn-tt">
+  <div class="fn-name">Accounts</div>
+  <div class="fn-where">Affiliate → Accounts</div>
+  <div class="fn-sub">Investigation dossiers per affiliate</div></div></div>
+<p class="body">Searchable by name, code, slug or email, with status filter. Each row opens a right-hand sheet: profile (since, activated, referrals, sponsor and where the sponsorship came from, bio, suspension reason), ledger-derived balances (pending, approved, available, in payout, held, paid, reversed, recovery, requestable), recent commissions and payouts — and the audited actions: <span class="btn warn">Suspend…</span>, <span class="btn">Reinstate</span>, <span class="btn bad">Terminate…</span> (“terminated is terminal — no further status actions”), and <b>Correct sponsor…</b> with a new sponsor code, a reason, and a confirm — sponsor corrections affect future attribution only, never past commissions, and land in a corrections audit list.</p>
+<div class="callout careful"><div class="call-label">Careful</div>
+<p>Suspend/terminate dialogs want a real reason (minimum 10 characters — “Self-referral ring suspected — order audit #1234” is the calibre expected). The programme is fraud-sensitive by nature; the audit trail is your shield when a terminated partner disputes.</p></div>
+
+<div class="fn-head"><div class="fn-num">3</div><div class="fn-tt">
+  <div class="fn-name">Commissions</div>
+  <div class="fn-where">Affiliate → Commissions</div>
+  <div class="fn-sub">Hold and release earnings during review</div></div></div>
+<p class="body">Filter by order, affiliate, store, status (pending / approved / available / paid / reversed / held) and date window. Rows expand to show each entry’s role, amount, reversal state, availability date and hold reason. The actions are precisely scoped: <span class="btn warn">Hold…</span> parks commission entries pending investigation (reason, 10+ characters) and <span class="btn">Release</span> frees held entries back. Holding an affiliate’s commissions during a fraud review — without terminating the account — is the middle path this console exists for.</p>
+
+<div class="fn-head"><div class="fn-num">4</div><div class="fn-tt">
+  <div class="fn-name">Payouts</div>
+  <div class="fn-where">Affiliate → Payouts</div>
+  <div class="fn-sub">Manual bank transfers, recorded honestly</div></div></div>
+<p class="body">Status tabs carry counts: awaiting approval / processing / paid / failed / rejected / returned / reversed. The workflow is the same human-in-the-loop as seller payouts: <span class="btn">Approve</span> ✓ a request, execute the transfer at the bank yourself, then <span class="btn">Mark paid</span> with the reference (e.g. <code class="k">MB-20260214-77421</code>) — or <span class="btn warn">Fail</span> / <span class="btn warn">Reject</span> with reasons the platform emails. Payouts are never sent automatically; the console says so in its own header.</p>
+
+<div class="fn-head"><div class="fn-num">5</div><div class="fn-tt">
+  <div class="fn-name">Reconciliation</div>
+  <div class="fn-where">Affiliate → Reconciliation</div>
+  <div class="fn-sub">The programme vs the ledger, side by side</div></div></div>
+<p class="body">A points table reconciling pool, allocated, held, paid and reversed against ledger accounts; entries and payouts grouped by status with counts and amounts; and invariant check rows — the quick proof that affiliate liability outstanding is a real number and not a rounding wish.</p>
+
+<!-- ============ CHAPTER 9 — MARKETING ============ -->
+<div class="chapter-header">
+  <div class="chapter-tag">Chapter Nine</div>
+  <div class="chapter-title">Marketing — the storefront stage</div>
+  <div class="divider"></div>
+</div>
+<p class="lead">Five consoles dress the marketplace: banners for the hero strip, campaigns as the single source of truth for every festive takeover, the homepage layout for section order and promo slots, featured products for the home grid, and coupons for the platform-wide promo codes. Nothing here moves money; all of it moves attention.</p>
+
+<div class="fn-head"><div class="fn-num">1</div><div class="fn-tt">
+  <div class="fn-name">Banners</div>
+  <div class="fn-where">Marketing → Banners</div>
+  <div class="fn-sub">Simple hero banners, sortable</div></div></div>
+<p class="body">A table of preview, title and image URL, link, order, created date, an Active switch and Delete. <span class="btn">New banner</span> asks for title, image URL (with a Shuffle button and live preview, served from the built-in placeholder image service) and sort order. The active switch is instant merchandising: flip it off and the banner leaves the market home.</p>
+
+<div class="fn-head"><div class="fn-num">2</div><div class="fn-tt">
+  <div class="fn-name">Campaigns</div>
+  <div class="fn-where">Marketing → Campaigns</div>
+  <div class="fn-sub">Festive takeovers — banner, tiles, showcase, shelves</div></div></div>
+<p class="body">The campaign console manages every placement on the public homepage: hero, secondary hero, promo tile, showcase, and inline shelves. Filters by search, placement and status (draft / scheduled / live / ended / archived); rows show the window in Malaysia time, a status chip, countdowns (“starts in Nd” amber, “ends in Nd” green), a Published switch, and Edit / Archive / Restore / Delete. Deleting suggests Archive instead — history is preserved for ended campaigns.</p>
+<p class="body">The create/edit dialog is tabbed and thorough. <b>Basics</b>: name, a festive preset (Raya, CNY, 11.11…) that auto-fills the MYT window and theme — fully editable afterwards — placement, window with an explicit “Malaysia time (UTC+8)” note, priority (higher wins when a placement is full), display order, and “Publish immediately”. <b>Creative</b>: desktop hero, optional mobile banner and showcase thumbnail — each a URL input with Shuffle and an Upload button (PNG/JPEG/WebP up to 3 MB), plus, for inline placements, an optional product-shelf query (“e.g. lamp — renders a shelf of REAL active products matching this”; curation only, prices and stock never modified). <b>Destination</b>: the CTA button label and a destination selector spanning browse-all, search, category, storefront, flash-deals, vouchers or an external link, with per-kind hints. <b>Theme</b>: colour pickers and bilingual headings (EN/BM) plus an ornament emoji. A live preview panel renders the placement as you type.</p>
+<div class="callout tip"><div class="call-label">Good to know</div>
+<p>Drafts are never visible to shoppers, and edits propagate within the cache window — seconds, 60 seconds worst case. When a live campaign misbehaves, flipping the Published switch off is the instant kill switch while you fix the creative.</p></div>
+
+<div class="fn-head"><div class="fn-num">3</div><div class="fn-tt">
+  <div class="fn-name">Homepage Layout</div>
+  <div class="fn-where">Marketing → Homepage Layout</div>
+  <div class="fn-sub">Section order · hide · inline promo slots</div></div></div>
+<p class="body">Every homepage section in a numbered list with ↑/↓ and a hide/delete control; the hero row is locked “always first”. Omitted sections are hidden on the public homepage (data-empty sections auto-hide anyway). Between sections you can insert up to three <b>Inline promo slots</b> — dashed rows that render the next live inline campaign, banner or shelf. <span class="btn">Reset default</span> restores the standard order; <span class="btn">Save changes</span> commits yours.</p>
+
+<div class="fn-head"><div class="fn-num">4</div><div class="fn-tt">
+  <div class="fn-name">Featured</div>
+  <div class="fn-where">Marketing → Featured</div>
+  <div class="fn-sub">The curated home grid</div></div></div>
+<p class="body">Featured products with store, price and slot badge (home_grid #n) — plus Remove per row. The “Add a product” card searches by title or slug and offers Add buttons on results (“Featured” on items already placed). Removing is one confirm: the product leaves the home grid, nothing else.</p>
+
+<div class="fn-head"><div class="fn-num">5</div><div class="fn-tt">
+  <div class="fn-name">Coupons</div>
+  <div class="fn-where">Marketing → Coupons</div>
+  <div class="fn-sub">Platform-wide promo codes</div></div></div>
+<p class="body">Table: code, value (percent-off, fixed-off or free-shipping badge), scope (platform or a specific store), minimum spend, usage count, window and an Active switch. <span class="btn">New coupon</span> — code (uppercased as you type, placeholder <code class="k">RAYA25</code>), type, description, value, minimum spend, per-customer limit and optional start/end dates. These are honoured by the server pricing engine, not just displayed; deleting a coupon makes the code stop working immediately.</p>
+<div class="callout ex"><div class="call-label">Example</div>
+<p>Raya planning: create campaign “Raya Sale” from the preset (window auto-filled, theme green-gold), upload the hero banner, set the CTA to the flash-deals section, publish. Add an inline promo slot mid-homepage for the shelf query “raya”. Create coupon <code class="k">RAYA25</code> — 25% off, minimum spend RM 150, one per customer. On the day: hero changes, shelf fills with matching products, coupon codes apply at checkout — and every piece you touched is reversible by one switch.</p></div>
+
+<!-- ============ CHAPTER 10 — SUPPORT ============ -->
+<div class="chapter-header">
+  <div class="chapter-tag">Chapter Ten</div>
+  <div class="chapter-title">Support — Tickets</div>
+  <div class="divider"></div>
+</div>
+<p class="lead">One console, two streams: seller-filed tickets and buyer complaints routed to sellers. Filter by source and status (open / pending / escalated / closed). Every row shows subject with source and escalation badges, store and seller email, priority chip (low / normal / high / urgent), message count and timestamps.</p>
+<p class="body">Clicking a ticket opens the thread dialog: the full chat history in bubbles — admin replies rendered on the right — and, at the bottom, the reply box with a status select and priority select that patch live while you send. <span class="btn">Send reply</span> posts the message and moves the ticket to pending (“awaiting seller”), and <span class="btn slate">Close</span> ends it. Escalated badges are red on purpose; urgent priority outranks everything else in the queue.</p>
+<div class="fieldnote"><div class="fn-label">Field note</div>
+<p>The console distinguishes buyer complaints from seller tickets because they behave differently: complaints start with the seller’s store in the loop; seller tickets are the seller talking to you directly. Read the badge before you read the message — it tells you who is waiting on your reply.</p></div>
+
+<!-- ============ CHAPTER 11 — REPORTS ============ -->
+<div class="chapter-header">
+  <div class="chapter-tag">Chapter Eleven</div>
+  <div class="chapter-title">Reports &amp; Exports</div>
+  <div class="divider"></div>
+</div>
+<p class="lead">One console, a window selector (7 / 30 / 90 days), four tabs, and the CSV gates. The KPIs and charts are the board-meeting material; the CSV buttons are gated on the export capability — visible only to those entitled.</p>
+<ul class="bl">
+  <li><b>Sales</b> — GMV, commission, average order value, take rate; GMV &amp; commission trend; daily detail table.</li>
+  <li><b>Sellers</b> — active stores, top store, all-sellers table with orders, GMV, commission and AOV.</li>
+  <li><b>Commission</b> — commission earned, GMV base, items sold, effective rate, and commission by category.</li>
+  <li><b>Payouts</b> — total paid out, processing, failed, all payouts, and the batches table.</li>
+</ul>
+<p class="body"><span class="btn">Orders CSV</span>, <span class="btn">Sellers CSV</span> and <span class="btn">Ledger CSV</span> download the raw tables (capped at 500 rows per export) — the same data the aggregate charts are computed from.</p>
+<div class="callout tip"><div class="call-label">Good to know</div>
+<p>Numbers here and numbers in Platform Fees → Reports &amp; Exports come from the same order pricing traces; if two figures ever disagree, the reconciliation answer lives in Financial Integrity, not in re-exporting the CSV twice.</p></div>
+
+<!-- ============ CHAPTER 12 — SYSTEM ============ -->
+<div class="chapter-header">
+  <div class="chapter-tag">Chapter Twelve</div>
+  <div class="chapter-title">System — the platform’s control room</div>
+  <div class="divider"></div>
+</div>
+<p class="lead">Eight consoles run NOMOFEE itself: the Update Center that deploys new code, the Settings registry, the audit and activity logs, PDPA data requests, the notification log, system health, and the eight-tab media infrastructure suite. These consoles are the most privilege-gated in the whole backend — when they ask for your password and a fresh authenticator code together, they mean it.</p>
+
+<div class="fn-head"><div class="fn-num">1</div><div class="fn-tt">
+  <div class="fn-name">Update Center — System Updates</div>
+  <div class="fn-where">System → Update Center</div>
+  <div class="fn-sub">Deploy code, pause services, read the logs</div></div></div>
+<p class="body">A premium console with live status pills and a pipeline mode that is the first thing to check: <span class="chip warn">DRILL</span> or <span class="chip ok">LIVE</span>. Drill mode is the safe rehearsal world — deployments run the full machinery and nothing touches production consequences; switching to LIVE demands password + fresh authenticator code, and switching back to drill is one confirm. Practice in drill until boring, then go live.</p>
+
+<h4 class="min">Services Overview</h4>
+<p class="body">Four live tiles, refreshed every 15 seconds: <b>Production App Server</b> (port 3000 — protected, always on, read-only Online badge with RSS and lag), <b>Development Server</b> (port 3002 — stop/resume toggle; stopping it frees roughly 1 GB of memory the build needs), <b>Chat Hub</b> (port 3003), and <b>Scheduler / Cron Rail</b> (port 3005). States render as Online / N ms / Paused / Degraded / Offline / Unknown. Stopping a service opens a dialog that explains the consequences and demands a reason (8+ characters) — every pause is an audited decision.</p>
+<h4 class="min">Deployment Headroom</h4>
+<p class="body">A donut of free vs used memory with the tip that release builds need about 2.6 GB at peak, and a <span class="btn warn">Pause all</span> button to free it — the flip side of Services Overview. Resume-all is one link.</p>
+<h4 class="min">Application Updates</h4>
+<p class="body"><span class="btn">Check for Updates</span> compares the running build against the GitHub branch. Outcomes: “You are up to date” (with the running SHA — plus an honest amber note if the branch is behind, e.g. after a history rewrite, telling you to investigate before deploying); or <b>“Update available — N commits ahead”</b> with the installed version, latest available, and the pending-changes list — newest first, each with a view-on-GitHub link. Review the commits: <span class="btn bad">Deploy Update &amp; Restart Services</span> states it will deploy <i>exactly the SHA you reviewed</i>, restart app, chat and scheduler, expect 1–2 minutes of downtime, and promise rollback. During the run, a nine-stage progress stepper (fetch → prepare → deps → build → backup → activate → restart → verify → complete) and a dark deployment log stream live; the result banner stays until you acknowledge it.</p>
+<h4 class="min">Deployment History &amp; Status</h4>
+<p class="body">Every deployment record — duration, target and previous commits, rollback state, success or “Failed at {stage} — {reason}” — survives reboots in the database. The status card summarises: all operational, attention needed (with affected services), or production paused for update preparation. The <b>Deployment Log</b> is MFA-gated: unlock it with password + authenticator for 15 minutes, filter by deployment or search lines, errors-only toggle, and lock it again when done.</p>
+<div class="callout ex"><div class="call-label">Example</div>
+<p>A routine Tuesday deploy: Check for Updates → 3 commits ahead, list reads “fix: refund restock double-count”, “feat: Raya campaign shelf”, “chore: bump deps”. You read all three on GitHub, note none touch payment rails, press Deploy — confirm the dialog’s SHA matches the top commit — watch the stepper hit verify, and the result banner reads success. Total elapsed: four minutes, downtime under two, audit entry automatic.</p></div>
+
+<div class="fn-head"><div class="fn-num">2</div><div class="fn-tt">
+  <div class="fn-name">Update Center — GitHub Connection</div>
+  <div class="fn-where">Update Center → GitHub Connection tab</div>
+  <div class="fn-sub">Where deployments come from</div></div></div>
+<p class="body">Status pill Connected (pulsing green) / Error — last test failed / Not tested yet; repository, production branch, authentication mode, and the PAT shown only as dots — stored encrypted, never displayed or returned. Configuration: owner, name, branch and a new PAT (leave empty to keep the current token; minimum permissions Contents: Read, Metadata: Read). The flow is test-first: <span class="btn">Test Connection</span> proves it works, <span class="btn">Save &amp; Activate Connection</span> switches only after a passing test, and switching repositories requires typing the new owner/name to confirm. A configuration-changes table and a 90-day connection log (tests, config changes, API ops, with HTTP codes and durations) close the loop.</p>
+
+<div class="fn-head"><div class="fn-num">3</div><div class="fn-tt">
+  <div class="fn-name">Settings</div>
+  <div class="fn-where">System → Settings</div>
+  <div class="fn-sub">The platform registry — grouped, validated, audited</div></div></div>
+<p class="body">Superadmin territory (others view read-only with an amber notice). Settings are grouped into tabs — Storefront, Payouts, Moderation, Payments, Ranking, Analytics, System, Affiliate, Ads, Returns &amp; Cancellations, Fulfilment, Media — and every row has the same grammar: a control (switch, number, select, weights grid or list chips), an info tooltip with the setting key in mono, badges for Active / Not wired yet / Careful, per-row Undo, and per-group <span class="btn">Save all N</span> with unsaved counts. Highlights: <code class="k">maintenance.mode</code>, payout minimum and mode, the wallet adjustment approval threshold, <code class="k">psp.mock.enabled</code> (with a deploy-time re-enable note), ranking weights, affiliate programme keys, returns windows, fulfilment deadlines, and the homepage section-order editor with its friendly reorder rows. The Payments tab is a signpost — those settings now live in the Payment Gateway console, with a button to open it. The MFA card rides on top; changes are audited with before/after.</p>
+
+<div class="fn-head"><div class="fn-num">4</div><div class="fn-tt">
+  <div class="fn-name">Audit Log &amp; Activity Log</div>
+  <div class="fn-where">System → Audit Log · Activity Log</div>
+  <div class="fn-sub">What admins did · what everyone did</div></div></div>
+<p class="body"><b>Audit Log</b> is the privileged-action trail: filter by admin email, action text or entity type; rows show admin, action badge, entity, ID and time; each row opens a before/after JSON diff viewer. <b>Activity Log</b> is the broader who-did-what across the platform (logins, exports, webhooks), filterable by actor type — with a superadmin-only <span class="btn bad">Clear All</span> that lists exactly how many entries will die, keeps the audit log untouched on purpose, and still demands your admin password before it will fire.</p>
+<div class="callout danger"><div class="call-label">Danger zone</div>
+<p>Clearing the activity log is permanent and irreversible by design — the dialog says so twice, counts the casualties by actor type, and confirms that the compliance trail (the admin audit log) is deliberately preserved. Use it for data-hygiene policy, never for tidiness.</p></div>
+
+<div class="fn-head"><div class="fn-num">5</div><div class="fn-tt">
+  <div class="fn-name">Data Requests (PDPA) · Notifications · Health</div>
+  <div class="fn-where">System → three smaller consoles</div>
+  <div class="fn-sub">Compliance · outbound log · live vitals</div></div></div>
+<ul class="bl">
+  <li><b>Data Requests (PDPA)</b> — every shopper data-export and account-erasure request: type, user (with account state), status, strategy and what was served, rejected or anonymised.</li>
+  <li><b>Notifications</b> — the outbound log of email and in-app notifications (simulated delivery in the sandbox): event badge, channel icon, recipient, subject with error line when one occurred, status and time. Refresh re-pulls the latest hundred.</li>
+  <li><b>System Health</b> — database connection status, the ledger invariant check (“No drift detected — debits equal credits”), platform counters and recent audit rows; auto-refreshes every 30 seconds and timestamps its latest check.</li>
+</ul>
+
+<div class="fn-head"><div class="fn-num">6</div><div class="fn-tt">
+  <div class="fn-name">Media Infrastructure</div>
+  <div class="fn-where">System → Media Infrastructure</div>
+  <div class="fn-sub">Eight tabs — measured, not guessed</div></div></div>
+<p class="body">The media suite runs on one principle stated in its own header: “measured, not guessed” — every status is an actual probe, and destructive actions demand the full ceremony (typed token + reason + password + live authenticator code), re-verified per action, never cached.</p>
+<ul class="bl">
+  <li><b>Overview</b> — active storage (Local FS / Cloudflare R2 / Bunny.net), managed uploads, VPS disk free, CDN delivery state; a media registry summary (registered assets, referenced, missing); the Bunny status ladder from Not Integrated up to CDN Operational; and a processing honesty matrix that plainly says Image optimization / Video processing / Background jobs: NOT IMPLEMENTED rather than decorating them green.</li>
+  <li><b>Storage Providers</b> — per-provider cards with measured usage, environment-key presence grids (configured / missing), delivery origins, and a <b>Connection test</b> per remote provider — a read probe by default, with an “Include write probe (PUT + DELETE)” checkbox; the result table lists stage, code, milliseconds and detail.</li>
+  <li><b>Media Library</b> — the registry-backed asset browser: KPIs (registered, storage, referenced, unreferenced, missing on disk), filters by search/provider/type/source/reference state/date and sort; the asset-detail dialog lists every business reference (entity, field, state, last seen) and copies URLs. Registry Operations — dry-run inventory, apply backfill, run reconciliation — are capability-gated and dry by default.</li>
+  <li><b>CDN Management</b> — per-provider delivery posture (hostname, origin, cache policy, targeted purge configured or not), a CDN delivery test card with per-provider buttons, and the targeted <b>cache purge</b> for a single searched asset — reason-required, because a purge is a production action.</li>
+  <li><b>Media Lifecycle</b> — the deletion state machine: pending deletions inside a grace window with Confirm / Cancel; per-asset eligibility checks (managed provider, scan freshness, verified reference counts, object exists — the checklist must pass before a deletion request is even possible); orphan detection with a dry-run scan and an enqueue-to-GC step that ships OFF by default; a permanent deletion ledger; and quarantine toggles that block deletion while an asset is under review.</li>
+  <li><b>Storage Migration</b> — plan a move between providers with a dry-run inventory first (eligible objects, bytes, skipped, unknown-size), create the job, then control it: pause / cancel / resume / retry-failed, with <b>rollback</b> as the privileged action it deserves to be. Item-level detail shows checksums, attempts and per-object errors.</li>
+  <li><b>Image Processing</b> — the dedicated worker (health, concurrency, heartbeat, last completed — with the note that uploads never block on the worker), the output configuration (formats WEBP/AVIF/JPEG, quality, max dimension, pixel bomb guard, EXIF stripped on every variant, originals never modified), active resize profiles with widths and fit modes, the variant registry, and asset processing states — including the note that failed processing never breaks delivery.</li>
+  <li><b>Video &amp; Streaming</b> — Bunny Stream connection test, the video registry, policy and webhook ledger, recent uploads with encode status and durations, and posture notes that state what this deployment actually has.</li>
+</ul>
+<div class="callout careful"><div class="call-label">Careful</div>
+<p>The privileged-action dialog always asks for the same four things: type the exact token, a reason of 10–500 characters, your current password, and a live authenticator code. The code is burned on use — re-verify for each destructive action. It is the media suite’s version of measure-twice-cut-once, and it is why media mistakes are rare.</p></div>
+
+<div class="fieldnote"><div class="fn-label">Field note · the whole chapter</div>
+<p>The System consoles are the only places where the platform touches itself. Everything is staged — drill before live, dry-run before apply, test before activate, reason before pause — because the one thing worse than an outage is an outage nobody can explain afterwards.</p></div>
+
+<!-- ============ BACK MATTER — DICTIONARIES ============ -->
+<div class="chapter-header">
+  <div class="chapter-tag">Back matter</div>
+  <div class="chapter-title">The plain-language dictionaries</div>
+  <div class="divider"></div>
+</div>
+<p class="lead">Four reference tables translate the platform’s own vocabulary into everyday sentences: the life of an order, the recipes that move money, the robots that sweep while you sleep, and the quick answers for the questions you will actually be asked. Bookmark this spread.</p>
+
+<h3 class="sub">1 · The life of an order</h3>
+<div class="flow">
+  <span class="st">payment_pending</span><span class="st">paid</span><span class="st">processing</span><span class="st">shipped</span><span class="st">delivered</span><span class="st">received</span><span class="st hot">completed</span>
+</div>
+<p class="body">A buyer starts checkout (stock is reserved); pays (the seller now owes a shipment); the seller acknowledges and packs; the courier takes over; delivery is confirmed; the buyer taps “Order received” — or the platform does it automatically after 14 days, the guaranteed backstop; after the rating window (another 30 days) the order completes into history. Side exits: cancelled (money returned where applicable), refunding → partially_refunded → refunded (the T5 chain), and closed. The buyer can self-cancel instantly before packing; after the eligibility deadline on an unfulfilled order, the request escalates to the NOMOFEE review queue; and if nobody fulfils a paid order inside the platform’s protection window, the auto-cancel rail cancels it and refunds the buyer in full, with the missed-fulfilment event recorded against the seller.</p>
+
+<h3 class="sub">2 · The money map — every ledger recipe in one table</h3>
+<table class="t small">
+  <thead><tr><th style="width:14%">Recipe</th><th style="width:34%">When it fires</th><th>What it does, in one sentence</th></tr></thead>
+  <tbody>
+    <tr><td><b>T1 · order_paid</b></td><td>Buyer pays</td><td>Writes the sale: seller payable credit, platform revenue, shipping reserve.</td></tr>
+    <tr><td><b>T2 · gateway settlement</b></td><td>PSP confirms funds</td><td>Moves the gross from the gateway account into the platform’s bank-side accounts.</td></tr>
+    <tr><td><b>T3 · payout initiated</b></td><td>You approve a payout</td><td>Funds leave the seller’s available wallet and enter processing.</td></tr>
+    <tr><td><b>T4 · payout confirmed</b></td><td>You record the bank reference</td><td>The payout is paid — the money is out the door, on the ledger.</td></tr>
+    <tr><td><b>T4f · payout failed</b></td><td>A transfer bounces</td><td>Reverses T3 — funds return to the seller wallet intact.</td></tr>
+    <tr><td><b>T5 · refund</b></td><td>You process a refund</td><td>Returns buyer money, reverses commission, affiliate and shipping portions, restocks.</td></tr>
+    <tr><td><b>T6 · admin adjustment</b></td><td>Wallets console (approved by two admins if large)</td><td>Credits or debits a seller wallet for corrections and debt settlements.</td></tr>
+    <tr><td><b>T8 · PSP charge</b></td><td>Actual provider fee known</td><td>True-ups the estimated PSP cost to what the provider really charged.</td></tr>
+    <tr><td><b>T-A3/A4 · affiliate</b></td><td>Affiliate payouts run</td><td>Pay referral earnings and reverse them on refunds.</td></tr>
+    <tr><td><b>T-EP1–4 · shipping</b></td><td>Courier books, settles, adjusts</td><td>Consume buyer shipping from the reserve, settle EasyParcel, adjust leftovers.</td></tr>
+  </tbody>
+</table>
+<p class="fine">Every recipe posts balanced journal lines and carries a dedup key so the same event can never post twice. When a finding or a row in the Ledger Explorer says a code like T5, this table is the translation.</p>
+
+<h3 class="sub">3 · The robots — fourteen cron rails, every 30 seconds</h3>
+<table class="t small">
+  <thead><tr><th style="width:36%">Rail</th><th>What it quietly does</th></tr></thead>
+  <tbody>
+    <tr><td>expiry-sweep</td><td>Releases stock reserved by abandoned checkouts.</td></tr>
+    <tr><td>refund-reconcile</td><td>Cleans up late-payment refund edge cases.</td></tr>
+    <tr><td>analytics-tick</td><td>Rolls event counters within retention windows.</td></tr>
+    <tr><td>affiliate-tick</td><td>Matures affiliate commissions through their review window.</td></tr>
+    <tr><td>session-purge</td><td>Deletes expired sign-in sessions.</td></tr>
+    <tr><td>order-maintenance</td><td>Auto-receipt after 14 days; auto-completes after the rating window.</td></tr>
+    <tr><td>webhook-delivery</td><td>Retries failed seller webhooks on a backing-off schedule.</td></tr>
+    <tr><td>health-watch</td><td>Probes the services and records the pulse you see on System Health.</td></tr>
+    <tr><td>review-moderation</td><td>Auto-approves clean reviews after 48 hours untouched.</td></tr>
+    <tr><td>fulfilment-watch</td><td>Records seller violation events (never touches orders or money).</td></tr>
+    <tr><td>finint-watch</td><td>Runs the financial-integrity watchdog scan on its cadence.</td></tr>
+    <tr><td>settlement-maturity</td><td>Collapses event-based holds when their anchor event fires.</td></tr>
+    <tr><td>video-reconcile</td><td>Chases stuck Bunny Stream uploads.</td></tr>
+    <tr><td>auto-cancel</td><td>Cancels and fully refunds paid orders the seller never fulfilled.</td></tr>
+  </tbody>
+</table>
+<p class="body">None of the robots move money on their own authority — the auto-cancel rail reuses the very same refund chain you press in the Refunds console, and the watchdog only pauses flows, never resumes them. When you wonder “did a human decide this?”, the audit log is the definitive answer.</p>
+
+<h3 class="sub">4 · Quick answers for the questions you will actually get</h3>
+<table class="t small">
+  <thead><tr><th style="width:44%">The question</th><th>Where you go, what you press</th></tr></thead>
+  <tbody>
+    <tr><td>“The buyer wants their money back.”</td><td>Orders → Refunds: <span class="btn">Approve</span>, sanity-check, then <span class="btn">Process</span> (T5 posts).</td></tr>
+    <tr><td>“The seller never shipped.”</td><td>Orders → Cancellations: verify “Not collected”, then <span class="btn bad">Cancel &amp; refund</span> — or trust the auto-cancel rail’s refund.</td></tr>
+    <tr><td>“Money looks wrong.”</td><td>Finance → Financial Integrity first (the watchdog’s findings), then Ledger Explorer for the raw lines.</td></tr>
+    <tr><td>“The seller’s wallet is negative.”</td><td>Finance → Debt Settlements: open the case, verify the transfer proof, credit.</td></tr>
+    <tr><td>“Is this product counterfeit?”</td><td>Catalog → Product Reports: review evidence, action, optionally ban the listing.</td></tr>
+    <tr><td>“The homepage looks broken.”</td><td>Marketing → Campaigns (flip Published off) and Homepage Layout (reset default) — both reversible in seconds.</td></tr>
+    <tr><td>“We need to deploy today.”</td><td>System → Update Center: DRILL first, review commits, then LIVE and deploy the exact SHA.</td></tr>
+    <tr><td>“Who approved that yesterday?”</td><td>System → Audit Log: filter by action or entity, open the before/after diff.</td></tr>
+  </tbody>
+</table>
+
+
+<h3 class="sub">5 · The five habits of a good admin</h3>
+<p class="body">Everything in this book reduces, on a slow afternoon, to five habits. They are worth more than the twelve chapters that teach them:</p>
+<ol class="steps">
+  <li><b>Refresh before you panic.</b> Every console has a Refresh button; half of “it is broken” moments are a stale screen.</li>
+  <li><b>Read the empty states.</b> “No incidents match these filters — that is the honest state” is the platform telling the truth. Believe it.</li>
+  <li><b>Money in two steps.</b> Approve, breathe, process. The two-step refund exists precisely for the breath between.</li>
+  <li><b>Prefer archive over delete.</b> Ended campaigns, old batches, history: preserve first, delete only when the dialog insists you type.</li>
+  <li><b>Drill before live.</b> Deployments, fee activations, migrations: rehearse where a rehearsal is offered.</li>
+</ol>
+<p class="body">Keep this dictionary spread bookmarked, keep your authenticator on your person, and the Command Centre will never feel like a stranger again.</p>
+
+<div class="fieldnote"><div class="fn-label">Field note · you now know the Centre</div>
+<p>You can sign in safely, read the dashboard, run a KYC morning, moderate a catalog, referee the after-sales family, move money through two-person gates, dress the storefront for Raya, read a ledger recipe at sight, and deploy code without waking anybody up. The remaining knowledge is all muscle memory — and the audit log remembers every rep.</p></div>
+
+</div>
+
+<!-- ================= ENDING ================= -->
+<div class="ending">
+  <div class="mark" style="font-family:'Noto Sans SC',sans-serif;font-weight:800;font-size:18px;letter-spacing:4px;color:#9fe8e0;">NOMO<b style="color:#fff;">FEE</b> · ADMIN</div>
+  <div class="big">Commanded with<br>confidence.</div>
+  <div class="brandbar"></div>
+  <p>Every console, every button, every little thing — now with a field guide in your pocket. Keep the dictionaries close, trust the honest empty states, and let the audit log remember the rest.</p>
+  <div class="edition">NOMOFEE Admin Field Guide · First Edition · December 2026</div>
+</div>
+
+</body>
+</html>

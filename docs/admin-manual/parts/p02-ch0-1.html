@@ -1,0 +1,87 @@
+<!-- ============ CHAPTER 0 — SIGNING IN ============ -->
+<div class="chapter-header">
+  <div class="chapter-tag">Chapter Zero</div>
+  <div class="chapter-title">Signing in &amp; the ground rules</div>
+  <div class="divider"></div>
+</div>
+<p class="lead">Before any button matters, you have to get in — and the platform takes that seriously. This chapter covers the sign-in card, the two-factor step, the role system that decides which menus you can even see, and the security settings that keep the money-tier locked. It ends with the account menu and the small print you will glance at a hundred times.</p>
+
+<h3 class="sub">The login card</h3>
+<p class="body">The admin surface opens on a card with the NOMOFEE wordmark and the subtitle “Command Centre”. Enter your work email and password — the password field has a small eye toggle to show what you typed, and while the platform checks your credentials the button reads “Signing in…”. Administrator credentials are issued by the platform team; they are never published inside the application bundle, so the seeded demo accounts must be typed by hand.</p>
+<p class="body">If your email belongs to more than one portal — say you also sell on the marketplace — the platform stops and shows an account-type picker: <span class="btn">Continue as Seller → Seller Centre</span>, <span class="btn">Continue as Buyer → Marketplace</span>, <span class="btn">Continue as Admin → Admin Console</span>, plus “Use different credentials”. Signing in with a non-admin account earns a gentle toast — “This account is not an administrator” — and you are routed to your own portal instead. Successful admin sign-in greets you by name.</p>
+
+<h3 class="sub">The two-factor step</h3>
+<p class="body">If your account has two-factor authentication enabled, a second panel appears: “Two-factor authentication”. Enter the 6-digit code from your authenticator app, or switch to one of your ten recovery codes — each works exactly once. Too many wrong attempts and the panel tells you how many you have left before a short lock; if your challenge expires, the panel offers to let you start again rather than guess.</p>
+<div class="callout tip"><div class="call-label">Good to know</div>
+<p>Codes refresh every 30 seconds. If a code “doesn’t work”, it usually expired a second ago — wait for the next one rather than burning an attempt. Recovery codes are shown once, at enrolment: store them somewhere safe, not in the same notes app as your password.</p></div>
+
+<h3 class="sub">Your role decides what you see</h3>
+<p class="body">There are four admin roles: <b>superadmin</b>, <b>ops</b>, <b>finance</b>, and <b>moderator</b>. The sidebar hides anything you cannot act on, and the server independently refuses requests you should not send — the menu is a courtesy, not the lock. The capability matrix looks like this:</p>
+<table class="t">
+  <thead><tr><th style="width:30%">Capability</th><th>superadmin</th><th>ops</th><th>finance</th><th>moderator</th></tr></thead>
+  <tbody>
+    <tr><td>Approve / suspend sellers, KYC, banks</td><td>●</td><td>●</td><td>—</td><td>—</td></tr>
+    <tr><td>Moderate products &amp; reviews</td><td>●</td><td>●</td><td>—</td><td>●</td></tr>
+    <tr><td>Refunds, disputes, returns, cancellations</td><td>●</td><td>●</td><td>●</td><td>—</td></tr>
+    <tr><td>Commission &amp; payout management</td><td>●</td><td>—</td><td>●</td><td>—</td></tr>
+    <tr><td>Financial integrity (finint)</td><td>●</td><td>—</td><td>●</td><td>—</td></tr>
+    <tr><td>Affiliate programme</td><td>●</td><td>●</td><td>finance half</td><td>—</td></tr>
+    <tr><td>Campaigns &amp; marketing</td><td>●</td><td>●</td><td>—</td><td>—</td></tr>
+    <tr><td>Exports, settings, purge, impersonation</td><td>●</td><td>—</td><td>—</td><td>—</td></tr>
+    <tr><td>Update Center &amp; media infrastructure</td><td>●</td><td>●</td><td>—</td><td>—</td></tr>
+  </tbody>
+</table>
+<p class="fine">“Money-tier” roles — superadmin, finance, and ops for money matters — must have two-factor enrolled before the platform will let them touch money. The same matrix runs in the server, so a hidden menu item is never a security boundary, and a visible one is never a promise.</p>
+
+<h3 class="sub">The mandatory-MFA lock</h3>
+<p class="body">If your role requires two-factor and you have not enrolled yet, the whole admin locks down behind an amber panel: “Two-factor authentication is required for your role — administrative functions are locked until you enroll.” The panel embeds the enrolment card and a <span class="btn">Re-check access</span> button; after you enrol and confirm, you sign in again with your authenticator, and the Centre opens.</p>
+
+<h3 class="sub">Settings → Security: the MFA card</h3>
+<p class="body">Enrolment (and later management) lives in <b>System → Settings → Security</b>. The card shows a status badge — <span class="chip ok">On</span>, <span class="chip warn">Setup pending</span> or <span class="chip bad">Off</span> — and behaves in stages:</p>
+<ol class="steps">
+  <li><b>Off → start.</b> Press <span class="btn">Enable two-factor</span>, confirm your current password, and the platform issues a secret plus an otpauth URL — both copyable with dedicated Copy buttons. Load the secret into Google Authenticator, 1Password, or Aegis.</li>
+  <li><b>Verify.</b> Type a current authenticator code and press <span class="btn">Verify &amp; enable</span>. Getting it wrong lets you restart the enrolment without penalty.</li>
+  <li><b>Recovery codes.</b> On success you are signed out everywhere and shown your ten one-time recovery codes — grouped like <code class="k">abcde-fghij</code> — with a Copy-all button. This is the only time they are ever shown.</li>
+  <li><b>Disable later.</b> Requires your current password plus a live authenticator or recovery code. It is deliberately a small ceremony.</li>
+</ol>
+<div class="callout careful"><div class="call-label">Careful</div>
+<p>Every posture change — enabling, disabling, restarting enrolment — signs you out of all sessions. That is intentional: it invalidates any session an attacker might have opened. Plan enrolment for a quiet moment, not mid-payout-run.</p></div>
+
+<h3 class="sub">The top bar and the account menu</h3>
+<p class="body">The sticky header always shows the title of the view you are in; on small screens a hamburger opens the navigation sheet. Your avatar sits at the right — clicking it shows your name, email and role badge, and one item: <span class="btn slate">Sign out</span>. The sidebar footer carries the eternal small print — all actions are audited — and, in the sandbox, a <span class="chip hold">DEMO</span> badge reminding you that seeded data surrounds you.</p>
+<div class="callout ex"><div class="call-label">Example</div>
+<p>Day one: you receive your <code class="k">ops@nomofee.io</code> credentials, sign in, and hit the amber MFA lock. You open Settings → Security, press Enable two-factor, scan the QR with your phone, verify the code — and the platform hands you ten recovery codes. You copy them into the team vault, sign in again with a fresh 6-digit code, and the Command Centre opens for the first time.</p></div>
+
+<!-- ============ CHAPTER 1 — DASHBOARD ============ -->
+<div class="chapter-header">
+  <div class="chapter-tag">Chapter One</div>
+  <div class="chapter-title">Dashboard — the platform pulse</div>
+  <div class="divider"></div>
+</div>
+<p class="lead">The Dashboard is your morning newspaper: one screen of the numbers that say whether the marketplace is healthy today. It is read-only — nothing here moves money — and everything it counts can be clicked to jump straight to the queue behind the number.</p>
+
+<div class="fn-head"><div class="fn-num">1</div><div class="fn-tt">
+  <div class="fn-name">The KPI grid</div>
+  <div class="fn-where">Dashboard</div>
+  <div class="fn-sub">Twelve tiles, each one sentence long</div></div></div>
+<p class="body">The hero tile is <b>GMV today</b> — gross merchandise value, the ringgit value of orders placed today — with a chip reading “N orders today”. Around it sit the tiles that answer the day’s first questions:</p>
+<ul class="bl">
+  <li><b>Orders today</b> and <b>Commission today</b> — the marketplace’s pace and its cut of it.</li>
+  <li><b>Active stores</b> — live storefronts selling right now.</li>
+  <li><b>Pending KYC</b> — jumps you to the seller review queue; the number turns amber as it grows.</li>
+  <li><b>To moderate</b> — products waiting for review; also one click to the moderation queue.</li>
+  <li><b>Refunds queue</b> — refund requests awaiting action, and <b>Disputes open</b> — buyer escalations.</li>
+  <li><b>Payouts due</b> — money owed to sellers across the accounts, and <b>Ledger health</b> — the platform’s own bookkeeping check (“N txns · N wallets”), with a health dot.</li>
+  <li><b>Error-free</b> — whether the database and ledger checks ran clean — and <b>Admin</b>, the reminder tile that says Command Centre.</li>
+</ul>
+<p class="body">Any tile’s emphasis tone flips amber or red when its number is non-zero where zero is ideal — the refunds queue at 3 is amber, the ledger health dot turns red if drift is detected. Numbers are always in RM, and the <span class="btn">Refresh</span> button re-pulls the whole board.</p>
+
+<div class="fn-head"><div class="fn-num">2</div><div class="fn-tt">
+  <div class="fn-name">Charts, leaders and signups</div>
+  <div class="fn-where">Dashboard</div>
+  <div class="fn-sub">GMV trend · featured stores · new sellers</div></div></div>
+<p class="body">Below the KPIs: an area chart of <b>GMV over the last 30 days</b> (all storefronts combined); a “Featured stores — 30d” table ranking stores by GMV; and a “Recent seller signups” list with each seller’s status chip and a relative timestamp. Empty states are worded honestly — “No GMV data yet”, “No signups yet” — rather than fake zeros.</p>
+<div class="callout ex"><div class="call-label">Example</div>
+<p>A Tuesday glance: GMV today RM 4,812 · 23 orders · commission RM 336. Pending KYC shows 2 — you click the tile, land in the KYC queue, review two applications, and the tile returns to zero on the next refresh. Nothing about the Dashboard changed the world; it just pointed you at the two minutes of work that mattered.</p></div>
+<div class="fieldnote"><div class="fn-label">Field note</div>
+<p>The Dashboard is a smoke detector, not a control panel. When a number here looks wrong, the fix almost always lives one click deeper — in the queue the tile links to.</p></div>

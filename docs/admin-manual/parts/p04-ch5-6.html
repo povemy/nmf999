@@ -1,0 +1,125 @@
+<!-- ============ CHAPTER 5 — ORDERS ============ -->
+<div class="chapter-header">
+  <div class="chapter-tag">Chapter Five</div>
+  <div class="chapter-title">Orders — every order, one dossier</div>
+  <div class="divider"></div>
+</div>
+<p class="lead">All Orders is the searchable list of everything ever bought; Order Detail is the single-order dossier where the money, the items, the timeline, the payment and the shipping all sit together. Order detail is deliberately read-only about money — commission was computed at checkout and is never recomputed — because a price that changes after the fact is a price nobody can trust.</p>
+
+<div class="fn-head"><div class="fn-num">1</div><div class="fn-tt">
+  <div class="fn-name">All Orders</div>
+  <div class="fn-where">Orders → All Orders</div>
+  <div class="fn-sub">Search · status &amp; store filters · pager</div></div></div>
+<p class="body">Search by order number or customer; filter by status and by store; clear filters with the × button. Columns: order number (monospace), store, customer with email, total, commission, status, paid-at, age. Rows are clickable — one click and you are in the dossier. The pager reads “N records · page X of Y”.</p>
+<table class="t small">
+  <thead><tr><th style="width:26%">Status</th><th>Plain English</th></tr></thead>
+  <tbody>
+    <tr><td><span class="chip warn">payment_pending</span></td><td>Buyer started checkout; stock is reserved awaiting payment.</td></tr>
+    <tr><td><span class="chip info">paid</span></td><td>Money received; seller now owes a shipment.</td></tr>
+    <tr><td><span class="chip info">processing</span></td><td>Seller acknowledged and is packing.</td></tr>
+    <tr><td><span class="chip info">shipped</span></td><td>Courier has it; tracking live.</td></tr>
+    <tr><td><span class="chip info">delivered</span></td><td>Courier confirmed delivery.</td></tr>
+    <tr><td><span class="chip ok">received</span></td><td>Buyer tapped “Order received” (or the 14-day auto-receipt fired).</td></tr>
+    <tr><td><span class="chip ok">completed</span></td><td>Rating window done — the order is history, but auditable history.</td></tr>
+    <tr><td><span class="chip bad">cancelled</span></td><td>Cancelled by buyer, seller, or admin — money returned where applicable.</td></tr>
+    <tr><td><span class="chip warn">refunding</span></td><td>A refund is in motion somewhere on this order.</td></tr>
+    <tr><td><span class="chip warn">partially_refunded</span></td><td>Some money went back; the rest of the order continues.</td></tr>
+    <tr><td><span class="chip ok">refunded</span></td><td>Fully refunded; ledger balanced; books closed.</td></tr>
+    <tr><td><span class="chip hold">closed</span></td><td>Administratively closed.</td></tr>
+  </tbody>
+</table>
+
+<div class="fn-head"><div class="fn-num">2</div><div class="fn-tt">
+  <div class="fn-name">Order Detail</div>
+  <div class="fn-where">All Orders → click a row</div>
+  <div class="fn-sub">Money · items · timeline · payment · shipping</div></div></div>
+<p class="body">A back button, the order number with a copy button, and the status chip up top. Then, in order of how often you will need them:</p>
+<ul class="bl">
+  <li><b>Risk flags banner (amber)</b> — automated baseline indicators recorded at payment confirmation. Read them as context, not verdicts: the footer says the flags are informational only and that fraud handling belongs to the Fraud queue.</li>
+  <li><b>Disputed banner (red)</b> — when a buyer dispute is open, its reason and resolution state sit at the very top where you cannot miss them.</li>
+  <li><b>Money card</b> — subtotal, discount (shown negative), shipping, tax, total, commission and seller net; a “Coupon applied: CODE” row when one was used. Read-only snapshot, computed at checkout, never recomputed.</li>
+  <li><b>Items card</b> — every line with qty, unit price, line total, commission with percent, and seller net; clicking a row expands its per-line money and the full commission breakdown trace as chips. Refunded items carry a red “refunded RM x” badge.</li>
+  <li><b>Refunds table</b> — every refund on the order: amount, reason, status, date. “No refunds requested.” when clean.</li>
+  <li><b>Status timeline</b> — every transition the order has made, from-state to to-state, by whom, with note.</li>
+  <li><b>Payment intents</b> — provider, status, provider reference (copyable), amount and expiry.</li>
+  <li><b>Shipping &amp; customer</b> — ship-to address block, customer note, courier line “provider · tracking number”. “No address recorded” is the honest empty state.</li>
+</ul>
+<div class="callout ex"><div class="call-label">Example</div>
+<p>Order <code class="k">NM-103705</code>: paid RM 85.42, commission RM 4.27, seller net RM 81.15. The buyer opens a dispute — the red banner appears; clicking Review in the Disputes queue shows the reason. You rule in the buyer’s favour; the seller files a refund; you approve then process it (chapter 6) — the order flips to refunded, the item row sprouts its red badge, and this page becomes the permanent record of everything that happened and when.</p></div>
+
+<!-- ============ CHAPTER 6 — AFTER-SALES ============ -->
+<div class="chapter-header">
+  <div class="chapter-tag">Chapter Six</div>
+  <div class="chapter-title">After-sales — the money-back family</div>
+  <div class="divider"></div>
+</div>
+<p class="lead">Six consoles, one doctrine: <b>money moves only through the shared refund core, and only on your explicit confirmation</b>. Returns, mediation and disputes change statuses; the refund process posts the ledger reversal; cancellations are their own guarded chain. Learn the differences once and the whole family makes sense.</p>
+
+<div class="fn-head"><div class="fn-num">1</div><div class="fn-tt">
+  <div class="fn-name">Returns &amp; Exchanges</div>
+  <div class="fn-where">Orders → Returns &amp; Exchanges</div>
+  <div class="fn-sub">Seller-managed, platform-mediated when escalated</div></div></div>
+<p class="body">Sellers manage their own returns; the platform steps in only when the buyer escalates. The list filters by status: Requested / Info requested / Approved / <b>Escalated (mediation)</b> / Resolved / Rejected / Cancelled. Each row shows order, type and reason, store, the seller’s <b>SLA</b> state — “answered”, “due {date}”, an amber “overdue” badge, or a red “escalated {date}” — and a <span class="btn">Mediate</span> button for escalated cases.</p>
+<p class="body">The mediation dialog shows the message thread between buyer and seller, then asks for an <b>Outcome</b>: resolve in buyer’s favour or in seller’s favour, plus a mediation note visible to both parties. The helper text is the doctrine in one sentence: mediation does not move money — if a refund is awarded, it is filed through the standard admin-gated refund flow.</p>
+<div class="callout money"><div class="call-label">Money moves here — no. Mediation never moves money.</div>
+<p>Resolving a return closes the case and the linked dispute, notifies both parties, and stops. The refund, if any, is a separate, deliberate decision in the Refunds console.</p></div>
+
+<div class="fn-head"><div class="fn-num">2</div><div class="fn-tt">
+  <div class="fn-name">Cancellations</div>
+  <div class="fn-where">Orders → Cancellations</div>
+  <div class="fn-sub">Missed-fulfilment requests — verified against the courier</div></div></div>
+<p class="body">This queue handles buyer cancellation requests on orders the seller has not fulfilled. The <b>queue badge</b> tells you whose desk the request is on: <span class="chip bad">NOMOFEE review</span> (red — admin-resolvable now), <span class="chip warn">Seller review — now eligible</span> (amber — the deadline crossed; seller still has a window), or <span class="chip hold">Seller review</span> (slate — still within the seller’s grace).</p>
+<p class="body>A card at the top shows the <b>instant-refund interlock</b>: the kill-switch setting, whether a real PSP is active, and the effective state (“auto-refund active (mock rails)” or “auto-refund suspended”). Pre-packing buyer self-cancels refund instantly when the interlock allows; this console is for everything past that point.</p>
+<p class="body">Pressing <span class="btn">Review</span> opens the verification panel — the heart of this console:</p>
+<ul class="bl">
+  <li><b>Courier verification</b> — big badges: <span class="chip bad">Collection CONFIRMED</span> (red — the parcel is with the courier; cancelling now is a delivery-return problem, not this flow) or <span class="chip info">Not collected</span> (teal — safe to cancel).</li>
+  <li><b>Eligibility clock</b> — chips reading “crossed {date} — protection engaged” or “not crossed — opens {date}”, plus fulfilment due, late-collection due, collected-at and tracking.</li>
+  <li><b>Event timeline with sources</b> — every shipment event tagged courier / mock courier / system, and any <span class="chip warn">synthetic backfill</span> carries a tooltip: never counts as collection evidence.</li>
+  <li><b>Buyer messages</b> — the request thread.</li>
+</ul>
+<p class="body">Then two actions, deliberately exclusive: <span class="btn warn">Reject</span> (reason required, min 4 characters; buyer is informed and pointed at the return flow) or <span class="btn bad">Cancel &amp; refund</span> — a confirm dialog: “This cancels the order, restocks items and processes the refund through the approved refund chain.” If collection was confirmed since you opened the panel, a 409 alert warns you the ground moved; reject and let the parcel arrive instead.</p>
+<div class="callout money"><div class="call-label">Money moves here</div>
+<p><b>Cancel &amp; refund</b> is one confirmed action that does three things together — cancels the order, restocks the items, and processes the full refund. It posts the same ledger refund chain the Refunds console uses. Nothing automatic fires from this screen; the button waits for your confirm.</p></div>
+<div class="callout ex"><div class="call-label">Example</div>
+<p>Buyer requests cancellation on <code class="k">NM-100022</code> (RM 468.12, paid 3 days ago). The queue badge reads NOMOFEE review — the order crossed its cancellation-eligibility deadline unfulfilled. You open Review: “Not collected” in teal, timeline shows only system events, no courier booking. You press Cancel &amp; refund, confirm, and the order returns to cancelled with the buyer’s money on its way back.</p></div>
+
+<div class="fn-head"><div class="fn-num">3</div><div class="fn-tt">
+  <div class="fn-name">Refunds</div>
+  <div class="fn-where">Orders → Refunds</div>
+  <div class="fn-sub">Approve, then process — two deliberate steps</div></div></div>
+<p class="body">The refund queue: filter tabs for all / requested / approved / processed / rejected. Columns: order, amount, reason, requester, status, created, and the action cell. The flow is a staircase, each step its own button:</p>
+<div class="flow">
+  <span class="st">Requested</span>
+  <span class="st">Approve → <b>approved</b></span>
+  <span class="st hot">Process → posts ledger refund</span>
+  <span class="st">processed</span>
+</div>
+<ul class="bl">
+  <li><span class="btn warn">Reject</span> — reason dialog; seller and shopper are notified with your reason. Terminal.</li>
+  <li><span class="btn">Approve</span> — flips the request to approved. No money has moved yet; the toast says exactly that: “Ready to process (posts ledger refund.)”</li>
+  <li><span class="btn">Process</span> — the money step. A confirm dialog explains what will happen: posts the ledger refund for the order, reverses commission and adjusts the seller wallet; variants are restocked. After it completes, the action cell shows a relative timestamp and the toast reads “Ledger T5 posted and wallet adjusted.”</li>
+</ul>
+<div class="callout careful"><div class="call-label">Careful</div>
+<p>Approve is cheap and reversible-before-processing; Process is the money. The two-step split exists so a second pair of eyes can sit between “we agreed to refund” and “the ledger moved”. Use it — approve in the morning, process after the sanity check, not both in one reflex.</p></div>
+
+<div class="fn-head"><div class="fn-num">4</div><div class="fn-tt">
+  <div class="fn-name">Disputes</div>
+  <div class="fn-where">Orders → Disputes</div>
+  <div class="fn-sub">Buyer escalations on orders</div></div></div>
+<p class="body">One row per dispute: order link, reason, status, who opened it and when, and a <span class="btn">Review</span> button. The review dialog shows the order summary, the reason, any current resolution note, and lets you <b>Set status</b> — under review / resolved / rejected — with a resolution-note textarea (“Outcome shared with buyer and seller…”). Update writes it and notifies both parties. A dispute never moves money directly; it steers what happens next in returns and refunds.</p>
+
+<div class="fn-head"><div class="fn-num">5</div><div class="fn-tt">
+  <div class="fn-name">Fraud Reports</div>
+  <div class="fn-where">Orders → Fraud Reports</div>
+  <div class="fn-sub">Seller-requested investigations &amp; platform cases</div></div></div>
+<p class="body">The investigation queue: filter All / Submitted / Investigating / Resolved / Dismissed. Cases are either tied to an order (“Order NM-…” plus a description) or general suspicious-activity reports, with seller, store and category badge. <span class="btn">Review</span> opens a dialog with the summary, a status select, and a findings textarea for what you examined and what enforcement was taken. Account-level enforcement — suspension — stays in the Sellers console; this queue records the investigation itself.</p>
+
+<div class="fn-head"><div class="fn-num">6</div><div class="fn-tt">
+  <div class="fn-name">Seller Performance</div>
+  <div class="fn-where">Orders → Seller Performance</div>
+  <div class="fn-sub">The 30-day fulfilment-violation ladder</div></div></div>
+<p class="body">When sellers miss commitments, the fulfilment watchdog records events — not to punish automatically, but so this console can show you the pattern. Events: <b>Order not acknowledged</b>, <b>Late collection</b> (with how many minutes late), <b>Missed-fulfilment protection engaged</b> (buyer protected on an unshipped order), and <b>False shipment claim</b>. Each event is Active (counting, within the 30-day window) or Waived (with who, when and why).</p>
+<p class="body">The <b>penalty ladder</b> is advisory and explicitly never automatic: 1 event → warning notification; 2–3 → standing penalty (search-ranking demotion, Phase 2); 4–5 → moderation reinstated for new listings (Phase 2); 6+ → suspension recommendation — your call, always. Sellers on the ladder appear as chips (“{store} · N in 30d · stage”) with stages Clear / Warning / Standing penalty / Moderation / Suspension recommended.</p>
+<p class="body"><span class="btn">Waive</span> opens a reason dialog — courier evidence, force majeure — and the event stops counting. Waiving is for genuine excuses (courier fault), not for popularity; every waiver is audit material with your name on it.</p>
+<div class="fieldnote"><div class="fn-label">Field note</div>
+<p>The ladder is a windscreen, not a hammer. The seller who misses one collection because the courier van broke down gets a waiver and a coffee; the seller with six “false shipment claim” events gets the suspension recommendation and your full attention.</p></div>

@@ -1,0 +1,111 @@
+<!-- ============ CHAPTER 8 — AFFILIATE ============ -->
+<div class="chapter-header">
+  <div class="chapter-tag">Chapter Eight</div>
+  <div class="chapter-title">Affiliate — the referral programme</div>
+  <div class="divider"></div>
+</div>
+<p class="lead">Five consoles run the sponsorship economics: an overview for the programme’s health, accounts for investigating partners, commissions for holding or releasing their earnings, payouts for the manual bank-transfer workflow, and reconciliation for proving the whole programme still adds up against the ledger.</p>
+
+<div class="fn-head"><div class="fn-num">1</div><div class="fn-tt">
+  <div class="fn-name">Programme</div>
+  <div class="fn-where">Affiliate → Programme</div>
+  <div class="fn-sub">Read-only rollup, kill switch visible</div></div></div>
+<p class="body">KPI cards cover affiliates (with suspended count), commissions posted (pool vs allocated), held/pending review, available (“requestable by affiliates now”), paid out, reversals (refunds clawed back from pools), open payouts and liability outstanding — the last one carrying its own invariant note: “ledger invariant OK”, or a variance warning pointing at reconciliation. A launch-gate banner appears when the programme kill switch is off (the fix is in System → Settings), and an amber note marks the sponsor override as pending legal clearance rather than pretending it is live.</p>
+<p class="body">The <b>Programme settings</b> card is deliberately read-only — kill switch, sponsor override, max commission rate ceiling, attribution windows, review window, minimum payout — with an “Edit in System → Settings” shortcut for superadmins.</p>
+
+<div class="fn-head"><div class="fn-num">2</div><div class="fn-tt">
+  <div class="fn-name">Accounts</div>
+  <div class="fn-where">Affiliate → Accounts</div>
+  <div class="fn-sub">Investigation dossiers per affiliate</div></div></div>
+<p class="body">Searchable by name, code, slug or email, with status filter. Each row opens a right-hand sheet: profile (since, activated, referrals, sponsor and where the sponsorship came from, bio, suspension reason), ledger-derived balances (pending, approved, available, in payout, held, paid, reversed, recovery, requestable), recent commissions and payouts — and the audited actions: <span class="btn warn">Suspend…</span>, <span class="btn">Reinstate</span>, <span class="btn bad">Terminate…</span> (“terminated is terminal — no further status actions”), and <b>Correct sponsor…</b> with a new sponsor code, a reason, and a confirm — sponsor corrections affect future attribution only, never past commissions, and land in a corrections audit list.</p>
+<div class="callout careful"><div class="call-label">Careful</div>
+<p>Suspend/terminate dialogs want a real reason (minimum 10 characters — “Self-referral ring suspected — order audit #1234” is the calibre expected). The programme is fraud-sensitive by nature; the audit trail is your shield when a terminated partner disputes.</p></div>
+
+<div class="fn-head"><div class="fn-num">3</div><div class="fn-tt">
+  <div class="fn-name">Commissions</div>
+  <div class="fn-where">Affiliate → Commissions</div>
+  <div class="fn-sub">Hold and release earnings during review</div></div></div>
+<p class="body">Filter by order, affiliate, store, status (pending / approved / available / paid / reversed / held) and date window. Rows expand to show each entry’s role, amount, reversal state, availability date and hold reason. The actions are precisely scoped: <span class="btn warn">Hold…</span> parks commission entries pending investigation (reason, 10+ characters) and <span class="btn">Release</span> frees held entries back. Holding an affiliate’s commissions during a fraud review — without terminating the account — is the middle path this console exists for.</p>
+
+<div class="fn-head"><div class="fn-num">4</div><div class="fn-tt">
+  <div class="fn-name">Payouts</div>
+  <div class="fn-where">Affiliate → Payouts</div>
+  <div class="fn-sub">Manual bank transfers, recorded honestly</div></div></div>
+<p class="body">Status tabs carry counts: awaiting approval / processing / paid / failed / rejected / returned / reversed. The workflow is the same human-in-the-loop as seller payouts: <span class="btn">Approve</span> ✓ a request, execute the transfer at the bank yourself, then <span class="btn">Mark paid</span> with the reference (e.g. <code class="k">MB-20260214-77421</code>) — or <span class="btn warn">Fail</span> / <span class="btn warn">Reject</span> with reasons the platform emails. Payouts are never sent automatically; the console says so in its own header.</p>
+
+<div class="fn-head"><div class="fn-num">5</div><div class="fn-tt">
+  <div class="fn-name">Reconciliation</div>
+  <div class="fn-where">Affiliate → Reconciliation</div>
+  <div class="fn-sub">The programme vs the ledger, side by side</div></div></div>
+<p class="body">A points table reconciling pool, allocated, held, paid and reversed against ledger accounts; entries and payouts grouped by status with counts and amounts; and invariant check rows — the quick proof that affiliate liability outstanding is a real number and not a rounding wish.</p>
+
+<!-- ============ CHAPTER 9 — MARKETING ============ -->
+<div class="chapter-header">
+  <div class="chapter-tag">Chapter Nine</div>
+  <div class="chapter-title">Marketing — the storefront stage</div>
+  <div class="divider"></div>
+</div>
+<p class="lead">Five consoles dress the marketplace: banners for the hero strip, campaigns as the single source of truth for every festive takeover, the homepage layout for section order and promo slots, featured products for the home grid, and coupons for the platform-wide promo codes. Nothing here moves money; all of it moves attention.</p>
+
+<div class="fn-head"><div class="fn-num">1</div><div class="fn-tt">
+  <div class="fn-name">Banners</div>
+  <div class="fn-where">Marketing → Banners</div>
+  <div class="fn-sub">Simple hero banners, sortable</div></div></div>
+<p class="body">A table of preview, title and image URL, link, order, created date, an Active switch and Delete. <span class="btn">New banner</span> asks for title, image URL (with a Shuffle button and live preview, served from the built-in placeholder image service) and sort order. The active switch is instant merchandising: flip it off and the banner leaves the market home.</p>
+
+<div class="fn-head"><div class="fn-num">2</div><div class="fn-tt">
+  <div class="fn-name">Campaigns</div>
+  <div class="fn-where">Marketing → Campaigns</div>
+  <div class="fn-sub">Festive takeovers — banner, tiles, showcase, shelves</div></div></div>
+<p class="body">The campaign console manages every placement on the public homepage: hero, secondary hero, promo tile, showcase, and inline shelves. Filters by search, placement and status (draft / scheduled / live / ended / archived); rows show the window in Malaysia time, a status chip, countdowns (“starts in Nd” amber, “ends in Nd” green), a Published switch, and Edit / Archive / Restore / Delete. Deleting suggests Archive instead — history is preserved for ended campaigns.</p>
+<p class="body">The create/edit dialog is tabbed and thorough. <b>Basics</b>: name, a festive preset (Raya, CNY, 11.11…) that auto-fills the MYT window and theme — fully editable afterwards — placement, window with an explicit “Malaysia time (UTC+8)” note, priority (higher wins when a placement is full), display order, and “Publish immediately”. <b>Creative</b>: desktop hero, optional mobile banner and showcase thumbnail — each a URL input with Shuffle and an Upload button (PNG/JPEG/WebP up to 3 MB), plus, for inline placements, an optional product-shelf query (“e.g. lamp — renders a shelf of REAL active products matching this”; curation only, prices and stock never modified). <b>Destination</b>: the CTA button label and a destination selector spanning browse-all, search, category, storefront, flash-deals, vouchers or an external link, with per-kind hints. <b>Theme</b>: colour pickers and bilingual headings (EN/BM) plus an ornament emoji. A live preview panel renders the placement as you type.</p>
+<div class="callout tip"><div class="call-label">Good to know</div>
+<p>Drafts are never visible to shoppers, and edits propagate within the cache window — seconds, 60 seconds worst case. When a live campaign misbehaves, flipping the Published switch off is the instant kill switch while you fix the creative.</p></div>
+
+<div class="fn-head"><div class="fn-num">3</div><div class="fn-tt">
+  <div class="fn-name">Homepage Layout</div>
+  <div class="fn-where">Marketing → Homepage Layout</div>
+  <div class="fn-sub">Section order · hide · inline promo slots</div></div></div>
+<p class="body">Every homepage section in a numbered list with ↑/↓ and a hide/delete control; the hero row is locked “always first”. Omitted sections are hidden on the public homepage (data-empty sections auto-hide anyway). Between sections you can insert up to three <b>Inline promo slots</b> — dashed rows that render the next live inline campaign, banner or shelf. <span class="btn">Reset default</span> restores the standard order; <span class="btn">Save changes</span> commits yours.</p>
+
+<div class="fn-head"><div class="fn-num">4</div><div class="fn-tt">
+  <div class="fn-name">Featured</div>
+  <div class="fn-where">Marketing → Featured</div>
+  <div class="fn-sub">The curated home grid</div></div></div>
+<p class="body">Featured products with store, price and slot badge (home_grid #n) — plus Remove per row. The “Add a product” card searches by title or slug and offers Add buttons on results (“Featured” on items already placed). Removing is one confirm: the product leaves the home grid, nothing else.</p>
+
+<div class="fn-head"><div class="fn-num">5</div><div class="fn-tt">
+  <div class="fn-name">Coupons</div>
+  <div class="fn-where">Marketing → Coupons</div>
+  <div class="fn-sub">Platform-wide promo codes</div></div></div>
+<p class="body">Table: code, value (percent-off, fixed-off or free-shipping badge), scope (platform or a specific store), minimum spend, usage count, window and an Active switch. <span class="btn">New coupon</span> — code (uppercased as you type, placeholder <code class="k">RAYA25</code>), type, description, value, minimum spend, per-customer limit and optional start/end dates. These are honoured by the server pricing engine, not just displayed; deleting a coupon makes the code stop working immediately.</p>
+<div class="callout ex"><div class="call-label">Example</div>
+<p>Raya planning: create campaign “Raya Sale” from the preset (window auto-filled, theme green-gold), upload the hero banner, set the CTA to the flash-deals section, publish. Add an inline promo slot mid-homepage for the shelf query “raya”. Create coupon <code class="k">RAYA25</code> — 25% off, minimum spend RM 150, one per customer. On the day: hero changes, shelf fills with matching products, coupon codes apply at checkout — and every piece you touched is reversible by one switch.</p></div>
+
+<!-- ============ CHAPTER 10 — SUPPORT ============ -->
+<div class="chapter-header">
+  <div class="chapter-tag">Chapter Ten</div>
+  <div class="chapter-title">Support — Tickets</div>
+  <div class="divider"></div>
+</div>
+<p class="lead">One console, two streams: seller-filed tickets and buyer complaints routed to sellers. Filter by source and status (open / pending / escalated / closed). Every row shows subject with source and escalation badges, store and seller email, priority chip (low / normal / high / urgent), message count and timestamps.</p>
+<p class="body">Clicking a ticket opens the thread dialog: the full chat history in bubbles — admin replies rendered on the right — and, at the bottom, the reply box with a status select and priority select that patch live while you send. <span class="btn">Send reply</span> posts the message and moves the ticket to pending (“awaiting seller”), and <span class="btn slate">Close</span> ends it. Escalated badges are red on purpose; urgent priority outranks everything else in the queue.</p>
+<div class="fieldnote"><div class="fn-label">Field note</div>
+<p>The console distinguishes buyer complaints from seller tickets because they behave differently: complaints start with the seller’s store in the loop; seller tickets are the seller talking to you directly. Read the badge before you read the message — it tells you who is waiting on your reply.</p></div>
+
+<!-- ============ CHAPTER 11 — REPORTS ============ -->
+<div class="chapter-header">
+  <div class="chapter-tag">Chapter Eleven</div>
+  <div class="chapter-title">Reports &amp; Exports</div>
+  <div class="divider"></div>
+</div>
+<p class="lead">One console, a window selector (7 / 30 / 90 days), four tabs, and the CSV gates. The KPIs and charts are the board-meeting material; the CSV buttons are gated on the export capability — visible only to those entitled.</p>
+<ul class="bl">
+  <li><b>Sales</b> — GMV, commission, average order value, take rate; GMV &amp; commission trend; daily detail table.</li>
+  <li><b>Sellers</b> — active stores, top store, all-sellers table with orders, GMV, commission and AOV.</li>
+  <li><b>Commission</b> — commission earned, GMV base, items sold, effective rate, and commission by category.</li>
+  <li><b>Payouts</b> — total paid out, processing, failed, all payouts, and the batches table.</li>
+</ul>
+<p class="body"><span class="btn">Orders CSV</span>, <span class="btn">Sellers CSV</span> and <span class="btn">Ledger CSV</span> download the raw tables (capped at 500 rows per export) — the same data the aggregate charts are computed from.</p>
+<div class="callout tip"><div class="call-label">Good to know</div>
+<p>Numbers here and numbers in Platform Fees → Reports &amp; Exports come from the same order pricing traces; if two figures ever disagree, the reconciliation answer lives in Financial Integrity, not in re-exporting the CSV twice.</p></div>

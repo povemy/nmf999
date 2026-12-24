@@ -1,0 +1,75 @@
+<!-- ============ CHAPTER 12 — SYSTEM ============ -->
+<div class="chapter-header">
+  <div class="chapter-tag">Chapter Twelve</div>
+  <div class="chapter-title">System — the platform’s control room</div>
+  <div class="divider"></div>
+</div>
+<p class="lead">Eight consoles run NOMOFEE itself: the Update Center that deploys new code, the Settings registry, the audit and activity logs, PDPA data requests, the notification log, system health, and the eight-tab media infrastructure suite. These consoles are the most privilege-gated in the whole backend — when they ask for your password and a fresh authenticator code together, they mean it.</p>
+
+<div class="fn-head"><div class="fn-num">1</div><div class="fn-tt">
+  <div class="fn-name">Update Center — System Updates</div>
+  <div class="fn-where">System → Update Center</div>
+  <div class="fn-sub">Deploy code, pause services, read the logs</div></div></div>
+<p class="body">A premium console with live status pills and a pipeline mode that is the first thing to check: <span class="chip warn">DRILL</span> or <span class="chip ok">LIVE</span>. Drill mode is the safe rehearsal world — deployments run the full machinery and nothing touches production consequences; switching to LIVE demands password + fresh authenticator code, and switching back to drill is one confirm. Practice in drill until boring, then go live.</p>
+
+<h4 class="min">Services Overview</h4>
+<p class="body">Four live tiles, refreshed every 15 seconds: <b>Production App Server</b> (port 3000 — protected, always on, read-only Online badge with RSS and lag), <b>Development Server</b> (port 3002 — stop/resume toggle; stopping it frees roughly 1 GB of memory the build needs), <b>Chat Hub</b> (port 3003), and <b>Scheduler / Cron Rail</b> (port 3005). States render as Online / N ms / Paused / Degraded / Offline / Unknown. Stopping a service opens a dialog that explains the consequences and demands a reason (8+ characters) — every pause is an audited decision.</p>
+<h4 class="min">Deployment Headroom</h4>
+<p class="body">A donut of free vs used memory with the tip that release builds need about 2.6 GB at peak, and a <span class="btn warn">Pause all</span> button to free it — the flip side of Services Overview. Resume-all is one link.</p>
+<h4 class="min">Application Updates</h4>
+<p class="body"><span class="btn">Check for Updates</span> compares the running build against the GitHub branch. Outcomes: “You are up to date” (with the running SHA — plus an honest amber note if the branch is behind, e.g. after a history rewrite, telling you to investigate before deploying); or <b>“Update available — N commits ahead”</b> with the installed version, latest available, and the pending-changes list — newest first, each with a view-on-GitHub link. Review the commits: <span class="btn bad">Deploy Update &amp; Restart Services</span> states it will deploy <i>exactly the SHA you reviewed</i>, restart app, chat and scheduler, expect 1–2 minutes of downtime, and promise rollback. During the run, a nine-stage progress stepper (fetch → prepare → deps → build → backup → activate → restart → verify → complete) and a dark deployment log stream live; the result banner stays until you acknowledge it.</p>
+<h4 class="min">Deployment History &amp; Status</h4>
+<p class="body">Every deployment record — duration, target and previous commits, rollback state, success or “Failed at {stage} — {reason}” — survives reboots in the database. The status card summarises: all operational, attention needed (with affected services), or production paused for update preparation. The <b>Deployment Log</b> is MFA-gated: unlock it with password + authenticator for 15 minutes, filter by deployment or search lines, errors-only toggle, and lock it again when done.</p>
+<div class="callout ex"><div class="call-label">Example</div>
+<p>A routine Tuesday deploy: Check for Updates → 3 commits ahead, list reads “fix: refund restock double-count”, “feat: Raya campaign shelf”, “chore: bump deps”. You read all three on GitHub, note none touch payment rails, press Deploy — confirm the dialog’s SHA matches the top commit — watch the stepper hit verify, and the result banner reads success. Total elapsed: four minutes, downtime under two, audit entry automatic.</p></div>
+
+<div class="fn-head"><div class="fn-num">2</div><div class="fn-tt">
+  <div class="fn-name">Update Center — GitHub Connection</div>
+  <div class="fn-where">Update Center → GitHub Connection tab</div>
+  <div class="fn-sub">Where deployments come from</div></div></div>
+<p class="body">Status pill Connected (pulsing green) / Error — last test failed / Not tested yet; repository, production branch, authentication mode, and the PAT shown only as dots — stored encrypted, never displayed or returned. Configuration: owner, name, branch and a new PAT (leave empty to keep the current token; minimum permissions Contents: Read, Metadata: Read). The flow is test-first: <span class="btn">Test Connection</span> proves it works, <span class="btn">Save &amp; Activate Connection</span> switches only after a passing test, and switching repositories requires typing the new owner/name to confirm. A configuration-changes table and a 90-day connection log (tests, config changes, API ops, with HTTP codes and durations) close the loop.</p>
+
+<div class="fn-head"><div class="fn-num">3</div><div class="fn-tt">
+  <div class="fn-name">Settings</div>
+  <div class="fn-where">System → Settings</div>
+  <div class="fn-sub">The platform registry — grouped, validated, audited</div></div></div>
+<p class="body">Superadmin territory (others view read-only with an amber notice). Settings are grouped into tabs — Storefront, Payouts, Moderation, Payments, Ranking, Analytics, System, Affiliate, Ads, Returns &amp; Cancellations, Fulfilment, Media — and every row has the same grammar: a control (switch, number, select, weights grid or list chips), an info tooltip with the setting key in mono, badges for Active / Not wired yet / Careful, per-row Undo, and per-group <span class="btn">Save all N</span> with unsaved counts. Highlights: <code class="k">maintenance.mode</code>, payout minimum and mode, the wallet adjustment approval threshold, <code class="k">psp.mock.enabled</code> (with a deploy-time re-enable note), ranking weights, affiliate programme keys, returns windows, fulfilment deadlines, and the homepage section-order editor with its friendly reorder rows. The Payments tab is a signpost — those settings now live in the Payment Gateway console, with a button to open it. The MFA card rides on top; changes are audited with before/after.</p>
+
+<div class="fn-head"><div class="fn-num">4</div><div class="fn-tt">
+  <div class="fn-name">Audit Log &amp; Activity Log</div>
+  <div class="fn-where">System → Audit Log · Activity Log</div>
+  <div class="fn-sub">What admins did · what everyone did</div></div></div>
+<p class="body"><b>Audit Log</b> is the privileged-action trail: filter by admin email, action text or entity type; rows show admin, action badge, entity, ID and time; each row opens a before/after JSON diff viewer. <b>Activity Log</b> is the broader who-did-what across the platform (logins, exports, webhooks), filterable by actor type — with a superadmin-only <span class="btn bad">Clear All</span> that lists exactly how many entries will die, keeps the audit log untouched on purpose, and still demands your admin password before it will fire.</p>
+<div class="callout danger"><div class="call-label">Danger zone</div>
+<p>Clearing the activity log is permanent and irreversible by design — the dialog says so twice, counts the casualties by actor type, and confirms that the compliance trail (the admin audit log) is deliberately preserved. Use it for data-hygiene policy, never for tidiness.</p></div>
+
+<div class="fn-head"><div class="fn-num">5</div><div class="fn-tt">
+  <div class="fn-name">Data Requests (PDPA) · Notifications · Health</div>
+  <div class="fn-where">System → three smaller consoles</div>
+  <div class="fn-sub">Compliance · outbound log · live vitals</div></div></div>
+<ul class="bl">
+  <li><b>Data Requests (PDPA)</b> — every shopper data-export and account-erasure request: type, user (with account state), status, strategy and what was served, rejected or anonymised.</li>
+  <li><b>Notifications</b> — the outbound log of email and in-app notifications (simulated delivery in the sandbox): event badge, channel icon, recipient, subject with error line when one occurred, status and time. Refresh re-pulls the latest hundred.</li>
+  <li><b>System Health</b> — database connection status, the ledger invariant check (“No drift detected — debits equal credits”), platform counters and recent audit rows; auto-refreshes every 30 seconds and timestamps its latest check.</li>
+</ul>
+
+<div class="fn-head"><div class="fn-num">6</div><div class="fn-tt">
+  <div class="fn-name">Media Infrastructure</div>
+  <div class="fn-where">System → Media Infrastructure</div>
+  <div class="fn-sub">Eight tabs — measured, not guessed</div></div></div>
+<p class="body">The media suite runs on one principle stated in its own header: “measured, not guessed” — every status is an actual probe, and destructive actions demand the full ceremony (typed token + reason + password + live authenticator code), re-verified per action, never cached.</p>
+<ul class="bl">
+  <li><b>Overview</b> — active storage (Local FS / Cloudflare R2 / Bunny.net), managed uploads, VPS disk free, CDN delivery state; a media registry summary (registered assets, referenced, missing); the Bunny status ladder from Not Integrated up to CDN Operational; and a processing honesty matrix that plainly says Image optimization / Video processing / Background jobs: NOT IMPLEMENTED rather than decorating them green.</li>
+  <li><b>Storage Providers</b> — per-provider cards with measured usage, environment-key presence grids (configured / missing), delivery origins, and a <b>Connection test</b> per remote provider — a read probe by default, with an “Include write probe (PUT + DELETE)” checkbox; the result table lists stage, code, milliseconds and detail.</li>
+  <li><b>Media Library</b> — the registry-backed asset browser: KPIs (registered, storage, referenced, unreferenced, missing on disk), filters by search/provider/type/source/reference state/date and sort; the asset-detail dialog lists every business reference (entity, field, state, last seen) and copies URLs. Registry Operations — dry-run inventory, apply backfill, run reconciliation — are capability-gated and dry by default.</li>
+  <li><b>CDN Management</b> — per-provider delivery posture (hostname, origin, cache policy, targeted purge configured or not), a CDN delivery test card with per-provider buttons, and the targeted <b>cache purge</b> for a single searched asset — reason-required, because a purge is a production action.</li>
+  <li><b>Media Lifecycle</b> — the deletion state machine: pending deletions inside a grace window with Confirm / Cancel; per-asset eligibility checks (managed provider, scan freshness, verified reference counts, object exists — the checklist must pass before a deletion request is even possible); orphan detection with a dry-run scan and an enqueue-to-GC step that ships OFF by default; a permanent deletion ledger; and quarantine toggles that block deletion while an asset is under review.</li>
+  <li><b>Storage Migration</b> — plan a move between providers with a dry-run inventory first (eligible objects, bytes, skipped, unknown-size), create the job, then control it: pause / cancel / resume / retry-failed, with <b>rollback</b> as the privileged action it deserves to be. Item-level detail shows checksums, attempts and per-object errors.</li>
+  <li><b>Image Processing</b> — the dedicated worker (health, concurrency, heartbeat, last completed — with the note that uploads never block on the worker), the output configuration (formats WEBP/AVIF/JPEG, quality, max dimension, pixel bomb guard, EXIF stripped on every variant, originals never modified), active resize profiles with widths and fit modes, the variant registry, and asset processing states — including the note that failed processing never breaks delivery.</li>
+  <li><b>Video &amp; Streaming</b> — Bunny Stream connection test, the video registry, policy and webhook ledger, recent uploads with encode status and durations, and posture notes that state what this deployment actually has.</li>
+</ul>
+<div class="callout careful"><div class="call-label">Careful</div>
+<p>The privileged-action dialog always asks for the same four things: type the exact token, a reason of 10–500 characters, your current password, and a live authenticator code. The code is burned on use — re-verify for each destructive action. It is the media suite’s version of measure-twice-cut-once, and it is why media mistakes are rare.</p></div>
+
+<div class="fieldnote"><div class="fn-label">Field note · the whole chapter</div>
+<p>The System consoles are the only places where the platform touches itself. Everything is staged — drill before live, dry-run before apply, test before activate, reason before pause — because the one thing worse than an outage is an outage nobody can explain afterwards.</p></div>

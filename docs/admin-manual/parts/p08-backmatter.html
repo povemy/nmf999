@@ -1,0 +1,85 @@
+<!-- ============ BACK MATTER — DICTIONARIES ============ -->
+<div class="chapter-header">
+  <div class="chapter-tag">Back matter</div>
+  <div class="chapter-title">The plain-language dictionaries</div>
+  <div class="divider"></div>
+</div>
+<p class="lead">Four reference tables translate the platform’s own vocabulary into everyday sentences: the life of an order, the recipes that move money, the robots that sweep while you sleep, and the quick answers for the questions you will actually be asked. Bookmark this spread.</p>
+
+<h3 class="sub">1 · The life of an order</h3>
+<div class="flow">
+  <span class="st">payment_pending</span><span class="st">paid</span><span class="st">processing</span><span class="st">shipped</span><span class="st">delivered</span><span class="st">received</span><span class="st hot">completed</span>
+</div>
+<p class="body">A buyer starts checkout (stock is reserved); pays (the seller now owes a shipment); the seller acknowledges and packs; the courier takes over; delivery is confirmed; the buyer taps “Order received” — or the platform does it automatically after 14 days, the guaranteed backstop; after the rating window (another 30 days) the order completes into history. Side exits: cancelled (money returned where applicable), refunding → partially_refunded → refunded (the T5 chain), and closed. The buyer can self-cancel instantly before packing; after the eligibility deadline on an unfulfilled order, the request escalates to the NOMOFEE review queue; and if nobody fulfils a paid order inside the platform’s protection window, the auto-cancel rail cancels it and refunds the buyer in full, with the missed-fulfilment event recorded against the seller.</p>
+
+<h3 class="sub">2 · The money map — every ledger recipe in one table</h3>
+<table class="t small">
+  <thead><tr><th style="width:14%">Recipe</th><th style="width:34%">When it fires</th><th>What it does, in one sentence</th></tr></thead>
+  <tbody>
+    <tr><td><b>T1 · order_paid</b></td><td>Buyer pays</td><td>Writes the sale: seller payable credit, platform revenue, shipping reserve.</td></tr>
+    <tr><td><b>T2 · gateway settlement</b></td><td>PSP confirms funds</td><td>Moves the gross from the gateway account into the platform’s bank-side accounts.</td></tr>
+    <tr><td><b>T3 · payout initiated</b></td><td>You approve a payout</td><td>Funds leave the seller’s available wallet and enter processing.</td></tr>
+    <tr><td><b>T4 · payout confirmed</b></td><td>You record the bank reference</td><td>The payout is paid — the money is out the door, on the ledger.</td></tr>
+    <tr><td><b>T4f · payout failed</b></td><td>A transfer bounces</td><td>Reverses T3 — funds return to the seller wallet intact.</td></tr>
+    <tr><td><b>T5 · refund</b></td><td>You process a refund</td><td>Returns buyer money, reverses commission, affiliate and shipping portions, restocks.</td></tr>
+    <tr><td><b>T6 · admin adjustment</b></td><td>Wallets console (approved by two admins if large)</td><td>Credits or debits a seller wallet for corrections and debt settlements.</td></tr>
+    <tr><td><b>T8 · PSP charge</b></td><td>Actual provider fee known</td><td>True-ups the estimated PSP cost to what the provider really charged.</td></tr>
+    <tr><td><b>T-A3/A4 · affiliate</b></td><td>Affiliate payouts run</td><td>Pay referral earnings and reverse them on refunds.</td></tr>
+    <tr><td><b>T-EP1–4 · shipping</b></td><td>Courier books, settles, adjusts</td><td>Consume buyer shipping from the reserve, settle EasyParcel, adjust leftovers.</td></tr>
+  </tbody>
+</table>
+<p class="fine">Every recipe posts balanced journal lines and carries a dedup key so the same event can never post twice. When a finding or a row in the Ledger Explorer says a code like T5, this table is the translation.</p>
+
+<h3 class="sub">3 · The robots — fourteen cron rails, every 30 seconds</h3>
+<table class="t small">
+  <thead><tr><th style="width:36%">Rail</th><th>What it quietly does</th></tr></thead>
+  <tbody>
+    <tr><td>expiry-sweep</td><td>Releases stock reserved by abandoned checkouts.</td></tr>
+    <tr><td>refund-reconcile</td><td>Cleans up late-payment refund edge cases.</td></tr>
+    <tr><td>analytics-tick</td><td>Rolls event counters within retention windows.</td></tr>
+    <tr><td>affiliate-tick</td><td>Matures affiliate commissions through their review window.</td></tr>
+    <tr><td>session-purge</td><td>Deletes expired sign-in sessions.</td></tr>
+    <tr><td>order-maintenance</td><td>Auto-receipt after 14 days; auto-completes after the rating window.</td></tr>
+    <tr><td>webhook-delivery</td><td>Retries failed seller webhooks on a backing-off schedule.</td></tr>
+    <tr><td>health-watch</td><td>Probes the services and records the pulse you see on System Health.</td></tr>
+    <tr><td>review-moderation</td><td>Auto-approves clean reviews after 48 hours untouched.</td></tr>
+    <tr><td>fulfilment-watch</td><td>Records seller violation events (never touches orders or money).</td></tr>
+    <tr><td>finint-watch</td><td>Runs the financial-integrity watchdog scan on its cadence.</td></tr>
+    <tr><td>settlement-maturity</td><td>Collapses event-based holds when their anchor event fires.</td></tr>
+    <tr><td>video-reconcile</td><td>Chases stuck Bunny Stream uploads.</td></tr>
+    <tr><td>auto-cancel</td><td>Cancels and fully refunds paid orders the seller never fulfilled.</td></tr>
+  </tbody>
+</table>
+<p class="body">None of the robots move money on their own authority — the auto-cancel rail reuses the very same refund chain you press in the Refunds console, and the watchdog only pauses flows, never resumes them. When you wonder “did a human decide this?”, the audit log is the definitive answer.</p>
+
+<h3 class="sub">4 · Quick answers for the questions you will actually get</h3>
+<table class="t small">
+  <thead><tr><th style="width:44%">The question</th><th>Where you go, what you press</th></tr></thead>
+  <tbody>
+    <tr><td>“The buyer wants their money back.”</td><td>Orders → Refunds: <span class="btn">Approve</span>, sanity-check, then <span class="btn">Process</span> (T5 posts).</td></tr>
+    <tr><td>“The seller never shipped.”</td><td>Orders → Cancellations: verify “Not collected”, then <span class="btn bad">Cancel &amp; refund</span> — or trust the auto-cancel rail’s refund.</td></tr>
+    <tr><td>“Money looks wrong.”</td><td>Finance → Financial Integrity first (the watchdog’s findings), then Ledger Explorer for the raw lines.</td></tr>
+    <tr><td>“The seller’s wallet is negative.”</td><td>Finance → Debt Settlements: open the case, verify the transfer proof, credit.</td></tr>
+    <tr><td>“Is this product counterfeit?”</td><td>Catalog → Product Reports: review evidence, action, optionally ban the listing.</td></tr>
+    <tr><td>“The homepage looks broken.”</td><td>Marketing → Campaigns (flip Published off) and Homepage Layout (reset default) — both reversible in seconds.</td></tr>
+    <tr><td>“We need to deploy today.”</td><td>System → Update Center: DRILL first, review commits, then LIVE and deploy the exact SHA.</td></tr>
+    <tr><td>“Who approved that yesterday?”</td><td>System → Audit Log: filter by action or entity, open the before/after diff.</td></tr>
+  </tbody>
+</table>
+
+<div class="fieldnote"><div class="fn-label">Field note · you now know the Centre</div>
+<p>You can sign in safely, read the dashboard, run a KYC morning, moderate a catalog, referee the after-sales family, move money through two-person gates, dress the storefront for Raya, read a ledger recipe at sight, and deploy code without waking anybody up. The remaining knowledge is all muscle memory — and the audit log remembers every rep.</p></div>
+
+</div>
+
+<!-- ================= ENDING ================= -->
+<div class="ending">
+  <div class="mark" style="font-family:'Inter',sans-serif;font-weight:800;font-size:18px;letter-spacing:4px;color:#9fe8e0;">NOMO<b style="color:#fff;">FEE</b> · ADMIN</div>
+  <div class="big">Commanded with<br>confidence.</div>
+  <div class="brandbar"></div>
+  <p>Every console, every button, every little thing — now with a field guide in your pocket. Keep the dictionaries close, trust the honest empty states, and let the audit log remember the rest.</p>
+  <div class="edition">NOMOFEE Admin Field Guide · First Edition · December 2026</div>
+</div>
+
+</body>
+</html>

@@ -1,0 +1,120 @@
+<!-- ============ CHAPTER 7 — FINANCE ============ -->
+<div class="chapter-header">
+  <div class="chapter-tag">Chapter Seven</div>
+  <div class="chapter-title">Finance — ten consoles, one ledger</div>
+  <div class="divider"></div>
+</div>
+<p class="lead">Finance is where the marketplace keeps its promises. Ten consoles share one underlying truth — a double-entry ledger where every ringgit that moves is written twice, once as a debit and once as a credit, and where every money-moving button is deliberately loud about being a money-moving button. Work through them in the order below and the machinery will feel organised, not overwhelming.</p>
+
+<div class="fn-head"><div class="fn-num">1</div><div class="fn-tt">
+  <div class="fn-name">Platform Fees</div>
+  <div class="fn-where">Finance → Platform Fees</div>
+  <div class="fn-sub">Five tabs: the one authoritative fee engine</div></div></div>
+<p class="body">A branded console headed “One authoritative fee engine — progressive pricing, campaigns, PSP cost separation and financial reporting.” A summary bar shows the active pricing version (“Progressive · vN” or a “Legacy fallback” pill), minimum fee, stages and orders priced by the live version; <span class="btn">Refresh</span> re-pulls and <span class="btn">Manage structure</span> jumps to the structure tab.</p>
+
+<h4 class="min">Tab 1 — Fee Structure</h4>
+<p class="body">A status banner tells you who is pricing orders right now: “Progressive pricing is live — vN · {name}” with an <span class="chip ok">Authoritative</span> pill, or the amber warning that no progressive config is active and the legacy commission chain is pricing new orders. Below: the pricing stages (a tier band — e.g. first RM 500 at one rate, RM 500–5,000 at a lower one, above at the lowest), the minimum-fee tile (“a floor on the TOTAL fee, never an extra charge”), worked calculation examples, and the configuration history table where every version is immutable once created and “orders priced” counts stick to the version that actually priced them.</p>
+<p class="body">Two buttons matter here. <span class="btn">New version</span> opens a create dialog — version name, per-stage rates and thresholds, minimum fee — and warns that versions are immutable once created and activation is a separate, password-plus-MFA step. <span class="btn">Activate…</span> on a history row opens the activation dialog: current password plus a fresh authenticator code, with a “What activation does” list and the note that the same code cannot be reused. This is the fee engine’s equivalent of a key ceremony.</p>
+<p class="body">The <b>Fee calculator</b> card is your sandbox: type any subtotal and it returns the tiered breakdown, minimum-fee floor, campaign caps and effective rate — server-verified, so the number you quote is the number the engine charges. When someone asks “what would we earn on a RM 3,000 order?”, this card answers in one paste.</p>
+<div class="callout careful"><div class="call-label">Careful</div>
+<p>Creating a version prices nothing. Only <b>Activate</b> switches the live engine, and it requires password + MFA precisely so a fat-fingered fee change cannot happen between two morning coffees. The trade-off: activation is deliberate friction — schedule it when you have both hands free.</p></div>
+
+<h4 class="min">Tab 2 — Campaigns (RM1 Days &amp; fee holidays)</h4>
+<p class="body">“RM1 Days” are promotional fee-cap windows: table of campaign, window (Asia/Kuala_Lumpur time), fee cap, a live report (orders, fees charged, savings granted) and status pills — <span class="chip ok">active now</span>, <span class="chip warn">scheduled</span>, <span class="chip hold">expired / disabled</span>. Enable/disable per row; create with <span class="btn">New campaign</span> (name, description, local start/end, cap in RM). Fee holidays — 0% waiver windows — are managed in the same tab below.</p>
+
+<h4 class="min">Tab 3 — PSP Fees</h4>
+<p class="body">Admin-entered <i>estimates</i> of what each payment method costs the buyer side — used for seller-facing previews only, clearly separated from NOMOFEE’s own fees. Edit the percentages and fixed fees, <span class="btn">Save schedule</span>. A pointer card links to the Payment Gateway console where the estimates now primarily live.</p>
+
+<h4 class="min">Tab 4 — Reports &amp; Exports</h4>
+<p class="body">Commission analytics over a selectable window (30/90/365 days) with KPIs, a weekly commission trend, top stores by commission, the platform-fee-revenue vs PSP-pass-through split, and <span class="btn">Export CSV</span> plus an export history with per-row download.</p>
+
+<h4 class="min">Tab 5 — Legacy &amp; Audit</h4>
+<p class="body">The honest museum: read-only legacy settings (default %, fixed fee, minimum, shipping rule) with a banner stating the legacy chain is a dormant rollback fallback — or, on a misconfigured day, “CURRENTLY PRICING NEW ORDERS” so nobody mistakes it. The <b>Settlement policy</b> card is active in both modes: payout hold days, grace days, and the hold-release rule — <i>days after payment</i> (legacy) vs <i>days after delivery</i> (event-based) — with save guarded by a before→after confirmation grid. Commission overrides (scoped to category/seller/product) and the full-resolution fee simulator (rule trace: pricing mode, version, base, percent and fixed parts, flags) round out the tab.</p>
+
+<div class="fn-head"><div class="fn-num">2</div><div class="fn-tt">
+  <div class="fn-name">Payment Gateway</div>
+  <div class="fn-where">Finance → Payment Gateway</div>
+  <div class="fn-sub">PSP operations — five tabs, sandbox-honest</div></div></div>
+<p class="body">The header pills say the quiet part loudly — “Sandbox rails live”, “Mock rails enabled” or “Mock rails denied” — so you always know whether real money can even flow. The summary bar counts live checkout methods, provider adapters by state, payout mode, and gateway events (ok vs rejected).</p>
+<ul class="bl">
+  <li><b>Gateway Status</b> — checkout methods buyers see (live/hidden per method), recent gateway activity with statuses succeeded/failed/expired/requires payment, environment facts, inbound webhook deliveries (each event chip signed/bad-sig, processed/queued), and the provider adapter registry with staged-key states. A footer link notes PSP cost estimates live in Platform Fees.</li>
+  <li><b>Adapter Credentials</b> — the vault. Onboarding is documented as a four-step ceremony (sign the contract, stage the keys here, adapter implementation, sandbox test then go live). Per-provider cards show staged sandbox/live keys masked (“saved: sk_…1234”), notes on where keys come from, <span class="btn">Update</span>/<span class="btn warn">Remove</span>, and staging dialogs that always end with your admin password. PSP availability toggles switch each provider on or off — switching one off warns that checkout will reject it (PROVIDER_DISABLED) and takes effect immediately.</li>
+  <li><b>Split Settlement</b> — the dormant scaffold, labelled honestly: split PSP settlement needs a real adapter; the auto-settle toggle and candidates table are here for when that day comes.</li>
+  <li><b>Payout Rails</b> — payout execution mode: Manual (“the PSP is a human today”), Transfer, or Bank payout; the batch pipeline status and a link to open Payout Batches; a “how a payout moves” strip: requested → approve → processing → provider confirms → paid.</li>
+  <li><b>Rails &amp; Settings</b> — the payment settings registry (per-setting switches and selects, unsaved-change pills, per-row Undo, <span class="btn">Save N changes</span>).</li>
+</ul>
+<div class="callout tip"><div class="call-label">Good to know</div>
+<p>Credentials are staged and tested — never “connected” blindly. The rule is written into the card: Test first, activate after — the working connection stays in force until a successful test of the new one. Removal asks for your password; the token is never displayed again after it is saved.</p></div>
+
+<div class="fn-head"><div class="fn-num">3</div><div class="fn-tt">
+  <div class="fn-name">Wallets</div>
+  <div class="fn-where">Finance → Wallets</div>
+  <div class="fn-sub">Pending vs available, per seller</div></div></div>
+<p class="body">One row per seller wallet: pending (money earned but still inside the holding period), available (free to pay out), lifetime earned, lifetime commission. Negative available renders red — the seller owes the platform. Two actions live here: <span class="btn warn">Settle…</span> for negative balances (opens a debt-settlement case) and <span class="btn">Adjust…</span> for manual corrections.</p>
+<p class="body">The <b>manual adjustment dialog</b> is a discipline in form: amount and direction (credit/debit), a structured reason code (the queryable vocabulary), a free-text reason that is required and audited, and an optional link to a case record. Post it and, if the amount is at or above the approval threshold, the request parks for a second finance admin — “No money moved yet” — and appears in the next console.</p>
+
+<div class="fn-head"><div class="fn-num">4</div><div class="fn-tt">
+  <div class="fn-name">Adjustment Approvals</div>
+  <div class="fn-where">Finance → Adjustment Approvals</div>
+  <div class="fn-sub">Maker–checker for large wallet adjustments</div></div></div>
+<p class="body">Pending and History tabs. A request shows seller, amount (±, with the honest note that a debit “may go negative”), reason code and text, case link, and who requested it. The requester can <span class="btn warn">Withdraw</span>; any other finance admin can <span class="btn warn">Reject…</span> (reason mandatory — it becomes audit) or <span class="btn">Approve…</span>. The approve dialog states the fact plainly: approving posts the ledger transaction immediately and cannot be undone — a reversal would itself be a new transaction.</p>
+<div class="callout money"><div class="call-label">Money moves here</div>
+<p><b>Approve &amp; post</b> executes the parked adjustment into the ledger. One request, two admins, one posting — the maker–checker pattern that keeps individual humans from moving large sums alone.</p></div>
+
+<div class="fn-head"><div class="fn-num">5</div><div class="fn-tt">
+  <div class="fn-name">Debt Settlements</div>
+  <div class="fn-where">Finance → Debt Settlements</div>
+  <div class="fn-sub">Negative wallets made whole</div></div></div>
+<p class="body">When a wallet goes negative, an open case asks the seller to bank-transfer the shortfall and submit the reference. The queue shows seller, amount due, status, transfer ref and submission time; actions <span class="btn">Verify &amp; credit…</span> and <span class="btn warn">Reject…</span>. The verify dialog is precise on purpose: confirm the transfer against your statement, then credit — and the credit may be <i>less</i> than the amount due (partial settlement), never more.</p>
+
+<div class="fn-head"><div class="fn-num">6</div><div class="fn-tt">
+  <div class="fn-name">Ledger Explorer</div>
+  <div class="fn-where">Finance → Ledger Explorer</div>
+  <div class="fn-sub">The books, open on the table</div></div></div>
+<p class="body">Two tabs. <b>Transactions</b>: filter by type — order_paid, gateway_settlement, payout_initiated, payout_confirmed, payout_failed, refund, admin_adjustment — or search descriptions; each row is a journal transaction with DR/CR totals; expand it and the <b>journal lines</b> show every account it touched, with direction badges and amounts. Money on hold renders a badge you will learn to love: <span class="chip warn">awaiting hold release</span> — the sentinel date that means “this sits until the courier/delivery/receipt event actually happens”, versus “immediate” or a plain date. <b>Accounts</b>: every account code with total debits, credits and a balance note — the sellers’ PAYABLE accounts, the platform’s revenue, clearing and reserve accounts.</p>
+<div class="callout tip"><div class="call-label">Good to know</div>
+<p>“Awaiting hold release” with a far-future date (the year 2999) is not a bug — it is the event-based hold: payout money that only becomes available after collection/delivery/receipt, so no seller can withdraw money for orders that never shipped. When the anchor event fires, the hold date collapses to reality. The dictionary at the back of this book maps every transaction recipe.</p></div>
+
+<div class="fn-head"><div class="fn-num">7</div><div class="fn-tt">
+  <div class="fn-name">Shipping Reserve</div>
+  <div class="fn-where">Finance → Shipping Reserve</div>
+  <div class="fn-sub">Buyer shipping money — held, consumed, refunded, released</div></div></div>
+<p class="body">Buyer-funded shipping is not revenue: it is held in a restricted per-order liability, consumed by courier bookings, refunded on T5 reversals, and released when unused. The console’s KPI row counts exactly that: available reserve, allocated lifetime, consumed by bookings, refunded to buyers, released buffer, and shortfall collected (courier overages). A “ledger truth vs projection” card reconciles the ledger figure against the sum of open reserves and says <span class="chip ok">match</span> or <span class="chip bad">mismatch</span> outright.</p>
+<p class="body">Below: aging of open reserves (0–7 / 8–30 / 31–90 / 90+ days), the courier pipeline with awaiting-reconciliation counts, the five-step money flow (Capture → Hold → Consume → Settle → Adjust), a per-seller shipping P&amp;L (held, released, unused credited, shortfalls borne, net) and the reserves table — open/closed/all — linking each reserve to its order. The footer repeats the doctrine: the ledger remains the source of truth; this console is a measured projection of it.</p>
+
+<div class="fn-head"><div class="fn-num">8</div><div class="fn-tt">
+  <div class="fn-name">Payout Batches</div>
+  <div class="fn-where">Finance → Payout Batches</div>
+  <div class="fn-sub">Who is owed money right now — and the runs that paid them</div></div></div>
+<p class="body">Two cards up top. <b>Due now</b>: sellers whose available wallets meet the minimum payout — seller, available, any seller-requested amount, bank state (verified tick / unverified warning / “no bank on file”), last paid; a helper notes where the rest of the money is (pending in the holding period). <b>Seller requests</b>: sellers who explicitly asked — approve ✓ (moves to processing) or reject ✗ (terminal, reason emailed, balance kept).</p>
+<p class="body"><span class="btn">New Payout Batch</span> always dry-runs first: the preview dialog shows the minimum payout, mode, eligible wallets and the exact “Will pay” amounts, plus an amber panel listing skipped wallets (request pending). Only then does <span class="btn">Confirm run (N)</span> create the batch for real. The history table lists every batch — run type, status, payouts, total, started and finished — and clicking one opens the detail console.</p>
+
+<div class="fn-head"><div class="fn-num">9</div><div class="fn-tt">
+  <div class="fn-name">Payout Batch Detail</div>
+  <div class="fn-where">Payout Batches → click a batch</div>
+  <div class="fn-sub">Per-payout statements — reconciled before you touch them</div></div></div>
+<p class="body">Expand any payout row and its <b>settlement statement</b> renders with a reconciliation banner: <span class="chip ok">Ledger-reconciled — Σ(lines) = net payout</span> or an amber “Not reconciled … (legacy demo snapshot)” for old records. The statement lists the orders that compose the payout and its bank account card. For payouts in processing, the ending is human: <span class="btn">Mark paid…</span> (requires the bank reference number — recorded on the payout and posted to the ledger as T4) or <span class="btn warn">Mark failed…</span> (reason required — the debit reverses, T4f, funds return to the seller wallet).</p>
+<div class="callout money"><div class="call-label">Money moves here</div>
+<p>Approving a seller request posts T3 (money leaves available into processing). Marking paid posts T4. Marking failed posts the T4f reversal. Every state you can put a payout in has a ledger recipe — which is why the statement can prove itself reconciled.</p></div>
+
+<div class="fn-head"><div class="fn-num">10</div><div class="fn-tt">
+  <div class="fn-name">Bank Verification</div>
+  <div class="fn-where">Finance → Bank Verification</div>
+  <div class="fn-sub">Payout destinations, verified by eyeballs</div></div></div>
+<p class="body">Seller-submitted bank accounts queue here. Each card shows the holder name with a heuristic badge — <span class="chip ok">holder name match</span> (green, it resembles the store identity) or <span class="chip warn">check holder name</span> (amber, look closer) — plus the bank and masked number, and the seller’s status. <span class="btn">Verify</span> makes the account payout-eligible; <span class="btn warn">Reject</span> asks the seller to re-submit. Verified accounts sit below with an un-verify escape hatch for the day the details go stale.</p>
+
+<div class="fn-head"><div class="fn-num">11</div><div class="fn-tt">
+  <div class="fn-name">Financial Integrity</div>
+  <div class="fn-where">Finance → Financial Integrity</div>
+  <div class="fn-sub">The watchdog — independent, honest, never fake-green</div></div></div>
+<p class="body">An independent auditor that lives inside the platform: it re-verifies the ledger (double-entry), the business logic (payouts never exceed balances, refunds never exceed payments, holds released only with a fulfilment anchor) and reconciliation (PSP vs ledger), every few minutes automatically or on demand with <span class="btn">Run scan</span>. The health board shows five cards — Overall, Double-entry ledger, Business logic, Reconciliation, Watchdog — with pills from <span class="chip ok">HEALTHY</span> through <span class="chip warn">WARNING / DEGRADED / SCAN OVERDUE</span> to <span class="chip bad">CRITICAL</span>, and an honest vocabulary that includes UNKNOWN and NOT CONFIGURED. A red banner appears when a <b>global payout pause</b> is active; containments never auto-release.</p>
+<p class="body">Three sub-tabs do the daily work:</p>
+<ul class="bl">
+  <li><b>Investigation queue</b> — findings with severity, code, title, subject, expected vs actual, amount at risk, status (open / escalated / resolved / false_positive). The detail dialog is a plain-language case file: a “Financial timeline” written as sentences, the ledger money movements touching the subject, append-only evidence cards, and actions <span class="btn">Assign</span> / <span class="btn">Resolve</span> (root cause + corrective action) / <span class="btn">False positive</span> (why).</li>
+  <li><b>Containments</b> — pauses on money flows the watchdog imposed while investigating: per-seller payout pauses, per-order refund pauses, or global. Release is a deliberate admin action with a recorded justification — never automatic, and overdue containments escalate loudly.</li>
+  <li><b>Scan history</b> — every scan with trigger, scope, duration, findings opened and checks run; errored checks render in red with their messages.</li>
+</ul>
+<div class="callout ex"><div class="call-label">Example</div>
+<p>The watchdog files a <code class="k">HOLD_RELEASE_UNJUSTIFIED</code> finding on order NM-103705: payout money became available without a fulfilment anchor — the seller could withdraw money for a never-shipped order. You open the finding, read the plain-language timeline and the ledger lines, confirm containment is active (payouts paused for that seller), refund the buyer through the Refunds console, then release the containment with the note “Buyer refunded in full; hold rule now event-based.” The finding moves to resolved with your name on it.</p></div>
+<div class="fieldnote"><div class="fn-label">Field note</div>
+<p>Treat the watchdog like the smoke detector again: it is boring for months, then it is the most important screen in the building. The empty state here is the proudest sentence in the platform — “No incidents match these filters — that is the honest state, not a placeholder.”</p></div>
