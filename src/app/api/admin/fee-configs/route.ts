@@ -2,14 +2,12 @@ import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { handle, ok, okPaged, ApiError, auditAdmin } from "@/lib/api";
 import { requireAdmin, requireCap } from "@/lib/auth";
-import { readBody, reqStr, optNum, str } from "@/app/api/admin/_helpers";
+import { readBody, reqStr, optNum, str, parseFeeStagesInput } from "@/app/api/admin/_helpers";
 import { toJson } from "@/lib/json";
-import { percentToBps } from "@/lib/money";
 import {
   invalidatePlatformFeeConfigCache,
   validateStages,
   parseStages,
-  MAX_STAGE_BPS,
   type FeeStage,
 } from "@/lib/platform-fee";
 
@@ -17,38 +15,23 @@ import {
 // PROGRESSIVE PLATFORM PRICING — versioned fee configs (2026-12-05 refactor).
 // GET  /api/admin/fee-configs        — version history (requireAdmin)
 // POST /api/admin/fee-configs        — create a new version (commission.manage)
-// Activation is a SEPARATE, audited step (POST /[id]/activate): versions are
-// immutable once created; pricing changes are always NEW versions so every
-// historical order keeps the configuration it was priced under.
+// Activation is a SEPARATE, audited step (POST /[id]/activate); amending a
+// draft and removing an unused draft live at PATCH/DELETE /[id] (both with
+// full re-auth). The immutability rule is financial: a version that has
+// priced at least one order becomes frozen history (its fee mathematics can
+// never change — only display name/note stay editable), while drafts that
+// never priced an order can be amended or removed after password + MFA.
 //
 // INTEGER CONTRACT: stages are {uptoMinor, bps} with INTEGER basis points
 // (1% = 100 bps). The legacy float {percent} input shape is accepted for
 // backward compatibility but ONLY when exactly convertible (≤ 2 decimal
 // places) — a percent like 0.125% is REJECTED, never silently rounded.
+// (Stage parsing lives in admin/_helpers.parseFeeStagesInput — shared with
+// the amend route since the 2026-12-25 fee-history actions build.)
 // ============================================================================
 
 function parseStagesInput(raw: unknown): FeeStage[] {
-  if (!Array.isArray(raw)) throw new ApiError(400, "VALIDATION", "stages must be an array of {uptoMinor, bps}");
-  return raw.map((s) => {
-    const o = (s ?? {}) as Record<string, unknown>;
-    const upto = o.uptoMinor == null ? null : Math.round(Number(o.uptoMinor));
-    let bps: number | null = null;
-    if (o.bps != null) {
-      bps = Number(o.bps);
-      if (!Number.isInteger(bps)) {
-        throw new ApiError(400, "VALIDATION", "stage bps must be an INTEGER (1% = 100 bps, 0.75% = 75 bps)");
-      }
-    } else if (o.percent != null) {
-      // legacy float shape — accept ONLY exactly-convertible percents
-      bps = percentToBps(Number(o.percent));
-      if (bps == null) {
-        throw new ApiError(400, "VALIDATION", "stage percent must have at most 2 decimal places (or send integer bps)");
-      }
-    }
-    if (bps == null) throw new ApiError(400, "VALIDATION", "each stage needs bps (integer basis points)");
-    if (bps < 0 || bps > MAX_STAGE_BPS) throw new ApiError(400, "VALIDATION", `stage bps must be 0–${MAX_STAGE_BPS}`);
-    return { uptoMinor: upto, bps };
-  });
+  return parseFeeStagesInput(raw);
 }
 
 export const GET = handle(async (req: NextRequest) => {

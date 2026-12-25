@@ -1,6 +1,8 @@
 // Task 2-a local helpers — shared by /api/admin/** routes only.
 import { NextRequest } from "next/server";
 import { ApiError } from "@/lib/api";
+import { percentToBps } from "@/lib/money";
+import { MAX_STAGE_BPS, type FeeStage } from "@/lib/platform-fee";
 
 export type Body = Record<string, unknown>;
 
@@ -37,6 +39,40 @@ export function reqNum(body: Body, key: string, label?: string): number {
   const v = optNum(body, key);
   if (v == null) throw new ApiError(400, "VALIDATION", `${label ?? key} is required and must be a number`);
   return v;
+}
+
+/** Parse fee-config stages from a request body into the canonical INTEGER
+ *  basis-point shape. Mirrors the integer contract of /api/admin/fee-configs
+ *  (create + amend since the 2026-12-25 fee-history actions build): bps is an
+ *  integer (1% = 100); the legacy float {percent} shape is accepted ONLY when
+ *  exactly convertible (≤ 2 decimals) — 0.125% is REJECTED, never rounded.
+ *  uptoMinor is the cumulative upper bound (minor units); null = open-ended. */
+export function parseFeeStagesInput(raw: unknown): FeeStage[] {
+  if (!Array.isArray(raw)) throw new ApiError(400, "VALIDATION", "stages must be an array of {uptoMinor, bps}");
+  return raw.map((s) => {
+    const o = (s ?? {}) as Record<string, unknown>;
+    const upto = o.uptoMinor == null ? null : Math.round(Number(o.uptoMinor));
+    if (o.uptoMinor != null && !Number.isFinite(Number(o.uptoMinor))) {
+      throw new ApiError(400, "VALIDATION", "stage uptoMinor must be a number");
+    }
+    let bps: number | null = null;
+    if (o.bps != null) {
+      bps = Number(o.bps);
+      if (!Number.isInteger(bps)) {
+        throw new ApiError(400, "VALIDATION", "stage bps must be an INTEGER (1% = 100 bps, 0.75% = 75 bps)");
+      }
+    } else if (o.percent != null) {
+      // legacy float shape — accept ONLY exactly-convertible percents
+      bps = percentToBps(Number(o.percent));
+      if (bps == null) {
+        throw new ApiError(400, "VALIDATION", "stage percent must have at most 2 decimal places (or send integer bps)");
+      }
+    }
+    if (bps == null) throw new ApiError(400, "VALIDATION", "each stage needs bps (integer basis points)");
+    if (bps < 0 || bps > MAX_STAGE_BPS) throw new ApiError(400, "VALIDATION", `stage bps must be 0–${MAX_STAGE_BPS}`);
+    if (upto != null && upto < 0) throw new ApiError(400, "VALIDATION", "stage uptoMinor must be ≥ 0");
+    return { uptoMinor: upto, bps };
+  });
 }
 
 export function optBool(body: Body, key: string): boolean | undefined {

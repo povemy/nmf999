@@ -40,11 +40,14 @@ import {
   Loader2,
   LockKeyhole,
   Percent,
+  Pencil,
   Plus,
   RefreshCw,
+  ScrollText,
   ShieldAlert,
   Sliders,
   Sparkles,
+  Trash2,
   Webhook,
   Zap,
 } from "lucide-react";
@@ -88,6 +91,17 @@ type FeeConfigRow = {
   isActive: boolean; effectiveFrom: string; effectiveTo: string | null; createdByEmail: string | null; note: string | null; createdAt: string;
 };
 type FeeConfigsData = { configs: FeeConfigRow[]; ordersByVersion: { version: number | null; orderCount: number }[] };
+
+/** One per-version change-log entry (POST /api/admin/fee-configs/[id]/log —
+ *  unlocked only after password + MFA). `relation` marks the audit row's
+ *  side: "self" = the row is this version's own mutation; "counterparty" = an
+ *  activation row where another version's activation retired (or activated)
+ *  this one. */
+type FeeConfigLogEntry = {
+  id: string; adminEmail: string; action: string; relation: "self" | "counterparty";
+  before: unknown; after: unknown; createdAt: string;
+};
+type FeeConfigLogData = { version: number; name: string; entries: FeeConfigLogEntry[] };
 type CampaignRow = {
   id: string; name: string; description: string | null; startsAt: string; endsAt: string; timezone: string;
   feeCapMinor: number; sellerGroup: string; sellerIds: string[]; categoryIds: string[]; status: string; isActive: boolean;
@@ -281,6 +295,70 @@ function requireBps(label: string, input: string): number {
   return bps;
 }
 
+/** Integer bps → editable percent string (200 → "2", 75 → "0.75"). */
+function bpsToPercentInput(bps: number): string {
+  return (bps / 100).toFixed(2).replace(/\.?0+$/, "");
+}
+
+/* ------------------------------------------------------------------ */
+/* Shared password + MFA re-auth block — the same fields every fee      */
+/* version action requires server-side (activate / amend / remove / log */
+/* view). One component so the four dialogs stay visually identical.   */
+/* ------------------------------------------------------------------ */
+function ReAuthFields({
+  idPrefix,
+  password,
+  onPassword,
+  code,
+  onCode,
+  busy,
+  error,
+}: {
+  idPrefix: string;
+  password: string;
+  onPassword: (v: string) => void;
+  code: string;
+  onCode: (v: string) => void;
+  busy: boolean;
+  error: string | null;
+}) {
+  return (
+    <div className="space-y-3">
+      <div className="space-y-1.5">
+        <Label htmlFor={`${idPrefix}-password`} className="text-xs text-muted-foreground">Current password</Label>
+        <Input
+          id={`${idPrefix}-password`}
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => onPassword(e.target.value)}
+          disabled={busy}
+        />
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor={`${idPrefix}-code`} className="text-xs text-muted-foreground">Authenticator code</Label>
+        <Input
+          id={`${idPrefix}-code`}
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          maxLength={6}
+          placeholder="123 456"
+          value={code}
+          onChange={(e) => onCode(e.target.value.replace(/[^\d]/g, ""))}
+          disabled={busy}
+          className="font-mono tracking-[0.25em]"
+        />
+      </div>
+      {error ? (
+        <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-950/40 dark:text-red-300" role="alert">{error}</p>
+      ) : null}
+      <p className="text-[11px] leading-relaxed text-muted-foreground">
+        The same code cannot be reused — each action burns one live authenticator time-step.
+      </p>
+    </div>
+  );
+}
+
 /** Range descriptors for stage i, derived from the cumulative bounds. */
 function stageRange(stages: FeeStage[], i: number): { label: string; sub: string } {
   const prev = i === 0 ? 0 : stages[i - 1].uptoMinor ?? 0;
@@ -330,6 +408,46 @@ function StructureTab({
   const [actBusy, setActBusy] = useState(false);
   const [actError, setActError] = useState<string | null>(null);
 
+  // Amend flow (2026-12-25) — PATCH /[id] with the same full re-auth. A
+  // version that has priced orders has its fee mathematics frozen (only
+  // name/note remain editable); a never-priced draft is fully amendable so
+  // admins no longer mint a new version for every amendment.
+  const [editTarget, setEditTarget] = useState<FeeConfigRow | null>(null);
+  const [editPassword, setEditPassword] = useState("");
+  const [editCode, setEditCode] = useState("");
+  const [editBusy, setEditBusy] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState({
+    name: "", note: "",
+    s1Percent: "", s1Upto: "", s2Percent: "", s2Upto: "", s3Percent: "", minFee: "",
+  });
+
+  // Remove flow — DELETE /[id], same re-auth. Only never-active, never-priced
+  // drafts can be removed (the server refuses otherwise with 409).
+  const [removeTarget, setRemoveTarget] = useState<FeeConfigRow | null>(null);
+  const [removePassword, setRemovePassword] = useState("");
+  const [removeCode, setRemoveCode] = useState("");
+  const [removeBusy, setRemoveBusy] = useState(false);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+
+  // Change-log flow — POST /[id]/log, unlocked by the same re-auth; the
+  // entries render only after a successful verification.
+  const [logTarget, setLogTarget] = useState<FeeConfigRow | null>(null);
+  const [logPassword, setLogPassword] = useState("");
+  const [logCode, setLogCode] = useState("");
+  const [logBusy, setLogBusy] = useState(false);
+  const [logError, setLogError] = useState<string | null>(null);
+  const [logEntries, setLogEntries] = useState<FeeConfigLogEntry[] | null>(null);
+
+  const ordersBy = useMemo(
+    () => new Map((configsData?.ordersByVersion ?? []).map((v) => [v.version, v.orderCount])),
+    [configsData]
+  );
+
+  /** Orders priced under a version — the immutability oracle. */
+  const pricedCount = (c: FeeConfigRow): number => ordersBy.get(c.version) ?? 0;
+  const stagesLocked = (c: FeeConfigRow): boolean => pricedCount(c) > 0;
+
   const create = async () => {
     setCreateBusy(true);
     try {
@@ -377,10 +495,107 @@ function StructureTab({
     }
   };
 
-  const ordersBy = useMemo(
-    () => new Map((configsData?.ordersByVersion ?? []).map((v) => [v.version, v.orderCount])),
-    [configsData]
-  );
+  /** Open the amend dialog prefilled from the row (percent strings from bps). */
+  const openEdit = (c: FeeConfigRow) => {
+    const s = c.stages;
+    setEditForm({
+      name: c.name,
+      note: c.note ?? "",
+      s1Percent: s[0] ? bpsToPercentInput(s[0].bps) : "",
+      s1Upto: s[0]?.uptoMinor != null ? String(s[0].uptoMinor / 100) : "",
+      s2Percent: s[1] ? bpsToPercentInput(s[1].bps) : "",
+      s2Upto: s[1]?.uptoMinor != null ? String(s[1].uptoMinor / 100) : "",
+      s3Percent: s[2] ? bpsToPercentInput(s[2].bps) : "",
+      minFee: (c.minFeeMinor / 100).toFixed(2),
+    });
+    setEditPassword("");
+    setEditCode("");
+    setEditError(null);
+    setEditTarget(c);
+  };
+
+  const submitEdit = async () => {
+    if (!editTarget) return;
+    setEditBusy(true);
+    setEditError(null);
+    try {
+      const locked = stagesLocked(editTarget);
+      const body: Record<string, unknown> = {
+        password: editPassword,
+        code: editCode.trim(),
+        name: editForm.name.trim() || editTarget.name,
+        note: editForm.note.trim() || null,
+      };
+      if (!locked) {
+        const stages: FeeStage[] = [
+          { uptoMinor: toMinor(editForm.s1Upto), bps: requireBps("Stage 1 rate", editForm.s1Percent) },
+          { uptoMinor: toMinor(editForm.s2Upto), bps: requireBps("Stage 2 rate", editForm.s2Percent) },
+          { uptoMinor: null, bps: requireBps("Stage 3 rate", editForm.s3Percent) },
+        ];
+        body.stages = stages;
+        body.minFeeMinor = toMinor(editForm.minFee);
+      }
+      await apiSend(`/api/admin/fee-configs/${editTarget.id}`, "PATCH", body);
+      toast.success(`Fee config v${editTarget.version} amended`, {
+        description: locked
+          ? "Display name and note updated — the fee mathematics is frozen history."
+          : editTarget.isActive
+            ? "The live fee mathematics changed for new orders immediately; orders already priced keep their frozen snapshots."
+            : "Draft amended in place — no new version minted.",
+      });
+      setEditTarget(null);
+      setEditPassword("");
+      setEditCode("");
+      refetchConfigs();
+    } catch (e) {
+      setEditError(e instanceof Error ? e.message : "Amendment failed");
+    } finally {
+      setEditBusy(false);
+    }
+  };
+
+  const submitRemove = async () => {
+    if (!removeTarget) return;
+    setRemoveBusy(true);
+    setRemoveError(null);
+    try {
+      await apiSend(`/api/admin/fee-configs/${removeTarget.id}`, "DELETE", {
+        password: removePassword,
+        code: removeCode.trim(),
+      });
+      toast.success(`Fee config v${removeTarget.version} removed`, {
+        description: "The draft never priced an order, so nothing references it. The version number is never reused.",
+      });
+      setRemoveTarget(null);
+      setRemovePassword("");
+      setRemoveCode("");
+      refetchConfigs();
+    } catch (e) {
+      setRemoveError(e instanceof Error ? e.message : "Removal failed");
+    } finally {
+      setRemoveBusy(false);
+    }
+  };
+
+  /** Unlock the change log — POST with credentials, entries then render. */
+  const submitLog = async () => {
+    if (!logTarget) return;
+    setLogBusy(true);
+    setLogError(null);
+    try {
+      const res = await apiSend<FeeConfigLogData>(`/api/admin/fee-configs/${logTarget.id}/log`, "POST", {
+        password: logPassword,
+        code: logCode.trim(),
+      });
+      setLogEntries(res?.entries ?? []);
+      setLogPassword("");
+      setLogCode("");
+    } catch (e) {
+      setLogError(e instanceof Error ? e.message : "Could not unlock the change log");
+    } finally {
+      setLogBusy(false);
+    }
+  };
 
   const stages = activeConfig?.stages ?? [];
   const minFeeMinor = activeConfig?.minFeeMinor ?? 100;
@@ -524,7 +739,7 @@ function StructureTab({
               <EmptyState title="No pricing versions yet" hint="Create the launch progressive config: 2% first RM100, 1% next RM400, 0.75% above, minimum RM1 per seller order." />
             ) : (
               <div className={cn("overflow-x-auto", SCROLL)}>
-                <table className="w-full min-w-[640px] text-left text-[13px]">
+                <table className="w-full min-w-[760px] text-left text-[13px]">
                   <thead>
                     <tr className="bg-[#EEF3F8] text-[11px] font-bold uppercase tracking-wide text-[#5A6B84]">
                       <th className="rounded-l-lg px-3 py-2.5">Version</th>
@@ -537,49 +752,124 @@ function StructureTab({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#EDF2F7]">
-                    {configsData.configs.map((c) => (
-                      <tr key={c.id} className="bg-white transition-colors hover:bg-[#F7FAFD]">
-                        <td className="px-3 py-2.5 font-bold text-[#10234F]">v{c.version}</td>
-                        <td className="px-3 py-2.5 align-top text-[#3A4A6B]">
-                          <p className="font-semibold">{c.name}</p>
-                          {c.note ? <p className="text-[11px] text-[#8A94A6]">{c.note}</p> : null}
-                          <p className="text-[11px] text-[#8A94A6]">
-                            by {c.createdByEmail ?? "—"} · {fmtDT(c.createdAt)}
-                          </p>
-                        </td>
-                        <td className="px-3 py-2.5 align-top text-[11.5px] text-[#5A6B84]">{stagePhrase(c.stages)}</td>
-                        <td className="px-3 py-2.5 align-top tabular-nums text-[#3A4A6B]">{rm2(c.minFeeMinor)}</td>
-                        <td className="px-3 py-2.5 align-top tabular-nums text-[#3A4A6B]">{ordersBy.get(c.version) ?? 0}</td>
-                        <td className="px-3 py-2.5 align-top">
-                          {c.isActive ? (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-[#DCF5E3] px-2.5 py-1 text-[10.5px] font-extrabold uppercase tracking-wide text-[#1E9E50]">
-                              <BadgeCheck className="h-3.5 w-3.5" aria-hidden /> Active
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center rounded-full bg-[#EEF3F8] px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wide text-[#8A94A6]">
-                              {c.effectiveTo ? `Retired ${fmtDT(c.effectiveTo)}` : "Inactive"}
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-3 py-2.5 text-right align-top">
-                          {!c.isActive ? (
-                            <Button size="sm" variant="outline" className="rounded-full" onClick={() => setActivateTarget(c)}>
-                              Activate…
-                            </Button>
-                          ) : (
-                            <span className="text-[11px] font-semibold text-[#8A94A6]">live</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
+                    {configsData.configs.map((c) => {
+                      const priced = pricedCount(c);
+                      const locked = priced > 0;
+                      const removable = !c.isActive && !locked;
+                      const removeTitle = c.isActive
+                        ? "The active version cannot be removed — activate another version first"
+                        : locked
+                          ? `Immutable — priced ${priced} order${priced === 1 ? "" : "s"}`
+                          : "Remove this draft (password + MFA)";
+                      return (
+                        <tr key={c.id} className="bg-white transition-colors hover:bg-[#F7FAFD]">
+                          <td className="px-3 py-2.5 font-bold text-[#10234F]">v{c.version}</td>
+                          <td className="px-3 py-2.5 align-top text-[#3A4A6B]">
+                            <p className="font-semibold">{c.name}</p>
+                            {c.note ? <p className="text-[11px] text-[#8A94A6]">{c.note}</p> : null}
+                            <p className="text-[11px] text-[#8A94A6]">
+                              by {c.createdByEmail ?? "—"} · {fmtDT(c.createdAt)}
+                            </p>
+                          </td>
+                          <td className="px-3 py-2.5 align-top text-[11.5px] text-[#5A6B84]">{stagePhrase(c.stages)}</td>
+                          <td className="px-3 py-2.5 align-top tabular-nums text-[#3A4A6B]">{rm2(c.minFeeMinor)}</td>
+                          <td className="px-3 py-2.5 align-top tabular-nums text-[#3A4A6B]">{ordersBy.get(c.version) ?? 0}</td>
+                          <td className="px-3 py-2.5 align-top">
+                            {c.isActive ? (
+                              <div className="flex flex-col items-start gap-1">
+                                <span className="inline-flex items-center gap-1 rounded-full bg-[#DCF5E3] px-2.5 py-1 text-[10.5px] font-extrabold uppercase tracking-wide text-[#1E9E50]">
+                                  <BadgeCheck className="h-3.5 w-3.5" aria-hidden /> Active
+                                </span>
+                                <span className="text-[10.5px] font-semibold leading-tight text-[#8A94A6]">
+                                  since {fmtDT(c.effectiveFrom).toUpperCase()}
+                                </span>
+                              </div>
+                            ) : c.effectiveTo ? (
+                              <div className="flex flex-col items-start gap-1">
+                                <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF3F8] px-2.5 py-1 text-[10.5px] font-extrabold uppercase tracking-wide text-[#5A6B84]">
+                                  Retired
+                                </span>
+                                <span className="text-[10.5px] font-semibold leading-tight text-[#8A94A6]">
+                                  {fmtDT(c.effectiveTo).toUpperCase()}
+                                </span>
+                              </div>
+                            ) : (
+                              <div className="flex flex-col items-start gap-1">
+                                <span className="inline-flex items-center rounded-full bg-[#FEF3C7] px-2.5 py-1 text-[10.5px] font-extrabold uppercase tracking-wide text-[#B45309]">
+                                  Draft
+                                </span>
+                                <span className="text-[10.5px] font-semibold leading-tight text-[#8A94A6]">never activated</span>
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5 text-right align-top">
+                            <div className="flex flex-wrap items-center justify-end gap-1.5">
+                              {c.isActive ? (
+                                <span className="inline-flex items-center rounded-full bg-[#DCF5E3] px-2.5 py-1 text-[10.5px] font-extrabold uppercase tracking-wide text-[#1E9E50]">live</span>
+                              ) : (
+                                <Button size="sm" variant="outline" className="rounded-full" onClick={() => setActivateTarget(c)}>
+                                  Activate…
+                                </Button>
+                              )}
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-8 gap-1.5 rounded-full px-2.5"
+                                onClick={() => openEdit(c)}
+                                title={locked ? "Amend name / note (fee mathematics frozen — password + MFA)" : "Amend this version (password + MFA)"}
+                                aria-label={`Amend fee version v${c.version}`}
+                              >
+                                <Pencil className="h-3.5 w-3.5" aria-hidden />
+                                <span className="hidden lg:inline">Edit</span>
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-8 gap-1.5 rounded-full px-2.5"
+                                onClick={() => {
+                                  setRemovePassword("");
+                                  setRemoveCode("");
+                                  setRemoveError(null);
+                                  setRemoveTarget(c);
+                                }}
+                                disabled={!removable}
+                                title={removeTitle}
+                                aria-label={`Remove fee version v${c.version}`}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                                <span className="hidden lg:inline">Remove</span>
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-8 gap-1.5 rounded-full px-2.5"
+                                onClick={() => {
+                                  setLogPassword("");
+                                  setLogCode("");
+                                  setLogError(null);
+                                  setLogEntries(null);
+                                  setLogTarget(c);
+                                }}
+                                title="Change log (password + MFA)"
+                                aria-label={`Change log for fee version v${c.version}`}
+                              >
+                                <ScrollText className="h-3.5 w-3.5" aria-hidden />
+                                <span className="hidden lg:inline">Log</span>
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
             )}
             <p className="mt-3 text-[11.5px] leading-relaxed text-[#8A94A6]">
-              Versions are immutable — activation is exclusive and the retired row is kept forever. Historical orders
-              keep the version they were priced under ({ordersBy.get(null) ?? 0} pre-progressive orders run on frozen
-              legacy snapshots).
+              Activation is exclusive and the retired row is kept forever. A version that has priced orders is frozen
+              history (only its display name and note stay editable); a never-priced draft can be amended or removed
+              after password + MFA. Historical orders keep the version they were priced under
+              ({ordersBy.get(null) ?? 0} pre-progressive orders run on frozen legacy snapshots).
             </p>
           </SectionCard>
         </div>
@@ -614,7 +904,8 @@ function StructureTab({
           <DialogHeader>
             <DialogTitle>New progressive pricing version</DialogTitle>
             <DialogDescription>
-              Versions are immutable once created. Activate separately (password + MFA) to make a version live.
+              A version that has priced orders is immutable history; before that you can amend it after full re-auth
+              (password + MFA). Activate separately to make a version live.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
@@ -703,34 +994,15 @@ function StructureTab({
             </ul>
           </div>
           <div className="space-y-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="pf-act-password" className="text-xs text-muted-foreground">Current password</Label>
-              <Input
-                id="pf-act-password"
-                type="password"
-                autoComplete="current-password"
-                value={actPassword}
-                onChange={(e) => setActPassword(e.target.value)}
-                disabled={actBusy}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="pf-act-code" className="text-xs text-muted-foreground">Authenticator code</Label>
-              <Input
-                id="pf-act-code"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={6}
-                placeholder="123 456"
-                value={actCode}
-                onChange={(e) => setActCode(e.target.value.replace(/[^\d]/g, ""))}
-                disabled={actBusy}
-                className="font-mono tracking-[0.25em]"
-              />
-            </div>
-            {actError ? (
-              <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-950/40 dark:text-red-300" role="alert">{actError}</p>
-            ) : null}
+            <ReAuthFields
+              idPrefix="pf-act"
+              password={actPassword}
+              onPassword={setActPassword}
+              code={actCode}
+              onCode={setActCode}
+              busy={actBusy}
+              error={actError}
+            />
           </div>
           <DialogFooter>
             <Button variant="outline" className="rounded-full" onClick={() => setActivateTarget(null)} disabled={actBusy}>Cancel</Button>
@@ -745,11 +1017,344 @@ function StructureTab({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* ------------------- Amend — password + MFA re-auth ------------------- */}
+      <Dialog
+        open={editTarget != null}
+        onOpenChange={(o) => {
+          if (!editBusy && !o) {
+            setEditTarget(null);
+            setEditPassword("");
+            setEditCode("");
+            setEditError(null);
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Pencil className="h-5 w-5 text-[#0D9488]" aria-hidden />
+              Amend fee version v{editTarget?.version}
+            </DialogTitle>
+            <DialogDescription>
+              Amend the version in place — no new version is minted. Every amendment is verified with your current
+              password and an authenticator code, and lands in this version's change log.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            {editTarget && stagesLocked(editTarget) ? (
+              <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-3 text-[12px] leading-relaxed text-amber-800">
+                <p className="font-bold">Fee mathematics is frozen:</p>
+                <p className="mt-1">
+                  This version has priced {pricedCount(editTarget)} order{pricedCount(editTarget) === 1 ? "" : "s"} — the
+                  stages and minimum fee are immutable history. Only the display name and note can be amended.
+                </p>
+                <p className="mt-1.5 rounded-lg bg-white/70 px-2 py-1.5 font-semibold text-[#10234F]">
+                  {stagePhrase(editTarget.stages)} · min {rm2(editTarget.minFeeMinor)}
+                </p>
+              </div>
+            ) : editTarget?.isActive ? (
+              <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-3 text-[12px] leading-relaxed text-amber-800">
+                <p className="font-bold">This version is LIVE:</p>
+                <p className="mt-1">
+                  Amending the stages changes the fee mathematics for every new order immediately. Orders already
+                  priced keep their frozen snapshots.
+                </p>
+              </div>
+            ) : null}
+            <div className="space-y-1">
+              <Label htmlFor="pf-edit-name">Version name</Label>
+              <Input
+                id="pf-edit-name"
+                value={editForm.name}
+                onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))}
+                disabled={editBusy}
+              />
+            </div>
+            {editTarget && !stagesLocked(editTarget) ? (
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                <div className="space-y-1">
+                  <Label className="text-[11px]">Stage 1 %</Label>
+                  <Input inputMode="decimal" value={editForm.s1Percent} disabled={editBusy} onChange={(e) => setEditForm((f) => ({ ...f, s1Percent: e.target.value }))} />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-[11px]">up to RM</Label>
+                  <Input inputMode="decimal" value={editForm.s1Upto} disabled={editBusy} onChange={(e) => setEditForm((f) => ({ ...f, s1Upto: e.target.value }))} />
+                </div>
+                <div />
+                <div className="space-y-1">
+                  <Label className="text-[11px]">Stage 2 %</Label>
+                  <Input inputMode="decimal" value={editForm.s2Percent} disabled={editBusy} onChange={(e) => setEditForm((f) => ({ ...f, s2Percent: e.target.value }))} />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-[11px]">up to RM</Label>
+                  <Input inputMode="decimal" value={editForm.s2Upto} disabled={editBusy} onChange={(e) => setEditForm((f) => ({ ...f, s2Upto: e.target.value }))} />
+                </div>
+                <div />
+                <div className="space-y-1">
+                  <Label className="text-[11px]">Stage 3 % (above)</Label>
+                  <Input inputMode="decimal" value={editForm.s3Percent} disabled={editBusy} onChange={(e) => setEditForm((f) => ({ ...f, s3Percent: e.target.value }))} />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-[11px]">Minimum fee RM</Label>
+                  <Input inputMode="decimal" value={editForm.minFee} disabled={editBusy} onChange={(e) => setEditForm((f) => ({ ...f, minFee: e.target.value }))} />
+                </div>
+              </div>
+            ) : null}
+            <div className="space-y-1">
+              <Label htmlFor="pf-edit-note">Note (optional)</Label>
+              <Input
+                id="pf-edit-note"
+                value={editForm.note}
+                placeholder="e.g. amended launch pricing"
+                disabled={editBusy}
+                onChange={(e) => setEditForm((f) => ({ ...f, note: e.target.value }))}
+              />
+            </div>
+            <ReAuthFields
+              idPrefix="pf-edit"
+              password={editPassword}
+              onPassword={setEditPassword}
+              code={editCode}
+              onCode={setEditCode}
+              busy={editBusy}
+              error={editError}
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" className="rounded-full" onClick={() => setEditTarget(null)} disabled={editBusy}>Cancel</Button>
+            <Button
+              className="rounded-full bg-[#00C4B4] font-bold text-white hover:bg-[#0D9488]"
+              onClick={() => void submitEdit()}
+              disabled={editBusy || !editPassword || editCode.trim().length < 6 || !editForm.name.trim()}
+            >
+              {editBusy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+              Amend version
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ------------------ Remove — password + MFA re-auth ------------------- */}
+      <Dialog
+        open={removeTarget != null}
+        onOpenChange={(o) => {
+          if (!removeBusy && !o) {
+            setRemoveTarget(null);
+            setRemovePassword("");
+            setRemoveCode("");
+            setRemoveError(null);
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Trash2 className="h-5 w-5 text-[#EF4444]" aria-hidden />
+              Remove fee version v{removeTarget?.version}
+            </DialogTitle>
+            <DialogDescription>
+              Removal is permanent. Allowed only because this draft has never priced an order — nothing references it
+              and the version number is never reused.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            {removeTarget ? (
+              <div className="rounded-xl border border-[#F5C6C6] bg-[#FEF2F2] px-3.5 py-3 text-[12px] leading-relaxed text-[#7A2E2E]">
+                <p className="font-bold">{removeTarget.name}</p>
+                <p className="mt-1 font-semibold">{stagePhrase(removeTarget.stages)} · min {rm2(removeTarget.minFeeMinor)}</p>
+                <p className="mt-1">This cannot be undone. Verify with your password and an authenticator code to remove it.</p>
+              </div>
+            ) : null}
+            <ReAuthFields
+              idPrefix="pf-rm"
+              password={removePassword}
+              onPassword={setRemovePassword}
+              code={removeCode}
+              onCode={setRemoveCode}
+              busy={removeBusy}
+              error={removeError}
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" className="rounded-full" onClick={() => setRemoveTarget(null)} disabled={removeBusy}>Cancel</Button>
+            <Button
+              className="rounded-full bg-red-600 font-bold text-white hover:bg-red-700"
+              onClick={() => void submitRemove()}
+              disabled={removeBusy || !removePassword || removeCode.trim().length < 6}
+            >
+              {removeBusy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+              Remove version
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* --------------- Change log — password + MFA to unlock ---------------- */}
+      <Dialog
+        open={logTarget != null}
+        onOpenChange={(o) => {
+          if (!logBusy && !o) {
+            setLogTarget(null);
+            setLogPassword("");
+            setLogCode("");
+            setLogError(null);
+            setLogEntries(null);
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ScrollText className="h-5 w-5 text-[#F59E0B]" aria-hidden />
+              Change log · v{logTarget?.version}
+              {logEntries ? (
+                <span className="ml-1 rounded-full bg-[#EEF3F8] px-2 py-0.5 text-[10.5px] font-bold text-[#5A6B84]">
+                  {logEntries.length} entr{logEntries.length === 1 ? "y" : "ies"}
+                </span>
+              ) : null}
+            </DialogTitle>
+            <DialogDescription>
+              {logEntries == null
+                ? "Every change to this version is logged — creation, amendments, activation and removal. Verify with your password and an authenticator code to unlock the log."
+                : "Full audited history of this fee version, newest first."}
+            </DialogDescription>
+          </DialogHeader>
+          {logEntries == null ? (
+            <div className="space-y-3">
+              <ReAuthFields
+                idPrefix="pf-log"
+                password={logPassword}
+                onPassword={setLogPassword}
+                code={logCode}
+                onCode={setLogCode}
+                busy={logBusy}
+                error={logError}
+              />
+            </div>
+          ) : logEntries.length === 0 ? (
+            <EmptyState title="No recorded changes" hint="This version has no audit entries yet." />
+          ) : (
+            <ol className={cn("max-h-96 space-y-2.5 overflow-y-auto pr-1", SCROLL)}>
+              {logEntries.map((entry) => (
+                <LogEntryRow key={entry.id} entry={entry} />
+              ))}
+            </ol>
+          )}
+          <DialogFooter>
+            {logEntries != null ? (
+              <>
+                <Button
+                  variant="outline"
+                  className="rounded-full"
+                  onClick={() => {
+                    setLogEntries(null);
+                    setLogPassword("");
+                    setLogCode("");
+                    setLogError(null);
+                  }}
+                  disabled={logBusy}
+                >
+                  Lock again
+                </Button>
+                <Button variant="outline" className="rounded-full" onClick={() => setLogTarget(null)}>
+                  Done
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button variant="outline" className="rounded-full" onClick={() => setLogTarget(null)} disabled={logBusy}>Cancel</Button>
+                <Button
+                  className="rounded-full bg-[#00C4B4] font-bold text-white hover:bg-[#0D9488]"
+                  onClick={() => void submitLog()}
+                  disabled={logBusy || !logPassword || logCode.trim().length < 6}
+                >
+                  {logBusy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+                  Unlock log
+                </Button>
+              </>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
 
-/* ------------------------------------------------------- fee calculator */
+/* ------------------------------------------------------- log entry row */
+
+/** One change-log entry: friendly action, admin, timestamp and the audit
+ *  before/after snapshot (compact mono — raw audit truth, never prettified
+ *  into something it isn't). */
+function LogEntryRow({ entry }: { entry: FeeConfigLogEntry }) {
+  const label =
+    entry.action === "fee_config.create"
+      ? "Created"
+      : entry.action === "fee_config.activate"
+        ? "Activated"
+        : entry.action === "fee_config.edit"
+          ? "Amended"
+          : entry.action === "fee_config.remove"
+            ? "Removed"
+            : entry.action.replace(/^fee_config\./, "").replace(/_/g, " ");
+  const tone =
+    entry.action === "fee_config.activate"
+      ? "bg-[#DCF5E3] text-[#1E9E50]"
+      : entry.action === "fee_config.remove"
+        ? "bg-[#FDEBEB] text-[#B91C1C]"
+        : entry.action === "fee_config.edit"
+          ? "bg-[#FEF3C7] text-[#B45309]"
+          : "bg-[#EEF3F8] text-[#5A6B84]";
+
+  const asObj = (v: unknown): Record<string, unknown> | null =>
+    v != null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  const beforeObj = asObj(entry.before);
+  const afterObj = asObj(entry.after);
+
+  // Counterparty activation rows: this version was retired by ANOTHER
+  // version's activation (or this version was the one activated).
+  const counterpartNote =
+    entry.relation === "counterparty" && entry.action === "fee_config.activate"
+      ? beforeObj && beforeObj.version != null
+        ? `v${afterObj?.version} was activated — this version was retired`
+        : `this version was activated`
+      : null;
+
+  const snapshotLine = (v: unknown): string | null => {
+    if (v == null) return null;
+    try {
+      return JSON.stringify(v);
+    } catch {
+      return String(v);
+    }
+  };
+
+  return (
+    <li className="rounded-xl border border-[#E6EDF4] bg-white p-3 shadow-[0_1px_4px_rgba(25,60,120,0.04)]">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className={cn("inline-flex items-center rounded-full px-2.5 py-1 text-[10.5px] font-extrabold uppercase tracking-wide", tone)}>
+          {label}
+        </span>
+        <span className="text-[10.5px] font-semibold text-[#8A94A6]">{fmtDT(entry.createdAt).toUpperCase()}</span>
+      </div>
+      <p className="mt-1.5 text-[11.5px] text-[#5A6B84]">by {entry.adminEmail}</p>
+      {counterpartNote ? <p className="mt-1 text-[11.5px] font-semibold text-[#B45309]">{counterpartNote}</p> : null}
+      {entry.relation === "self" && entry.action === "fee_config.activate" && beforeObj?.version != null ? (
+        <p className="mt-1 text-[11.5px] font-semibold text-[#B45309]">retired v{String(beforeObj.version)}</p>
+      ) : null}
+      {snapshotLine(entry.before) ? (
+        <p className="mt-1.5 break-all font-mono text-[10px] leading-relaxed text-[#8A94A6]">
+          <span className="font-bold text-[#5A6B84]">before </span>{snapshotLine(entry.before)}
+        </p>
+      ) : null}
+      {snapshotLine(entry.after) ? (
+        <p className="mt-1 break-all font-mono text-[10px] leading-relaxed text-[#8A94A6]">
+          <span className="font-bold text-[#5A6B84]">after </span>{snapshotLine(entry.after)}
+        </p>
+      ) : null}
+    </li>
+  );
+}
 
 function FeeCalculator({ activeConfig }: { activeConfig: FeeConfigRow | null }) {
   const [price, setPrice] = useState("150.00");

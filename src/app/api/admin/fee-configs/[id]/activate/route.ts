@@ -4,12 +4,7 @@ import { handle, ok, ApiError, auditAdmin } from "@/lib/api";
 import { requireCap } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
 import { readBody, reqStr } from "@/app/api/admin/_helpers";
-import {
-  consumeTotpCounter,
-  getMfaEnrollment,
-  verifyAdminPassword,
-  verifyTotpForSecretEncDetailed,
-} from "@/lib/mfa";
+import { requireAdminReAuth } from "@/lib/mfa";
 import { invalidatePlatformFeeConfigCache } from "@/lib/platform-fee";
 
 // POST /api/admin/fee-configs/[id]/activate {password, code} — activate a
@@ -21,8 +16,9 @@ import { invalidatePlatformFeeConfigCache } from "@/lib/platform-fee";
 // therefore re-verifies identity server-side, mirroring
 // /api/admin/updates/mode: current password (uniform failure — no account
 // oracle) + a LIVE TOTP code from the confirmed enrollment whose time-step
-// is burned immediately (consumeTotpCounter) so the same 6 digits can never
-// authorize twice. Recovery codes are NOT accepted.
+// is burned immediately so the same 6 digits can never authorize twice
+// (requireAdminReAuth — the single shared re-auth source since the
+// 2026-12-25 fee-history actions build). Recovery codes are NOT accepted.
 //
 // The previously active row (if any) is deactivated with effectiveTo = now
 // and kept forever as immutable history. New orders are priced under the new
@@ -37,29 +33,7 @@ export const POST = handle(async (req: NextRequest, ctx: { params: Promise<{ id:
   // ---- full re-auth: password + live TOTP (burned on success) ----
   const password = reqStr(body, "password", "Current password");
   const code = reqStr(body, "code", "Authenticator code");
-
-  const row = await db.adminUser.findUnique({ where: { id: admin.id } });
-  if (!row || !(await verifyAdminPassword(password, row.passwordHash))) {
-    throw new ApiError(401, "INVALID_CREDENTIALS", "Current password is incorrect");
-  }
-
-  const enrollment = await getMfaEnrollment(admin.id);
-  if (!enrollment || !enrollment.confirmedAt) {
-    throw new ApiError(
-      403,
-      "MFA_NOT_ENROLLED",
-      "Two-factor authentication must be enabled on your account to activate a fee version (Settings → Security)."
-    );
-  }
-
-  const verdict = verifyTotpForSecretEncDetailed(enrollment.secretEnc, code);
-  if (!verdict.ok) {
-    throw new ApiError(401, "INVALID_CODE", "That code didn't match — check your authenticator app and try again");
-  }
-  const burned = await consumeTotpCounter(admin.id, verdict.counter!);
-  if (!burned) {
-    throw new ApiError(401, "INVALID_CODE", "That code didn't match — check your authenticator app and try again");
-  }
+  await requireAdminReAuth(admin.id, password, code);
 
   // ---- exclusive activation ----
   const target = await db.platformFeeConfig.findUnique({ where: { id } });

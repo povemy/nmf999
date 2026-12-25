@@ -274,6 +274,41 @@ export async function consumeTotpCounter(adminId: string, counter: number): Prom
   }
 }
 
+/* --------------------------------------- full re-auth (2026-12-25) */
+
+/** Full administrative re-authentication: current password + a LIVE TOTP code
+ *  from the confirmed enrollment, with the accepted time-step counter burned
+ *  immediately (consumeTotpCounter) so the same 6 digits can never authorize
+ *  two sensitive actions. Recovery codes are NOT accepted. Shared verbatim by
+ *  every money-impacting admin surface (fee-config activate/amend/remove/log
+ *  since the 2026-12-25 fee-history actions build) — single source of truth,
+ *  identical failure envelope (no account oracle, uniform INVALID_CODE).
+ *  Throws ApiError on failure; resolves on success. */
+export async function requireAdminReAuth(adminId: string, password: string, code: string): Promise<void> {
+  const row = await db.adminUser.findUnique({ where: { id: adminId } });
+  if (!row || !(await verifyAdminPassword(password, row.passwordHash))) {
+    throw new ApiError(401, "INVALID_CREDENTIALS", "Current password is incorrect");
+  }
+
+  const enrollment = await getMfaEnrollment(adminId);
+  if (!enrollment || !enrollment.confirmedAt) {
+    throw new ApiError(
+      403,
+      "MFA_NOT_ENROLLED",
+      "Two-factor authentication must be enabled on your account to do this (Settings → Security)."
+    );
+  }
+
+  const verdict = verifyTotpForSecretEncDetailed(enrollment.secretEnc, code);
+  if (!verdict.ok) {
+    throw new ApiError(401, "INVALID_CODE", "That code didn't match — check your authenticator app and try again");
+  }
+  const burned = await consumeTotpCounter(adminId, verdict.counter!);
+  if (!burned) {
+    throw new ApiError(401, "INVALID_CODE", "That code didn't match — check your authenticator app and try again");
+  }
+}
+
 /* ------------------------------------------------------- recovery codes */
 
 export const RECOVERY_CODE_COUNT = 10;
