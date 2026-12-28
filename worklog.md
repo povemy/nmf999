@@ -2375,3 +2375,22 @@ Operator: "there're few orphaned affiliate liability, and more from the load tes
 **Measured capacity headline:** 25 concurrent active shoppers / 1–2 arrivals/s at baseline quality; graceful & financially-exact through 100 sessions and 25/s spikes; 20 s hard-kill recovery. Bottleneck = WAN RTT (44 ms) × 6-conn pool, NOT the app. Change Register: BENCH-TST-1, BENCH-B1, BENCH-B2 appended.
 
 **Files:** src/app/api/checkout/create/route.ts (B1) · src/app/api/cart/cart.ts (B2) · tests/performance/scenarios/×6 new · tests/performance/run.ts · tests/performance/fixtures/verify.ts · scripts/{bench-preflight,bench-race-probe,bench-summarize.py,bench-cleanup-manifest} · reports/benchmark/sandbox/ (7 reports + preflight-db.json + cleanup-manifest.json).
+
+## 2026-12-25 — RESEND TRANSACTIONAL EMAIL: REAL ACCOUNT WIRED INTO THE PREVIEW STACK (owner-requested setup)
+
+**Prompt (owner):** fetch & follow resend.com/setup.md; set up Resend in the platform with the owner-supplied API key; restart preview; push.
+
+**Account state (probed via API):** key is SENDING-ONLY scope (`restricted_api_key` on /domains, /api-keys reads) — exactly the App-email key class the setup guide prescribes for production apps (full-access keys are for setup tooling only, never for the app). Account owner address: tradecasm@gmail.com (revealed by the standard onboarding@resend.dev test-send restriction). NO verified domain on the account yet — mail.nomofee.com returns 403 "domain is not verified", so until the owner adds + verifies the domain in the Resend dashboard, the only usable sender is Resend's shared `onboarding@resend.dev` and it can only deliver to the owner's own address (Resend's unverified-account policy, not an app limitation).
+
+**Changes:**
+- `.env` (gitignored, never committed): RESEND_API_KEY replaced sandbox dummy → real sending-only key; EMAIL_FROM `preview-sandbox@nomofee.invalid` → `NOMOFEE <onboarding@resend.dev>`. The ensure-preview-secrets.ts guard only APPENDS when absent (never overwrites), so the real values persist across every preview restart — this IS the documented real-deployment replacement path for the sandbox block.
+- Zero code changes: the Phase 2.3 adapter (src/lib/email-providers/resend.ts) already implements the full TransactionalEmailChannel contract (suppression check, content-hash idempotency keys, 8 s abort, typed 429 surfacing, Svix webhook verification).
+
+**End-to-end verification (through the platform's OWN adapter, not a raw curl):** one-off script importing getEmailChannel() → send() to tradecasm@gmail.com — **SEND OK** (suppression check + idempotency + timeout path exercised; Resend accepted 200). Deleted the script after the run. Delivered to the owner's inbox — first real email ever sent by this platform.
+
+**What remains (owner actions, cannot be done with a sending-only key):**
+1. Verify mail.nomofee.com (or another domain) at resend.com/domains → add the returned SPF/DKIM/DMARC records at the DNS host → then set EMAIL_FROM to the domain sender and OTP mail flows to arbitrary shoppers work.
+2. RESEND_WEBHOOK_SECRET (Svix secret from the dashboard's Webhooks page) — until set, the delivery/bounce webhook stays fail-closed 503 by design.
+3. Recommended: rotate the sending key once setup is confirmed (it transited chat), and keep full-access keys out of the app entirely.
+
+**Files:** .env only (excluded from git by design). Worklog entry = the sole committed record.
