@@ -17,9 +17,28 @@
 #                    keep-warm sweeps, and reviving this watchdog.
 #
 # Single-flight via pid lockfile (same proven pattern as the supervisor).
-# Launch pattern: `bash -c 'cd /home/z/my-project && nohup bash
+# Launch pattern: `bash -c 'cd <project> && nohup bash
 # scripts/dev-watchdog.sh >> supervisor.log 2>&1 &'`. Never run in production.
-cd /home/z/my-project || exit 1
+#
+# PORTABLE (2026-12-29): project root from the script's own location, and a
+# sandbox gate — on non-sandbox hosts (local Mac / VPS) this sandbox-only
+# watchdog stands down silently. SM_PREVIEW_STACK=1 forces, =0 forbids.
+PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$PROJECT_DIR" || exit 1
+
+is_sandbox_host() {
+  [ "${SM_PREVIEW_STACK:-}" = "1" ] && return 0
+  [ "${SM_PREVIEW_STACK:-}" = "0" ] && return 1
+  local v
+  for v in ZCODE_SESSION_ID ZCODE_EXECPATH ZCODE_PROJECT_DIR ZAI_TASK ZAI_CHAT_KEY; do
+    [ -n "${!v:-}" ] && return 0
+  done
+  return 1
+}
+if ! is_sandbox_host; then
+  echo "[watchdog $(date -u +%FT%TZ)] non-sandbox host — standing down" >> supervisor.log
+  exit 0
+fi
 
 LOCK=/tmp/sm-dev-watchdog.pid
 if [ -f "$LOCK" ]; then
@@ -40,6 +59,10 @@ pid_is_alive_as() {
   [ -n "$pid" ] || return 1
   kill -0 "$pid" 2>/dev/null || return 1
   cmdline=$(tr "\0" " " < "/proc/$pid/cmdline" 2>/dev/null)
+  if [ -z "$cmdline" ]; then
+    # No /proc (macOS) — ask ps for the command line.
+    cmdline=$(ps -p "$pid" -o command= 2>/dev/null)
+  fi
   case "$cmdline" in
     *"$marker"*) return 0 ;;
     *) return 1 ;;
@@ -51,7 +74,7 @@ while true; do
   [ -f "$SUP" ] && sp=$(cat "$SUP" 2>/dev/null)
   if ! pid_is_alive_as "$sp" "dev-supervisor"; then
     echo "[watchdog $(date -u +%FT%TZ)] supervisor missing/dead — respawning" >> supervisor.log
-    bash -c 'cd /home/z/my-project && nohup bash scripts/dev-supervisor.sh >> supervisor.log 2>&1 &'
+    bash -c "cd '$PROJECT_DIR' && nohup bash scripts/dev-supervisor.sh >> supervisor.log 2>&1 &"
     sleep 15 # let the fresh supervisor take its lock before re-checking
   fi
   sleep 30

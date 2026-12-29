@@ -97,7 +97,7 @@ function secretMatches(presented: string, secret: string): boolean {
 //     globalThis, same pattern as the app's process.__ltMetrics),
 //   - the handler never throws into the relay (a metrics failure must
 //     never break the business broadcast path).
-const PROJECT_ENV = "/home/z/my-project/.env";
+const PROJECT_ENV = new URL("../../.env", import.meta.url).pathname;
 function readProjectEnv(): Record<string, string> {
   try {
     const txt = readFileSync(PROJECT_ENV, "utf8");

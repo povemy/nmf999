@@ -30,7 +30,28 @@
 # transient blip never triggers a restart; durable launch pattern
 # `bash -c 'cd <dir> && nohup <cmd> >> log 2>&1 &'`.
 # Never run in production.
-cd /home/z/my-project || exit 1
+# PORTABLE (2026-12-29): project root from the script's own location (no
+# /home/z hardcode — this repo now also runs on a local Mac / a VPS), and a
+# sandbox gate: on non-sandbox hosts this whole keepalive stack (which probes
+# the sandbox's :3002 dev tier and the platform boot chain) stands down
+# silently — `bun run dev` there routes to dev:local instead. Force with
+# SM_PREVIEW_STACK=1, forbid with SM_PREVIEW_STACK=0.
+PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$PROJECT_DIR" || exit 1
+
+is_sandbox_host() {
+  [ "${SM_PREVIEW_STACK:-}" = "1" ] && return 0
+  [ "${SM_PREVIEW_STACK:-}" = "0" ] && return 1
+  local v
+  for v in ZCODE_SESSION_ID ZCODE_EXECPATH ZCODE_PROJECT_DIR ZAI_TASK ZAI_CHAT_KEY; do
+    [ -n "${!v:-}" ] && return 0
+  done
+  return 1
+}
+if ! is_sandbox_host; then
+  echo "[dev-supervisor $(date -u +%FT%TZ)] non-sandbox host — standing down (SM_PREVIEW_STACK=1 to force)" >> supervisor.log
+  exit 0
+fi
 
 LOCK=/tmp/sm-dev-supervisor.pid
 if [ -f "$LOCK" ]; then
@@ -64,7 +85,7 @@ revive_watchdog() {
   [ -f "$WDOG_LOCK" ] && wpid=$(cat "$WDOG_LOCK" 2>/dev/null)
   if ! pid_is_alive_as "$wpid" "dev-watchdog"; then
     echo "[supervisor $(date -u +%FT%TZ)] watchdog missing/dead — respawning" >> supervisor.log
-    bash -c 'cd /home/z/my-project && nohup bash scripts/dev-watchdog.sh >> supervisor.log 2>&1 &'
+    bash -c "cd '$PROJECT_DIR' && nohup bash scripts/dev-watchdog.sh >> supervisor.log 2>&1 &"
   fi
 }
 
@@ -84,20 +105,20 @@ warm_sweep() {
 }
 
 # Kill THIS project's dev pipeline only. Matches are command-line based and
-# then cwd-scoped to /home/z/my-project; the chat hub / scheduler / any other
+# then cwd-scoped to the project dir; the chat hub / scheduler / any other
 # mini-service "bun run dev" processes live in other cwd's and survive.
 kill_dev_pipeline() {
   local pid cwd cmdline
   for pid in $(pgrep -f "next dev -H 127.0.0.1 -p 3002" 2>/dev/null; pgrep -f "next-server" 2>/dev/null; pgrep -f "ensure-env.ts" 2>/dev/null); do
     [ -d "/proc/$pid" ] || continue
     cwd=$(readlink "/proc/$pid/cwd" 2>/dev/null)
-    [ "$cwd" = "/home/z/my-project" ] || continue
+    [ "$cwd" = "$PROJECT_DIR" ] || continue
     kill "$pid" 2>/dev/null
   done
   for pid in $(pgrep -f "bun run dev" 2>/dev/null); do
     [ -d "/proc/$pid" ] || continue
     cwd=$(readlink "/proc/$pid/cwd" 2>/dev/null)
-    [ "$cwd" = "/home/z/my-project" ] || continue
+    [ "$cwd" = "$PROJECT_DIR" ] || continue
     cmdline=$(tr "\0" " " < "/proc/$pid/cmdline" 2>/dev/null)
     case "$cmdline" in
       *"run dev"*) kill "$pid" 2>/dev/null ;;
@@ -118,7 +139,7 @@ kill_dev_pipeline() {
 # start :3002 during a hold (e.g. a platform reboot's `bun run dev`), the
 # hold is enforced: the pipeline is killed again.
 # ----------------------------------------------------------------------------
-DEPLOY_ROOT="${DEPLOYMENT_ROOT:-/home/z/.nomofee-deployments}"
+DEPLOY_ROOT="${DEPLOYMENT_ROOT:-$PROJECT_DIR/../.nomofee-deployments}"
 HOLD_FILE="$DEPLOY_ROOT/state/dev-server-hold.json"
 
 hold_active() {
@@ -133,14 +154,14 @@ stop_dev_server_processes() {
   for pid in $(pgrep -f "next dev -H 127.0.0.1 -p" 2>/dev/null; pgrep -f "bun run dev" 2>/dev/null; pgrep -f "next-server" 2>/dev/null); do
     [ -d "/proc/$pid" ] || continue
     cwd=$(readlink "/proc/$pid/cwd" 2>/dev/null)
-    [ "$cwd" = "/home/z/my-project" ] || continue
+    [ "$cwd" = "$PROJECT_DIR" ] || continue
     kill "$pid" 2>/dev/null
   done
   sleep 2
 }
 
 respawn_dev() {
-  bash -c 'cd /home/z/my-project && nohup bun run dev >> supervisor.log 2>&1 &'
+  bash -c "cd '$PROJECT_DIR' && nohup bun run dev >> supervisor.log 2>&1 &"
   # G6.5 warmup: absorb the cold-compile window HERE, not in the user's
   # preview panel — probe "/" until 200, then warm the bootstrap APIs.
   bash scripts/warm-server.sh >> supervisor.log 2>&1 || true

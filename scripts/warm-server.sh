@@ -22,7 +22,7 @@
 # dev-supervisor.sh runs this automatically after every respawn, and sweeps
 # the same URLs every 5 minutes (keep-warm belt). Safe to run any number of
 # times in parallel — it only ever issues cheap idempotent GETs.
-cd /home/z/my-project || exit 1
+cd "$(cd "$(dirname "$0")/.." && pwd)" || exit 1
 
 MAX_TRIES="${1:-36}"   # default: 36 tries
 SLEEP_S="${2:-5}"      # default: 5 s apart (~3 min total budget)

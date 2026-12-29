@@ -33,7 +33,8 @@
  *                    preview process and is excluded by pid + cwd.
  */
 import { existsSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import { homedir } from "node:os";
 import { kill } from "node:process";
 import { deploymentPaths, PROJECT_ROOT, updateCenterConfig } from "./config";
 import { atomicWriteJson, readJsonFile } from "./state";
@@ -222,8 +223,11 @@ export function ensureDevSupervisor(): void {
   const script = `${PROJECT_ROOT}/scripts/dev-supervisor.sh`;
   if (!existsSync(script)) return; // production layouts have no dev supervisor
   try {
-    const path = process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin";
-    const home = process.env.HOME ?? "/home/z";
+    // PORTABLE (2026-12-29): homedir() instead of the sandbox literal, and a
+    // PATH fallback that includes the common Homebrew/bun locations so the
+    // spawned supervisor can find `bun` on a Mac as well as on Linux.
+    const path = process.env.PATH ?? `/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin:${homedir()}/.bun/bin`;
+    const home = process.env.HOME ?? homedir();
     const deployRoot = process.env.DEPLOYMENT_ROOT ?? "";
     const cmd =
       `cd ${PROJECT_ROOT} && nohup env -i ${deployRoot ? `DEPLOYMENT_ROOT="${deployRoot}" ` : ""}` +
@@ -309,17 +313,39 @@ export function noteDeploymentOutcomeOnHold(
 
 /* ------------------------------------------------------------------ memory */
 
-/** Linux memory snapshot (release builds need ~2.6 GB free at peak). */
+/** Host memory snapshot (release builds need ~2.6 GB free at peak).
+ *  PORTABLE (2026-12-29): Linux reads /proc/meminfo; macOS falls back to
+ *  sysctl hw.memsize + vm_stat (both ship with the OS — no dependencies).
+ *  The macOS "available" figure (free + inactive pages) is the standard
+ *  approximation, fine for this advisory gauge. Null on neither → the UI
+ *  keeps its placeholder. */
 export function memorySnapshot(): { availableMb: number; totalMb: number } | null {
   try {
     const meminfo = readFileSync("/proc/meminfo", "utf8");
     const avail = Number(/MemAvailable:\s+(\d+) kB/.exec(meminfo)?.[1] ?? NaN);
     const total = Number(/MemTotal:\s+(\d+) kB/.exec(meminfo)?.[1] ?? NaN);
-    if (!Number.isFinite(avail) || !Number.isFinite(total)) return null;
-    return { availableMb: Math.round(avail / 1024), totalMb: Math.round(total / 1024) };
+    if (Number.isFinite(avail) && Number.isFinite(total)) {
+      return { availableMb: Math.round(avail / 1024), totalMb: Math.round(total / 1024) };
+    }
   } catch {
-    return null; // non-Linux
+    /* no /proc — macOS branch below */
   }
+  try {
+    const totalBytes = Number(execFileSync("sysctl", ["-n", "hw.memsize"], { encoding: "utf8" }).trim());
+    if (!Number.isFinite(totalBytes) || totalBytes <= 0) return null;
+    const vm = execFileSync("vm_stat", [], { encoding: "utf8" });
+    const pageSize = Number(/page size of (\d+) bytes/.exec(vm)?.[1] ?? 16384);
+    const free = Number(/Pages free:\s+(\d+)/.exec(vm)?.[1] ?? NaN);
+    const inactive = Number(/Pages inactive:\s+(\d+)/.exec(vm)?.[1] ?? NaN);
+    if (Number.isFinite(free) && Number.isFinite(inactive)) {
+      const availableMb = Math.round(((free + inactive) * pageSize) / (1024 * 1024));
+      const totalMb = Math.round(totalBytes / (1024 * 1024));
+      if (availableMb > 0 && totalMb > 0) return { availableMb, totalMb };
+    }
+  } catch {
+    /* not macOS either — unsupported platform */
+  }
+  return null;
 }
 
 /** Guard used by the stop route: a well-formed reason. */

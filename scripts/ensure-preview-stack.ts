@@ -28,7 +28,7 @@
  *
  * NEVER prints secret values.
  */
-import { spawn, spawnSync } from "node:child_process";
+import { spawn, spawnSync, execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { createConnection } from "node:net";
 import { join, dirname } from "node:path";
@@ -58,12 +58,24 @@ function portAnswering(): Promise<boolean> {
   });
 }
 
-/** pid alive AND its cmdline mentions the marker (pid-reuse-safe). */
+/** pid alive AND its command line mentions the marker (pid-reuse-safe).
+ *  Portable: /proc on Linux; `ps -p <pid> -o command=` on macOS and other
+ *  Unices without /proc. */
 function pidAliveAs(pid: string, marker: string): boolean {
   try {
     process.kill(Number(pid), 0);
+  } catch {
+    return false;
+  }
+  try {
     const cmdline = readFileSync(`/proc/${pid}/cmdline`, "utf8").replace(/\0/g, " ");
-    return cmdline.includes(marker);
+    if (cmdline.includes(marker)) return true;
+  } catch {
+    /* no /proc (macOS) — fall through to ps */
+  }
+  try {
+    const out = execFileSync("ps", ["-p", pid, "-o", "command="], { encoding: "utf8" });
+    return out.includes(marker);
   } catch {
     return false;
   }

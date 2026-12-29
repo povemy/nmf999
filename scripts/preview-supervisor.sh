@@ -25,23 +25,50 @@
 #
 # Never run in production. Never touches the dev server (:3002), the chat hub
 # (:3003), the scheduler (:3005) or any mini-service process.
-cd /home/z/my-project || exit 1
+# Portable project root: no GNU readlink -f (macOS lacks it) — cd+pwd instead.
+cd "$(cd "$(dirname "$0")/.." && pwd)" || exit 1
 
 LOCK=/tmp/sm-preview-supervisor.pid
 SRV_PID=/tmp/sm-preview.pid
-PROBE_URL="http://127.0.0.1:3000/api/sf/app-config"
+PREVIEW_PORT="${SM_PREVIEW_PORT:-3000}"
+PROBE_URL="http://127.0.0.1:${PREVIEW_PORT}/api/sf/app-config"
 LOG=preview.log
 
 pid_is_alive_as() {
-  # $1 pid, $2 marker string that must appear in /proc/<pid>/cmdline
+  # $1 pid, $2 marker string that must appear in the process command line.
+  # Linux: /proc/<pid>/cmdline; macOS/other: `ps -p <pid> -o command=`.
   local pid="$1" marker="$2" cmdline
   [ -n "$pid" ] || return 1
   kill -0 "$pid" 2>/dev/null || return 1
   cmdline=$(tr "\0" " " < "/proc/$pid/cmdline" 2>/dev/null)
+  if [ -z "$cmdline" ]; then
+    cmdline=$(ps -p "$pid" -o command= 2>/dev/null)
+  fi
   case "$cmdline" in
     *"$marker"*) return 0 ;;
     *) return 1 ;;
   esac
+}
+
+# Pid of the process LISTENING on $1 (a port). Linux: ss; macOS: lsof.
+port_owner_pid() {
+  local port="$1" pid
+  pid=$(ss -ltnp 2>/dev/null | grep ":$port " | sed -n 's/.*pid=\([0-9]*\),.*/\1/p' | head -1)
+  if [ -z "$pid" ] && command -v lsof >/dev/null 2>&1; then
+    pid=$(lsof -nP -iTCP:"$port" -sTCP:LISTEN -t 2>/dev/null | head -1)
+  fi
+  printf '%s' "$pid"
+}
+
+# True when the target process' ENVIRONMENT carries name=value (Linux reads
+# /proc/<pid>/environ; macOS: `ps eww` appends the environment to the command
+# line for same-user processes — values are split on spaces, exact KEY match).
+port_pid_has_env() {
+  local pid="$1" name="$2" value="$3"
+  [ -n "$pid" ] || return 1
+  tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | grep -q "^${name}=${value}$" && return 0
+  ps eww -p "$pid" -o command= 2>/dev/null | tr ' ' '\n' | grep -q "^${name}=${value}$" && return 0
+  return 1
 }
 
 log() { echo "[preview-supervisor $(date -u +%FT%TZ)] $*" >> "$LOG"; }
@@ -62,20 +89,20 @@ kill_wedged_preview_server() {
     pid_is_alive_as "$pid" "next-server" || pid=""
   fi
   if [ -z "$pid" ]; then
-    # pidfile stale/absent — find whoever owns the :3000 listener.
-    pid=$(ss -ltnp 2>/dev/null | grep ':3000 ' | sed -n 's/.*pid=\([0-9]*\),.*/\1/p' | head -1)
+    # pidfile stale/absent — find whoever owns the preview listener.
+    pid=$(port_owner_pid "$PREVIEW_PORT")
   fi
   [ -n "$pid" ] || return 1
-  tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | grep -q '^PORT=3000$' || return 1
+  port_pid_has_env "$pid" PORT "$PREVIEW_PORT" || return 1
   kill "$pid" 2>/dev/null
   log "killed wedged preview server (pid $pid) so the respawn can replace it"
   for _ in 1 2 3 4 5; do
-    ss -ltn 2>/dev/null | grep -q ':3000 ' || return 0
+    ss -ltn 2>/dev/null | grep -q ":$PREVIEW_PORT " || return 0
     sleep 1
   done
   kill -9 "$pid" 2>/dev/null
   sleep 1
-  ss -ltn 2>/dev/null | grep -q ':3000 ' && log "WARN: :3000 still held after SIGKILL (pid $pid) — respawn may skip"
+  ss -ltn 2>/dev/null | grep -q ":$PREVIEW_PORT " && log "WARN: :$PREVIEW_PORT still held after SIGKILL (pid $pid) — respawn may skip"
   return 0
 }
 

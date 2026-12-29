@@ -80,7 +80,7 @@ const TICK_TIMEOUT_MS = 45_000; // > app-side sweep durations (sweeps are batch-
 const ALERT_THROTTLE_MS = 10 * 60_000; // same alert type re-fires at most every 10 min
 const ALERT_RING = 50;
 const STATE_FILE = `${import.meta.dir}/state.json`;
-const PROJECT_ENV = "/home/z/my-project/.env";
+const PROJECT_ENV = new URL("../../.env", import.meta.url).pathname;
 
 type Kind = "expiry" | "refund" | "analytics" | "affiliate" | "sessions" | "orders" | "webhook" | "health" | "reviews" | "fulfilment" | "finint" | "settlement" | "videoreconcile" | "autocancel";
 type EndpointState = {
@@ -454,7 +454,10 @@ async function superviseDevServer(): Promise<void> {
   console.log(`[dev-supervisor] port 3000 not answering twice in a row — triggering ensure-preview-stack heal (attempt ${devSpawns})`);
   try {
     devChild = spawn("/bin/sh", ["-c", "exec bun run scripts/ensure-preview-stack.ts >> /tmp/ensure-preview-heal.log 2>&1"], {
-      cwd: "/home/z/my-project",
+      // PORTABLE (2026-12-29): project root derived from this service's own
+      // location (../../ from mini-services/expiry-scheduler) — no sandbox
+      // path hardcode.
+      cwd: resolve(import.meta.dir, "..", ".."),
       detached: true, // own process group — survives independently of this service
       stdio: "ignore", // redirected by the shell above
     });
@@ -492,7 +495,10 @@ async function superviseChatHub(): Promise<void> {
   console.log(`[dev-supervisor] chat hub :3003 not answering twice in a row — triggering ensure-mini-services heal (attempt ${hubSpawns})`);
   try {
     hubChild = spawn("/bin/sh", ["-c", "exec bun run scripts/ensure-mini-services.ts >> /tmp/ensure-mini-heal.log 2>&1"], {
-      cwd: "/home/z/my-project",
+      // PORTABLE (2026-12-29): project root derived from this service's own
+      // location (../../ from mini-services/expiry-scheduler) — no sandbox
+      // path hardcode.
+      cwd: resolve(import.meta.dir, "..", ".."),
       detached: true, // own process group — survives independently of this service
       stdio: "ignore", // redirected by the shell above
     });

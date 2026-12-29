@@ -45,6 +45,7 @@
 import { readdirSync, readFileSync, readlinkSync, rmSync } from "node:fs";
 import { kill } from "node:process";
 import { spawn } from "node:child_process";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { deploymentPaths, ensureDeploymentRoot, PROJECT_ROOT, updateCenterConfig } from "./config";
 import { atomicWriteJson, readJsonFile } from "./state";
@@ -319,8 +320,11 @@ export function spawnMiniServiceHealer(): void {
     // healer's environment from scratch — PATH + HOME (bun install) and an
     // explicit DEPLOYMENT_ROOT override when set — so no parent variable can
     // ever leak in, regardless of which process triggers the revival.
-    const path = process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin";
-    const home = process.env.HOME ?? "/home/z";
+    // PORTABLE (2026-12-29): homedir() instead of the sandbox literal, and a
+    // PATH fallback that includes the common Homebrew/bun locations so the
+    // healer can find `bun` on a Mac as well as on Linux.
+    const path = process.env.PATH ?? `/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin:${homedir()}/.bun/bin`;
+    const home = process.env.HOME ?? homedir();
     const deployRoot = process.env.DEPLOYMENT_ROOT ?? "";
     const cmd =
       `cd ${PROJECT_ROOT} && nohup env -i ${deployRoot ? `DEPLOYMENT_ROOT="${deployRoot}" ` : ""}` +
