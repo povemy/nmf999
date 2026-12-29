@@ -31,16 +31,27 @@ PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 export NMF_PROJECT_ROOT="$PROJECT_ROOT"
 
 # Deployment root resolution mirrors src/lib/update-center/config.ts defaults.
-# readlink -f NORMALIZES (".." segments panic Turbopack's distDirRoot check —
-# see the note in config.ts); -m needs no existing target.
-DEPLOYMENT_ROOT="${DEPLOYMENT_ROOT:-$(readlink -m "$PROJECT_ROOT/../.nomofee-deployments")}"
+# PORTABLE (2026-12-29): GNU `readlink -m` does not exist on macOS — resolve
+# with cd+pwd when the target exists (first run creates it below, after which
+# the cd form is used); otherwise keep the raw path — the TS runner's
+# path.resolve() normalizes it before any consumer sees it, and the config.ts
+# resolve() note about Turbopack's distDirRoot ".." panic still holds there.
+DEFAULT_DEPLOY_ROOT="$PROJECT_ROOT/../.nomofee-deployments"
+if [ -d "$DEFAULT_DEPLOY_ROOT" ]; then
+  DEFAULT_DEPLOY_ROOT="$(cd "$DEFAULT_DEPLOY_ROOT" && pwd)"
+fi
+DEPLOYMENT_ROOT="${DEPLOYMENT_ROOT:-$DEFAULT_DEPLOY_ROOT}"
 LOG_DIR="$DEPLOYMENT_ROOT/logs"
 mkdir -p "$LOG_DIR" 2>/dev/null || true
 chmod 700 "$DEPLOYMENT_ROOT" "$LOG_DIR" 2>/dev/null || true
 LOG_FILE="$LOG_DIR/$JOB_ID.log"
 
-# New session (survives the spawning process), own process group, log append.
-exec setsid bash -c "
+# Detached runner (survives the spawning process), log append. PORTABLE
+# (2026-12-29): setsid is util-linux/Linux-only — nohup + background works on
+# both Linux and macOS, and the API route already spawns this wrapper with
+# detached:true (its own session), so a second setsid was redundant anyway.
+nohup bash -c "
   cd '$PROJECT_ROOT' &&
   exec bun scripts/update-deploy-runner.ts '$JOB_ID'
-" >> "$LOG_FILE" 2>&1
+" >> "$LOG_FILE" 2>&1 &
+exit 0

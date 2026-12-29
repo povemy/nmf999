@@ -46,6 +46,7 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  readlinkSync,
   renameSync,
   rmSync,
   statSync,
@@ -53,7 +54,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { deploymentPaths, redactUrl, updateCenterConfig, type UpdateCenterConfig } from "../src/lib/update-center/config";
 import {
   appendHistory,
@@ -435,17 +436,21 @@ function syncActiveReleaseBuildToPreview(): { ok: boolean; detail: string } {
   }
 }
 
-/** Served-bundle fingerprint (2026-12-10 audit): GET the :3000 document and
+/** Served-bundle fingerprint (2026-12-10 audit): GET the app document and
  *  require EVERY /_next/static/… asset it references to exist inside the
  *  release's standalone static tree. A stale server references hashed
  *  chunks from the PREVIOUS build — the changed ones are absent from the
- *  new release — so a stale serve can no longer verify as a success. */
+ *  new release — so a stale serve can no longer verify as a success.
+ *  PORTABLE (2026-12-29): the app origin comes from UPDATE_APP_HEALTH_URL
+ *  (default loopback :3000 — the app's port on every standard layout). */
+const APP_HEALTH_URL = process.env.UPDATE_APP_HEALTH_URL ?? "http://127.0.0.1:3000/";
+
 async function servedBuildIsRelease(releaseDir: string): Promise<{ ok: boolean; detail: string }> {
   const relStaticRoot = join(releaseDir, ".next-preview", "standalone", ".next-preview", "static");
   if (!existsSync(relStaticRoot)) return { ok: false, detail: "release static tree missing — cannot fingerprint" };
   let html: string;
   try {
-    const res = await fetch("http://127.0.0.1:3000/", { signal: AbortSignal.timeout(5000) });
+    const res = await fetch(APP_HEALTH_URL, { signal: AbortSignal.timeout(5000) });
     if (!res.ok) return { ok: false, detail: `GET / → HTTP ${res.status}` };
     html = await res.text();
   } catch (e) {
@@ -476,8 +481,13 @@ function activateReleaseSymlink(releaseDir: string): void {
 }
 
 function readCurrentTarget(): string | null {
+  // PORTABLE (2026-12-29): `readlink -f` is GNU-only (macOS lacks it) — read
+  // the symlink in JS and resolve it against its parent directory; PATHS.current
+  // itself is absolute, so this equals the old behaviour everywhere.
   try {
-    return execFileSync("readlink", ["-f", PATHS.current], { encoding: "utf8" }).trim() || null;
+    const target = readlinkSync(PATHS.current);
+    if (!target) return null;
+    return resolve(dirname(PATHS.current), target);
   } catch {
     return null;
   }

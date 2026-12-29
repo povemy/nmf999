@@ -22,28 +22,52 @@
  */
 import { existsSync, mkdirSync } from "node:fs";
 import { execSync } from "node:child_process";
-import { join, resolve } from "node:path";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 
 /**
- * Project root (…/my-project). Resolution order:
+ * Nearest ancestor of `start` (inclusive) that is a git checkout — a `.git`
+ * entry (directory, or a file for worktrees/submodules). The standalone
+ * production build copies `prisma/` and `package.json` but never `.git`, so
+ * `.git` is the one marker that distinguishes the real checkout from the
+ * build output. Returns null when no ancestor qualifies.
+ */
+export function findGitCheckoutUp(start: string): string | null {
+  let dir = resolve(start);
+  for (;;) {
+    if (existsSync(join(dir, ".git"))) return dir;
+    const parent = dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+
+/**
+ * Project root (the git checkout). Resolution order:
  *   1. NMF_PROJECT_ROOT env (explicit — set by the deployment runner on a
  *      VPS where the app process runs from a release directory, not the
  *      checkout)
  *   2. import.meta.dirname chain (works under `bun scripts/…` and Next dev;
- *      undefined under the webpack standalone build → falls through)
- *   3. "/home/z/my-project" (this sandbox's fixed checkout path — the
- *      documented dev-sandbox default; never trusted for mutations)
+ *      undefined under the standalone production build → falls through)
+ *   3. nearest git checkout above process.cwd() — `node .next/standalone/
+ *      server.js` runs with cwd INSIDE the checkout, so walking up finds it
+ *   4. process.cwd() itself (unknown layout — never a machine-specific path)
+ *
+ * PORTABILITY (2026-12-29): steps 3–4 replace the former literal fallback
+ * "/home/z/my-project", which only existed on the original dev sandbox. On a
+ * Mac or VPS it made every derived path point at a non-existent directory
+ * (update check: "ENOENT: mkdir '/home/z/.nomofee-deployments/repository'").
  */
 function resolveProjectRoot(): string {
   const fromEnv = process.env.NMF_PROJECT_ROOT;
-  if (fromEnv && fromEnv.trim() !== "") return fromEnv.trim();
+  if (fromEnv && fromEnv.trim() !== "") return resolve(fromEnv.trim());
   try {
     const dir = (import.meta as unknown as { dirname?: string }).dirname;
     if (dir) return join(dir, "..", "..", "..");
   } catch {
-    /* standalone webpack build — no import.meta.dirname */
+    /* standalone production build — no import.meta.dirname */
   }
-  return "/home/z/my-project";
+  return findGitCheckoutUp(process.cwd()) ?? resolve(process.cwd());
 }
 
 export const PROJECT_ROOT = resolve(resolveProjectRoot());
@@ -203,12 +227,18 @@ export function updateCenterConfig(): UpdateCenterConfig {
   // build with exactly that panic while the identical code built cleanly in
   // the selftest's already-clean /tmp roots. Normalizing here (and in
   // scripts/system-update.sh) makes every derived path lexically clean.
-  const deploymentRoot = resolve(
-    envStr(
-      "DEPLOYMENT_ROOT",
-      join(PROJECT_ROOT, "..", ".nomofee-deployments")
-    )
-  );
+  // Default root: NEXT TO the checkout (never inside it, so rebuilds and
+  // release switches cannot wipe it). Readers that must agree on this default
+  // (scripts/ensure-mini-services.ts, mini-services/expiry-scheduler service
+  // holds) derive it the same way from their own project root. When the
+  // project root could not be identified as a checkout, fall back to the
+  // user's home directory — a real, writable location on macOS/Linux — instead
+  // of deriving from an arbitrary cwd.
+  const rootIsCheckout = existsSync(join(PROJECT_ROOT, ".git"));
+  const defaultDeploymentRoot = rootIsCheckout
+    ? join(PROJECT_ROOT, "..", ".nomofee-deployments")
+    : join(homedir(), ".nomofee-deployments");
+  const deploymentRoot = resolve(envStr("DEPLOYMENT_ROOT", defaultDeploymentRoot));
 
   const rawAdapter = envStr("UPDATE_RESTART_ADAPTER", "");
   const safeMode = envStr("UPDATE_CENTER_SAFE_MODE", "1") !== "0";
