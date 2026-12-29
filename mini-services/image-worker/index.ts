@@ -50,12 +50,14 @@ const { processingQueueStats, loadProcessingConfig } = await import("../../src/l
 // service's typecheck stays decoupled from bun-types' bundled undici clash
 // with next/server types in the shared src chain.
 declare const Bun: {
-  serve(config: { port: number; fetch(request: Request): Response | Promise<Response> }): {
+  serve(config: { port: number; hostname?: string; fetch(request: Request): Response | Promise<Response> }): {
     stop(force?: boolean): void;
   };
 };
 
-const PORT = 3006;
+// PORTABLE (2026-12-29): port env-overridable (default unchanged) so hosts
+// with a collision can move the rail without editing the service.
+const PORT = Number(process.env.IMAGE_WORKER_PORT ?? 3006);
 const POLL_MS = 2_000;
 const HEARTBEAT_MS = 15_000;
 
@@ -84,6 +86,10 @@ async function tick(): Promise<void> {
 
 const server = Bun.serve({
   port: PORT,
+  // LOOPBACK-ONLY (2026-12-29): the health rail is for the co-located app
+  // and ops — never the network (the other mini-services already bind this
+  // way). Previously bound to all interfaces.
+  hostname: "127.0.0.1",
   fetch(req): Response | Promise<Response> {
     if (req.method !== "GET" || new URL(req.url).pathname !== "/") {
       return new Response("not found", { status: 404 });

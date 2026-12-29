@@ -20,6 +20,13 @@ function feedSecret(): string {
   if (base && base.length >= 16) {
     return crypto.createHash("sha256").update(`nomofee-feed:${base}`).digest("hex");
   }
+  // PRODUCTION GUARD (2026-12-29): the dev constant is public source —
+  // tokens signed with it would be forgeable by anyone reading the repo.
+  // (IMPORT_TOKEN_ENC_KEY is boot-fatal-mandatory in production, so a
+  // healthy deploy never reaches this branch; the throw covers broken ones.)
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("FEED_TOKEN_SECRET_UNSET: feed tokens require FEED_TOKEN_SECRET (or IMPORT_TOKEN_ENC_KEY) in production");
+  }
   return crypto.createHash("sha256").update("nomofee-feed-dev-secret").digest("hex");
 }
 

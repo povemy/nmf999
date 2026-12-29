@@ -51,6 +51,7 @@ import { createHmac } from "node:crypto";
 import {
   curlecTestModeActive,
   curlecTestModeEnabled,
+  curlecTestWebhookSecret,
   testCreateOrder,
   testCreateTransfer,
   testExecuteRefund,
@@ -92,7 +93,10 @@ export type CurlecCredentials = {
  *  simulated rails). Null when nothing is configured (fail closed upstream). */
 export async function resolveCurlecCredentials(): Promise<CurlecCredentials | null> {
   if (curlecTestModeEnabled() || (await curlecTestModeActive())) {
-    return { keyId: "test_key", keySecret: "test_secret", webhookSecret: process.env.CURLEC_WEBHOOK_SECRET || "curlec_test_webhook_secret_demo", source: "test" };
+    // curlecTestWebhookSecret() carries the production guard (real secret
+    // required there; the demo constant is dev/sandbox-only) — the inline
+    // demo literal previously duplicated here bypassed it.
+    return { keyId: "test_key", keySecret: "test_secret", webhookSecret: curlecTestWebhookSecret(), source: "test" };
   }
   const keyId = process.env.CURLEC_KEY_ID;
   const keySecret = process.env.CURLEC_KEY_SECRET;

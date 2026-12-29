@@ -30,21 +30,47 @@ export const CURLEC_TEST_MODE_ENV = "CURLEC_TEST_MODE";
 export const CURLEC_TEST_WEBHOOK_SECRET_FALLBACK = "curlec_test_webhook_secret_demo";
 
 /** Sandbox webhook secret for the test world: env first, documented demo
- *  fallback second (sandbox-only; production requires the real secret). */
+ *  fallback second (sandbox-only; production requires the real secret).
+ *  PRODUCTION GUARD (2026-12-29): the fallback constant is PUBLIC source —
+ *  a production verifier keyed on it would accept forged webhooks, so in
+ *  production a real CURLEC_WEBHOOK_SECRET (≥16 chars) is REQUIRED and the
+ *  call throws fail-closed instead of silently using the demo constant. */
 export function curlecTestWebhookSecret(): string {
-  return process.env.CURLEC_WEBHOOK_SECRET || CURLEC_TEST_WEBHOOK_SECRET_FALLBACK;
+  const secret = process.env.CURLEC_WEBHOOK_SECRET;
+  if (process.env.NODE_ENV === "production") {
+    if (!secret || secret.length < 16) {
+      throw new Error(
+        "CURLEC_TEST_WEBHOOK_SECRET_UNSET: production requires a real CURLEC_WEBHOOK_SECRET — the documented demo constant is public and forgeable",
+      );
+    }
+    return secret;
+  }
+  return secret || CURLEC_TEST_WEBHOOK_SECRET_FALLBACK;
 }
 
+/** Env-based test-mode toggle. PRODUCTION GUARD (2026-12-29): test mode is
+ *  REFUSED in production — the test world's simulated money events and the
+ *  demo webhook secret can never verify real Curlec traffic there. */
 export function curlecTestModeEnabled(): boolean {
-  return process.env[CURLEC_TEST_MODE_ENV] === "1" || process.env[CURLEC_TEST_MODE_ENV] === "true";
+  const enabled = process.env[CURLEC_TEST_MODE_ENV] === "1" || process.env[CURLEC_TEST_MODE_ENV] === "true";
+  if (enabled && process.env.NODE_ENV === "production") {
+    console.error(
+      `[curlec] SECURITY: ${CURLEC_TEST_MODE_ENV}=1 is set in production — refusing the test world (money-event simulation cannot run there)`,
+    );
+    return false;
+  }
+  return enabled;
 }
 
 /** Setting-backed test-mode toggle (sandbox/ops rail — no restart needed).
- *  TRUE when env OR Setting psp.curlec.test_mode is explicitly true. */
+ *  TRUE when env OR Setting psp.curlec.test_mode is explicitly true.
+ *  PRODUCTION GUARD (2026-12-29): a Setting row flipped on in production is
+ *  ignored — same refusal as the env toggle (which logs loudly there). */
 export const CURLEC_TEST_MODE_SETTING_KEY = "psp.curlec.test_mode";
 
 export async function curlecTestModeActive(): Promise<boolean> {
   if (curlecTestModeEnabled()) return true;
+  if (process.env.NODE_ENV === "production") return false; // refused — see the env guard above
   try {
     const { db } = await import("@/lib/db");
     const { parseJson } = await import("@/lib/json");
