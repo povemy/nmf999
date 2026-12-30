@@ -24,6 +24,14 @@ node_modules
 .DS_Store
 *.pem
 
+# Python virtual environments — never part of the checkout. `next build`
+# no longer traces the whole project (see src/lib/update-center/config.ts),
+# but keep venvs OUTSIDE the repo anyway: a stray venv in the checkout root
+# once broke a Turbopack build (unresolvable `venv/bin/python` symlink).
+venv/
+.venv/
+__pycache__/
+
 # debug
 npm-debug.log*
 yarn-debug.log*

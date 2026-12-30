@@ -67,10 +67,23 @@ function resolveProjectRoot(): string {
   } catch {
     /* standalone production build — no import.meta.dirname */
   }
-  return findGitCheckoutUp(process.cwd()) ?? resolve(process.cwd());
+  // TURBOPACK TRACE OPT-OUT (2026-12-30, Mac `bun run build:preview` failure
+  // "TurbopackInternalError … Symlink venv/bin/python could not be resolved"):
+  // a bare-root `resolve()` makes Turbopack treat the WHOLE checkout as a
+  // build asset ("Dynamic filesystem access causes tracing of the whole
+  // project"). That trace walks every entry in the checkout and fails the
+  // build on any symlink it cannot resolve inside the project root — e.g. a
+  // Python virtualenv created at <checkout>/venv, whose `bin/python` points at
+  // the interpreter outside the repo. `/* turbopackIgnore: true */` is
+  // Turbopack's documented opt-out for the highlighted call. Runtime
+  // behaviour is unchanged (these are comments); the deployment root, the
+  // runner scripts and the state files are all resolved at runtime, never
+  // bundled. Keep `next build` free of the "tracing of the whole project"
+  // warning: a stray directory in a local checkout must never break a build.
+  return findGitCheckoutUp(process.cwd()) ?? resolve(/* turbopackIgnore: true */ process.cwd());
 }
 
-export const PROJECT_ROOT = resolve(resolveProjectRoot());
+export const PROJECT_ROOT = resolve(/* turbopackIgnore: true */ resolveProjectRoot());
 
 function envStr(key: string, fallback: string): string {
   const v = process.env[key];
