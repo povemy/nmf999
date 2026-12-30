@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { handle, ok } from "@/lib/api";
 import { assertCronAuth } from "@/lib/cron-auth";
 import { toJson } from "@/lib/json";
+import { recordSellerPerformanceEvent } from "@/lib/seller-performance-event";
 import { loadFulfilmentPolicyConfig, lateCollectionDueAt } from "@/lib/fulfilment-policy";
 
 export const dynamic = "force-dynamic";
@@ -95,19 +96,19 @@ export const POST = handle(async (req: Request) => {
     const sellerId = o.store?.sellerId;
     if (!sellerId) continue;
     try {
-      await db.sellerPerformanceEvent.create({
-        data: {
-          sellerId,
-          storeId: o.storeId,
-          type: "order_not_acknowledged",
-          orderId: o.id,
-          orderNumber: o.orderNumber,
-          evidenceJson: toJson({ detectedAt: now.toISOString(), clock: "acknowledgementDueAt" }),
-        },
+      const inserted = await recordSellerPerformanceEvent({
+        sellerId,
+        storeId: o.storeId,
+        type: "order_not_acknowledged",
+        orderId: o.id,
+        orderNumber: o.orderNumber,
+        evidenceJson: toJson({ detectedAt: now.toISOString(), clock: "acknowledgementDueAt" }),
       });
-      stats.notAcknowledged++;
+      if (inserted) stats.notAcknowledged++;
     } catch {
-      /* unique violation — already recorded (idempotent) */
+      /* unexpected failure — same swallow contract as the previous
+       * create()+catch form (duplicates themselves can no longer throw:
+       * ON CONFLICT DO NOTHING handles them without a DB error). */
     }
   }
 
@@ -135,19 +136,17 @@ export const POST = handle(async (req: Request) => {
       // stays NULL while uncollected).
       if (now > ladderAt) {
         try {
-          await db.sellerPerformanceEvent.create({
-            data: {
-              sellerId,
-              storeId: o.storeId,
-              type: "late_collection",
-              orderId: o.id,
-              orderNumber: o.orderNumber,
-              evidenceJson: toJson({ ladderAt: ladderAt.toISOString(), fulfilmentDueAt: o.fulfilmentDueAt.toISOString(), uncollectedAt: now.toISOString() }),
-            },
+          const inserted = await recordSellerPerformanceEvent({
+            sellerId,
+            storeId: o.storeId,
+            type: "late_collection",
+            orderId: o.id,
+            orderNumber: o.orderNumber,
+            evidenceJson: toJson({ ladderAt: ladderAt.toISOString(), fulfilmentDueAt: o.fulfilmentDueAt.toISOString(), uncollectedAt: now.toISOString() }),
           });
-          stats.lateCollectionNew++;
+          if (inserted) stats.lateCollectionNew++;
         } catch {
-          /* already recorded */
+          /* unexpected failure — dedupe no longer throws (ON CONFLICT) */
         }
       }
     } else if (o.collectedAt > ladderAt) {
@@ -162,20 +161,18 @@ export const POST = handle(async (req: Request) => {
         stats.lateCollectionUpdated++;
       } else {
         try {
-          await db.sellerPerformanceEvent.create({
-            data: {
-              sellerId,
-              storeId: o.storeId,
-              type: "late_collection",
-              orderId: o.id,
-              orderNumber: o.orderNumber,
-              delayMinutes,
-              evidenceJson: toJson({ ladderAt: ladderAt.toISOString(), collectedAt: o.collectedAt.toISOString() }),
-            },
+          const inserted = await recordSellerPerformanceEvent({
+            sellerId,
+            storeId: o.storeId,
+            type: "late_collection",
+            orderId: o.id,
+            orderNumber: o.orderNumber,
+            delayMinutes,
+            evidenceJson: toJson({ ladderAt: ladderAt.toISOString(), collectedAt: o.collectedAt.toISOString() }),
           });
-          stats.lateCollectionNew++;
+          if (inserted) stats.lateCollectionNew++;
         } catch {
-          /* already recorded */
+          /* unexpected failure — dedupe no longer throws (ON CONFLICT) */
         }
       }
     }
@@ -195,19 +192,17 @@ export const POST = handle(async (req: Request) => {
     const sellerId = r.order?.store?.sellerId;
     if (!sellerId) continue;
     try {
-      await db.sellerPerformanceEvent.create({
-        data: {
-          sellerId,
-          storeId: r.storeId,
-          type: "missed_fulfilment_protection",
-          orderId: r.orderId,
-          orderNumber: r.orderNumber,
-          evidenceJson: toJson({ returnRequestId: r.id, detectedAt: now.toISOString() }),
-        },
+      const inserted = await recordSellerPerformanceEvent({
+        sellerId,
+        storeId: r.storeId,
+        type: "missed_fulfilment_protection",
+        orderId: r.orderId,
+        orderNumber: r.orderNumber,
+        evidenceJson: toJson({ returnRequestId: r.id, detectedAt: now.toISOString() }),
       });
-      stats.missedProtection++;
+      if (inserted) stats.missedProtection++;
     } catch {
-      /* already recorded */
+      /* unexpected failure — dedupe no longer throws (ON CONFLICT) */
     }
   }
 

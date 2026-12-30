@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { handle, ok, logActivity, notify } from "@/lib/api";
 import { assertCronAuth } from "@/lib/cron-auth";
 import { toJson, parseJson } from "@/lib/json";
+import { recordSellerPerformanceEvent } from "@/lib/seller-performance-event";
 import { getIntSetting, getBoolSetting } from "@/lib/setting-read";
 import { computeCancelEligibleAt, loadFulfilmentPolicyConfig } from "@/lib/fulfilment-policy";
 import { executeCancelRefundChain, resolveAutoProcessGrant } from "@/lib/cancel-refund-chain";
@@ -203,27 +204,30 @@ export const POST = handle(async (req: Request) => {
       // (A store without a seller row cannot take a demerit — skip it.)
       if (o.store.sellerId) {
         try {
-          await db.sellerPerformanceEvent.create({
-            data: {
-              sellerId: o.store.sellerId,
-              storeId: o.storeId,
-              type: "missed_fulfilment_protection",
-              orderId: o.id,
-              orderNumber: o.orderNumber,
-              evidenceJson: JSON.stringify({
-                rail: "auto-cancel",
-                deadline: deadlineStr,
-                extraDays,
-                refundId: result.refundId,
-                refundStatus: result.refundStatus,
-                degradedReason: result.degradedReason,
-                note: "Paid order auto-cancelled for no fulfilment; full buyer refund issued.",
-              }),
-            },
+          // ON CONFLICT ("orderId","type") DO NOTHING — the fulfilment-watch
+          // sweep may already have recorded this demerit for the same order;
+          // a duplicate is silently not inserted (no DB error, nothing logged
+          // server-side), so this needs no counting and no unique-violation
+          // catch. The catch below only preserves the previous swallow-all
+          // contract for genuinely unexpected failures.
+          await recordSellerPerformanceEvent({
+            sellerId: o.store.sellerId,
+            storeId: o.storeId,
+            type: "missed_fulfilment_protection",
+            orderId: o.id,
+            orderNumber: o.orderNumber,
+            evidenceJson: JSON.stringify({
+              rail: "auto-cancel",
+              deadline: deadlineStr,
+              extraDays,
+              refundId: result.refundId,
+              refundStatus: result.refundStatus,
+              degradedReason: result.degradedReason,
+              note: "Paid order auto-cancelled for no fulfilment; full buyer refund issued.",
+            }),
           });
         } catch {
-          // @@unique([orderId, type]) — the fulfilment-watch sweep already
-          // recorded this demerit for the same order; the event exists, skip.
+          // unexpected failure — same swallow contract as before.
         }
       }
 
