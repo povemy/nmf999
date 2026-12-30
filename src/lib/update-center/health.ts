@@ -94,13 +94,18 @@ async function probeApp(): Promise<UpdateServiceStatus> {
 
 async function probeDev(): Promise<UpdateServiceStatus> {
   const checkedAt = new Date().toISOString();
-  const r = await httpProbe("http://127.0.0.1:3002/api/health/live");
+  // PORTABILITY (2026-12-30): the dev tier's port is layout-dependent — the
+  // sandbox chain runs it beside the :3000 production preview on :3002
+  // (default), while a local `dev:local` host runs it AS the app on :3000
+  // (package.json dev:local exports SM_DEV_PORT=3000 so this probe follows).
+  const devPort = Number(process.env.SM_DEV_PORT ?? 3002);
+  const r = await httpProbe(`http://127.0.0.1:${devPort}/api/health/live`);
   const offline = !r.ok && r.status == null;
   const hold: DevServerHoldStatus | null = readDevServerHold();
   return {
     id: "dev",
     name: "Development Server",
-    port: 3002,
+    port: devPort,
     // Operator decision (2026-12-09): offline reads as DOWN (red) — the tile
     // footer/banner carries the "deliberately held for deployment" context.
     // Production posture is unchanged elsewhere (verificationSnapshot still
@@ -110,11 +115,11 @@ async function probeDev(): Promise<UpdateServiceStatus> {
     latencyMs: r.ok ? r.ms : null,
     detail: offline
       ? hold?.active
-        ? "No listener on :3002 — held for deployment headroom (supervisor-enforced stop)"
-        : "No listener on :3002 — not running (the dev supervisor should bring it back within ~30 s)"
+        ? `No listener on :${devPort} — held for deployment headroom (supervisor-enforced stop)`
+        : `No listener on :${devPort} — not running (the dev supervisor should bring it back within ~30 s)`
       : r.ok
         ? `GET /api/health/live → 200 (${r.ms} ms)`
-        : `Listener on :3002 answered HTTP ${r.status}`,
+        : `Listener on :${devPort} answered HTTP ${r.status}`,
     checkedAt,
     warning: offline
       ? undefined

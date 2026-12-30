@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "bun run scripts/dev.ts",
-    "dev:local": "bun run scripts/ensure-env.ts && bun run scripts/ensure-mini-services.ts && next dev -H 127.0.0.1 -p \"${SM_DEV_PORT:-3000}\"",
+    "dev:local": "bun run scripts/ensure-env.ts && bun run scripts/ensure-mini-services.ts && SM_DEV_PORT=\"${SM_DEV_PORT:-3000}\" next dev -H 127.0.0.1 -p \"${SM_DEV_PORT:-3000}\"",
     "dev:sandbox": "bun run scripts/ensure-env.ts && bun run scripts/ensure-preview-stack.ts && bun run scripts/wait-preview-build.ts && bun run scripts/ensure-mini-services.ts && NODE_OPTIONS=\"--require ./scripts/dev-preview-guard.cjs\" next dev -H 127.0.0.1 -p \"${SM_DEV_PORT:-3002}\" 2>&1 | tee \"${DEV_LOG_FILE:-dev.log}\"",
     "build": "next build && cp -r .next/static .next/standalone/.next/ && cp -r public .next/standalone/",
     "build:server": "next build && cp -r .next/static .next/standalone/.next/ && cp -r public .next/standalone/",

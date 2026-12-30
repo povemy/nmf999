@@ -131,11 +131,15 @@ export function listDevPipelinePids(): ProcInfo[] {
   return found;
 }
 
-/** True when something is listening on the dev port (127.0.0.1:3002). */
+/** True when something is listening on the dev port. PORTABILITY
+ *  (2026-12-30): SM_DEV_PORT drives the port (sandbox chain: 3002 beside
+ *  the :3000 production preview; dev:local hosts: 3000, where the dev tier
+ *  IS the app — package.json exports the variable so this stays in sync). */
 export async function devPortListening(): Promise<boolean> {
   const { connect } = await import("node:net");
+  const devPort = Number(process.env.SM_DEV_PORT ?? 3002);
   return new Promise((resolve) => {
-    const sock = connect({ host: "127.0.0.1", port: 3002 });
+    const sock = connect({ host: "127.0.0.1", port: devPort });
     const done = (v: boolean) => {
       sock.destroy();
       resolve(v);
