@@ -21,7 +21,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { deploymentPaths, ensureDeploymentRoot, PROJECT_ROOT, redactUrl, updateCenterConfig } from "./config";
-import { readActiveRelease } from "./state";
+import { isTerminal, readActiveRelease, readDeploymentState } from "./state";
 import { effectiveSafeMode, readDeployModeOverride } from "./mode";
 import type { UpdateCheckData, UpdateCommitInfo } from "../types/api-contract";
 
@@ -180,10 +180,34 @@ export function runningCommit(): { sha: string | null; source: UpdateCheckData["
     return { sha: envSha.toLowerCase(), source: "build-env" };
   }
   // 2. Active-release pointer (release-symlink deployments).
+  //    HONESTY GUARD (2026-12-30, observed live on a Mac first-deploy): the
+  //    runner writes the pointer during ACTIVATION — a deployment that then
+  //    FAILS verification (and has no previous release to roll back to) leaves
+  //    the pointer claiming the never-verified release, so every subsequent
+  //    check reported "Production is running <failed target> — up to date".
+  //    The pointer is only trusted when the most recent deployment of that
+  //    exact sha SUCCEEDED (or no job state exists — a pre-pipeline pointer).
+  //    A failed deploy falls through to the git-HEAD source, which on a
+  //    dev-tier host is the truth (the app runs from the checkout).
   try {
     const active = readActiveRelease();
     if (active && /^[0-9a-f]{40}$/.test(active.sha) && shaInMirror(active.sha)) {
-      return { sha: active.sha, source: "active-release" };
+      const failedForThisSha = (() => {
+        try {
+          const state = readDeploymentState();
+          return (
+            state != null &&
+            state.targetSha === active.sha &&
+            // terminal non-success only — an in-flight job keeps its claim
+            // (the runner is still working toward succeeded).
+            isTerminal(state.status) &&
+            state.status !== "succeeded"
+          );
+        } catch {
+          return false; // unreadable state — trust the pointer as before
+        }
+      })();
+      if (!failedForThisSha) return { sha: active.sha, source: "active-release" };
     }
   } catch {
     /* fall through */

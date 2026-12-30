@@ -722,6 +722,17 @@ async function main(): Promise<void> {
   const verificationDeadline = Date.now() + CFG.healthTimeoutMs;
   const forcedVerifyFail = SIM_FAIL === "rollback"; // drill: fail fast → rollback → rollback-failed
   const devRequired = CFG.verifyDevOffline;
+  // DEV-TIER-IS-APP LAYOUT (2026-12-30, first Mac live deploy): on a
+  // dev:local host the dev tier IS the application on :3000 (SM_DEV_PORT
+  // exported as 3000 by package.json dev:local; the sandbox chain keeps the
+  // 3002 default beside the :3000 production preview). Two verification
+  // fixtures become meaningless in that layout and are N/A'd below: the
+  // dev-offline requirement (it would demand the APP itself offline) and the
+  // served-bundle fingerprint (the served document is dev-mode HTML — chunk
+  // names carry "_development_" — which can never match the release's
+  // production static tree; observed live as "bundle=STALE (37/40 assets
+  // missing)" on a healthy dev host). The sandbox layout is unchanged.
+  const devTierIsApp = Number(process.env.SM_DEV_PORT ?? 3002) === 3000;
   let verified = false;
   let lastDetail = "";
   // DEV-OFFLINE GUARANTEE (2026-12-13 fix, first live deployment a188699):
@@ -734,8 +745,9 @@ async function main(): Promise<void> {
   // when the policy requires it: stopDevServer links the hold to THIS
   // in-flight job, and finish() releases it with the terminal outcome — the
   // supervisor then revives :3002 for the dev loop (both on success and
-  // failure).
-  if (devRequired) {
+  // failure). SKIPPED when the dev tier is the app (holding :3000 would
+  // "stop" the application itself for no verification value).
+  if (devRequired && !devTierIsApp) {
     try {
       if (await devPortListening()) {
         const stopped = await stopDevServer("update-center@deploy", `verification requires the dev server offline (job ${JOB_ID})`);
@@ -754,14 +766,16 @@ async function main(): Promise<void> {
     // the SERVED document against the release build every retry.
     const bundle = simulatedActivation
       ? { ok: true as const, detail: "activation simulated (safe mode) — bundle fingerprint skipped" }
-      : await servedBuildIsRelease(releaseDir);
+      : devTierIsApp
+        ? { ok: true as const, detail: "dev tier is the app on :3000 (dev:local layout) — the served document is dev-mode, so the production-release bundle fingerprint does not apply" }
+        : await servedBuildIsRelease(releaseDir);
     STATE.verification = { ...snap, activeShaMatches: pointerOk };
     writeDeploymentState(STATE!);
-    const devOk = !devRequired || snap.devOffline;
+    const devOk = !devRequired || devTierIsApp || snap.devOffline;
     const allOk = snap.appHealthy && snap.chatHealthy && snap.schedulerHealthy && devOk && pointerOk && bundle.ok;
     if (allOk) {
       verified = true;
-      lastDetail = `all production services healthy; dev ${devRequired ? "offline" : "not required"}; active release pointer matches the approved commit; ${bundle.detail}`;
+      lastDetail = `all production services healthy; dev ${devTierIsApp ? "n/a (dev tier is the app)" : devRequired ? "offline" : "not required"}; active release pointer matches the approved commit; ${bundle.detail}`;
       break;
     }
     lastDetail =
@@ -818,6 +832,29 @@ async function rollback(failedStage: UpdateStageId): Promise<never> {
     if (!wantRestore) {
       // No previous release to restore (first deployment) — fail honestly.
       step("no previous release exists to restore (first deployment)");
+      // HONESTY (2026-12-30, observed live on a Mac first-deploy): this job
+      // ACTIVATED the new release before verification failed, so the `current`
+      // symlink and the active-release pointer currently claim a release that
+      // was never verified — and the update check trusted the pointer into
+      // reporting "Production is running <failed target> — up to date", while
+      // the NEXT deployment's backup stage would treat the failed release as
+      // its rollback target. Remove the unverified activation artifacts: no
+      // verified release exists, so nothing may claim one. (Safe mode never
+      // flipped anything — the cleanup is a no-op there.)
+      if (!CFG.safeMode) {
+        try {
+          unlinkSync(PATHS.current);
+          step("removed the unverified `current` activation (first deployment)");
+        } catch {
+          /* absent — fine */
+        }
+        try {
+          unlinkSync(PATHS.activeReleaseFile);
+          step("removed the unverified active-release pointer (first deployment)");
+        } catch {
+          /* absent — fine */
+        }
+      }
       s.rollback.status = "failed";
       s.rollback.completedAt = new Date().toISOString();
       return finish("failed", "Deployment failed and no previous release exists to roll back to — MANUAL INTERVENTION REQUIRED (see logs)");
