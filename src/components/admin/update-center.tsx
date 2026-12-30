@@ -74,6 +74,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Terminal,
+  Undo2,
   XCircle,
   Zap,
 } from "lucide-react";
@@ -775,8 +776,17 @@ export function UpdateCenterView() {
   const [job, setJob] = useState<UpdateJobState | null>(null);
   const [reconnectErrCount, setReconnectErrCount] = useState(0);
   const [statusLoadError, setStatusLoadError] = useState<string | null>(null);
+  const [resetting, setResetting] = useState(false);
   const jobActive =
     job != null && !["succeeded", "failed", "failed_rolled_back", "rollback_failed", "cancelled"].includes(job.status);
+  /** True when an ACTIVE job has shown no state progress for 5+ minutes —
+   *  the runner is the only writer of job state, so silence means it died
+   *  (observed: the pre-portability wrapper failed at spawn on macOS and
+   *  the banner wedged forever). Mirrors DEPLOYMENT_STALLED_FLAG_MS. */
+  const jobStalled =
+    jobActive &&
+    job != null &&
+    (job.updatedAt ? now - new Date(job.updatedAt).getTime() > 5 * 60_000 : job.startedAt != null);
 
   /* ------------------------------------------------------------- dialogs */
 
@@ -1052,6 +1062,33 @@ export function UpdateCenterView() {
       void fetchHistory();
     } catch (e) {
       toast.error("Could not acknowledge", { description: e instanceof Error ? e.message : String(e) });
+    }
+  };
+
+  /** Force-fail a stalled deployment (POST /api/admin/updates/reset). The
+   *  server refuses while the job is still progressing — the runner keeps
+   *  sole mutation rights while it is alive. */
+  const resetStalledDeployment = async () => {
+    if (resetting || !job) return;
+    setResetting(true);
+    try {
+      const res = await apiSend<{ reset: boolean; status: string; reason: string | null }>(
+        "/api/admin/updates/reset",
+        "POST",
+      );
+      if (res.reset) {
+        toast.success("Stuck deployment cleared", {
+          description: "The job is now marked as failed — a fresh deployment can be started.",
+        });
+      } else {
+        toast.info("Nothing to reset", { description: res.reason ?? "No active deployment." });
+      }
+      await pollStatus();
+      void fetchHistory();
+    } catch (e) {
+      toast.error("Could not reset the deployment", { description: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setResetting(false);
     }
   };
 
@@ -1860,7 +1897,18 @@ export function UpdateCenterView() {
           }
         >
           {!memory ? (
-            <div className="h-[300px] animate-pulse rounded-2xl bg-[#F0F6FA]" />
+            // PORTABILITY (2026-12-29): host memory telemetry unavailable
+            // (unsupported platform / binaries not found) — say so instead of
+            // an endlessly pulsing skeleton that reads as a broken section.
+            <div className="flex h-[300px] flex-col items-center justify-center gap-3 rounded-2xl bg-[#F0F6FA] px-8 text-center">
+              <p className="text-[13px] font-bold text-[#10234F]">Memory telemetry unavailable on this host</p>
+              <p className="text-[12px] leading-relaxed text-[#8A94A6]">
+                The headroom gauge reads OS memory statistics (Linux: /proc/meminfo · macOS: sysctl + vm_stat). The
+                pause controls below still work — only the free-memory advisory is hidden. If this persists on a
+                supported host, check that <code className="rounded bg-white px-1 py-0.5">sysctl</code> and{" "}
+                <code className="rounded bg-white px-1 py-0.5">vm_stat</code> are runnable from the app&apos;s shell.
+              </p>
+            </div>
           ) : (
             <>
               <div className="flex flex-col items-center gap-5 sm:flex-row sm:gap-6">
@@ -1893,9 +1941,14 @@ export function UpdateCenterView() {
                 </div>
               </div>
 
-              {/* PAUSE ALL — pauses ONLY eligible non-production services
-                  (dev + chat + scheduler). The app on :3000 is never touched. */}
-              <div className="mt-5 rounded-2xl bg-gradient-to-r from-[#DDFBF4] to-[#E4FAFC] p-2.5">
+            </>
+          )}
+
+          {/* PAUSE ALL — pauses ONLY eligible non-production services (dev +
+              chat + scheduler); the app on :3000 is never touched. Rendered
+              OUTSIDE the memory ternary (2026-12-29) so the controls remain
+              usable even when host memory telemetry is unavailable. */}
+          <div className="mt-5 rounded-2xl bg-gradient-to-r from-[#DDFBF4] to-[#E4FAFC] p-2.5">
                 <button
                   type="button"
                   disabled={!canDeploy || !anyPausableRunning || pausing}
@@ -1933,7 +1986,10 @@ export function UpdateCenterView() {
                 ) : null}
               </div>
 
-              {/* Sufficiency info panel (soft mint→cyan + lightbulb). */}
+          {/* Sufficiency info panel — memory-gated (it quotes the figures). */}
+          {memory ? (
+            <>
+              {/* (soft mint→cyan + lightbulb). */}
               <div className="mt-3 flex items-start gap-3 rounded-2xl bg-gradient-to-r from-[#DDFBF4] to-[#E4FAFC] p-4">
                 <Lightbulb className="mt-0.5 h-6 w-6 shrink-0 text-[#FACC15]" aria-hidden />
                 <p className="text-[12.5px] leading-relaxed text-[#2F5F4D]">
@@ -1949,7 +2005,7 @@ export function UpdateCenterView() {
                 </p>
               </div>
             </>
-          )}
+          ) : null}
         </SectionCard>
 
         {/* --------------------- APPLICATION UPDATES --------------------- */}
@@ -1984,6 +2040,38 @@ export function UpdateCenterView() {
                   {job.startedAt ? fmtDT(job.startedAt) : "—"}. Production services may briefly become unavailable while they
                   restart.
                 </NoteBanner>
+
+                {/* STALLED-DEPLOYMENT ESCAPE HATCH (2026-12-30): a runner that
+                    died before starting wedges the banner above forever (the
+                    runner is the only writer). After 5 min of no state
+                    progress, offer the manual reset — the status poll's
+                    automatic reaper force-fails at 15 min regardless. */}
+                {jobStalled ? (
+                  <NoteBanner
+                    tone="amber"
+                    icon={<AlertTriangle className="h-8 w-8 text-[#D97706]" aria-hidden />}
+                    title="This deployment appears stalled"
+                    action={
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 rounded-full border-[#F3D9A4] bg-white px-3.5 text-[12px] font-bold text-[#B45309] hover:bg-[#FFF9EE]"
+                        disabled={resetting || !canDeploy}
+                        title={canDeploy ? "Mark this job as failed and release the deployment lock" : "Requires the system.update capability"}
+                        onClick={() => void resetStalledDeployment()}
+                      >
+                        {resetting ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <Undo2 className="h-3.5 w-3.5" aria-hidden />}
+                        Reset stuck deployment
+                      </Button>
+                    }
+                  >
+                    No progress since{" "}
+                    <span className="font-semibold text-[#10234F]">{job.updatedAt ? fmtDT(job.updatedAt) : "—"}</span> (
+                    {job.updatedAt ? relativeAge(job.updatedAt, now) : "unknown"}). The runner either never started or
+                    died — the job will be auto-failed after 15 minutes of silence, or you can clear it now; a fresh
+                    deploy can then be started.
+                  </NoteBanner>
+                ) : null}
                 <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
                   <StageList stages={job.stages} />
                   <div className="space-y-2">

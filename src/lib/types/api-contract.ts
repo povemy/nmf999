@@ -9086,6 +9086,17 @@ export interface UpdateInstallData {
   status: string;
 }
 
+/** POST /api/admin/updates/reset — force-fail a stalled deployment job
+ *  (manual companion to the automatic reaper, 2026-12-30). */
+export interface UpdateResetData {
+  /** True when a non-terminal job was force-failed. */
+  reset: boolean;
+  /** "failed" on a reset; the prior status when nothing was done. */
+  status: string;
+  jobId: string | null;
+  reason: string | null;
+}
+
 /** Stage ids in execution order (runner state machine). */
 export type UpdateStageId =
   | "fetching"

@@ -294,6 +294,94 @@ export function historyRowUpsertPayload(row: UpdateDeploymentRow): {
   };
 }
 
+/* ----------------------------------------------- stalled-deployment reaper */
+// 2026-12-30 fix ("Deployment in progress — preparing" banner wedged forever
+// on a Mac): the install API spawns scripts/system-update.sh, which detaches
+// the runner. If the wrapper dies BEFORE the runner starts (the observed
+// case: `exec: setsid: not found` — a util-linux-only binary absent on
+// macOS, fixed in the same pass), the job state stays non-terminal forever,
+// every new install is refused with 409 DEPLOYMENT_ACTIVE, and the UI's
+// progress banner has no exit. The reaper closes that hole: no runner
+// progress for long enough → the job is force-failed, the lock released,
+// the banner converts to the normal failure flow.
+
+/** A non-terminal job whose state has not advanced in this long is surfaced
+ *  to the UI as "appears stalled" (warning + manual reset button). */
+export const DEPLOYMENT_STALLED_FLAG_MS = 5 * 60_000;
+
+/** A non-terminal job whose state has not advanced in this long is force-
+ *  failed automatically. The runner writes state at EVERY stage transition
+ *  (9 stages; the longest silent one is the release build — minutes, not
+ *  quarters of an hour), so a healthy deployment can never look this quiet. */
+export const DEPLOYMENT_STALE_MS = 15 * 60_000;
+
+/** Milliseconds a non-terminal state has shown no progress (0 = fresh). */
+export function deploymentStalledFor(state: DeploymentState, now = Date.now()): number {
+  if (isTerminal(state.status)) return 0;
+  const last = state.updatedAt ?? state.startedAt;
+  if (!last) return Number.POSITIVE_INFINITY;
+  const t = new Date(last).getTime();
+  return Number.isFinite(t) ? now - t : Number.POSITIVE_INFINITY;
+}
+
+/** First stage still in progress (null when none). */
+function runningStageId(s: DeploymentState): UpdateStageId | null {
+  return s.stages.find((st) => st.status === "in_progress")?.id ?? null;
+}
+
+/** Force-fail a non-terminal deployment (auto-reap or manual reset): flips
+ *  the state to failed with an explicit reason, records it in history, and
+ *  releases the deployment lock when it belongs to this job. DB persistence
+ *  is the caller's concern (persistDeploymentEntry). Returns the failed
+ *  state; never throws on write problems (the state file is the UI
+ *  authority — a history-append failure must not skip the status flip). */
+export function forceFailDeployment(state: DeploymentState, reason: string): DeploymentState {
+  const failed: DeploymentState = {
+    ...state,
+    status: "failed",
+    completedAt: new Date().toISOString(),
+    failureStage: state.failureStage ?? runningStageId(state) ?? "preparing",
+    failureReason: reason.slice(0, 500),
+  };
+  try {
+    writeDeploymentState(failed);
+  } catch {
+    /* the write failing is itself terminal-shaped — still return the state */
+  }
+  try {
+    appendHistory(historyFromState(failed));
+  } catch {
+    /* history is best-effort here; the state file un-sticks the UI */
+  }
+  try {
+    const lock = readLock();
+    if (lock && lock.jobId === failed.jobId) releaseDeploymentLock();
+  } catch {
+    /* lock release is best-effort — it is also age-reclaimable */
+  }
+  return failed;
+}
+
+/** Auto-reap: a non-terminal job with no runner progress for
+ *  DEPLOYMENT_STALE_MS is force-failed ("stalled"). Safe to call from any
+ *  status poll — terminal states and fresh jobs are untouched. Returns the
+ *  reaped state, or null when there was nothing to reap. */
+export function reapStalledDeployment(): DeploymentState | null {
+  let state: DeploymentState | null;
+  try {
+    state = readDeploymentState();
+  } catch {
+    return null;
+  }
+  if (!state || isTerminal(state.status)) return null;
+  if (deploymentStalledFor(state) < DEPLOYMENT_STALE_MS) return null;
+  const since = state.updatedAt ?? state.startedAt ?? "unknown";
+  return forceFailDeployment(
+    state,
+    `stalled — no runner progress since ${since} (auto-reaped after ${Math.round(DEPLOYMENT_STALE_MS / 60_000)} min of silence; the runner never started or died — see the job log)`,
+  );
+}
+
 export function durationOf(s: DeploymentState): number | null {
   if (!s.startedAt || !s.completedAt) return null;
   return Math.max(0, new Date(s.completedAt).getTime() - new Date(s.startedAt).getTime());

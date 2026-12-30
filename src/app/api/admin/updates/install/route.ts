@@ -5,6 +5,8 @@ import { rateLimit } from "@/lib/rate-limit";
 import { readBody, reqStr } from "@/app/api/admin/_helpers";
 import { createDeploymentJob, DeployError } from "@/lib/update-center/deploy";
 import { updateCenterConfig } from "@/lib/update-center/config";
+import { reapStalledDeployment, historyFromState } from "@/lib/update-center/state";
+import { persistDeploymentEntry } from "@/lib/update-center/durable-history";
 import { syncActiveConnectionIntoConfig } from "@/lib/update-center/github-connection";
 import type { UpdateInstallBody, UpdateInstallData } from "@/lib/types/api-contract";
 
@@ -30,6 +32,14 @@ export const POST = handle(async (req: NextRequest) => {
   await syncActiveConnectionIntoConfig();
   const body = (await readBody(req)) as UpdateInstallBody & Record<string, unknown>;
   const targetSha = reqStr(body, "targetSha", "Target commit SHA");
+
+  // STALLED-DEPLOYMENT REAPER (2026-12-30): clear a wedged non-terminal job
+  // BEFORE the DEPLOYMENT_ACTIVE guard below — a runner that died before
+  // starting (the old macOS setsid wrapper) must never block new installs.
+  const reaped = reapStalledDeployment();
+  if (reaped) {
+    void persistDeploymentEntry(historyFromState(reaped), "reaper-auto").catch(() => undefined);
+  }
 
   let job: { jobId: string; targetSha: string };
   try {
