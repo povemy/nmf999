@@ -59,6 +59,38 @@ const DEV_PIPELINE_MARKERS = [
   ".next/dev/build/chunks/pool_entry",
 ];
 
+/** The dev tier's port — SM_DEV_PORT (exported by package.json dev:local as
+ *  3000 where the dev tier IS the app; the sandbox chain keeps the 3002
+ *  default beside the :3000 production preview). */
+const DEV_PORT = Number(process.env.SM_DEV_PORT ?? 3002);
+
+/** Pids LISTENING on `port` (lsof; present on Linux and macOS). Never
+ *  includes self. Returns [] when lsof is absent/slow — callers must treat
+ *  that as "unknown", never as "nothing running". */
+export function pidsListeningOn(port: number): number[] {
+  try {
+    const out = execFileSync("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"], {
+      encoding: "utf8",
+      timeout: 5000,
+    });
+    return out
+      .split(/\s+/)
+      .map((s) => Number(s))
+      .filter((n) => Number.isInteger(n) && n > 0 && n !== process.pid);
+  } catch {
+    return [];
+  }
+}
+
+/** Command line of a pid via ps — works without /proc (macOS). */
+export function psCommand(pid: number): string {
+  try {
+    return execFileSync("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8", timeout: 5000 });
+  } catch {
+    return "";
+  }
+}
+
 export interface DevServerHoldRecord extends DevServerHoldStatus {
   /** Bounded audit trail of superseded holds (newest first, max 10). */
   history: DevServerHoldStatus[];
@@ -106,10 +138,29 @@ interface ProcInfo {
 export function listDevPipelinePids(): ProcInfo[] {
   const found: ProcInfo[] = [];
   let entries: string[];
+  let procAvailable = true;
   try {
     entries = readdirSync("/proc");
   } catch {
-    return found; // non-Linux — nothing to kill
+    // PORTABILITY (2026-12-30, live Mac deploy incident): no /proc (macOS) —
+    // the previous early-return meant stopDevServer() could NEVER stop the
+    // dev tier there, so a deploy's pre-verify dev hold found nothing, the
+    // old dev server kept :3000, and the operator's next `bun run dev` died
+    // with EADDRINUSE. Fall back to lsof: whoever LISTENS on the dev port
+    // (SM_DEV_PORT, exported by dev:local for the Mac layout) is the dev
+    // tier by construction — but a pid is only reported when its ps command
+    // line matches a dev marker, so a stray listener is never killed blind.
+    procAvailable = false;
+    entries = [];
+  }
+  if (!procAvailable) {
+    for (const pid of pidsListeningOn(DEV_PORT)) {
+      const cmdline = psCommand(pid);
+      if (cmdline && DEV_PIPELINE_MARKERS.some((m) => cmdline.includes(m))) {
+        found.push({ pid, cmdline });
+      }
+    }
+    return found;
   }
   for (const entry of entries) {
     if (!/^\d+$/.test(entry)) continue;

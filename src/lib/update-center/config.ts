@@ -242,12 +242,34 @@ export function updateCenterConfig(): UpdateCenterConfig {
 
   const rawAdapter = envStr("UPDATE_RESTART_ADAPTER", "");
   const safeMode = envStr("UPDATE_CENTER_SAFE_MODE", "1") !== "0";
+  // SANDBOX-AWARE ADAPTER DEFAULT (2026-12-30, live Mac deploy incident):
+  // live mode (safe mode off) with no explicit adapter used to fall back to
+  // "preview-supervisor" — the z.ai sandbox's preview-stack tooling
+  // (preview:stop / preview:start, /proc pid checks). Run off-sandbox (a
+  // local Mac) that "restart" spawned a stray production-mode server onto
+  // :3000 beside the dev tier (the operator's next `bun run dev` then hit
+  // EADDRINUSE), while stopping nothing that mattered. Off-sandbox the
+  // fallback is now "simulate" with a loud one-time warning — a real server
+  // must configure its own adapter (systemd / pm2); the sandbox keeps the
+  // preview-supervisor default unchanged.
+  const sandboxHost =
+    process.env.SM_PREVIEW_STACK === "1"
+      ? true
+      : process.env.SM_PREVIEW_STACK === "0"
+        ? false
+        : ["ZCODE_SESSION_ID", "ZCODE_EXECPATH", "ZCODE_PROJECT_DIR", "ZAI_TASK", "ZAI_CHAT_KEY"].some((k) => !!process.env[k]);
   const restartAdapter: UpdateCenterConfig["restartAdapter"] =
     rawAdapter === "systemd" ? "systemd"
     : rawAdapter === "pm2" ? "pm2"
     : rawAdapter === "preview-supervisor" ? "preview-supervisor"
     : safeMode ? "simulate"
-    : "preview-supervisor";
+    : sandboxHost ? "preview-supervisor"
+    : "simulate";
+  if (restartAdapter === "simulate" && !safeMode && !rawAdapter) {
+    console.warn(
+      "[update-center] UPDATE_CENTER_SAFE_MODE=0 without UPDATE_RESTART_ADAPTER on a non-sandbox host — service restarts will be SIMULATED. Set UPDATE_RESTART_ADAPTER=systemd (+ UPDATE_SYSTEMD_UNITS) or pm2 (+ UPDATE_PM2_PROCESSES) for real restarts.",
+    );
+  }
 
   cached = {
     repoOwner,

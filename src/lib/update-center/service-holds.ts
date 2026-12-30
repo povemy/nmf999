@@ -44,12 +44,12 @@
  */
 import { readdirSync, readFileSync, readlinkSync, rmSync } from "node:fs";
 import { kill } from "node:process";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { deploymentPaths, ensureDeploymentRoot, PROJECT_ROOT, updateCenterConfig } from "./config";
 import { atomicWriteJson, readJsonFile } from "./state";
-import { devPortListening, listDevPipelinePids, readDevServerHold, resumeDevServer, stopDevServer } from "./dev-server";
+import { devPortListening, listDevPipelinePids, pidsListeningOn, psCommand, readDevServerHold, resumeDevServer, stopDevServer } from "./dev-server";
 import type { PausableServiceSnapshot, ServiceHoldStatus } from "../types/api-contract";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -146,10 +146,27 @@ export function listAuxPids(id: AuxId): ProcInfo[] {
   const dir = join(PROJECT_ROOT, "mini-services", AUX_SERVICES[id].dir);
   const marker = `mini-services/${AUX_SERVICES[id].dir}`;
   let entries: string[];
+  let procAvailable = true;
   try {
     entries = readdirSync("/proc");
   } catch {
-    return found; // non-Linux — nothing to kill
+    // PORTABILITY (2026-12-30, live Mac deploy incident): no /proc (macOS) —
+    // pause/resume of the chat hub and scheduler previously matched NOTHING
+    // there (wasRunning always false). Fallback: whoever LISTENS on the
+    // service's fixed port IS the service (chat :3003 / scheduler :3005 are
+    // loopback-bound, single-occupancy by design) — confirmed with a ps
+    // command check mentioning the service or bun, never killed blind.
+    procAvailable = false;
+    entries = [];
+  }
+  if (!procAvailable) {
+    for (const pid of pidsListeningOn(AUX_SERVICES[id].port)) {
+      const cmdline = psCommand(pid);
+      if (cmdline && (/mini-services|bun/.test(cmdline))) {
+        found.push({ pid, cmdline });
+      }
+    }
+    return found;
   }
   for (const entry of entries) {
     if (!/^\d+$/.test(entry)) continue;
@@ -177,6 +194,13 @@ function procRssMb(pid: number): number {
     const status = readFileSync(`/proc/${pid}/status`, "utf8");
     const kb = Number(/VmRSS:\s+(\d+) kB/.exec(status)?.[1] ?? NaN);
     return Number.isFinite(kb) ? kb / 1024 : 0;
+  } catch {
+    /* no /proc (macOS) — ps -o rss= below (also in kB) */
+  }
+  try {
+    const out = execFileSync("ps", ["-p", String(pid), "-o", "rss="], { encoding: "utf8", timeout: 5000 });
+    const kb = Number(out.trim());
+    return Number.isFinite(kb) && kb > 0 ? kb / 1024 : 0;
   } catch {
     return 0;
   }
