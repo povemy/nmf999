@@ -9,6 +9,12 @@ datasource db {
   // exported env vars override .env files for Prisma/Next. A distinct var name
   // makes the Supabase connection immune to that override.
   url      = env("SUPABASE_DATABASE_URL")
+  // Runtime app traffic goes through the Supavisor TRANSACTION pooler
+  // (:6543, pgbouncer=true — see .env / .env.example). Prisma's schema
+  // engine CANNOT run through a transaction pooler (it needs a single
+  // session connection), so migrations and `prisma db push` use the
+  // SESSION-mode pooler (:5432) via directUrl.
+  directUrl = env("SUPABASE_DIRECT_URL")
 }
 
 model Plan {

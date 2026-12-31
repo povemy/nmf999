@@ -27,8 +27,13 @@ function loadDotEnv(): Record<string, string> {
 }
 
 async function main() {
-  const url = loadDotEnv().SUPABASE_DATABASE_URL;
-  if (!url) throw new Error("SUPABASE_DATABASE_URL missing");
+  const env = loadDotEnv();
+  // Backups are session-shaped (single connection, sequential full-table
+  // reads) — Supabase recommends session/direct connections for backup
+  // flows, so prefer SUPABASE_DIRECT_URL (session pooler :5432); fall back
+  // to SUPABASE_DATABASE_URL for older .env files.
+  const url = env.SUPABASE_DIRECT_URL || env.SUPABASE_DATABASE_URL;
+  if (!url) throw new Error("SUPABASE_DIRECT_URL / SUPABASE_DATABASE_URL missing");
   // strip sslmode from the URL — node-pg's parse of it produces a config that
   // fails Supabase's pooler chain; explicit ssl below is authoritative
   const [base, qs = ""] = url.split("?");

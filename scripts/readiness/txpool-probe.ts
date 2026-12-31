@@ -73,7 +73,9 @@ try {
   check("T4: Serializable claim → exactly one winner", winners === 1, `winners=${winners} errors=${errors}`);
   // informational: whether losers error or degrade to duplicate
   console.log(`   FINDING T4-MEASURED: losers: ${rs.filter((r) => r === "duplicate").length} duplicate / ${errors} error`);
-  await db.setting.delete({ where: { id: probe.id } });
+  // Setting's unique field is `key` (no id) — deleting by probe.id passed
+  // undefined and failed validation, misreporting T4 as a pooler failure.
+  await db.setting.delete({ where: { key: probe.key } });
 } catch (e) { check("T4: serializable claim race", false, redact(e)); }
 
 // (5) repeated queries (prepared-statement reuse path)
